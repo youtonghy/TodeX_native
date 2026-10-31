@@ -32,6 +32,13 @@ npm run verify      # bundles iOS, Android and web
 
 In development builds, the home screen links to **Runtime diagnostics**, which runs the same protocol checks on the device's Hermes engine.
 
+## What it does
+
+- Pairs with any number of TodeX backends (scan the backend's pairing QR code or type its address) and keeps an encrypted link to each one while the app is in the foreground.
+- Lists every backend's workspaces and conversations; opens a conversation from its newest messages, follows it live, and sends, stops and approves tool requests.
+- Starts conversations in a workspace (or none) with the chosen agent, model and reasoning effort; renames, pins, forks and deletes them.
+- Reads end-to-end encrypted history: a phone can read what was written after it paired, and older history after another device approves it or the recovery key is entered.
+
 ## Connecting to a backend
 
 The phone must reach the backend's address: start `todex-agentd` listening on the LAN (`--host 0.0.0.0`) or configure its `advertise_url`. Pairing is approved on the backend (TUI, or `todex-agentd pair approve <code>` on headless and container hosts).
