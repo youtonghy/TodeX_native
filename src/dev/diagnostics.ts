@@ -1,0 +1,165 @@
+/**
+ * Runtime diagnostics: checks that the JavaScript engine provides what the
+ * shared protocol layer needs, and replays a slice of the protocol's shared
+ * test vectors (the same files the backend and the protocol unit tests use).
+ * Jest runs it under Node; the development-only diagnostics screen runs the
+ * same code on the device's Hermes engine.
+ */
+import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate';
+import { decodeBase64Url } from '@todex/protocol/deviceAuth';
+import {
+  decodeHistoryWrappedKey,
+  type HistoryContentStream,
+  historyRecipientKeyPairFromSeed,
+  openHistoryContent,
+  unwrapHistoryKey,
+} from '@todex/protocol/historyCrypto';
+import { clientHandshake, deriveDevicePairingV3Material, deriveTransportKeys } from '@todex/protocol/secureChannel';
+import historyVectors from '@todex/protocol-fixtures/history-crypto-v1.json';
+import transportVectors from '@todex/protocol-fixtures/transport-v2.json';
+
+export type DiagnosticResult = {
+  name: string;
+  ok: boolean;
+  /** How long the check took, for the expensive ones. */
+  durationMs?: number;
+  detail?: string;
+};
+
+type Check = { name: string; timed?: boolean; run: () => void };
+
+function expectEqual(actual: unknown, expected: unknown, what: string): void {
+  if (actual !== expected) throw new Error(`${what}: expected ${String(expected)}, got ${String(actual)}`);
+}
+
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+const checks: Check[] = [
+  {
+    name: 'crypto.getRandomValues',
+    run: () => {
+      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
+      if (bytes.every((byte) => byte === 0)) throw new Error('returned all zero bytes');
+    },
+  },
+  {
+    name: 'crypto.randomUUID',
+    run: () => {
+      const id = globalThis.crypto.randomUUID();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) throw new Error(`bad UUID ${id}`);
+    },
+  },
+  {
+    name: 'TextDecoder (fatal UTF-8)',
+    run: () => {
+      expectEqual(new TextDecoder().decode(new Uint8Array([0xe4, 0xbd, 0xa0, 0xf0, 0x9f, 0x98, 0x80])), '你😀', 'decode');
+      let threw = false;
+      try {
+        new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array([0xc0, 0xaf]));
+      } catch {
+        threw = true;
+      }
+      if (!threw) throw new Error('fatal decoder accepted an overlong sequence');
+    },
+  },
+  {
+    name: 'URL parts and setters',
+    run: () => {
+      const url = new URL('http://example.test:7345/base?a=1');
+      url.protocol = 'ws:';
+      url.search = '?b=2';
+      expectEqual(url.toString(), 'ws://example.test:7345/base?b=2', 'url');
+      expectEqual(new URL('/v2/ws', 'http://h:1/base/x').toString(), 'http://h:1/v2/ws', 'relative url');
+    },
+  },
+  {
+    name: 'raw DEFLATE (history frames)',
+    run: () => {
+      const text = JSON.stringify(Array.from({ length: 50 }, (_, index) => ({ index, text: 'frame' })));
+      expectEqual(strFromU8(inflateSync(deflateSync(strToU8(text)))), text, 'round trip');
+    },
+  },
+  {
+    name: 'pairing v3 vector',
+    run: () => {
+      const vector = transportVectors.pairingV3;
+      const material = deriveDevicePairingV3Material({
+        requestId: vector.requestId,
+        clientSecretKey: hexToBytes(vector.clientSecretKey),
+        serverPublic: hexToBytes(vector.serverPublicKey),
+        devicePublic: hexToBytes(vector.devicePublicKey),
+        clientNonce: hexToBytes(vector.clientNonce),
+        transportProtocol: vector.transportProtocol as 'ml-kem-768',
+        transportPublicKey: decodeBase64Url(vector.transportPublicKey),
+        deviceName: vector.deviceName,
+      });
+      expectEqual(material.verificationCode, vector.verificationCode, 'verification code');
+      expectEqual(bytesToHex(material.wrapKey), vector.wrapKey, 'wrap key');
+    },
+  },
+  ...transportVectors.protocols.map((vector): Check => ({
+    name: `transport v2 ${vector.protocol} key schedule`,
+    run: () => {
+      const keys = deriveTransportKeys({
+        label: transportVectors.constants.wsLabel,
+        protocol: vector.protocol as 'x25519' | 'ml-kem-768',
+        deviceId: vector.ws.deviceId,
+        serverStaticPublic: hexToBytes(vector.server.publicKey),
+        clientMaterial: hexToBytes(vector.ws.clientMaterial),
+        clientNonce: hexToBytes(vector.ws.clientNonce),
+        serverNonce: hexToBytes(vector.ws.serverNonce),
+        shared: hexToBytes(vector.ws.shared),
+      });
+      expectEqual(bytesToHex(keys.th), vector.ws.th, 'th');
+      expectEqual(bytesToHex(keys.kUp), vector.ws.kUp, 'k_up');
+      expectEqual(bytesToHex(keys.kDown), vector.ws.kDown, 'k_down');
+    },
+  })),
+  {
+    name: 'ML-KEM-768 decapsulation vector',
+    run: () => {
+      const vector = transportVectors.protocols.find((entry) => entry.protocol === 'ml-kem-768');
+      if (!vector) throw new Error('no ml-kem-768 vector');
+      const shared = ml_kem768.decapsulate(hexToBytes(vector.ws.clientMaterial), hexToBytes(vector.server.secretKey));
+      expectEqual(bytesToHex(shared), vector.ws.shared, 'shared secret');
+    },
+  },
+  {
+    name: 'ML-KEM-768 client handshake (per connection)',
+    timed: true,
+    run: () => {
+      const vector = transportVectors.protocols.find((entry) => entry.protocol === 'ml-kem-768');
+      if (!vector) throw new Error('no ml-kem-768 vector');
+      const handshake = clientHandshake('ml-kem-768', hexToBytes(vector.server.publicKey));
+      expectEqual(handshake.clientMaterial.length, 1088, 'ciphertext length');
+    },
+  },
+  {
+    name: 'history X-Wing key and DEK unwrap vector',
+    timed: true,
+    run: () => {
+      const seed = hexToBytes(historyVectors.seed);
+      expectEqual(bytesToHex(historyRecipientKeyPairFromSeed(seed).publicKey), historyVectors.pk, 'recipient public key');
+      const key = unwrapHistoryKey(seed, decodeHistoryWrappedKey(historyVectors.wrap.json), hexToBytes(historyVectors.kid));
+      expectEqual(bytesToHex(key.dek), historyVectors.dek, 'DEK');
+      for (const entry of historyVectors.content) {
+        const opened = openHistoryContent(key, historyVectors.conversationId, entry.stream as HistoryContentStream, BigInt(entry.counter), hexToBytes(entry.ciphertext));
+        expectEqual(bytesToHex(opened), entry.plaintext, `content stream ${entry.stream}`);
+      }
+    },
+  },
+];
+
+export function runDiagnostics(): DiagnosticResult[] {
+  return checks.map((check) => {
+    const started = now();
+    try {
+      check.run();
+      return { name: check.name, ok: true, ...(check.timed ? { durationMs: Math.round(now() - started) } : {}) };
+    } catch (error) {
+      return { name: check.name, ok: false, detail: error instanceof Error ? error.message : String(error) };
+    }
+  });
+}

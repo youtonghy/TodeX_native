@@ -5,14 +5,29 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@todex/protocol/*": [
+        "../TodeX_protocol/src/*"
+      ],
+      "@noble/*": [
+        "./node_modules/@noble/*"
+      ],
+      "@todex/protocol-fixtures/*": [
+        "../TodeX_protocol/tests/fixtures/*"
       ]
-    }
+    },
+    "types": [
+      "jest"
+    ]
   },
   "include": [
     "**/*.ts",
     "**/*.tsx",
     ".expo/types/**/*.ts",
-    "expo-env.d.ts",
-    "nativewind-env.d.ts"
+    "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
   ]
 }

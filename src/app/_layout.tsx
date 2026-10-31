@@ -1,3 +1,7 @@
+// Must run before anything imports the protocol layer: its modules create
+// TextDecoders and read crypto at load time.
+import '../platform/polyfills';
+
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -5,155 +9,36 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import {
-  Saira_400Regular,
-  Saira_500Medium,
-  Saira_600SemiBold,
-  Saira_700Bold,
-} from '@expo-google-fonts/saira';
-import {
-  SNPro_400Regular,
-  SNPro_500Medium,
-  SNPro_600SemiBold,
-  SNPro_700Bold,
-} from '@expo-google-fonts/sn-pro';
-import {
-  SpaceGrotesk_400Regular,
-  SpaceGrotesk_500Medium,
-  SpaceGrotesk_600SemiBold,
-  SpaceGrotesk_700Bold,
-} from '@expo-google-fonts/space-grotesk';
-import '../layer-test/dump'; // TEMPORARY: layer-test harness, do not commit
-// Must be imported before any other i18n module so `Intl` is patched in time.
-import '../i18n/polyfills';
-
-import { I18nProvider } from '@lingui/react';
-import { Slot } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { HeroUINativeProvider } from 'heroui-native';
-import { useCallback } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import {
-  KeyboardAvoidingView,
-  KeyboardProvider,
-} from 'react-native-keyboard-controller';
-import { LayoutDirection } from 'uniwind';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import '../../global.css';
-import {
-  AppLocaleProvider,
-  useAppLocale,
-} from '../contexts/app-locale-context';
-import { AppThemeProvider } from '../contexts/app-theme-context';
-import { i18n } from '../i18n/i18n';
-import { TransText } from '../i18n/trans-text';
 
-SplashScreen.setOptions({
-  duration: 300,
-  fade: true,
-});
-
-/**
- * Component that wraps app content inside KeyboardProvider
- * Contains the contentWrapper and HeroUINativeProvider configuration
- */
-function AppContent() {
-  const { isRTL } = useAppLocale();
-
-  const contentWrapper = useCallback(
-    (children: React.ReactNode) => (
-      <KeyboardAvoidingView
-        pointerEvents="box-none"
-        behavior="padding"
-        keyboardVerticalOffset={12}
-        className="flex-1"
-      >
-        {children}
-      </KeyboardAvoidingView>
-    ),
-    []
-  );
-
-  return (
-    <AppThemeProvider>
-      <I18nProvider i18n={i18n} defaultComponent={TransText}>
-        {/*
-         * LayoutDirection provides the scoped direction context for uniwind
-         * `rtl:` variants. Its own `display: contents` wrapper is skipped by
-         * Yoga on RN 0.86, so the `direction` style that actually flips the
-         * layout must live on a real View below it.
-         */}
-        <LayoutDirection rtl={isRTL}>
-          <View
-            className="flex-1"
-            style={isRTL ? styles.directionRTL : styles.directionLTR}
-          >
-            <HeroUINativeProvider
-              config={{
-                textProps: {
-                  maxFontSizeMultiplier: 2,
-                },
-                toast: {
-                  contentWrapper,
-                },
-                devInfo: {
-                  stylingPrinciples: false,
-                },
-                isRTL,
-              }}
-            >
-              <Slot />
-            </HeroUINativeProvider>
-          </View>
-        </LayoutDirection>
-      </I18nProvider>
-    </AppThemeProvider>
-  );
-}
-
-export default function Layout() {
-  const fonts = useFonts({
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
-    SpaceGrotesk_400Regular,
-    SpaceGrotesk_500Medium,
-    SpaceGrotesk_600SemiBold,
-    SpaceGrotesk_700Bold,
-    Saira_400Regular,
-    Saira_500Medium,
-    Saira_600SemiBold,
-    Saira_700Bold,
-    SNPro_400Regular,
-    SNPro_500Medium,
-    SNPro_600SemiBold,
-    SNPro_700Bold,
   });
 
-  if (!fonts) {
-    return null;
-  }
+  if (!fontsLoaded) return null;
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
-        <AppLocaleProvider>
-          <AppContent />
-        </AppLocaleProvider>
+        <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 2 } }}>
+          <StatusBar style="auto" />
+          <Stack screenOptions={{ headerShown: false }} />
+        </HeroUINativeProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  directionLTR: {
-    direction: 'ltr',
-  },
-  directionRTL: {
-    direction: 'rtl',
-  },
+  root: { flex: 1 },
 });
