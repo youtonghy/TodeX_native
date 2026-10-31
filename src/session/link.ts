@@ -174,6 +174,8 @@ export class BackendLink implements LinkHandle {
     this.socket = null;
     socket?.close();
     this.commands.disconnect();
+    // The socket's own onClose ignores a superseded socket; listeners still learn it closed.
+    if (socket) this.events.onClose?.(this);
   }
 
   private sendFrame(text: string): boolean {

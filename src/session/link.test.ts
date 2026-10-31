@@ -60,9 +60,10 @@ function setup(options: { policy?: () => Promise<void> } = {}) {
     setTimeout: (callback, ms) => { timers.push({ callback, ms }); return timers.length; },
     clearTimeout: () => undefined,
   };
-  const events = { opened: 0, messages: [] as string[] };
+  const events = { opened: 0, closed: 0, messages: [] as string[] };
   const link = new BackendLink(profile, deps, {
     onOpen: () => { events.opened += 1; },
+    onClose: () => { events.closed += 1; },
     onMessage: (_link, message) => { events.messages.push(message.type); },
   });
   const tick = async () => { for (let index = 0; index < 10; index += 1) await Promise.resolve(); };
@@ -143,12 +144,13 @@ test('a policy refusal that needs pairing does not retry; server errors reject t
   await failing.catch((error: unknown) => expect(error).toBeInstanceOf(ProtocolCommandError));
 });
 
-test('stop closes the socket and cancels reconnects', async () => {
-  const { link, sockets, timers, tick } = setup();
+test('stop closes the socket, tells listeners, and cancels reconnects', async () => {
+  const { link, sockets, timers, tick, events } = setup();
   link.start();
   await tick();
   link.stop();
   expect(sockets[0].closed).toBe(true);
+  expect(events.closed).toBe(1);
   expect(link.status.get().phase).toBe('idle');
   sockets[0].drop();
   expect(timers).toHaveLength(0);
