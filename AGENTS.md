@@ -1,76 +1,75 @@
-# Working in this repository
+# Agent Instructions
 
-This is the standalone showcase app for [HeroUI Native](https://github.com/heroui-inc/heroui-native).
-It is not the original: `src/` and `themes/` are mirrored from the `example/` app inside the
-library repository, and this copy exists so the app can be built and shipped against the
-**published npm package** rather than the library source.
+This repository is the TodeX native mobile client: an Expo app (Expo SDK 58, React Native 0.88, New Architecture) built with HeroUI Native (`heroui-native`) and HeroUI Native Pro (`heroui-native-pro`), styled through Uniwind (Tailwind CSS v4 for React Native). It was bootstrapped from [heroui-native-example](https://github.com/heroui-inc/heroui-native-example); see "Inherited example app" below for what that still implies.
 
-That distinction drives everything below.
+## Goal and execution
 
-## What is mirrored and what is owned here
+- Complete the requested outcome within scope. Infer routine details from the repository and conversation; preserve unrelated behavior. Define success by the requested behavior, constraints, and verification evidence.
+- Treat action requests (for example, “can you…”, “I want to…”, or “help me…”) as instructions to do the work. Continue through implementation, appropriate verification, and delivery; a plan or capability acknowledgement is not completion.
+- Before starting a task that spans modules or repositories, changes product behavior, public interfaces/APIs (including the backend's `docs/API.md`), or data schemas/migrations, touches security, authentication, or permissions, or carries compatibility or deployment risk, invoke the `plan-gate` skill: investigate read-only, present its full plan, and wait for the user to approve or amend it before implementing. For these gated tasks, the approved plan is the reviewable result and authorization covers investigation and planning until approval. Simple, localized, low-risk changes proceed directly without the gate.
+- Proceed with routine, reversible work already authorized by the task. Ask only for missing decisions that materially change the outcome and cannot be inferred, or for authorization not already provided. Prepare a concrete, reviewable result before requesting final approval; continue independent work while waiting. Silence is not approval.
+- Carry forward prior authorization, constraints, and completed work. Apply follow-up corrections to the active task; answer side questions and then resume unless the user cancels or replaces it.
 
-`src/` and `themes/` are mirrored verbatim from upstream by
-`scripts/sync-upstream-example.mjs` on every release. Anything you change there is reverted
-by the next sync. Fix upstream instead.
+## Instruction handling
 
-Everything else belongs to this repository and deliberately diverges from upstream:
+- Follow system and developer instructions first, then explicit user instructions, then applicable repository and skill guidance. Read instructions governing the changed paths and load relevant skills; resolve stale or conflicting guidance against that priority.
+- Apart from the `plan-gate` rule above, do not turn routine choices or hypothetical risks into approval gates. If a file or skill causes a pause or departure from the user's intent, link the exact file (for a skill, its `SKILL.md`), quote the rule, and explain its applicability. Distinguish the requirement from your interpretation.
+- When editing prompts or guidance, remove redundant or conflicting rules. Define outcomes, constraints, evidence, and completion criteria; prescribe a sequence only when order matters.
 
-| File | Why it differs |
-| --- | --- |
-| `package.json` | Depends on `heroui-native` from npm; upstream resolves it through a babel alias. Also carries extra dependencies this app needs on its own. |
-| `global.css` | Imports `heroui-native/styles`; upstream imports the library's local `src/styles/index.css`. |
-| `babel.config.js` | No module-resolver aliases; upstream aliases the package name to the library source. |
-| `metro.config.js` | No monorepo workspace resolution, and writes uniwind types to `src/uniwind-types.d.ts`. |
-| `tsconfig.json` | Extends `expo/tsconfig.base`; upstream extends the monorepo root config. |
-| `app.json` | This app's own identity, icons, EAS project and OTA update configuration. |
-| `eslint.config.js`, `README.md` | Only exist here. |
+## Communication
 
-`scripts/sync-manifest.json` encodes these rules. The sync compares the protected files
-against upstream and reports differences, but never writes them.
+- Use the user's language unless requested otherwise. Lead with the result or intended action; use plain language, active voice, and technical detail appropriate to the reader.
+- Prefer concise paragraphs. Use lists for parallel or sequential information; avoid filler, canned conclusions, invented jargon, and contrastive phrases that introduce an unrequested alternative.
+- Start tool-based work with a brief update. During sustained work, report meaningful findings and next steps. Make the final response self-contained: changes, validation, and blockers; distinguish completed work, proposals, and unrun checks.
 
-## Do not fix lint or type findings in mirrored code
+## Tools, delegation, and verification
 
-`npm run lint` and `tsc --noEmit` both report pre-existing findings in `src/`. They come from
-upstream, where that code is checked under a different configuration, and they are not
-actionable here:
+- Use `rg` for repository searches. Batch independent searches and reads; sequence dependent operations and conflicting writes. Ground decisions in observed repository and tool results.
+- Delegate bounded, independent subtasks when supported by the active harness and parallel work improves speed or quality. Specify scope, file ownership, and expected evidence; review and integrate results. Handle small, tightly coupled edits locally. Keep inter-agent messages readable.
+- Reuse repository patterns and inspect the final diff for unintended changes. For documentation-only edits, check content, links, and `git diff --check`.
+- The check that matters is `npm run verify`: it runs `expo export --platform all`, bundling for iOS, Android and web, which catches missing exports, bad `exports` maps and unshipped files in the published HeroUI packages. Also run `npx expo install --check` after any dependency change. `npm run lint` and `npx tsc --noEmit` report pre-existing findings in the inherited `src/`; they are not release gates.
+- Add tests for meaningful behavior or regression risks. Avoid tests that merely mirror a low-impact edit. Once required checks pass, broaden or repeat them only for new changes, failures, or unresolved concerns; then deliver.
+- If blocked, try an available fallback within scope and finish independent work. Report the specific blocker, checks not run, and smallest next step. Never present an attempted tool call or a planned check as successful execution.
 
-- fixing them is reverted by the next sync;
-- some only appear here at all because this app enables `typedRoutes` while the upstream
-  example does not.
+## Expo and React Native
 
-Neither is part of the automated release check for that reason. If you find something
-genuinely broken in mirrored code, report it so it can be fixed upstream.
+- The package manager is npm (`package-lock.json`). Add or upgrade native and Expo modules with `npx expo install <pkg>` so versions match the SDK; never hand-edit them to versions `expo install --check` rejects. Plain JS libraries may use `npm install`.
+- The app runs on the New Architecture with Reanimated 4 and `react-native-worklets`; keep `babel.config.js` and `metro.config.js` (uniwind types go to `src/uniwind-types.d.ts`) consistent with that.
+- Expo Go only runs the app when its version matches the project's Expo SDK. Modules Expo Go does not ship (for example Skia used by Pro charts) need a development build (`npx expo run:android` / `run:ios` or EAS).
 
-## The check that matters
+## Frontend UI (HeroUI Native + Pro)
 
-```bash
-npm run verify
-```
+- All user-facing UI uses HeroUI Native components (`heroui-native`) and, where the OSS set lacks a component, HeroUI Native Pro (`heroui-native-pro`: date pickers, charts, steppers, number fields, and so on). Prefer them and the theme's semantic tokens (`bg-background`, `text-foreground`, `bg-accent`, …) over hand-built lookalikes or raw palette colors.
+- Every time you build or change UI, invoke the `heroui-native` skill (and `heroui-native-pro` for Pro components) and query the HeroUI Native MCP server (`get_component_docs`, `get_docs`, `get_theme_variables`) before writing code. Do not rely on memory of the compound component APIs. Use `onPress`, never `onClick`.
+- `global.css` (project root) imports `heroui-native/styles` and `heroui-native-pro/styles` and declares `@source` for both packages' `lib/`; keep both pairs when editing it. The app root must stay wrapped in `HeroUINativeProvider`.
+- `heroui-native-pro` is a licensed package: its postinstall downloads the real build into `node_modules` using the HeroUI Pro login (`npx heroui-pro login`) or the `HEROUI_AUTH_TOKEN` environment variable in CI/EAS. Never commit, log, echo, or hard-code a HeroUI Pro token or setup code, and never paste one into commands, files, MCP tool arguments, or messages. If neither a login nor `HEROUI_AUTH_TOKEN` is available, stop before reinstalling Pro and report it.
+- Pro peers are declared in `package.json` (`react-native-skia` is Skia's unscoped package, `react-native-pager-view`, `react-native-reanimated-dnd`, `@internationalized/*`, `d3-*`, …); keep them when pruning dependencies.
 
-This runs `expo export --platform all`, bundling for iOS, Android and web. It is the one
-thing this repository verifies that the library's CI cannot: upstream bundles its example
-against the library *source*, so a packaging problem in the published build (a missing
-export, a bad `exports` map, an unshipped file) shows up only here.
+## Inherited example app
 
-## Upgrading to a new library release
+- `src/` and `themes/` are still the HeroUI Native showcase. `scripts/sync-upstream-example.mjs` (`npm run sync:upstream`) and `.github/workflows/sync-heroui-native.yml` mirror them verbatim from upstream and would overwrite TodeX code placed there. Before TodeX screens land in `src/`, disable or remove that sync and its manifest (`scripts/sync-manifest.json`); until then, do not fix lint or type findings in mirrored code.
+- TypeScript is strict. Do not use `any`, non-null assertions, or casts through `unknown`. Match the surrounding style; scripts in `scripts/` use JSDoc-annotated ESM.
 
-This is automated by `.github/workflows/sync-heroui-native.yml`, which the library's release
-workflow triggers. See `.github/agent/sync-task.md` for the exact contract the automation
-follows. To do it by hand, or to debug the automation:
+## Sibling repositories (cross-repo access)
 
-```bash
-git clone --branch v1.0.8 --depth 1 https://github.com/heroui-inc/heroui-native .upstream
-npm run sync:upstream -- --version 1.0.8 --upstream-path .upstream --dry-run  # preview
-npm run sync:upstream -- --version 1.0.8 --upstream-path .upstream           # apply
-npm install
-npm run verify
-```
+TodeX lives in sibling checkouts under the same parent directory:
 
-The sync writes a report to `.sync/report.md` covering mirrored file changes, dependency
-changes, protected-file drift, and any warnings. `.upstream/` and `.sync/` are git-ignored.
+- `../TodeX_backend` — Rust backend/API server `todex-agentd` (`docs/API.md` holds the API contract)
+- `../TodeX_protocol` — shared TypeScript protocol layer (`@todex/protocol`); it must stay free of `react-native`/`expo-*` imports, so platform code (for example NetInfo) belongs in this app
+- `../TodeX_desktop` — Electron desktop client; reference for screens, session logic and product behavior
+- `../TodeX_web` — Web client; mirrors the desktop renderer
+- `../TodeX_container` — Docker image (`todex-agentd` + agent CLIs) that the clients pair with; its pairing, config-sync and path-mapping flows are described in its `docs/PLAN.md`
 
-## Conventions
+When a task requires it — aligning client calls with the backend API contract, consuming the shared protocol layer, matching desktop/web behavior, or a change that explicitly spans repos — read and edit those sibling repositories directly at their paths, even though they sit outside this repository. Follow each repo's own `AGENTS.md` while working inside it. Commit and push in each repository separately per its Git delivery rules; never mix another repo's changes into this repository's commits.
 
-- TypeScript is strict. Do not use `any`, non-null assertions, or casts through `unknown`.
-- Match the surrounding style of whichever area you are in. Mirrored code follows upstream's
-  conventions; scripts in `scripts/` use JSDoc-annotated ESM.
+## Git delivery
+
+- Before starting each task, sync with the remote so the work is based on the latest code: `git fetch`, then fast-forward the current branch to its upstream (`git pull --ff-only`), and create any task worktree from the updated branch. If the fast-forward is blocked (diverged history, or uncommitted changes in the same files), do not stash, reset, or rebase the user's work; base the task on the fetched upstream instead (for example, a worktree from `origin/<branch>`) and mention it in the final response.
+- Do every complex task — anything beyond a parameter change or a few localized lines — in a dedicated Git worktree on its own branch, not in the main checkout, which may hold the user's uncommitted work. Install dependencies inside the worktree (`npm install`, which needs the HeroUI Pro login for `heroui-native-pro`) before running checks.
+- Hand the result back locally: bring the branch into the main checkout (fast-forward or cherry-pick) without modifying the user's uncommitted changes, rerun the relevant checks there, then remove the worktree and its branch.
+- After completing each task, create one or more Git commits for the changes made in that task.
+- Group commits by change category or repository responsibility when the task includes unrelated changes.
+- Run the relevant validation commands before committing whenever practical, and mention any validation that could not be run.
+- Push the created commits to the current branch's upstream remote after committing. While `origin` still points at `heroui-inc/heroui-native-example`, do not push there; commit locally and report that a TodeX remote is needed.
+- If committing or pushing is blocked, report the blocker explicitly and leave the working tree status clear in the final response.
+- Do not include unrelated local changes in a task commit. Preserve user changes unless the user explicitly asks to modify or discard them.
