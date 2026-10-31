@@ -98,7 +98,8 @@ export class ConversationList {
   readonly byBackend: Store<Record<string, BackendConversations>> = createStore<Record<string, BackendConversations>>({});
   readonly pins: Store<string[]> = createStore<string[]>([]);
   readonly seen: Store<Record<string, number>> = createStore<Record<string, number>>({});
-  private readonly titles = new Map<string, string | null>();
+  /** Decrypted titles with the ciphertext they came from: a new ciphertext (renamed elsewhere) decrypts again. */
+  private readonly titles = new Map<string, { ct: string; title: string | null }>();
   private readonly timers = new Map<string, ReturnType<typeof setInterval>>();
   private readonly inflight = new Map<string, Promise<void>>();
 
@@ -133,7 +134,7 @@ export class ConversationList {
     });
     const stopUnlock = this.history.onUnlocked((backendId) => {
       // Titles that were locked may open now.
-      for (const key of [...this.titles.keys()]) if (key.startsWith(`${backendId}:`) && this.titles.get(key) === null) this.titles.delete(key);
+      for (const [key, entry] of [...this.titles]) if (key.startsWith(`${backendId}:`) && entry.title === null) this.titles.delete(key);
       void this.refresh(backendId);
     });
     return () => {
@@ -184,7 +185,8 @@ export class ConversationList {
 
   /** Remembers a title the user just set (the backend stores it encrypted). */
   rememberTitle(backendId: string, conversationId: string, title: string): void {
-    this.titles.set(conversationKey(backendId, conversationId), title);
+    const ct = this.find(backendId, conversationId)?.manifest.titleEnc?.ct ?? '';
+    this.titles.set(conversationKey(backendId, conversationId), { ct, title });
     this.patch(backendId, (data) => ({
       ...data,
       conversations: data.conversations.map((entry) => (entry.id === conversationId ? { ...entry, title } : entry)),
@@ -242,11 +244,12 @@ export class ConversationList {
       ? manifest.workspaceId
       : NONE_WORKSPACE_ID;
     const cached = this.titles.get(conversationKey(backendId, manifest.id));
+    const fresh = cached && manifest.titleEnc && cached.ct === manifest.titleEnc.ct ? cached.title : undefined;
     return {
       backendId,
       id: manifest.id,
       workspaceId,
-      title: manifest.titleEnc ? (cached === undefined ? null : cached) : manifest.title ?? '',
+      title: manifest.titleEnc ? (fresh === undefined ? null : fresh) : manifest.title ?? '',
       provider: manifest.provider,
       status: statusOf(manifest.status),
       lastSequence: manifest.lastSequence,
@@ -259,7 +262,8 @@ export class ConversationList {
   }
 
   private async decryptTitles(backendId: string, items: ConversationItem[]): Promise<void> {
-    const pending = items.filter((item) => item.manifest.titleEnc && !this.titles.has(conversationKey(backendId, item.id)));
+    const pending = items.filter((item) => item.manifest.titleEnc
+      && this.titles.get(conversationKey(backendId, item.id))?.ct !== item.manifest.titleEnc.ct);
     if (!pending.length) return;
     const decryptor = await this.history.decryptor(backendId);
     const queue = [...pending];
@@ -272,7 +276,7 @@ export class ConversationList {
           // Stays locked; an unlock or the next refresh tries again.
         }
         const key = conversationKey(backendId, item.id);
-        if (title !== null) this.titles.set(key, title);
+        if (title !== null) this.titles.set(key, { ct: item.manifest.titleEnc?.ct ?? '', title });
         const id = item.id;
         this.patch(backendId, (data) => ({
           ...data,

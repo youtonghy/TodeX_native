@@ -83,3 +83,15 @@ test('pins come first; live events move the status; read positions drive the unr
   list.markSeen('b1', 'p', 9);
   expect(list.seen.get()['b1:p']).toBeUndefined();
 });
+
+test('a title renamed elsewhere (new ciphertext) is decrypted again', async () => {
+  const conversations = [manifest('enc', { title: undefined, titleEnc: { kid: 'k', ct: 'one' } })];
+  const { list, decryptor } = setup(conversations);
+  await list.refresh('b1');
+  expect(decryptor.decryptTitle).toHaveBeenCalledTimes(1);
+  await list.refresh('b1');
+  expect(decryptor.decryptTitle).toHaveBeenCalledTimes(1);
+  conversations[0] = manifest('enc', { title: undefined, titleEnc: { kid: 'k2', ct: 'two' } });
+  await list.refresh('b1');
+  expect(decryptor.decryptTitle).toHaveBeenCalledTimes(2);
+});
