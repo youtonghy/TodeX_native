@@ -26,6 +26,9 @@ export function createStore<T>(initial: T): Store<T> {
 }
 
 /** Subscribes a component to `store`; `select` must return a stable value for unchanged state. */
-export function useStore<T, S = T>(store: Store<T>, select: (state: T) => S = (state) => state as unknown as S): S {
-  return useSyncExternalStore(store.subscribe, () => select(store.get()), () => select(store.get()));
+export function useStore<T>(store: Store<T>): T;
+export function useStore<T, S>(store: Store<T>, select: (state: T) => S): S;
+export function useStore<T, S>(store: Store<T>, select?: (state: T) => S): T | S {
+  const read = () => (select ? select(store.get()) : store.get());
+  return useSyncExternalStore(store.subscribe, read, read);
 }

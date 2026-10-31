@@ -1,0 +1,80 @@
+import type { ProviderDescriptor, V2ApiClient } from '@todex/protocol/v2';
+import { t } from '../i18n';
+import { ProtocolCommandError } from './commands';
+import type { ConversationItem, ConversationList } from './conversations';
+import type { LinkHandle } from './link';
+
+/** What the actions use of a backend's link. */
+export type ActionLinks = {
+  link: (id: string) => (Pick<LinkHandle, 'request'> & { api: () => Pick<V2ApiClient, 'updateConversation' | 'deleteConversation'> | null }) | undefined;
+};
+
+/** What the actions menu offers for a conversation. */
+export function availableActions(item: ConversationItem, providers: readonly ProviderDescriptor[]) {
+  const capabilities = providers.find((provider) => provider.id === item.provider)?.capabilities;
+  return {
+    rename: !item.legacyPlaintext,
+    // Private conversations cannot be forked; the agent must declare it.
+    fork: !item.legacyPlaintext && !item.ephemeral && (capabilities?.controlActions ?? []).includes('fork'),
+    pin: !item.ephemeral,
+    delete: true,
+  };
+}
+
+/** Rename, delete and fork through the backend, keeping the list in step (the desktop's sidebar menu). */
+export class ConversationActions {
+  constructor(
+    private readonly links: ActionLinks,
+    private readonly list: Pick<ConversationList, 'upsert' | 'remove' | 'rememberTitle' | 'refresh' | 'togglePin'>,
+  ) {}
+
+  async rename(item: ConversationItem, title: string): Promise<void> {
+    const api = this.links.link(item.backendId)?.api();
+    if (!api) throw new Error(t('history.notConnected'));
+    const trimmed = title.trim();
+    try {
+      const manifest = await api.updateConversation(item.id, { title: trimmed });
+      this.list.upsert(item.backendId, manifest);
+      // The backend stores the title encrypted; keep the plaintext we just set.
+      this.list.rememberTitle(item.backendId, item.id, trimmed);
+    } catch (error) {
+      throw new Error(error instanceof Error && error.message ? error.message : t('sess.renameFailed'));
+    }
+  }
+
+  async delete(item: ConversationItem): Promise<void> {
+    if (item.status === 'running' || item.status === 'waiting_permission') throw new Error(t('sidebar.deleteRunning'));
+    const api = this.links.link(item.backendId)?.api();
+    if (!api) throw new Error(t('history.notConnected'));
+    try {
+      await api.deleteConversation(item.id);
+    } catch (error) {
+      throw new Error(error instanceof Error && /CONFLICT/.test(error.message) ? t('sidebar.deleteRunning') : t('sidebar.deleteFailed'));
+    }
+    this.list.remove(item.backendId, item.id);
+  }
+
+  /** Forks the conversation; resolves the new conversation's id. */
+  async fork(item: ConversationItem): Promise<string> {
+    const link = this.links.link(item.backendId);
+    if (!link) throw new Error(t('history.notConnected'));
+    if (item.status === 'running' || item.status === 'waiting_permission') throw new Error(t('sess.forkBusy'));
+    let result: Record<string, unknown>;
+    try {
+      result = await link.request('conversation.fork', {
+        conversationId: item.id,
+        ...(item.title ? { title: t('sess.forkTitle', { title: item.title }) } : {}),
+      }, 30_000);
+    } catch (error) {
+      throw new Error(error instanceof ProtocolCommandError ? error.message : t('sess.forkFailed'));
+    }
+    const id = typeof result.conversationId === 'string' ? result.conversationId : '';
+    await this.list.refresh(item.backendId);
+    if (!id) throw new Error(t('sess.forkNoId'));
+    return id;
+  }
+
+  togglePin(item: ConversationItem): void {
+    this.list.togglePin(item.backendId, item.id);
+  }
+}

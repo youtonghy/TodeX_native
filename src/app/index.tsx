@@ -4,6 +4,7 @@ import { FAB } from 'heroui-native-pro/fab';
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { ConnectionChip } from '../components/backends/connection-chip';
+import { ConversationActionsSheet } from '../components/conversations/conversation-actions';
 import { WorkspaceSection } from '../components/conversations/workspace-section';
 import { RecoveryNotices } from '../components/history/recovery-notices';
 import { Icon } from '../components/icon';
@@ -19,12 +20,13 @@ import { useLinkStatus } from '../session/useLinks';
 const matches = (item: ConversationItem, query: string) => (item.title ?? '').toLowerCase().includes(query);
 
 /** One backend's workspaces with their conversations. */
-function BackendConversations({ profile, showHeader, query, pins, seen }: {
+function BackendConversations({ profile, showHeader, query, pins, seen, onActions }: {
   profile: BackendProfile;
   showHeader: boolean;
   query: string;
   pins: ReadonlySet<string>;
   seen: Record<string, number>;
+  onActions: (item: ConversationItem) => void;
 }) {
   const t = useT();
   const data = useBackendConversations(profile.id);
@@ -49,7 +51,7 @@ function BackendConversations({ profile, showHeader, query, pins, seen }: {
       ) : null}
       {data.loading && !data.loadedAt ? <Spinner size="sm" /> : null}
       {sections.map(({ workspace, conversations }) => (
-        <WorkspaceSection key={workspace.id} workspace={workspace} conversations={conversations} pins={pins} seen={seen} onOpen={open} />
+        <WorkspaceSection key={workspace.id} workspace={workspace} conversations={conversations} pins={pins} seen={seen} onOpen={open} onLongPress={onActions} />
       ))}
       {data.loadedAt && !sections.length ? (
         <Description>{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Description>
@@ -67,6 +69,7 @@ export default function HomeScreen() {
   const pinSet = useMemo(() => new Set(pins), [pins]);
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [actionsFor, setActionsFor] = useState<ConversationItem | null>(null);
   if (!profiles.length) return <Redirect href="/welcome" />;
 
   const refresh = async () => {
@@ -110,12 +113,14 @@ export default function HomeScreen() {
             query={query.trim().toLowerCase()}
             pins={pinSet}
             seen={seen}
+            onActions={setActionsFor}
           />
         ))}
         {__DEV__ ? (
           <Button variant="ghost" onPress={() => router.push('/dev/diagnostics')}>{t('diagnostics.title')}</Button>
         ) : null}
       </ScrollView>
+      <ConversationActionsSheet item={actionsFor} onClose={() => setActionsFor(null)} />
       <FAB className="absolute bottom-8 right-6">
         <FAB.Trigger accessibilityLabel={t('sidebar.newConversation')}>
           <Icon name="add" size={26} className="text-accent-foreground" />

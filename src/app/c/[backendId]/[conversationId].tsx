@@ -1,12 +1,14 @@
 import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { Alert, CloseButton, Spinner, Typography } from 'heroui-native';
+import { Alert, Button, CloseButton, Spinner, Typography } from 'heroui-native';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Composer } from '../../../components/chat/composer';
+import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
+import { Icon } from '../../../components/icon';
 import { ModelSheet } from '../../../components/chat/model-sheet';
 import { PermissionCard } from '../../../components/chat/permission-card';
 import { TimelineItem } from '../../../components/chat/timeline-item';
@@ -43,6 +45,8 @@ function Chat({ backendId, target, title, provider, workspacePath }: {
   const state = useStore(session.state);
   const [text, setText] = useState('');
   const [pickingModel, setPickingModel] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const listItem = useStore(conversationList.byBackend, (all) => all[backendId]?.conversations.find((entry) => entry.id === state.conversationId));
   useStore(modelCatalog.live);
   const remembered = useStore(modelCatalog.prefs, (prefs) => prefs[`${backendId}:${provider}`]);
   const models = modelCatalog.models(backendId, provider);
@@ -78,7 +82,16 @@ function Chat({ backendId, target, title, provider, workspacePath }: {
 
   return (
     <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
-      <Stack.Screen options={{ title }} />
+      <Stack.Screen
+        options={{
+          title: listItem?.title || title,
+          headerRight: listItem ? () => (
+            <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
+              <Icon name="ellipsis-horizontal" size={20} className="text-foreground" />
+            </Button>
+          ) : undefined,
+        }}
+      />
       <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={90}>
         {state.opening && !items.length ? (
           <View className="flex-1 items-center justify-center"><Spinner /></View>
@@ -138,6 +151,7 @@ function Chat({ backendId, target, title, provider, workspacePath }: {
           />
         ) : null}
       </KeyboardAvoidingView>
+      <ConversationActionsSheet item={menuOpen ? listItem ?? null : null} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} />
       <ModelSheet
         isOpen={pickingModel}
         onOpenChange={setPickingModel}
