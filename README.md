@@ -15,7 +15,7 @@ parent/
 `heroui-native-pro` is licensed: sign in once with `npx heroui-pro login` (or set `HEROUI_AUTH_TOKEN`) before installing.
 
 ```bash
-npm install
+pnpm install
 npx expo start
 ```
 
@@ -24,10 +24,10 @@ Open the app in Expo Go (its version must match Expo SDK 58) or a development bu
 ## Checks
 
 ```bash
-npm test            # Jest (session logic, protocol vectors under Node)
-npm run typecheck
-npm run lint
-npm run verify      # bundles iOS, Android and web
+pnpm test           # Jest (session logic, protocol vectors under Node)
+pnpm typecheck
+pnpm lint
+pnpm verify         # bundles iOS, Android and web
 ```
 
 In development builds, the home screen links to **Runtime diagnostics**, which runs the same protocol checks on the device's Hermes engine.
