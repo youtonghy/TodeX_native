@@ -34,6 +34,7 @@ This repository is the TodeX native mobile client: an Expo app (Expo SDK 58, Rea
 ## Expo and React Native
 
 - The package manager is npm (`package-lock.json`). Add or upgrade native and Expo modules with `npx expo install <pkg>` so versions match the SDK; never hand-edit them to versions `expo install --check` rejects. Plain JS libraries may use `npm install`.
+- `package.json` `overrides` patch vulnerable transitive dependencies (`glob`, `minimatch` 10.x, `brace-expansion` 1.x, `figlet` under the `heroui-pro` CLI). Keep them until the parents ship fixed ranges, and run `npm audit` after dependency changes. The remaining moderate `minimatch@3` advisories come from ESLint plugins (`eslint-plugin-import`, `eslint-plugin-react`, `@eslint/eslintrc`) that call APIs minimatch 11 removed; they are dev-only lint tooling with repository-controlled patterns, so do not force-override them.
 - The app runs on the New Architecture with Reanimated 4 and `react-native-worklets`; keep `babel.config.js` and `metro.config.js` (uniwind types go to `src/uniwind-types.d.ts`) consistent with that.
 - Expo Go only runs the app when its version matches the project's Expo SDK. Modules Expo Go does not ship (for example Skia used by Pro charts) need a development build (`npx expo run:android` / `run:ios` or EAS).
 
@@ -70,6 +71,6 @@ When a task requires it — aligning client calls with the backend API contract,
 - After completing each task, create one or more Git commits for the changes made in that task.
 - Group commits by change category or repository responsibility when the task includes unrelated changes.
 - Run the relevant validation commands before committing whenever practical, and mention any validation that could not be run.
-- Push the created commits to the current branch's upstream remote after committing. While `origin` still points at `heroui-inc/heroui-native-example`, do not push there; commit locally and report that a TodeX remote is needed.
+- Push the created commits to the current branch's upstream remote (`origin`, `git@github.com:youtonghy/TodeX_native.git`) after committing. The `heroui` remote is the original `heroui-inc/heroui-native-example`; fetch from it for reference only and never push to it.
 - If committing or pushing is blocked, report the blocker explicitly and leave the working tree status clear in the final response.
 - Do not include unrelated local changes in a task commit. Preserve user changes unless the user explicitly asks to modify or discard them.
