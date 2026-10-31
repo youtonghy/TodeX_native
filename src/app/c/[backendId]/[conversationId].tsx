@@ -22,6 +22,7 @@ import { resolveChoice, type ModelChoice } from '../../../session/models';
 import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
 import { useBackendConversations } from '../../../session/useConversations';
+import { useLinkStatus } from '../../../session/useLinks';
 
 const NEW = 'new';
 
@@ -37,12 +38,14 @@ function Chat({ backendId, target, title, provider, workspacePath }: {
   const [session] = useState(() => new ChatSession(backendId, target, {
     links,
     decryptor: (id) => historyKeys.decryptor(id),
+    onUnlocked: (listener) => historyKeys.onUnlocked(listener),
     onCreated: (id, manifest) => {
       conversationList.upsert(id, manifest);
       router.setParams({ conversationId: manifest.id });
     },
   }));
   const state = useStore(session.state);
+  const link = useLinkStatus(backendId);
   const [text, setText] = useState('');
   const [pickingModel, setPickingModel] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -94,7 +97,10 @@ function Chat({ backendId, target, title, provider, workspacePath }: {
       />
       <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={90}>
         {state.opening && !items.length ? (
-          <View className="flex-1 items-center justify-center"><Spinner /></View>
+          <View className="flex-1 items-center justify-center gap-3">
+            <Spinner />
+            {link.phase !== 'open' ? <Typography.Paragraph color="muted">{t('conversations.notConnected')}</Typography.Paragraph> : null}
+          </View>
         ) : (
           <FlatList
             inverted

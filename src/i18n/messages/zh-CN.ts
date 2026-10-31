@@ -240,6 +240,7 @@ export const zhCN: Messages = {
   'runStatus.allowOnce': '允许本次',
   'runStatus.cwd': '目录',
   'ap.reasoningEffort': '推理强度',
+  'rec.gapError': '对话记录存在缺口，恢复未完成。请重新连接后核对记录。',
   'chat.placeholder': '消息',
   'chat.send': '发送',
   'chat.permissionElsewhere': '请在其他 TodeX 客户端上回答此请求。',

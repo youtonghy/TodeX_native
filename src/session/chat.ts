@@ -41,6 +41,8 @@ export type ChatDeps = {
   decryptor: (backendId: string) => Promise<Pick<HistoryDecryptor, 'decryptPage' | 'decryptEvents'>>;
   /** The backend created the draft's conversation. */
   onCreated: (backendId: string, manifest: ConversationManifest) => void;
+  /** New history keys arrived for a backend (rows that were locked may open). */
+  onUnlocked?: (listener: (backendId: string, conversationIds?: readonly string[]) => void) => () => void;
 };
 
 export type SendOptions = { model?: string; reasoningEffort?: string };
@@ -74,6 +76,9 @@ export class ChatSession {
   private buffered: ConversationEvent[] = [];
   private filling = false;
   private closed = false;
+  private opened = false;
+  /** Applied sequence a forward fill could not get past (a hole in the journal); not refetched until it moves. */
+  private stalledAt = -1;
   private stopListening: () => void = () => undefined;
 
   constructor(
@@ -102,25 +107,61 @@ export class ChatSession {
   }
 
   open(): void {
-    this.stopListening = this.deps.links.listen({
+    this.closed = false;
+    const stopLinks = this.deps.links.listen({
       onOpen: (link) => {
-        // Server subscriptions are per socket: subscribe again where we stopped.
-        if (link.id === this.backendId && this.conversationId && this.state.get().runtime) void this.subscribe();
+        if (link.id !== this.backendId || !this.conversationId) return;
+        // Opened before the link was up: open now. Otherwise server
+        // subscriptions are per socket: subscribe again where we stopped.
+        if (!this.opened && this.target.kind === 'conversation') void this.openTail(this.target);
+        else if (this.state.get().runtime) void this.subscribe();
       },
       onMessage: (link, message, raw) => {
-        if (link.id !== this.backendId || message.type !== 'conversation.event') return;
+        if (link.id !== this.backendId) return;
         const payload = message.payload ?? {};
+        // The backend ended this conversation's subscription (a failed replay,
+        // the conversation went away): say so and subscribe once more.
+        if (message.type === 'server.error' && !message.id && payload.conversationId === this.conversationId) {
+          this.patch({ error: typeof payload.message === 'string' && payload.message ? payload.message : t('rec.gapError') });
+          this.enqueue(() => this.subscribe());
+          return;
+        }
+        if (message.type !== 'conversation.event') return;
         const event = normalizeConversationEvent(payload);
         if (!event || event.conversationId !== this.conversationId) return;
         this.enqueue(async () => {
-          const decryptor = await this.deps.decryptor(this.backendId);
-          const [decrypted] = await decryptor.decryptEvents([payload], { frames: parseFrames(raw.frames), detail: 'full', conversationId: event.conversationId });
-          const normalized = normalizeConversationEvent(decrypted);
-          if (normalized) this.ingest([normalized]);
+          try {
+            const decryptor = await this.deps.decryptor(this.backendId);
+            const [decrypted] = await decryptor.decryptEvents([payload], { frames: parseFrames(raw.frames), detail: 'full', conversationId: event.conversationId });
+            const normalized = normalizeConversationEvent(decrypted);
+            if (normalized) this.ingest([normalized]);
+          } catch {
+            // The event could not be opened now (keys unreachable): fetch it
+            // again from the journal instead of losing it.
+            await this.fillForward();
+          }
         });
       },
     });
+    const stopUnlock = this.deps.onUnlocked?.((backendId, conversationIds) => {
+      if (backendId !== this.backendId || !this.conversationId) return;
+      if (conversationIds && !conversationIds.includes(this.conversationId)) return;
+      this.enqueue(() => this.reload());
+    }) ?? (() => undefined);
+    this.stopListening = () => {
+      stopLinks();
+      stopUnlock();
+    };
     if (this.target.kind === 'conversation') void this.openTail(this.target);
+  }
+
+  /** Reprojects the loaded window (new keys may open rows that were locked). */
+  private async reload(): Promise<void> {
+    const runtime = this.state.get().runtime;
+    if (!runtime || this.target.kind !== 'conversation') return;
+    this.buffered = [];
+    this.stalledAt = -1;
+    await this.openTail({ ...this.target, lastSequence: Math.max(runtime.appliedSequence, runtime.highWaterSequence) });
   }
 
   close(): void {
@@ -217,10 +258,9 @@ export class ChatSession {
 
   private async openTail(target: Extract<ChatTarget, { kind: 'conversation' }>): Promise<void> {
     const api = this.link?.api();
-    if (!api) {
-      this.patch({ opening: false, error: t('history.notConnected') });
-      return;
-    }
+    // Not connected yet: the link's onOpen opens it.
+    if (!api) return;
+    this.opened = true;
     try {
       if (target.lastSequence > 0) {
         const page = await this.decryptedPage(api.replayEventsBefore(target.conversationId, target.lastSequence, HISTORY_PAGE, 'full'));
@@ -283,7 +323,9 @@ export class ChatSession {
     }
     const update = applyConversationRuntimeEvents(runtime, events);
     if (update.state !== runtime) this.patch({ runtime: update.state });
-    if (update.missingSequences.length && !this.filling) this.enqueue(() => this.fillForward());
+    if (update.missingSequences.length && !this.filling && update.state.appliedSequence !== this.stalledAt) {
+      this.enqueue(() => this.fillForward());
+    }
   }
 
   private async fillForward(): Promise<void> {
@@ -299,6 +341,13 @@ export class ChatSession {
         if (!current) break;
         const update = applyConversationRuntimeEvents(current, page.events);
         if (update.state !== current) this.patch({ runtime: update.state });
+        if (update.state.appliedSequence <= runtime.appliedSequence && update.missingSequences.length) {
+          // The journal did not move us past the hole (desktop: rec.gapError);
+          // stop here instead of refetching it for every new event.
+          this.stalledAt = update.state.appliedSequence;
+          this.patch({ error: t('rec.gapError') });
+          break;
+        }
         if (!page.hasMore || !page.events.length) break;
       }
     } catch (error) {

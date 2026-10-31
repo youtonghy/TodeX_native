@@ -242,6 +242,7 @@ export const en = {
   'runStatus.allowOnce': 'Allow once',
   'runStatus.cwd': 'Directory',
   'ap.reasoningEffort': 'Reasoning effort',
+  'rec.gapError': 'The conversation history has gaps and recovery is incomplete. Reconnect and check the records.',
   'chat.placeholder': 'Message',
   'chat.send': 'Send',
   'chat.permissionElsewhere': 'Answer this request on another TodeX client.',

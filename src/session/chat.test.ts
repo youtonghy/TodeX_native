@@ -56,8 +56,9 @@ function setup(events: ConversationEvent[]) {
     onCreated: (_backendId: string, manifest: ConversationManifest) => { created.push(manifest.id); },
   };
   const live = (item: ConversationEvent) => events_.onMessage?.(link, { type: 'conversation.event', payload: item }, { type: 'conversation.event', delivery: 'live', payload: item });
+  const serverError = (payload: Record<string, unknown>) => events_.onMessage?.(link, { type: 'server.error', payload }, { type: 'server.error', payload });
   const flush = async () => { for (let index = 0; index < 50; index += 1) await Promise.resolve(); await new Promise((resolve) => setTimeout(resolve, 0)); };
-  return { deps, commands, live, flush, created, events };
+  return { deps, commands, live, serverError, flush, created, events };
 }
 
 test('opens from the journal tail, subscribes after it, and pages earlier history below the floor', async () => {
@@ -100,4 +101,42 @@ test('a draft is created on its first prompt, then prompted', async () => {
   expect(chat.state.get().conversationId).toBe('new1');
   expect(commands.map((command) => command.type)).toEqual(['conversation.subscribe', 'conversation.prompt']);
   expect(commands[1].payload).toEqual({ conversationId: 'new1', text: 'hello', model: 'gpt', reasoningEffort: 'high' });
+});
+
+test('a subscription the backend ended is reported and subscribed again', async () => {
+  const { deps, commands, serverError, flush } = setup(journal(10));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 10, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  serverError({ code: 'EVENT_STREAM_CLOSED', message: 'replay failed', conversationId: 'c1' });
+  await flush();
+  expect(chat.state.get().error).toBe('replay failed');
+  expect(commands.filter((command) => command.type === 'conversation.subscribe')).toHaveLength(2);
+});
+
+test('a hole the journal cannot fill stops the forward fill instead of refetching it', async () => {
+  // Sequence 12 never exists: the journal jumps from 11 to 13.
+  const events = [...journal(11), event(13, 'message.delta', { text: 'x', turnId: 't1' })];
+  const { deps, live, flush } = setup(events);
+  const fetches = jest.fn();
+  const original = deps.links.link;
+  deps.links.link = () => {
+    const link = original();
+    const api = link.api();
+    if (api) {
+      const replay = api.replayEvents.bind(api);
+      api.replayEvents = (...args: Parameters<typeof replay>) => { fetches(); return replay(...args); };
+    }
+    return { ...link, api: () => api };
+  };
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 11, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  live(events[11]);
+  await flush();
+  const after = fetches.mock.calls.length;
+  expect(chat.state.get().error).toBeTruthy();
+  live(event(14, 'message.delta', { text: 'y', turnId: 't1' }));
+  await flush();
+  expect(fetches.mock.calls.length).toBe(after);
 });
