@@ -92,6 +92,8 @@ export class PairingFlow {
   private request: DevicePairingRequest | null = null;
   private controller: AbortController | null = null;
   private timers: unknown[] = [];
+  /** The approval is being saved: cancelling now would show a pairing that did happen as cancelled. */
+  private approving = false;
 
   constructor(
     private readonly profile: Pick<BackendProfile, 'serverUrl' | 'deviceSecret'>,
@@ -160,17 +162,20 @@ export class PairingFlow {
         }
         if (result.status === 'approved') {
           this.request = null;
+          this.approving = true;
           await this.onApproved({
             deviceSecret: device.secretKey,
             encryptionProtocol: result.pin.encryptionProtocol,
             encryptionPublicKey: result.pin.encryptionPublicKey,
             transportVerified: true,
           });
+          this.approving = false;
           if (current()) this.finish('approved', false);
           return;
         }
         this.finish(result.status, false);
       } catch (cause) {
+        this.approving = false;
         if (!current()) return;
         if (cause instanceof DevicePairingRetryableError && request.expiresAt > this.deps.now()) {
           pollDelay = nextPairingPollDelayMs(pollDelay, cause);
@@ -185,6 +190,7 @@ export class PairingFlow {
 
   /** The user cancelled: withdraw the request. */
   cancel(): void {
+    if (this.approving) return;
     if (this.state.get().phase !== 'requesting' && this.state.get().phase !== 'pending') return;
     this.stop(true);
     this.patch({ phase: 'cancelled' });

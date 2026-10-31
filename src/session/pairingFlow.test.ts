@@ -125,3 +125,17 @@ test('expiry and cancel withdraw the request', async () => {
   await cancelled.clock.advance(10_000);
   expect(cancelled.poll).not.toHaveBeenCalled();
 });
+
+test('cancelling while the approval is being saved keeps the approval', async () => {
+  const pin = { encryptionProtocol: 'ml-kem-768' as const, encryptionPublicKey: 'pub' };
+  const { flow, clock, cancel, approved } = setup([{ status: 'approved', deviceId: 'dev_x', pin }]);
+  let release: () => void = () => undefined;
+  approved.mockImplementation(() => new Promise<undefined>((resolve) => { release = () => resolve(undefined); }));
+  await flow.start();
+  await clock.advance(1000);
+  flow.cancel();
+  release();
+  await flush();
+  expect(flow.state.get().phase).toBe('approved');
+  expect(cancel).not.toHaveBeenCalled();
+});
