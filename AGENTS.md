@@ -55,6 +55,7 @@ This repository is the TodeX native mobile client: an Expo app (Expo SDK 58, Rea
 
 - TypeScript is strict. Do not use `any`, non-null assertions, or casts through `unknown`. Match the surrounding style.
 - Routes live in `src/app` (Expo Router, typed routes); feature code outside it.
+- Session logic lives in `src/session` as plain classes over small external stores (`session/store.ts`), with dependencies injected so Jest can drive them; screens read it through `useStore` hooks. One `BackendLink` per paired backend (`session/links.ts`) owns the sealed socket and its commands; per-backend services (history keys, conversations) listen to link events instead of reaching into sockets. Port behaviour from the desktop's `src/renderer/session` rather than inventing new rules, and say so in a comment.
 
 ## Sibling repositories (cross-repo access)
 
