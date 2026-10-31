@@ -1,5 +1,6 @@
 import { Redirect, Stack, router } from 'expo-router';
 import { Button, Description, SearchField, Spinner, Typography } from 'heroui-native';
+import { FAB } from 'heroui-native-pro/fab';
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { ConnectionChip } from '../components/backends/connection-chip';
@@ -115,6 +116,24 @@ export default function HomeScreen() {
           <Button variant="ghost" onPress={() => router.push('/dev/diagnostics')}>{t('diagnostics.title')}</Button>
         ) : null}
       </ScrollView>
+      <FAB className="absolute bottom-8 right-6">
+        <FAB.Trigger accessibilityLabel={t('sidebar.newConversation')}>
+          <Icon name="add" size={26} className="text-accent-foreground" />
+        </FAB.Trigger>
+        <FAB.Portal>
+          <FAB.Overlay />
+          <FAB.Content>
+            <FAB.Item onPress={() => router.push('/new')}>
+              <Icon name="chatbubble-ellipses-outline" size={16} className="text-foreground" />
+              <FAB.ItemLabel>{t('sidebar.newConversation')}</FAB.ItemLabel>
+            </FAB.Item>
+            <FAB.Item onPress={() => router.push('/backends/add')}>
+              <Icon name="server-outline" size={16} className="text-foreground" />
+              <FAB.ItemLabel>{t('settings.addBackend')}</FAB.ItemLabel>
+            </FAB.Item>
+          </FAB.Content>
+        </FAB.Portal>
+      </FAB>
     </>
   );
 }

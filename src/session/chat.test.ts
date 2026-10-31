@@ -1,0 +1,103 @@
+import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
+import { V2ApiClient, type ConversationEvent, type ConversationManifest } from '@todex/protocol/v2';
+import type { SecureRequest, SecureTransport } from '@todex/protocol/secureTransport';
+import { ChatSession, HISTORY_PAGE } from './chat';
+import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
+import { createStore } from './store';
+
+const event = (sequence: number, type: string, payload: Record<string, unknown> = {}): ConversationEvent => ({
+  schemaVersion: 2, eventId: `e${sequence}`, conversationId: 'c1', sequence, time: '2026-10-01T00:00:00Z', type, payload,
+});
+
+/** A turn started at 1 that is still running, then deltas up to `length`. */
+const journal = (length: number) => [event(1, 'turn.started', { turnId: 't1' }), ...Array.from({ length: length - 1 }, (_, index) => event(index + 2, 'message.delta', { text: `${index} `, turnId: 't1' }))];
+
+function setup(events: ConversationEvent[]) {
+  const commands: { type: string; payload: Record<string, unknown> }[] = [];
+  const json = (value: unknown) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: new TextEncoder().encode(JSON.stringify(value)) });
+  const transport: SecureTransport = {
+    mode: 'v2',
+    fetch: async (request: SecureRequest) => {
+      const query = new URLSearchParams(typeof request.query === 'string' ? request.query : request.path.split('?')[1] ?? '');
+      if (request.method === 'POST' && request.path === '/v2/conversations') {
+        const manifest: ConversationManifest = { schemaVersion: 3, id: 'new1', provider: 'codex', ownerId: 'o', workspace: '/w', status: 'idle', lastSequence: 0, createdAt: '', updatedAt: '' };
+        return json(manifest);
+      }
+      const limit = Number(query.get('limit'));
+      if (query.has('beforeSequence')) {
+        const before = Number(query.get('beforeSequence'));
+        const page = events.filter((item) => item.sequence <= before).slice(-limit);
+        return json({ conversationId: 'c1', fromSequence: page[0]?.sequence ?? 0, nextSequence: 0, hasMore: (page[0]?.sequence ?? 1) > 1, events: page });
+      }
+      const after = Number(query.get('afterSequence'));
+      const page = events.filter((item) => item.sequence > after).slice(0, limit);
+      return json({ conversationId: 'c1', fromSequence: after, nextSequence: 0, hasMore: events.some((item) => item.sequence > (page[page.length - 1]?.sequence ?? after)), events: page });
+    },
+    fetchStream: async () => { throw new Error('unused'); },
+    openSocket: () => { throw new Error('unused'); },
+  };
+  const status = createStore<LinkStatus>({ ...INITIAL_LINK_STATUS, phase: 'open' });
+  const link: LinkHandle = {
+    id: 'b1', status,
+    request: async (type, payload) => { commands.push({ type, payload }); return type === 'conversation.prompt' ? { turnId: 't9' } : {}; },
+    api: () => new V2ApiClient({ serverUrl: 'http://h', transport, historyEncryption: true }),
+    fetch: (request) => transport.fetch(request),
+  };
+  let events_: LinkEvents = {};
+  // Plaintext journal: decryption passes events through.
+  const decryptor: Pick<HistoryDecryptor, 'decryptPage' | 'decryptEvents'> = {
+    decryptPage: async (page) => page,
+    decryptEvents: async (wire) => [...wire],
+  };
+  const created: string[] = [];
+  const deps = {
+    links: { link: () => link, listen: (listener: LinkEvents) => { events_ = listener; return () => undefined; } },
+    decryptor: async () => decryptor,
+    onCreated: (_backendId: string, manifest: ConversationManifest) => { created.push(manifest.id); },
+  };
+  const live = (item: ConversationEvent) => events_.onMessage?.(link, { type: 'conversation.event', payload: item }, { type: 'conversation.event', delivery: 'live', payload: item });
+  const flush = async () => { for (let index = 0; index < 50; index += 1) await Promise.resolve(); await new Promise((resolve) => setTimeout(resolve, 0)); };
+  return { deps, commands, live, flush, created, events };
+}
+
+test('opens from the journal tail, subscribes after it, and pages earlier history below the floor', async () => {
+  const { deps, commands, flush } = setup(journal(250));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 250, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  const state = chat.state.get();
+  expect(state.runtime?.appliedSequence).toBe(250);
+  expect(state.hasEarlier).toBe(true);
+  expect(commands.find((command) => command.type === 'conversation.subscribe')?.payload).toMatchObject({ conversationId: 'c1', afterSequence: 250, historyEncryption: 1 });
+  const before = state.runtime?.timeline.length ?? 0;
+  await chat.loadEarlier();
+  expect(chat.state.get().runtime?.timeline.length).toBeGreaterThanOrEqual(before);
+  expect(chat.state.get().hasEarlier).toBe(250 - 2 * HISTORY_PAGE > 0);
+});
+
+test('a live event past a gap fills the gap forward; the running turn below the window is found for stop', async () => {
+  const setupResult = setup(journal(250));
+  const { deps, commands, live, flush, events } = setupResult;
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 250, running: true, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  expect(chat.state.get().runtime?.activeTurnId).toBe('t1');
+  events.push(event(251, 'message.delta', { text: 'a', turnId: 't1' }), event(252, 'message.delta', { text: 'b', turnId: 't1' }));
+  live(events[251]);
+  await flush();
+  expect(chat.state.get().runtime?.appliedSequence).toBe(252);
+  await chat.stop();
+  expect(commands.find((command) => command.type === 'conversation.cancel')?.payload).toEqual({ conversationId: 'c1', turnId: 't1' });
+});
+
+test('a draft is created on its first prompt, then prompted', async () => {
+  const { deps, commands, created, flush } = setup([]);
+  const chat = new ChatSession('b1', { kind: 'draft', workspaceId: 'none', workspacePath: '', scratch: true, provider: 'codex' }, deps);
+  chat.open();
+  expect(await chat.send('hello', { model: 'gpt', reasoningEffort: 'high' })).toBe(true);
+  await flush();
+  expect(created).toEqual(['new1']);
+  expect(chat.state.get().conversationId).toBe('new1');
+  expect(commands.map((command) => command.type)).toEqual(['conversation.subscribe', 'conversation.prompt']);
+  expect(commands[1].payload).toEqual({ conversationId: 'new1', text: 'hello', model: 'gpt', reasoningEffort: 'high' });
+});
