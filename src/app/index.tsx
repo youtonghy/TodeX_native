@@ -3,6 +3,7 @@ import { Button, ListGroup, Separator } from 'heroui-native';
 import { Fragment } from 'react';
 import { ScrollView } from 'react-native';
 import { BackendRow } from '../components/backends/backend-row';
+import { RecoveryNotices } from '../components/history/recovery-notices';
 import { Icon } from '../components/icon';
 import { useT } from '../i18n';
 import { useBackends } from '../session/useBackends';
@@ -25,6 +26,7 @@ export default function HomeScreen() {
         }}
       />
       <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
+        <RecoveryNotices profiles={profiles} />
         <ListGroup>
           {profiles.map((profile, index) => (
             <Fragment key={profile.id}>

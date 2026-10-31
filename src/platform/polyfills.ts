@@ -66,6 +66,20 @@ function installUrl(): void {
   appliedPolyfills.push('URL');
 }
 
+/** The protocol throws and checks `DOMException` named `AbortError` on cancelled requests. */
+function installDomException(): void {
+  if (typeof globalThis.DOMException === 'function') return;
+  class DOMExceptionPolyfill extends Error {
+    constructor(message = '', name = 'Error') {
+      super(message);
+      this.name = name;
+    }
+  }
+  (globalThis as { DOMException?: unknown }).DOMException = DOMExceptionPolyfill;
+  appliedPolyfills.push('DOMException');
+}
+
 installCrypto();
 installTextDecoder();
 installUrl();
+installDomException();

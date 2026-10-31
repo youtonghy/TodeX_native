@@ -75,6 +75,13 @@ const checks: Check[] = [
     },
   },
   {
+    name: 'DOMException (AbortError)',
+    run: () => {
+      const error = new DOMException('Aborted', 'AbortError');
+      if (!(error instanceof DOMException) || !(error instanceof Error) || error.name !== 'AbortError') throw new Error('unusable DOMException');
+    },
+  },
+  {
     name: 'raw DEFLATE (history frames)',
     run: () => {
       const text = JSON.stringify(Array.from({ length: 50 }, (_, index) => ({ index, text: 'frame' })));

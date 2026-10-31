@@ -19,13 +19,14 @@ import { useEffect } from 'react';
 import '../../global.css';
 import { useT } from '../i18n';
 import { backends } from '../session/backends';
+import { startSession } from '../session';
 import { useBackends } from '../session/useBackends';
 
 export default function RootLayout() {
   const t = useT();
   const { hydrated } = useBackends();
   useEffect(() => {
-    void backends.hydrate();
+    void backends.hydrate().then(startSession);
   }, []);
   const [fontsLoaded] = useFonts({
     Inter_400Regular,

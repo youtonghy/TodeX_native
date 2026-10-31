@@ -6,13 +6,17 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { Icon } from '../../../components/icon';
 import { useT } from '../../../i18n';
 import { BACKEND_LABEL_COLORS, backendLabelColor, backends, isPaired } from '../../../session/backends';
+import { links } from '../../../session/links';
 import { useBackend } from '../../../session/useBackends';
+import { useLinkStatus } from '../../../session/useLinks';
+import { ConnectionChip } from '../../../components/backends/connection-chip';
 
 /** One backend: name, colour, address, pairing state, removal. */
 export default function BackendDetailScreen() {
   const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const profile = useBackend(id);
+  const link = useLinkStatus(id);
   const [name, setName] = useState(profile?.name ?? '');
   const [url, setUrl] = useState(profile?.serverUrl ?? '');
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -68,6 +72,32 @@ export default function BackendDetailScreen() {
           <Button variant="secondary" onPress={() => run(() => backends.update(profile.id, { serverUrl: url.trim() }))}>{t('backends.saveAddress')}</Button>
         ) : null}
 
+        {paired ? (
+          <Card variant="secondary">
+            <Card.Body className="gap-2">
+              <View className="flex-row items-center justify-between gap-2">
+                <Card.Title>{t('settings.connection')}</Card.Title>
+                <ConnectionChip profile={profile} />
+              </View>
+              {link.version ? <Card.Description>{t('backends.version', { version: link.version.version })}</Card.Description> : null}
+              {link.error ? <Card.Description className="text-danger">{link.error}</Card.Description> : null}
+            </Card.Body>
+            <Card.Footer className="gap-2">
+              {link.phase !== 'open' && !link.needsRepair ? (
+                <Button size="sm" variant="secondary" onPress={() => links.retry(profile.id)}>{t('common.retry')}</Button>
+              ) : null}
+              <Button
+                size="sm"
+                variant="ghost"
+                isDisabled={link.phase !== 'open'}
+                onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id } })}
+              >
+                {t('history.manage')}
+              </Button>
+            </Card.Footer>
+          </Card>
+        ) : null}
+
         <Card variant="secondary">
           <Card.Body className="gap-2">
             <Card.Title>{t('pair.transportStatus')}</Card.Title>
@@ -83,7 +113,7 @@ export default function BackendDetailScreen() {
           </Card.Body>
           <Card.Footer>
             <Button
-              variant={paired ? 'secondary' : 'primary'}
+              variant={!paired || link.needsRepair ? 'primary' : 'secondary'}
               onPress={() => router.push({ pathname: '/backends/[id]/pair', params: { id: profile.id } })}
             >
               {paired ? t('pair.repair') : t('backends.pair')}

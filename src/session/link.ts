@@ -1,0 +1,336 @@
+import { inspectServerUrl, nextReconnectDelayMs, probeBackendConnection, type ServerVersionInfo } from '@todex/protocol/connectionProbe';
+import type { ConnectionFailureCode } from '@todex/protocol/connectionError';
+import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
+import { TransportCryptoError } from '@todex/protocol/secureChannel';
+import {
+  createSecureTransport,
+  deviceRequestSigner,
+  verifyTransportPolicy,
+  type SecureSocket,
+  type SecureTransport,
+  type SecureTransportProfile,
+} from '@todex/protocol/secureTransport';
+import { startSocketVerification } from '@todex/protocol/socketVerification';
+import { createRequestId } from '@todex/protocol/todex';
+import { HISTORY_ENCRYPTION_CAPABILITY, V2ApiClient, parseV2Message, type ProviderDescriptor, type V2Message } from '@todex/protocol/v2';
+import { t } from '../i18n';
+import type { BackendProfile } from './backends';
+import { ProtocolCommands } from './commands';
+import { createStore, type Store } from './store';
+import { describeConnectionError, describeTransportFailure, type TransportFailure } from './transportFailure';
+
+export type LinkPhase = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
+
+export type LinkStatus = {
+  phase: LinkPhase;
+  /** Why the last attempt failed ('' when it did not). */
+  error: string;
+  code: ConnectionFailureCode | '';
+  /** Only pairing again can fix the failure. */
+  needsRepair: boolean;
+  version: ServerVersionInfo | null;
+  providers: ProviderDescriptor[];
+  /** Bumped on every verified open; resubscribe-on-reconnect keys on it. */
+  epoch: number;
+  /** When the next automatic attempt runs (0 when none is scheduled). */
+  retryAt: number;
+};
+
+export const INITIAL_LINK_STATUS: LinkStatus = {
+  phase: 'idle', error: '', code: '', needsRepair: false, version: null, providers: [], epoch: 0, retryAt: 0,
+};
+
+/** Close code the backend uses for a revoked device (API.md, device auth). */
+const DEVICE_REVOKED_CLOSE = 4401;
+/** A starting backend answers its first request only once loaded. */
+const BACKEND_READY_TIMEOUT_MS = 120_000;
+const SOCKET_VERIFICATION_TIMEOUT_MS = 10_000;
+
+export type LinkDeps = {
+  fetchImpl?: typeof fetch;
+  WebSocketImpl?: typeof WebSocket;
+  verifyPolicy: typeof verifyTransportPolicy;
+  createTransport: typeof createSecureTransport;
+  probe: typeof probeBackendConnection;
+  startVerification: typeof startSocketVerification;
+  random: () => number;
+  now: () => number;
+  setTimeout: (callback: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+};
+
+export const defaultLinkDeps: Omit<LinkDeps, 'fetchImpl'> = {
+  verifyPolicy: verifyTransportPolicy,
+  createTransport: createSecureTransport,
+  probe: probeBackendConnection,
+  startVerification: startSocketVerification,
+  random: Math.random,
+  now: () => Date.now(),
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
+/** What the rest of the session uses of a backend's connection. */
+export interface LinkHandle {
+  readonly id: string;
+  readonly status: Store<LinkStatus>;
+  /** Sends a v2 command; rejects with `ProtocolCommandError`. */
+  request: (type: string, payload: Record<string, unknown>, timeoutMs?: number) => Promise<Record<string, unknown>>;
+  /** REST through this backend's sealed transport (only after a connect built it). */
+  api: () => V2ApiClient | null;
+}
+
+export type LinkEvents = {
+  /** The socket opened and proved the pinned key; commands flow from here. */
+  onOpen?: (link: LinkHandle) => void;
+  /** Anything that is not the answer to a command (events, pushed updates). */
+  onMessage?: (link: LinkHandle, message: V2Message) => void;
+  /** A `server.error` answering a command, before the caller sees it. */
+  onCommandError?: (link: LinkHandle, code: string) => void;
+  onClose?: (link: LinkHandle) => void;
+};
+
+/**
+ * One backend's connection: policy check, probe, sealed `/v2/ws` socket
+ * proved by a first ping (the desktop's connect sequence), then commands
+ * and events. Drops reconnect with jittered back-off; failures only
+ * pairing can fix (wrong key, revoked device) stop there.
+ */
+export class BackendLink implements LinkHandle {
+  readonly status: Store<LinkStatus> = createStore(INITIAL_LINK_STATUS);
+  readonly commands = new ProtocolCommands((message) => this.sendFrame(JSON.stringify(message)));
+  private transport: SecureTransport | null = null;
+  private socket: SecureSocket | null = null;
+  private attempt: AbortController | null = null;
+  private reconnectTimer: unknown = null;
+  private reconnectAttempt = 0;
+  private wanted = false;
+
+  constructor(
+    readonly profile: BackendProfile,
+    private readonly deps: LinkDeps,
+    private readonly events: LinkEvents = {},
+  ) {}
+
+  get id(): string {
+    return this.profile.id;
+  }
+
+  api(): V2ApiClient | null {
+    return this.transport
+      ? new V2ApiClient({ serverUrl: this.profile.serverUrl, transport: this.transport, historyEncryption: true })
+      : null;
+  }
+
+  request(type: string, payload: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>> {
+    return this.commands.request({ id: createRequestId(type.replace(/\W+/g, '-')), type, payload }, timeoutMs);
+  }
+
+  /** Connects, and keeps reconnecting after drops until `stop()`. */
+  start(): void {
+    this.wanted = true;
+    const { phase } = this.status.get();
+    if (phase === 'open' || phase === 'connecting') return;
+    this.clearReconnect();
+    void this.connect();
+  }
+
+  /** Connects now even when a retry is scheduled (the user tapped retry, the app returned). */
+  retryNow(): void {
+    this.reconnectAttempt = 0;
+    this.clearReconnect();
+    this.closeCurrent();
+    this.patch({ phase: 'idle', retryAt: 0 });
+    this.start();
+  }
+
+  stop(): void {
+    this.wanted = false;
+    this.clearReconnect();
+    this.closeCurrent();
+    this.patch({ phase: 'idle', retryAt: 0 });
+  }
+
+  dispose(): void {
+    this.stop();
+    this.commands.dispose();
+  }
+
+  private closeCurrent(): void {
+    this.attempt?.abort();
+    this.attempt = null;
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close();
+    this.commands.disconnect();
+  }
+
+  private sendFrame(text: string): boolean {
+    const socket = this.socket;
+    if (!socket?.ready || this.status.get().phase !== 'open') return false;
+    socket.send(text);
+    return true;
+  }
+
+  private async connect(): Promise<void> {
+    const attempt = new AbortController();
+    this.attempt = attempt;
+    const current = () => this.attempt === attempt && !attempt.signal.aborted;
+    this.patch({ phase: 'connecting', retryAt: 0 });
+
+    const inspected = inspectServerUrl(this.profile.serverUrl);
+    if (inspected.error) {
+      this.fail({ message: t('conn.failure.invalid_server_url'), retryable: false, code: 'invalid_server_url', needsRepair: false });
+      return;
+    }
+    const device = deviceIdentityFromSecret(this.profile.deviceSecret);
+    if (!device) {
+      this.fail({ message: t('link.repairNeeded'), retryable: false, code: 'authentication_failed', needsRepair: true });
+      return;
+    }
+    const profile: SecureTransportProfile = {
+      serverUrl: inspected.origin,
+      encryptionProtocol: this.profile.encryptionProtocol,
+      encryptionPublicKey: this.profile.encryptionPublicKey,
+      transportVerified: this.profile.transportVerified,
+    };
+    try {
+      await this.deps.verifyPolicy(profile, { fetchImpl: this.deps.fetchImpl, signal: attempt.signal, timeoutMs: BACKEND_READY_TIMEOUT_MS });
+    } catch (error) {
+      if (!current()) return;
+      this.fail(describeTransportFailure(error)
+        ?? { message: t('transport.cannotConfirmPolicy'), retryable: true, code: 'backend_unreachable', needsRepair: false });
+      return;
+    }
+    if (!current()) return;
+    const transport = this.deps.createTransport({
+      profile,
+      fetchImpl: this.deps.fetchImpl,
+      WebSocketImpl: this.deps.WebSocketImpl,
+      signer: deviceRequestSigner(device),
+    });
+    this.transport = transport;
+    const probe = await this.deps.probe({ serverUrl: inspected.origin, transport });
+    if (!current()) return;
+    if (probe.version || probe.providers.length) this.patch({ version: probe.version, providers: probe.providers });
+    if (!probe.ok || probe.error) {
+      this.fail(describeConnectionError(probe.error ?? new Error(t('conn.unreachable'))));
+      return;
+    }
+    this.openSocket(transport, attempt);
+  }
+
+  private openSocket(transport: SecureTransport, attempt: AbortController): void {
+    let verified = false;
+    let cryptoFailed = false;
+    let verification: ReturnType<typeof startSocketVerification> | null = null;
+    const isCurrent = () => this.socket === socket && this.attempt === attempt;
+    const markVerified = () => {
+      if (!isCurrent() || !socket.ready) return;
+      verified = true;
+      this.reconnectAttempt = 0;
+      this.patch({ phase: 'open', error: '', code: '', needsRepair: false, epoch: this.status.get().epoch + 1 });
+      this.commands.flush();
+      this.events.onOpen?.(this);
+    };
+    const failVerification = (error: unknown) => {
+      if (!isCurrent()) return;
+      const failure = describeTransportFailure(error)
+        ?? { message: t('link.notVerified'), retryable: false, code: 'protocol_mismatch' as const, needsRepair: true };
+      this.socket = null;
+      socket.close();
+      this.fail(failure);
+    };
+    const socket = transport.openSocket({
+      query: { historyEncryption: String(HISTORY_ENCRYPTION_CAPABILITY) },
+      onOpen: () => {
+        if (!isCurrent()) return;
+        if (!socket.encrypted) {
+          markVerified();
+          return;
+        }
+        // The first sealed frame is a ping: its pong proves the server opened
+        // it with the pinned key (a wrong key closes the socket with 4400).
+        verification = this.deps.startVerification((text) => socket.send(text), {
+          signal: attempt.signal,
+          timeoutMs: SOCKET_VERIFICATION_TIMEOUT_MS,
+        });
+        void verification.done.then(markVerified, failVerification);
+      },
+      onMessage: (text) => {
+        if (!isCurrent()) return;
+        // The verifier alone reads messages until its challenge succeeds.
+        if (!verified) {
+          verification?.handleMessage(text);
+          return;
+        }
+        this.receive(text);
+      },
+      onError: (error) => {
+        // The socket already closed with 4400; onClose reports it.
+        if (error instanceof TransportCryptoError) cryptoFailed = true;
+      },
+      onClose: (event) => {
+        if (!isCurrent()) return;
+        // A verifier still waiting for its pong stops now, not at its timeout.
+        if (!verified) verification?.fail();
+        this.socket = null;
+        this.commands.disconnect();
+        this.events.onClose?.(this);
+        if (event.code === DEVICE_REVOKED_CLOSE) {
+          this.fail({ message: t('link.revoked'), retryable: false, code: 'authentication_failed', needsRepair: true });
+        } else if (cryptoFailed) {
+          this.fail({ message: t('link.cryptoFailed'), retryable: true, code: 'protocol_mismatch', needsRepair: false });
+        } else if (!verified) {
+          this.fail({ message: t('conn.failure.websocket_failed'), retryable: true, code: 'websocket_failed', needsRepair: false });
+        } else {
+          this.patch({ phase: 'closed' });
+          this.scheduleReconnect();
+        }
+      },
+    });
+    this.socket = socket;
+  }
+
+  private receive(text: string): void {
+    const message = parseV2Message(text);
+    if (!message) return;
+    if (message.type === 'server.result' && message.id) {
+      if (this.commands.resolve(message.id, message.payload ?? {})) return;
+    }
+    if (message.type === 'server.error' && message.id) {
+      const payload = message.payload ?? {};
+      const code = typeof payload.code === 'string' ? payload.code : '';
+      const detail = typeof payload.message === 'string' && payload.message ? payload.message : t('link.commandFailed');
+      this.events.onCommandError?.(this, code);
+      if (this.commands.reject(message.id, code ? `[${code}] ${detail}` : detail, code)) return;
+    }
+    this.events.onMessage?.(this, message);
+  }
+
+  private fail(failure: TransportFailure): void {
+    this.patch({ phase: failure.retryable ? 'closed' : 'error', error: failure.message, code: failure.code, needsRepair: failure.needsRepair });
+    if (failure.retryable) this.scheduleReconnect();
+  }
+
+  private scheduleReconnect(): void {
+    if (!this.wanted) return;
+    this.clearReconnect();
+    const delay = nextReconnectDelayMs(this.reconnectAttempt, this.deps.random);
+    this.reconnectAttempt += 1;
+    this.patch({ retryAt: this.deps.now() + delay });
+    this.reconnectTimer = this.deps.setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.wanted) void this.connect();
+    }, delay);
+  }
+
+  private clearReconnect(): void {
+    if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+  }
+
+  private patch(patch: Partial<LinkStatus>): void {
+    this.status.set((status) => ({ ...status, ...patch }));
+  }
+}

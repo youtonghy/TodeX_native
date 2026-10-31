@@ -1,0 +1,342 @@
+import { decodeBase64Url, encodeBase64Url } from '@todex/protocol/deviceAuth';
+import {
+  generateHistoryRecipientKeyPair,
+  historyRecipientId,
+  historyRecipientKeyPairFromSeed,
+} from '@todex/protocol/historyCrypto';
+import {
+  HISTORY_ACCESS_REVOKED,
+  HISTORY_CLIENT_UPGRADE_REQUIRED,
+  HISTORY_ENCRYPTION_UPDATED,
+  HISTORY_KEY_REQUIRED,
+  HISTORY_READ_ONLY,
+  HISTORY_STORAGE_LOW,
+  HistoryDecryptor,
+  historyCommands,
+  historyUpdateReaction,
+  historyWrapsFetcher,
+  parseHistoryEncryptionState,
+  parseHistoryEncryptionUpdate,
+  rewrapHistoryKeys,
+  type HistoryCommandFrame,
+  type HistoryEncryptionState,
+  type HistoryRewrapProgress,
+} from '@todex/protocol/historyEncryption';
+import { parseRecoveryKey, recoveryQrPayload, recoveryWordsFromSeed } from '@todex/protocol/recoveryKey';
+import { inflateSync } from 'fflate';
+import { t } from '../i18n';
+import { keyValueStore, secretStore, type KeyValueStore, type SecretStore } from '../platform/storage';
+import type { BackendStore } from './backends';
+import { ProtocolCommandError } from './commands';
+import type { LinkEvents, LinkHandle } from './link';
+import { createStore, type Store } from './store';
+
+export type HistoryView = {
+  status: 'idle' | 'loading' | 'ready' | 'unavailable';
+  state?: HistoryEncryptionState;
+  /** This device's recipient id on that backend. */
+  localRid?: string;
+  /** Why the backend's encryption state could not be read. */
+  error?: string;
+  /** Why this device's history key could not be loaded or created. */
+  keyError?: string;
+  /** Revoked devices neither register nor run history actions until restored. */
+  accessRevoked: boolean;
+};
+
+export type RecoveryKeyDraft = { seed: Uint8Array; words: string[]; qrPayload: string };
+
+/** Readable text for the error codes history encryption introduces. */
+export function historyErrorMessage(code: string): string | null {
+  if (code === HISTORY_CLIENT_UPGRADE_REQUIRED) return t('history.clientUpgradeRequired');
+  if (code === HISTORY_STORAGE_LOW) return t('history.storageLow');
+  if (code === HISTORY_ACCESS_REVOKED) return t('history.accessRevoked');
+  if (code === HISTORY_READ_ONLY) return t('history.readOnlyError');
+  if (code === HISTORY_KEY_REQUIRED) return t('history.keyRequired');
+  return null;
+}
+
+/** No unrevoked recovery recipient: losing every device would lose the history. */
+export function recoveryMissing(view: HistoryView | undefined): boolean {
+  return view?.status === 'ready' && !view.accessRevoked
+    && !view.state?.recipients.some((recipient) => recipient.kind === 'recovery' && !recipient.revokedAt);
+}
+
+/** This device already asked another device for older history. */
+export function grantPending(view: HistoryView | undefined): boolean {
+  return Boolean(view?.localRid && view.state?.grants.some((grant) => grant.rid === view.localRid && grant.status === 'pending'));
+}
+
+export type HistoryLinks = {
+  link: (id: string) => LinkHandle | undefined;
+  listen: (events: LinkEvents) => () => void;
+};
+
+export type UnlockListener = (backendId: string, conversationIds?: readonly string[]) => void;
+
+const ridOf = (publicKey: Uint8Array) => encodeBase64Url(historyRecipientId(publicKey));
+const seedKey = (backendId: string) => `todex.historySeed.v1.${backendId}`;
+const DISMISSED_NOTICES_KEY = 'history.recoveryNoticeDismissed.v1';
+/** Pushed updates arrive in bursts (one per grant batch); they are folded. */
+const UPDATE_FOLD_MS = 250;
+const IDLE_VIEW: HistoryView = { status: 'idle', accessRevoked: false };
+
+/**
+ * End-to-end history keys per backend (the desktop's `useHistoryEncryption`):
+ * one X-Wing seed per backend kept in the secret store and registered on
+ * every connect, a decryptor for pages, live events and titles, and the
+ * recovery-key and grant actions. Pushed `history.encryption.updated` frames
+ * re-read the state and unlock what new wraps cover.
+ */
+export class HistoryKeys {
+  readonly views: Store<Record<string, HistoryView>> = createStore<Record<string, HistoryView>>({});
+  readonly dismissedNotices: Store<string[]> = createStore<string[]>([]);
+  private readonly decryptors = new Map<string, HistoryDecryptor>();
+  private readonly seedsLoaded = new Map<string, Promise<void>>();
+  private readonly registering = new Map<string, Promise<void>>();
+  private readonly pendingUpdates = new Map<string, { unlock: Set<string> | 'all' | null; timer: ReturnType<typeof setTimeout> }>();
+  private readonly unlockListeners = new Set<UnlockListener>();
+
+  constructor(
+    private readonly links: HistoryLinks,
+    private readonly storage: { secrets: SecretStore; kv: KeyValueStore } = { secrets: secretStore, kv: keyValueStore },
+  ) {}
+
+  /** Follows the links and forgets a removed backend's keys; returns a stop function. */
+  attach(backends: Pick<BackendStore, 'onRemoved'>): () => void {
+    void this.storage.kv.getJson(DISMISSED_NOTICES_KEY).then((value) => {
+      if (Array.isArray(value)) this.dismissedNotices.set(value.filter((id): id is string => typeof id === 'string'));
+    });
+    const stopListening = this.links.listen({
+      // Register on every (re)connect: a write needs this device among the recipients.
+      onOpen: (link) => { void this.refresh(link.id, true); },
+      onMessage: (link, message) => {
+        if (message.type === HISTORY_ENCRYPTION_UPDATED) this.receiveUpdate(link.id, message.payload);
+      },
+      onCommandError: (link, code) => {
+        // No recipient to encrypt the write for: register this device again.
+        if (code === HISTORY_KEY_REQUIRED) void this.refresh(link.id, true);
+        if (code === HISTORY_ACCESS_REVOKED) this.patch(link.id, { accessRevoked: true });
+      },
+    });
+    const stopRemoved = backends.onRemoved((id) => this.forget(id));
+    return () => {
+      stopListening();
+      stopRemoved();
+    };
+  }
+
+  view(backendId: string): HistoryView {
+    return this.views.get()[backendId] ?? IDLE_VIEW;
+  }
+
+  onUnlocked(listener: UnlockListener): () => void {
+    this.unlockListeners.add(listener);
+    return () => { this.unlockListeners.delete(listener); };
+  }
+
+  /** The backend's decryptor, with this device's seed loaded. */
+  async decryptor(backendId: string): Promise<HistoryDecryptor> {
+    const decryptor = this.decryptorFor(backendId);
+    let loaded = this.seedsLoaded.get(backendId);
+    if (!loaded) {
+      loaded = this.loadSeed(backendId).then((seed) => {
+        if (!seed) return;
+        if (!decryptor.recipientIds.length) decryptor.setSeeds([seed]);
+        seed.fill(0);
+      });
+      this.seedsLoaded.set(backendId, loaded);
+    }
+    await loaded;
+    return decryptor;
+  }
+
+  /** Reads the state; with `register`, creates and registers this device's key (one run at a time per backend). */
+  refresh(backendId: string, register = false): Promise<void> {
+    if (!register) return this.readState(backendId, false);
+    const running = this.registering.get(backendId);
+    if (running) return running;
+    const run = this.readState(backendId, true).finally(() => { this.registering.delete(backendId); });
+    this.registering.set(backendId, run);
+    return run;
+  }
+
+  /** A fresh recovery key, shown to the user before anything is uploaded. */
+  createRecoveryDraft(): RecoveryKeyDraft {
+    const { secretKey } = generateHistoryRecipientKeyPair();
+    return { seed: secretKey, words: recoveryWordsFromSeed(secretKey), qrPayload: recoveryQrPayload(secretKey) };
+  }
+
+  /** Uploads only the recovery public key; the seed is zeroed here. */
+  async confirmRecoveryKey(backendId: string, draft: RecoveryKeyDraft): Promise<void> {
+    try {
+      await this.send(backendId, historyCommands.setRecovery(historyRecipientKeyPairFromSeed(draft.seed).publicKey));
+    } finally {
+      draft.seed.fill(0);
+    }
+    await this.refresh(backendId);
+  }
+
+  async requestGrant(backendId: string): Promise<void> {
+    await this.send(backendId, historyCommands.requestGrant());
+    await this.refresh(backendId);
+  }
+
+  /** Imports a recovery key: a self-grant from the recovery recipient to this device. The recovery seed is never stored. */
+  async importRecoveryKey(backendId: string, input: string, onProgress?: (progress: HistoryRewrapProgress) => void): Promise<HistoryRewrapProgress> {
+    const recoverySeed = parseRecoveryKey(input);
+    try {
+      const rid = ridOf(historyRecipientKeyPairFromSeed(recoverySeed).publicKey);
+      if (!this.view(backendId).state?.recipients.some((item) => item.kind === 'recovery' && item.rid === rid)) {
+        throw new Error(t('history.recoveryUnknown'));
+      }
+      const seed = await this.loadSeed(backendId);
+      if (!seed) throw new Error(t('history.deviceKeyMissing'));
+      let publicKey: Uint8Array;
+      try {
+        publicKey = historyRecipientKeyPairFromSeed(seed).publicKey;
+      } finally {
+        seed.fill(0);
+      }
+      const result = await rewrapHistoryKeys({ send: (frame) => this.send(backendId, frame), sourceSeed: recoverySeed, targetPublicKey: publicKey, onProgress });
+      this.unlock(backendId);
+      return result;
+    } finally {
+      recoverySeed.fill(0);
+    }
+  }
+
+  /** Hides the "no recovery key" reminder for a backend (after the user confirmed). */
+  dismissRecoveryNotice(backendId: string): void {
+    const next = [...new Set([...this.dismissedNotices.get(), backendId])];
+    this.dismissedNotices.set(next);
+    void this.storage.kv.setJson(DISMISSED_NOTICES_KEY, next);
+  }
+
+  /** Forgets everything held for a removed backend. */
+  async forget(backendId: string): Promise<void> {
+    this.decryptors.get(backendId)?.clear();
+    this.decryptors.delete(backendId);
+    this.seedsLoaded.delete(backendId);
+    this.views.set(({ [backendId]: _removed, ...rest }) => rest);
+    await this.storage.secrets.remove(seedKey(backendId));
+  }
+
+  private async readState(backendId: string, register: boolean): Promise<void> {
+    const link = this.links.link(backendId);
+    // Nothing to ask before the socket is up.
+    if (!link || link.status.get().phase !== 'open') return;
+    if (link.status.get().version?.historyEncryption !== 1) {
+      this.views.set((views) => ({ ...views, [backendId]: { status: 'unavailable', accessRevoked: false } }));
+      return;
+    }
+    this.patch(backendId, { status: 'loading' });
+    let state: HistoryEncryptionState;
+    try {
+      state = parseHistoryEncryptionState(await this.send(backendId, historyCommands.get()));
+    } catch (error) {
+      this.views.set((views) => ({ ...views, [backendId]: { status: 'unavailable', accessRevoked: false, error: error instanceof Error ? error.message : t('history.stateFailed') } }));
+      return;
+    }
+    let localRid: string | undefined;
+    let keyError: string | undefined;
+    // A revoked device never registers (nor re-keys) until it is restored.
+    let revoked = state.myAccess === 'revoked';
+    try {
+      let seed = await this.loadSeed(backendId);
+      if (!seed && register && !revoked) {
+        seed = generateHistoryRecipientKeyPair().secretKey;
+        await this.saveSeed(backendId, seed);
+      }
+      if (seed) {
+        const { publicKey } = historyRecipientKeyPairFromSeed(seed);
+        localRid = ridOf(publicKey);
+        const decryptor = await this.decryptor(backendId);
+        if (decryptor.recipientIds[0] !== localRid) decryptor.setSeeds([seed]);
+        decryptor.forgetMissing();
+        seed.fill(0);
+        if (register && !revoked && state.myRid !== localRid) {
+          try {
+            await this.send(backendId, historyCommands.register(publicKey));
+          } catch (error) {
+            // A revoked key can never be registered again (CONFLICT): continue
+            // with a fresh key, which needs a new grant for older history.
+            if (!(error instanceof ProtocolCommandError && error.code === 'CONFLICT')) throw error;
+            const fresh = generateHistoryRecipientKeyPair();
+            await this.saveSeed(backendId, fresh.secretKey);
+            decryptor.setSeeds([fresh.secretKey]);
+            fresh.secretKey.fill(0);
+            localRid = ridOf(fresh.publicKey);
+            await this.send(backendId, historyCommands.register(fresh.publicKey));
+          }
+          state = parseHistoryEncryptionState(await this.send(backendId, historyCommands.get()));
+        }
+      }
+    } catch (error) {
+      if (error instanceof ProtocolCommandError && error.code === HISTORY_ACCESS_REVOKED) revoked = true;
+      else keyError = error instanceof Error ? error.message : t('history.keyFailed');
+    }
+    this.views.set((views) => ({ ...views, [backendId]: { status: 'ready', state, localRid, keyError, accessRevoked: revoked } }));
+  }
+
+  private receiveUpdate(backendId: string, payload: unknown): void {
+    const update = parseHistoryEncryptionUpdate(payload);
+    if (!update) return;
+    const reaction = historyUpdateReaction(update, [this.view(backendId).localRid]);
+    const pending = this.pendingUpdates.get(backendId);
+    const folded = pending?.unlock ?? null;
+    const unlock: Set<string> | 'all' | null = reaction.unlock === 'all' || folded === 'all'
+      ? 'all'
+      : reaction.unlock ? new Set([...(folded ?? []), ...reaction.unlock]) : folded;
+    if (pending) clearTimeout(pending.timer);
+    const timer = setTimeout(() => {
+      const due = this.pendingUpdates.get(backendId);
+      this.pendingUpdates.delete(backendId);
+      if (due?.unlock) this.unlock(backendId, due.unlock === 'all' ? undefined : [...due.unlock]);
+      void this.refresh(backendId, true);
+    }, UPDATE_FOLD_MS);
+    this.pendingUpdates.set(backendId, { unlock, timer });
+  }
+
+  /** New wraps arrived: locked rows may open now. */
+  private unlock(backendId: string, conversationIds?: readonly string[]): void {
+    this.decryptors.get(backendId)?.forgetMissing();
+    this.unlockListeners.forEach((listener) => listener(backendId, conversationIds));
+  }
+
+  private decryptorFor(backendId: string): HistoryDecryptor {
+    let decryptor = this.decryptors.get(backendId);
+    if (!decryptor) {
+      decryptor = new HistoryDecryptor({
+        fetchWraps: historyWrapsFetcher((frame) => this.send(backendId, frame)),
+        // Hermes has no DecompressionStream; sealed frames are raw DEFLATE.
+        inflateFrame: (bytes) => inflateSync(bytes),
+      });
+      this.decryptors.set(backendId, decryptor);
+    }
+    return decryptor;
+  }
+
+  private send(backendId: string, frame: HistoryCommandFrame): Promise<Record<string, unknown>> {
+    const link = this.links.link(backendId);
+    if (!link) return Promise.reject(new Error(t('history.notConnected')));
+    return link.request(frame.type, frame.payload);
+  }
+
+  private async loadSeed(backendId: string): Promise<Uint8Array | null> {
+    const saved = await this.storage.secrets.get(seedKey(backendId));
+    if (!saved) return null;
+    const seed = decodeBase64Url(saved);
+    if (seed.length !== 32) throw new Error(t('history.keyFailed'));
+    return seed;
+  }
+
+  private async saveSeed(backendId: string, seed: Uint8Array): Promise<void> {
+    await this.storage.secrets.set(seedKey(backendId), encodeBase64Url(seed));
+    this.seedsLoaded.set(backendId, Promise.resolve());
+  }
+
+  private patch(backendId: string, patch: Partial<HistoryView>): void {
+    this.views.set((views) => ({ ...views, [backendId]: { ...(views[backendId] ?? IDLE_VIEW), ...patch } }));
+  }
+}

@@ -1,0 +1,136 @@
+import { AppState, type AppStateStatus } from 'react-native';
+import { nativeFetch } from '../platform/fetch';
+import { backends as defaultBackends, isPaired, type BackendProfile, type BackendStore } from './backends';
+import { BackendLink, INITIAL_LINK_STATUS, defaultLinkDeps, type LinkDeps, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
+import { createStore, type Store } from './store';
+
+/** What makes a link reusable: the same address, device key and pin. */
+function linkKey(profile: BackendProfile): string {
+  return JSON.stringify([profile.serverUrl, profile.deviceSecret, profile.encryptionProtocol, profile.encryptionPublicKey, profile.transportVerified]);
+}
+
+/** What the manager needs from React Native's `AppState`. */
+export type AppStateSource = {
+  readonly currentState: AppStateStatus | string | null | undefined;
+  addEventListener: (type: 'change', listener: (state: AppStateStatus) => void) => { remove: () => void };
+};
+
+/** After this long in the background every socket closes; returning reconnects. */
+export const BACKGROUND_DISCONNECT_MS = 30_000;
+
+type Entry = { link: BackendLink; key: string; unsubscribe: () => void };
+
+/**
+ * One `BackendLink` per paired backend, kept in step with the profiles: a
+ * changed address or key replaces the link, a removed or unpaired backend
+ * drops it. Every enabled backend stays connected at once, as on the
+ * desktop, while the app is in the foreground.
+ */
+export class LinkManager {
+  readonly statuses: Store<Record<string, LinkStatus>> = createStore<Record<string, LinkStatus>>({});
+  private readonly entries = new Map<string, Entry>();
+  private readonly listeners = new Set<LinkEvents>();
+  private foreground = true;
+  private backgroundTimer: unknown = null;
+
+  constructor(
+    private readonly backends: BackendStore = defaultBackends,
+    private readonly deps: LinkDeps = { ...defaultLinkDeps, fetchImpl: nativeFetch },
+  ) {}
+
+  /** Starts following the profiles and the app's foreground state; returns a stop function. */
+  attach(appState: AppStateSource = AppState): () => void {
+    this.foreground = appState.currentState !== 'background';
+    const unsubscribeProfiles = this.backends.state.subscribe(() => this.sync());
+    const subscription = appState.addEventListener('change', (state) => this.onAppState(state));
+    this.sync();
+    return () => {
+      unsubscribeProfiles();
+      subscription.remove();
+      this.clearBackgroundTimer();
+      for (const id of [...this.entries.keys()]) this.drop(id);
+    };
+  }
+
+  /** Subscribes to every link's events. */
+  listen(listener: LinkEvents): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  link(id: string): LinkHandle | undefined {
+    return this.entries.get(id)?.link;
+  }
+
+  retry(id: string): void {
+    this.entries.get(id)?.link.retryNow();
+  }
+
+  private sync(): void {
+    const { profiles } = this.backends.state.get();
+    const wanted = new Map(profiles.filter((profile) => isPaired(profile) && !profile.disabled).map((profile) => [profile.id, profile]));
+    for (const id of [...this.entries.keys()]) {
+      const profile = wanted.get(id);
+      if (!profile || this.entries.get(id)?.key !== linkKey(profile)) this.drop(id);
+    }
+    for (const profile of wanted.values()) {
+      if (this.entries.has(profile.id)) continue;
+      const link = new BackendLink(profile, this.deps, this.fanOut());
+      const unsubscribe = link.status.subscribe(() => this.publish(profile.id, link.status.get()));
+      this.entries.set(profile.id, { link, key: linkKey(profile), unsubscribe });
+      this.publish(profile.id, link.status.get());
+      if (this.foreground) link.start();
+    }
+  }
+
+  private drop(id: string): void {
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    this.entries.delete(id);
+    entry.unsubscribe();
+    entry.link.dispose();
+    this.statuses.set(({ [id]: _removed, ...rest }) => rest);
+  }
+
+  private publish(id: string, status: LinkStatus): void {
+    if (!this.entries.has(id)) return;
+    this.statuses.set((statuses) => ({ ...statuses, [id]: status }));
+  }
+
+  private fanOut(): LinkEvents {
+    return {
+      onOpen: (link) => this.listeners.forEach((listener) => listener.onOpen?.(link)),
+      onMessage: (link, message) => this.listeners.forEach((listener) => listener.onMessage?.(link, message)),
+      onCommandError: (link, code) => this.listeners.forEach((listener) => listener.onCommandError?.(link, code)),
+      onClose: (link) => this.listeners.forEach((listener) => listener.onClose?.(link)),
+    };
+  }
+
+  private onAppState(state: AppStateStatus): void {
+    if (state === 'active') {
+      this.foreground = true;
+      this.clearBackgroundTimer();
+      // Reconnect at once instead of waiting out a back-off.
+      for (const { link } of this.entries.values()) {
+        if (link.status.get().phase !== 'open') link.retryNow();
+      }
+      return;
+    }
+    if (state === 'background' && this.backgroundTimer === null) {
+      this.backgroundTimer = this.deps.setTimeout(() => {
+        this.backgroundTimer = null;
+        this.foreground = false;
+        for (const { link } of this.entries.values()) link.stop();
+      }, BACKGROUND_DISCONNECT_MS);
+    }
+  }
+
+  private clearBackgroundTimer(): void {
+    if (this.backgroundTimer !== null) this.deps.clearTimeout(this.backgroundTimer);
+    this.backgroundTimer = null;
+  }
+}
+
+export const links = new LinkManager();
+
+export { INITIAL_LINK_STATUS };
