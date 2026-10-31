@@ -90,5 +90,11 @@
     "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "glob@>=9.0.0 <14.0.2": "^14.0.2",
+    "minimatch@>=10.0.0 <11.0.1": "^11.0.1",
+    "brace-expansion@1": "^1.1.21",
+    "figlet": "^1.11.3"
+  }
 }
