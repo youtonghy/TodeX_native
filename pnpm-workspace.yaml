@@ -1,0 +1,34 @@
+# Packages whose install scripts may run (pnpm blocks unreviewed ones):
+#   heroui-native-pro: downloads the licensed build (needs the HeroUI Pro login)
+#   @zowe/secrets-for-zowe-sdk: OS keychain for the heroui-pro CLI's login
+#   @parcel/watcher, unrs-resolver: native binaries for Jest's watcher and ESLint's resolver
+allowBuilds:
+  heroui-native-pro: true
+  '@zowe/secrets-for-zowe-sdk': true
+  '@parcel/watcher': true
+  unrs-resolver: true
+
+# Patched transitive dependencies. A ranged key must include its own target,
+# or it stops matching once that version is installed.
+overrides:
+  'glob@>=9.0.0': '^14.0.2'
+  'minimatch@>=9.0.0': '^11.0.1'
+  'brace-expansion@1': '^1.1.21'
+  'figlet': '^1.11.3'
+
+minimumReleaseAgeExclude:
+  - '@expo/cli@58.1.18'
+  - '@expo/config@58.0.10'
+  - '@expo/fingerprint@0.21.8'
+  - '@expo/local-build-cache-provider@58.0.10'
+  - '@expo/log-box@58.0.14'
+  - '@expo/metro-config@58.0.20'
+  - '@expo/prebuild-config@58.0.18'
+  - '@expo/router-server@58.0.20'
+  - '@expo/schema-utils@58.0.3'
+  - babel-preset-expo@58.0.23
+  - expo-modules-core@58.0.29
+  - expo-router@58.0.29
+  - expo@58.0.22
+  - heroui-native-pro@1.0.0-beta.12.1
+  - '@expo/metro-runtime@58.0.16'
