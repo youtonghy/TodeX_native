@@ -22,6 +22,12 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName.startsWith('@todex/protocol-fixtures/')) {
     return resolve(context, path.join(protocolRoot, 'tests/fixtures', moduleName.slice('@todex/protocol-fixtures/'.length)), platform);
   }
+  // HeroUI Native Pro loads Skia only for charts, as an optional peer. Its web
+  // build needs CanvasKit at load time, which the app does not ship, so web
+  // gets nothing, the same as an app without Skia.
+  if (platform === 'web' && moduleName === 'react-native-skia') {
+    return { type: 'empty' };
+  }
   if (moduleName.startsWith('@todex/protocol/')) {
     return resolve(context, path.join(protocolSrc, moduleName.slice('@todex/protocol/'.length)), platform);
   }

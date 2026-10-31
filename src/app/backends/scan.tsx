@@ -1,0 +1,52 @@
+import { parsePairingAddress } from '@todex/protocol/transportCrypto';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { router } from 'expo-router';
+import { Button, Typography } from 'heroui-native';
+import { useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useT } from '../../i18n';
+
+/** Reads a backend's pairing QR code (only its address; no key is ever taken from a code). */
+export default function ScanScreen() {
+  const t = useT();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [error, setError] = useState('');
+  const handled = useRef(false);
+
+  if (!permission) return <View className="flex-1 bg-background" />;
+  if (!permission.granted) {
+    return (
+      <View className="flex-1 justify-center gap-4 bg-background p-6">
+        <Typography.Paragraph>{t('scan.permission')}</Typography.Paragraph>
+        <Button onPress={() => { void requestPermission(); }}>{t('scan.grant')}</Button>
+      </View>
+    );
+  }
+
+  return (
+    <View className="flex-1 bg-black">
+      <CameraView
+        style={StyleSheet.absoluteFill}
+        facing="back"
+        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+        onBarcodeScanned={({ data }) => {
+          if (handled.current) return;
+          let url: string;
+          try {
+            url = parsePairingAddress(data);
+          } catch {
+            setError(t('scan.invalid'));
+            return;
+          }
+          handled.current = true;
+          router.dismissTo({ pathname: '/backends/add', params: { url } });
+        }}
+      />
+      {error ? (
+        <View className="absolute inset-x-4 bottom-10 rounded-xl bg-background/90 p-4">
+          <Typography.Paragraph>{error}</Typography.Paragraph>
+        </View>
+      ) : null}
+    </View>
+  );
+}

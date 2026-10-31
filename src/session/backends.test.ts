@@ -1,0 +1,96 @@
+import type { KeyValueStore, SecretStore } from '../platform/storage';
+import { BackendStore, UNPAIRED_TRANSPORT, backendLabelColor, isPaired } from './backends';
+
+function memoryStorage() {
+  const kvData = new Map<string, unknown>();
+  const secretData = new Map<string, string>();
+  const kv: KeyValueStore = {
+    getJson: async (key) => kvData.get(key) ?? null,
+    setJson: async (key, value) => { kvData.set(key, JSON.parse(JSON.stringify(value))); },
+    remove: async (key) => { kvData.delete(key); },
+  };
+  const secrets: SecretStore = {
+    get: async (key) => secretData.get(key) ?? null,
+    set: async (key, value) => { secretData.set(key, value); },
+    remove: async (key) => { secretData.delete(key); },
+  };
+  return { kv, secrets, kvData, secretData };
+}
+
+const PAIRED = {
+  deviceSecret: 'c2VjcmV0LXNlZWQtYnl0ZXMtMzItYnl0ZXMtbG9uZyE',
+  encryptionProtocol: 'ml-kem-768',
+  encryptionPublicKey: 'pub',
+  transportVerified: true,
+} as const;
+
+test('keys go to the secret store only, and survive a reload', async () => {
+  const storage = memoryStorage();
+  const store = new BackendStore(storage);
+  await store.hydrate();
+  const profile = await store.add({ name: '', serverUrl: '192.168.1.20:7345' });
+  expect(profile.name).toBe('192.168.1.20:7345');
+  expect(profile.serverUrl).toBe('http://192.168.1.20:7345');
+  expect(isPaired(profile)).toBe(false);
+  await store.applyPairing(profile.id, PAIRED);
+
+  expect(JSON.stringify(storage.kvData.get('backends.v1'))).not.toContain(PAIRED.deviceSecret);
+  expect(storage.secretData.get(`todex.deviceSecret.v1.${profile.id}`)).toBe(PAIRED.deviceSecret);
+
+  const reloaded = new BackendStore(storage);
+  await reloaded.hydrate();
+  expect(reloaded.profiles).toHaveLength(1);
+  expect(reloaded.profile(profile.id)).toMatchObject({ ...PAIRED, serverUrl: 'http://192.168.1.20:7345' });
+  expect(isPaired(reloaded.profiles[0])).toBe(true);
+});
+
+test('a pin whose device key is missing loads unpaired', async () => {
+  const storage = memoryStorage();
+  const store = new BackendStore(storage);
+  await store.hydrate();
+  const profile = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
+  await store.applyPairing(profile.id, PAIRED);
+  storage.secretData.clear();
+  const reloaded = new BackendStore(storage);
+  await reloaded.hydrate();
+  expect(reloaded.profiles[0]).toMatchObject(UNPAIRED_TRANSPORT);
+});
+
+test('a new origin drops the device key and pin; a rename keeps them', async () => {
+  const storage = memoryStorage();
+  const store = new BackendStore(storage);
+  await store.hydrate();
+  const profile = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
+  await store.applyPairing(profile.id, PAIRED);
+  await store.update(profile.id, { name: 'Lab 2', serverUrl: 'http://10.0.0.2:7345/' });
+  expect(store.profile(profile.id)).toMatchObject({ name: 'Lab 2', ...PAIRED });
+  await store.update(profile.id, { serverUrl: 'http://10.0.0.3:7345' });
+  expect(store.profile(profile.id)).toMatchObject(UNPAIRED_TRANSPORT);
+  expect(storage.secretData.size).toBe(0);
+});
+
+test('removal forgets the key and notifies listeners; the last backend stays', async () => {
+  const storage = memoryStorage();
+  const store = new BackendStore(storage);
+  await store.hydrate();
+  const first = await store.add({ name: 'A', serverUrl: 'http://10.0.0.2:7345' });
+  const second = await store.add({ name: 'B', serverUrl: 'http://10.0.0.3:7345' });
+  await store.applyPairing(second.id, PAIRED);
+  const removed: string[] = [];
+  store.onRemoved(async (id) => { removed.push(id); });
+
+  await store.remove(second.id);
+  expect(store.profiles.map((profile) => profile.id)).toEqual([first.id]);
+  expect(storage.secretData.size).toBe(0);
+  expect(removed).toEqual([second.id]);
+
+  expect(store.canRemove(first.id)).toBe(false);
+  await store.remove(first.id);
+  expect(store.profiles).toHaveLength(1);
+});
+
+test('label colours: saved colour wins, otherwise a stable pick from the id', () => {
+  const base = { id: 'backend-1', name: 'A', serverUrl: 'http://a', tenantId: 'local', createdAt: 0, updatedAt: 0, ...UNPAIRED_TRANSPORT };
+  expect(backendLabelColor({ ...base, labelColor: '#22C55E' })).toBe('#22c55e');
+  expect(backendLabelColor(base)).toBe(backendLabelColor({ ...base }));
+});

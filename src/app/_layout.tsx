@@ -15,9 +15,18 @@ import { HeroUINativeProvider } from 'heroui-native';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { useEffect } from 'react';
 import '../../global.css';
+import { useT } from '../i18n';
+import { backends } from '../session/backends';
+import { useBackends } from '../session/useBackends';
 
 export default function RootLayout() {
+  const t = useT();
+  const { hydrated } = useBackends();
+  useEffect(() => {
+    void backends.hydrate();
+  }, []);
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -25,14 +34,17 @@ export default function RootLayout() {
     Inter_700Bold,
   });
 
-  if (!fontsLoaded) return null;
+  if (!fontsLoaded || !hydrated) return null;
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
         <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 2 } }}>
           <StatusBar style="auto" />
-          <Stack screenOptions={{ headerShown: false }} />
+          <Stack screenOptions={{ headerBackTitle: t('common.back') }}>
+            <Stack.Screen name="welcome" options={{ headerShown: false }} />
+            <Stack.Screen name="backends/scan" options={{ presentation: 'modal', title: t('scan.title') }} />
+          </Stack>
         </HeroUINativeProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>

@@ -1,0 +1,195 @@
+import { normalizeBackendConnectionProfiles } from '@todex/protocol/mobileParity';
+import { createRequestId, normalizeServerUrl, type BackendConnectionProfile } from '@todex/protocol/todex';
+import { keyValueStore, secretStore, type KeyValueStore, type SecretStore } from '../platform/storage';
+import { createStore, type Store } from './store';
+
+/** A backend this device knows, as on the desktop (`session/backendColors.ts`). */
+export type BackendProfile = BackendConnectionProfile & { labelColor?: string };
+
+/** What device pairing pins, written in one update (`transportVerified` set). */
+export type PairingCredentials = Pick<BackendProfile, 'deviceSecret' | 'encryptionProtocol' | 'encryptionPublicKey' | 'transportVerified'>;
+
+export const UNPAIRED_TRANSPORT = {
+  deviceSecret: '',
+  encryptionProtocol: 'none',
+  encryptionPublicKey: '',
+  transportVerified: false,
+} as const satisfies PairingCredentials;
+
+export const BACKEND_LABEL_COLORS = ['#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4'] as const;
+
+export function normalizeBackendLabelColor(value: unknown): string | undefined {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : undefined;
+}
+
+/** The saved colour, or one picked from the id (same hash as the desktop, so a backend gets the same default colour). */
+export function backendLabelColor(profile: BackendProfile): string {
+  const saved = normalizeBackendLabelColor(profile.labelColor);
+  if (saved) return saved;
+  let hash = 0;
+  for (const character of profile.id) hash = (Math.imul(hash, 31) + character.charCodeAt(0)) >>> 0;
+  return BACKEND_LABEL_COLORS[hash % BACKEND_LABEL_COLORS.length];
+}
+
+/** Paired: a device key and a transport key verified by pairing. Anything else must pair (again) before it can connect. */
+export function isPaired(profile: BackendProfile): boolean {
+  return Boolean(profile.deviceSecret) && profile.transportVerified && profile.encryptionProtocol !== 'none';
+}
+
+/** Applies a patch; a new origin drops the device key and the transport pin unless the patch sets them itself. */
+export function patchProfile(profile: BackendProfile, patch: Partial<BackendProfile>, now: number): BackendProfile {
+  const originChanged = patch.serverUrl !== undefined
+    && normalizeServerUrl(profile.serverUrl) !== normalizeServerUrl(patch.serverUrl);
+  return {
+    ...profile,
+    ...(originChanged ? UNPAIRED_TRANSPORT : {}),
+    ...patch,
+    ...(patch.serverUrl !== undefined ? { serverUrl: normalizeServerUrl(patch.serverUrl) } : {}),
+    id: profile.id,
+    updatedAt: now,
+  };
+}
+
+export type BackendsState = {
+  hydrated: boolean;
+  profiles: BackendProfile[];
+  /** Why loading the saved backends failed, if it did. */
+  loadError?: string;
+};
+
+const PROFILES_KEY = 'backends.v1';
+const deviceSecretKey = (id: string) => `todex.deviceSecret.v1.${id}`;
+
+/** Removal hook for other per-backend state (history keys, caches). */
+export type BackendRemovedListener = (id: string) => Promise<void>;
+
+export class BackendStore {
+  readonly state: Store<BackendsState> = createStore<BackendsState>({ hydrated: false, profiles: [] });
+  private readonly removedListeners = new Set<BackendRemovedListener>();
+  /** The secret last written for each profile, so unchanged keys are not rewritten. */
+  private readonly savedSecrets = new Map<string, string>();
+  private saving: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly storage: { kv: KeyValueStore; secrets: SecretStore } = { kv: keyValueStore, secrets: secretStore },
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  get profiles(): BackendProfile[] {
+    return this.state.get().profiles;
+  }
+
+  profile(id: string): BackendProfile | undefined {
+    return this.profiles.find((profile) => profile.id === id);
+  }
+
+  onRemoved(listener: BackendRemovedListener): () => void {
+    this.removedListeners.add(listener);
+    return () => { this.removedListeners.delete(listener); };
+  }
+
+  /** Loads the saved backends once; a storage failure leaves the list empty and records why. */
+  async hydrate(): Promise<void> {
+    try {
+      await this.load();
+    } catch (error) {
+      this.state.set({ hydrated: true, profiles: [], loadError: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  private async load(): Promise<void> {
+    const raw = await this.storage.kv.getJson(PROFILES_KEY);
+    const rawItems = Array.isArray(raw) ? raw : [];
+    const profiles: BackendProfile[] = [];
+    for (const profile of normalizeBackendConnectionProfiles(rawItems, this.now())) {
+      const item = rawItems.find((entry) => (entry as { id?: unknown } | null)?.id === profile.id) as { labelColor?: unknown } | undefined;
+      const deviceSecret = (await this.storage.secrets.get(deviceSecretKey(profile.id))) ?? '';
+      this.savedSecrets.set(profile.id, deviceSecret);
+      const labelColor = normalizeBackendLabelColor(item?.labelColor);
+      // A pin without its device key cannot connect; keep the profile, unpaired.
+      profiles.push(deviceSecret
+        ? { ...profile, deviceSecret, ...(labelColor ? { labelColor } : {}) }
+        : { ...profile, ...UNPAIRED_TRANSPORT, ...(labelColor ? { labelColor } : {}) });
+    }
+    this.state.set({ hydrated: true, profiles });
+  }
+
+  /** Adds an unpaired backend; a new backend never inherits another's key or pin. */
+  async add(input: { name: string; serverUrl: string }): Promise<BackendProfile> {
+    const now = this.now();
+    const serverUrl = normalizeServerUrl(input.serverUrl);
+    const profile: BackendProfile = {
+      id: createRequestId('backend'),
+      name: input.name.trim() || hostOf(serverUrl),
+      serverUrl,
+      authToken: '',
+      tenantId: 'local',
+      ...UNPAIRED_TRANSPORT,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.setProfiles((profiles) => [...profiles, profile]);
+    await this.persist();
+    return profile;
+  }
+
+  async update(id: string, patch: Partial<BackendProfile>): Promise<void> {
+    this.setProfiles((profiles) => profiles.map((profile) => (profile.id === id ? patchProfile(profile, patch, this.now()) : profile)));
+    await this.persist();
+  }
+
+  /** Pins what pairing verified, in one update. */
+  applyPairing(id: string, credentials: PairingCredentials): Promise<void> {
+    return this.update(id, credentials);
+  }
+
+  canRemove(id: string): boolean {
+    return this.profiles.length > 1 && this.profiles.some((profile) => profile.id === id);
+  }
+
+  /** Removes a backend and forgets its device key and every per-backend secret. The last backend stays. */
+  async remove(id: string): Promise<void> {
+    if (!this.canRemove(id)) return;
+    this.setProfiles((profiles) => profiles.filter((profile) => profile.id !== id));
+    await this.persist();
+    await Promise.all([...this.removedListeners].map((listener) => listener(id)));
+  }
+
+  private setProfiles(update: (profiles: BackendProfile[]) => BackendProfile[]): void {
+    this.state.set((state) => ({ ...state, profiles: update(state.profiles) }));
+  }
+
+  /** Writes the profiles without keys, then each changed key; saves run one after another. */
+  private persist(): Promise<void> {
+    const run = this.saving.then(async () => {
+      const profiles = this.profiles;
+      await this.storage.kv.setJson(PROFILES_KEY, profiles.map(({ deviceSecret: _secret, authToken: _token, ...rest }) => rest));
+      const live = new Set(profiles.map((profile) => profile.id));
+      for (const profile of profiles) {
+        if (this.savedSecrets.get(profile.id) === profile.deviceSecret) continue;
+        if (profile.deviceSecret) await this.storage.secrets.set(deviceSecretKey(profile.id), profile.deviceSecret);
+        else await this.storage.secrets.remove(deviceSecretKey(profile.id));
+        this.savedSecrets.set(profile.id, profile.deviceSecret);
+      }
+      for (const id of [...this.savedSecrets.keys()]) {
+        if (live.has(id)) continue;
+        await this.storage.secrets.remove(deviceSecretKey(id));
+        this.savedSecrets.delete(id);
+      }
+    });
+    // A failed save surfaces to its caller; the next save still runs.
+    this.saving = run.catch(() => undefined);
+    return run;
+  }
+}
+
+function hostOf(serverUrl: string): string {
+  try {
+    return new URL(serverUrl).host || serverUrl;
+  } catch {
+    return serverUrl;
+  }
+}
+
+/** The app's backends (one per process). */
+export const backends = new BackendStore();

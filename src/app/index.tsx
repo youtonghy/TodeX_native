@@ -1,22 +1,42 @@
-import { Link } from 'expo-router';
-import { Button, Typography } from 'heroui-native';
-import { View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Redirect, Stack, router } from 'expo-router';
+import { Button, ListGroup, Separator } from 'heroui-native';
+import { Fragment } from 'react';
+import { ScrollView } from 'react-native';
+import { BackendRow } from '../components/backends/backend-row';
+import { Icon } from '../components/icon';
 import { useT } from '../i18n';
+import { useBackends } from '../session/useBackends';
 
+/** Home. Until the conversation list lands, it lists the backends. */
 export default function HomeScreen() {
   const t = useT();
+  const { profiles } = useBackends();
+  if (!profiles.length) return <Redirect href="/welcome" />;
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 items-center justify-center gap-3 px-6">
-        <Typography.Heading type="h1">{t('app.name')}</Typography.Heading>
-        <Typography.Paragraph color="muted" align="center">{t('app.tagline')}</Typography.Paragraph>
+    <>
+      <Stack.Screen
+        options={{
+          title: t('app.name'),
+          headerRight: () => (
+            <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('settings.backendConnections')} onPress={() => router.push('/backends')}>
+              <Icon name="server-outline" size={20} className="text-foreground" />
+            </Button>
+          ),
+        }}
+      />
+      <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
+        <ListGroup>
+          {profiles.map((profile, index) => (
+            <Fragment key={profile.id}>
+              {index > 0 ? <Separator className="mx-4" /> : null}
+              <BackendRow profile={profile} onPress={() => router.push({ pathname: '/backends/[id]', params: { id: profile.id } })} />
+            </Fragment>
+          ))}
+        </ListGroup>
         {__DEV__ ? (
-          <Link href="/dev/diagnostics" asChild>
-            <Button variant="secondary" className="mt-6">{t('diagnostics.title')}</Button>
-          </Link>
+          <Button variant="ghost" onPress={() => router.push('/dev/diagnostics')}>{t('diagnostics.title')}</Button>
         ) : null}
-      </View>
-    </SafeAreaView>
+      </ScrollView>
+    </>
   );
 }
