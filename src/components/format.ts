@@ -1,0 +1,18 @@
+import { getLocale, t } from '../i18n';
+
+/** "Just now", "5 min ago", "3 h ago", "2 d ago", then the date (no Intl.RelativeTimeFormat: Hermes may lack it). */
+export function relativeTime(timestamp: number, now = Date.now()): string {
+  if (!timestamp) return '';
+  const minutes = Math.floor((now - timestamp) / 60_000);
+  if (minutes < 1) return t('time.justNow');
+  if (minutes < 60) return t('time.minutes', { count: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return t('time.hours', { count: hours });
+  const days = Math.floor(hours / 24);
+  if (days < 7) return t('time.days', { count: days });
+  const date = new Date(timestamp);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return getLocale() === 'zh-CN'
+    ? `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`
+    : `${pad(date.getMonth() + 1)}/${pad(date.getDate())}/${date.getFullYear()}`;
+}

@@ -100,7 +100,7 @@ export class LinkManager {
   private fanOut(): LinkEvents {
     return {
       onOpen: (link) => this.listeners.forEach((listener) => listener.onOpen?.(link)),
-      onMessage: (link, message) => this.listeners.forEach((listener) => listener.onMessage?.(link, message)),
+      onMessage: (link, message, raw) => this.listeners.forEach((listener) => listener.onMessage?.(link, message, raw)),
       onCommandError: (link, code) => this.listeners.forEach((listener) => listener.onCommandError?.(link, code)),
       onClose: (link) => this.listeners.forEach((listener) => listener.onClose?.(link)),
     };

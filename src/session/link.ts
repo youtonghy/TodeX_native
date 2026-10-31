@@ -6,6 +6,8 @@ import {
   createSecureTransport,
   deviceRequestSigner,
   verifyTransportPolicy,
+  type SecureRequest,
+  type SecureResponse,
   type SecureSocket,
   type SecureTransport,
   type SecureTransportProfile,
@@ -78,13 +80,17 @@ export interface LinkHandle {
   request: (type: string, payload: Record<string, unknown>, timeoutMs?: number) => Promise<Record<string, unknown>>;
   /** REST through this backend's sealed transport (only after a connect built it). */
   api: () => V2ApiClient | null;
+  /** One raw request through the sealed transport, for routes the API client lacks. */
+  fetch: (request: SecureRequest) => Promise<SecureResponse>;
 }
 
 export type LinkEvents = {
   /** The socket opened and proved the pinned key; commands flow from here. */
   onOpen?: (link: LinkHandle) => void;
-  /** Anything that is not the answer to a command (events, pushed updates). */
-  onMessage?: (link: LinkHandle, message: V2Message) => void;
+  /** Anything that is not the answer to a command (events, pushed updates).
+   * `raw` is the whole frame: `conversation.event` carries `delivery` and
+   * `frames` next to its payload. */
+  onMessage?: (link: LinkHandle, message: V2Message, raw: Record<string, unknown>) => void;
   /** A `server.error` answering a command, before the caller sees it. */
   onCommandError?: (link: LinkHandle, code: string) => void;
   onClose?: (link: LinkHandle) => void;
@@ -120,6 +126,11 @@ export class BackendLink implements LinkHandle {
     return this.transport
       ? new V2ApiClient({ serverUrl: this.profile.serverUrl, transport: this.transport, historyEncryption: true })
       : null;
+  }
+
+  fetch(request: SecureRequest): Promise<SecureResponse> {
+    if (!this.transport) return Promise.reject(new Error(t('history.notConnected')));
+    return this.transport.fetch(request);
   }
 
   request(type: string, payload: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>> {
@@ -295,6 +306,13 @@ export class BackendLink implements LinkHandle {
   private receive(text: string): void {
     const message = parseV2Message(text);
     if (!message) return;
+    let raw: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) raw = Object.fromEntries(Object.entries(parsed));
+    } catch {
+      // parseV2Message already accepted it; keep the parsed fields only.
+    }
     if (message.type === 'server.result' && message.id) {
       if (this.commands.resolve(message.id, message.payload ?? {})) return;
     }
@@ -305,7 +323,7 @@ export class BackendLink implements LinkHandle {
       this.events.onCommandError?.(this, code);
       if (this.commands.reject(message.id, code ? `[${code}] ${detail}` : detail, code)) return;
     }
-    this.events.onMessage?.(this, message);
+    this.events.onMessage?.(this, message, raw);
   }
 
   private fail(failure: TransportFailure): void {

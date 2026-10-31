@@ -42,7 +42,7 @@ function fakeBackend(options: { revokedRids?: string[]; myAccess?: 'active' | 'u
 
 function setup(backend = fakeBackend()) {
   const status = createStore<LinkStatus>({ ...INITIAL_LINK_STATUS, phase: 'open', version: { name: 'todex-agentd', version: '1', deployment: 'host', pathMappings: [], historyEncryption: 1 } });
-  const link: LinkHandle = { id: 'b1', status, request: backend.handle, api: () => null };
+  const link: LinkHandle = { id: 'b1', status, request: backend.handle, api: () => null, fetch: async () => ({ status: 404, headers: {}, body: new Uint8Array() }) };
   let events: LinkEvents = {};
   const secretData = new Map<string, string>();
   const secrets: SecretStore = {
