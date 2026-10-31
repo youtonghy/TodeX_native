@@ -110,9 +110,11 @@ export class LinkManager {
     if (state === 'active') {
       this.foreground = true;
       this.clearBackgroundTimer();
-      // Reconnect at once instead of waiting out a back-off.
+      // Reconnect at once instead of waiting out a back-off; a link that
+      // still looks open is pinged, since a suspended socket may be dead.
       for (const { link } of this.entries.values()) {
         if (link.status.get().phase !== 'open') link.retryNow();
+        else void link.checkAlive();
       }
       return;
     }

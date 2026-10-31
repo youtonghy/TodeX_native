@@ -47,6 +47,11 @@ const DEVICE_REVOKED_CLOSE = 4401;
 /** A starting backend answers its first request only once loaded. */
 const BACKEND_READY_TIMEOUT_MS = 120_000;
 const SOCKET_VERIFICATION_TIMEOUT_MS = 10_000;
+/** A half-open socket (network switch, NAT timeout) never reports closing:
+ * ping it like the desktop does and drop it after two missed pongs. */
+const HEARTBEAT_INTERVAL_MS = 30_000;
+const HEARTBEAT_TIMEOUT_MS = 10_000;
+const HEARTBEAT_MISSES = 2;
 
 export type LinkDeps = {
   fetchImpl?: typeof fetch;
@@ -111,6 +116,8 @@ export class BackendLink implements LinkHandle {
   private reconnectTimer: unknown = null;
   private reconnectAttempt = 0;
   private wanted = false;
+  private heartbeatTimer: unknown = null;
+  private heartbeatMisses = 0;
 
   constructor(
     readonly profile: BackendProfile,
@@ -167,7 +174,18 @@ export class BackendLink implements LinkHandle {
     this.commands.dispose();
   }
 
+  /** Pings an open link (the app returned to the foreground); a dead socket reconnects at once. */
+  async checkAlive(timeoutMs = 5000): Promise<void> {
+    if (this.status.get().phase !== 'open') return;
+    try {
+      await this.request('server.ping', {}, timeoutMs);
+    } catch {
+      if (this.status.get().phase === 'open') this.retryNow();
+    }
+  }
+
   private closeCurrent(): void {
+    this.stopHeartbeat();
     this.attempt?.abort();
     this.attempt = null;
     const socket = this.socket;
@@ -190,7 +208,16 @@ export class BackendLink implements LinkHandle {
     this.attempt = attempt;
     const current = () => this.attempt === attempt && !attempt.signal.aborted;
     this.patch({ phase: 'connecting', retryAt: 0 });
+    try {
+      await this.connectAttempt(attempt, current);
+    } catch (error) {
+      // A throw anywhere in the attempt (a refused URL, a WebSocket that cannot
+      // be created) must not leave the link stuck connecting.
+      if (current()) this.fail(describeConnectionError(error));
+    }
+  }
 
+  private async connectAttempt(attempt: AbortController, current: () => boolean): Promise<void> {
     const inspected = inspectServerUrl(this.profile.serverUrl);
     if (inspected.error) {
       this.fail({ message: t('conn.failure.invalid_server_url'), retryable: false, code: 'invalid_server_url', needsRepair: false });
@@ -243,6 +270,7 @@ export class BackendLink implements LinkHandle {
       verified = true;
       this.reconnectAttempt = 0;
       this.patch({ phase: 'open', error: '', code: '', needsRepair: false, epoch: this.status.get().epoch + 1 });
+      this.startHeartbeat();
       this.commands.flush();
       this.events.onOpen?.(this);
     };
@@ -285,6 +313,7 @@ export class BackendLink implements LinkHandle {
       },
       onClose: (event) => {
         if (!isCurrent()) return;
+        this.stopHeartbeat();
         // A verifier still waiting for its pong stops now, not at its timeout.
         if (!verified) verification?.fail();
         this.socket = null;
@@ -303,6 +332,36 @@ export class BackendLink implements LinkHandle {
       },
     });
     this.socket = socket;
+  }
+
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.heartbeatMisses = 0;
+    const beat = () => {
+      this.heartbeatTimer = this.deps.setTimeout(() => {
+        if (this.status.get().phase !== 'open') return;
+        this.request('server.ping', {}, HEARTBEAT_TIMEOUT_MS).then(() => {
+          this.heartbeatMisses = 0;
+        }, () => {
+          this.heartbeatMisses += 1;
+        }).finally(() => {
+          if (this.status.get().phase !== 'open') return;
+          if (this.heartbeatMisses >= HEARTBEAT_MISSES) {
+            this.closeCurrent();
+            this.patch({ phase: 'closed' });
+            this.scheduleReconnect();
+          } else {
+            beat();
+          }
+        });
+      }, HEARTBEAT_INTERVAL_MS);
+    };
+    beat();
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer !== null) this.deps.clearTimeout(this.heartbeatTimer);
+    this.heartbeatTimer = null;
   }
 
   private receive(text: string): void {

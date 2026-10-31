@@ -29,7 +29,8 @@ class FakeSocket implements SecureSocket {
 
 function setup(options: { policy?: () => Promise<void> } = {}) {
   const sockets: FakeSocket[] = [];
-  const timers: { callback: () => void; ms: number }[] = [];
+  let timers: { callback: () => void; ms: number; id: number }[] = [];
+  let nextTimer = 0;
   let pass: () => void = () => undefined;
   const transport: SecureTransport = {
     mode: 'v2',
@@ -57,8 +58,8 @@ function setup(options: { policy?: () => Promise<void> } = {}) {
     },
     random: () => 0.5,
     now: () => 0,
-    setTimeout: (callback, ms) => { timers.push({ callback, ms }); return timers.length; },
-    clearTimeout: () => undefined,
+    setTimeout: (callback, ms) => { nextTimer += 1; timers.push({ callback, ms, id: nextTimer }); return nextTimer; },
+    clearTimeout: (handle) => { timers = timers.filter((timer) => timer.id !== handle); },
   };
   const events = { opened: 0, closed: 0, messages: [] as string[] };
   const link = new BackendLink(profile, deps, {
@@ -67,7 +68,14 @@ function setup(options: { policy?: () => Promise<void> } = {}) {
     onMessage: (_link, message) => { events.messages.push(message.type); },
   });
   const tick = async () => { for (let index = 0; index < 10; index += 1) await Promise.resolve(); };
-  return { link, sockets, timers, events, tick, verify: () => pass() };
+  /** Runs (and removes) the pending timer scheduled for `ms`. */
+  const fire = (ms: number) => {
+    const timer = timers.find((entry) => entry.ms === ms);
+    if (!timer) throw new Error(`no ${ms} ms timer`);
+    timers = timers.filter((entry) => entry !== timer);
+    timer.callback();
+  };
+  return { link, sockets, get timers() { return timers; }, events, tick, fire, verify: () => pass() };
 }
 
 test('opens only after the verification pong, then flushes queued commands and routes answers', async () => {
@@ -91,7 +99,8 @@ test('opens only after the verification pong, then flushes queued commands and r
 });
 
 test('a drop reconnects with back-off; a sent command without an answer is never resent', async () => {
-  const { link, sockets, timers, tick, verify } = setup();
+  const harness = setup();
+  const { link, sockets, tick, verify } = harness;
   link.start();
   await tick();
   sockets[0].open();
@@ -102,8 +111,8 @@ test('a drop reconnects with back-off; a sent command without an answer is never
   sockets[0].drop();
   await expect(pending).rejects.toMatchObject({ state: 'unknown' });
   expect(link.status.get().phase).toBe('closed');
-  expect(timers).toHaveLength(1);
-  timers[0].callback();
+  expect(harness.timers).toHaveLength(1);
+  harness.timers[0].callback();
   await tick();
   sockets[1].open();
   verify();
@@ -113,7 +122,8 @@ test('a drop reconnects with back-off; a sent command without an answer is never
 });
 
 test('a revoked device (4401) stops and asks for pairing', async () => {
-  const { link, sockets, timers, tick, verify } = setup();
+  const harness = setup();
+  const { link, sockets, tick, verify } = harness;
   link.start();
   await tick();
   sockets[0].open();
@@ -121,7 +131,30 @@ test('a revoked device (4401) stops and asks for pairing', async () => {
   await tick();
   sockets[0].drop(4401);
   expect(link.status.get()).toMatchObject({ phase: 'error', needsRepair: true });
-  expect(timers).toHaveLength(0);
+  expect(harness.timers).toHaveLength(0);
+});
+
+test('two unanswered heartbeats drop a half-open socket and reconnect', async () => {
+  // Command timeouts run on the global timer.
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
+  const harness = setup();
+  const { link, sockets, tick, verify, fire } = harness;
+  link.start();
+  await tick();
+  sockets[0].open();
+  verify();
+  await tick();
+  for (let beat = 0; beat < 2; beat += 1) {
+    fire(30_000);
+    await tick();
+    expect(JSON.parse(sockets[0].sent[beat]).type).toBe('server.ping');
+    jest.advanceTimersByTime(10_000);
+    await tick();
+  }
+  expect(sockets[0].closed).toBe(true);
+  expect(link.status.get().phase).toBe('closed');
+  expect(harness.timers.some((timer) => timer.ms === 1500)).toBe(true);
+  jest.useRealTimers();
 });
 
 test('a policy refusal that needs pairing does not retry; server errors reject their command', async () => {
@@ -145,7 +178,8 @@ test('a policy refusal that needs pairing does not retry; server errors reject t
 });
 
 test('stop closes the socket, tells listeners, and cancels reconnects', async () => {
-  const { link, sockets, timers, tick, events } = setup();
+  const harness = setup();
+  const { link, sockets, tick, events } = harness;
   link.start();
   await tick();
   link.stop();
@@ -153,5 +187,5 @@ test('stop closes the socket, tells listeners, and cancels reconnects', async ()
   expect(events.closed).toBe(1);
   expect(link.status.get().phase).toBe('idle');
   sockets[0].drop();
-  expect(timers).toHaveLength(0);
+  expect(harness.timers).toHaveLength(0);
 });
