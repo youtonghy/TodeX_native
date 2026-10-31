@@ -96,6 +96,8 @@ export class HistoryKeys {
   private readonly registering = new Map<string, Promise<void>>();
   private readonly pendingUpdates = new Map<string, { unlock: Set<string> | 'all' | null; timer: ReturnType<typeof setTimeout> }>();
   private readonly unlockListeners = new Set<UnlockListener>();
+  /** Backends removed while a registration ran: nothing may be saved for them. */
+  private readonly removed = new Set<string>();
 
   constructor(
     private readonly links: HistoryLinks,
@@ -144,6 +146,11 @@ export class HistoryKeys {
         if (!seed) return;
         if (!decryptor.recipientIds.length) decryptor.setSeeds([seed]);
         seed.fill(0);
+      }, (error: unknown) => {
+        // Unreadable now (keychain locked, damaged seed): decrypt nothing this
+        // time and read the seed again on the next call.
+        this.seedsLoaded.delete(backendId);
+        this.patch(backendId, { keyError: error instanceof Error ? error.message : t('history.keyFailed') });
       });
       this.seedsLoaded.set(backendId, loaded);
     }
@@ -169,10 +176,12 @@ export class HistoryKeys {
 
   /** Uploads only the recovery public key; the seed is zeroed here. */
   async confirmRecoveryKey(backendId: string, draft: RecoveryKeyDraft): Promise<void> {
+    const pair = historyRecipientKeyPairFromSeed(draft.seed);
     try {
-      await this.send(backendId, historyCommands.setRecovery(historyRecipientKeyPairFromSeed(draft.seed).publicKey));
+      await this.send(backendId, historyCommands.setRecovery(pair.publicKey));
     } finally {
       draft.seed.fill(0);
+      pair.secretKey.fill(0);
     }
     await this.refresh(backendId);
   }
@@ -186,7 +195,9 @@ export class HistoryKeys {
   async importRecoveryKey(backendId: string, input: string, onProgress?: (progress: HistoryRewrapProgress) => void): Promise<HistoryRewrapProgress> {
     const recoverySeed = parseRecoveryKey(input);
     try {
-      const rid = ridOf(historyRecipientKeyPairFromSeed(recoverySeed).publicKey);
+      const recovery = historyRecipientKeyPairFromSeed(recoverySeed);
+      recovery.secretKey.fill(0);
+      const rid = ridOf(recovery.publicKey);
       if (!this.view(backendId).state?.recipients.some((item) => item.kind === 'recovery' && item.rid === rid)) {
         throw new Error(t('history.recoveryUnknown'));
       }
@@ -194,7 +205,9 @@ export class HistoryKeys {
       if (!seed) throw new Error(t('history.deviceKeyMissing'));
       let publicKey: Uint8Array;
       try {
-        publicKey = historyRecipientKeyPairFromSeed(seed).publicKey;
+        const own = historyRecipientKeyPairFromSeed(seed);
+        own.secretKey.fill(0);
+        publicKey = own.publicKey;
       } finally {
         seed.fill(0);
       }
@@ -215,6 +228,7 @@ export class HistoryKeys {
 
   /** Forgets everything held for a removed backend. */
   async forget(backendId: string): Promise<void> {
+    this.removed.add(backendId);
     this.decryptors.get(backendId)?.clear();
     this.decryptors.delete(backendId);
     this.seedsLoaded.delete(backendId);
@@ -238,6 +252,7 @@ export class HistoryKeys {
       this.views.set((views) => ({ ...views, [backendId]: { status: 'unavailable', accessRevoked: false, error: error instanceof Error ? error.message : t('history.stateFailed') } }));
       return;
     }
+    const before = this.view(backendId);
     let localRid: string | undefined;
     let keyError: string | undefined;
     // A revoked device never registers (nor re-keys) until it is restored.
@@ -249,7 +264,9 @@ export class HistoryKeys {
         await this.saveSeed(backendId, seed);
       }
       if (seed) {
-        const { publicKey } = historyRecipientKeyPairFromSeed(seed);
+        const pair = historyRecipientKeyPairFromSeed(seed);
+        pair.secretKey.fill(0);
+        const { publicKey } = pair;
         localRid = ridOf(publicKey);
         const decryptor = await this.decryptor(backendId);
         if (decryptor.recipientIds[0] !== localRid) decryptor.setSeeds([seed]);
@@ -276,7 +293,13 @@ export class HistoryKeys {
       if (error instanceof ProtocolCommandError && error.code === HISTORY_ACCESS_REVOKED) revoked = true;
       else keyError = error instanceof Error ? error.message : t('history.keyFailed');
     }
+    if (this.removed.has(backendId)) return;
     this.views.set((views) => ({ ...views, [backendId]: { status: 'ready', state, localRid, keyError, accessRevoked: revoked } }));
+    // A grant this device waited for was fulfilled while no update reached it
+    // (the phone was in the background): the wraps are there now.
+    const waited = grantPending(before);
+    const fulfilled = localRid && state.grants.some((grant) => grant.rid === localRid && grant.status === 'fulfilled');
+    if (waited && fulfilled) this.unlock(backendId);
   }
 
   private receiveUpdate(backendId: string, payload: unknown): void {
@@ -332,6 +355,7 @@ export class HistoryKeys {
   }
 
   private async saveSeed(backendId: string, seed: Uint8Array): Promise<void> {
+    if (this.removed.has(backendId)) throw new Error(t('history.keyFailed'));
     await this.storage.secrets.set(seedKey(backendId), encodeBase64Url(seed));
     this.seedsLoaded.set(backendId, Promise.resolve());
   }

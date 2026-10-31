@@ -116,3 +116,18 @@ test('removing a backend forgets its seed and view', async () => {
   expect(secretData.size).toBe(0);
   expect(keys.view('b1').status).toBe('idle');
 });
+
+test('a seed that cannot be read now is read again on the next decrypt', async () => {
+  const { keys, secretData } = setup();
+  await keys.refresh('b1', true);
+  const saved = secretData.get('todex.historySeed.v1.b1') ?? '';
+  const fresh = setup();
+  fresh.secretData.set('todex.historySeed.v1.b1', 'AAAA');
+  // A damaged seed: the decryptor comes back without it and records why.
+  const first = await fresh.keys.decryptor('b1');
+  expect(first.recipientIds).toEqual([]);
+  expect(fresh.keys.view('b1').keyError).toBeDefined();
+  fresh.secretData.set('todex.historySeed.v1.b1', saved);
+  const second = await fresh.keys.decryptor('b1');
+  expect(second.recipientIds).toHaveLength(1);
+});
