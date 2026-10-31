@@ -1,57 +1,37 @@
-# HeroUI Native Example App
+# TodeX Native
 
-This is a React Native project with [HeroUI Native](https://github.com/heroui-inc/heroui-native) - a modern UI library that provides beautiful and customizable components for React Native applications.
+The TodeX mobile client: an Expo (SDK 58, React Native New Architecture) app built with HeroUI Native and HeroUI Native Pro. It connects to one or more TodeX backends (`todex-agentd`) over the end-to-end encrypted transport and history protocol shared with TodeX Desktop and TodeX Web.
 
-## Get started
+## Setup
 
-1. Clone the repository
+The shared protocol layer is compiled from source, so check out [TodeX_protocol](https://github.com/youtonghy/TodeX_protocol) next to this repository:
 
-   ```bash
-   git clone https://github.com/heroui-inc/heroui-native-example.git
-   cd heroui-native-example
-   ```
-
-2. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-3. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-4. (Optional) Clean git history for a fresh start
-
-   ```bash
-   rm -rf .git
-   git init
-   git add .
-   git commit -m "Initial commit"
-   ```
-
-You can start developing by editing the files inside the **src/app** directory. This project uses file-based routing with Expo Router.
-
-## Get a fresh project
-
-When you're ready to start with a clean slate, run:
-
-```bash
-npm run reset-project
+```
+parent/
+  TodeX_native/
+  TodeX_protocol/
 ```
 
-This command will move the current **src** directory to **app-example-src** and create a new **src/app** directory with basic HeroUI Native setup where you can start developing.
+`heroui-native-pro` is licensed: sign in once with `npx heroui-pro login` (or set `HEROUI_AUTH_TOKEN`) before installing.
 
-## About HeroUI Native
+```bash
+npm install
+npx expo start
+```
 
-HeroUI Native is a comprehensive UI library built for React Native that provides:
+Open the app in Expo Go (its version must match Expo SDK 58) or a development build.
 
-- Beautiful, accessible components out of the box
-- Consistent design system
-- TypeScript support
-- Customizable theming
-- Modern styling with Uniwind/Tailwind CSS
+## Checks
 
-Learn more about HeroUI Native at: https://github.com/heroui-inc/heroui-native
+```bash
+npm test            # Jest (session logic, protocol vectors under Node)
+npm run typecheck
+npm run lint
+npm run verify      # bundles iOS, Android and web
+```
+
+In development builds, the home screen links to **Runtime diagnostics**, which runs the same protocol checks on the device's Hermes engine.
+
+## Connecting to a backend
+
+The phone must reach the backend's address: start `todex-agentd` listening on the LAN (`--host 0.0.0.0`) or configure its `advertise_url`. Pairing is approved on the backend (TUI, or `todex-agentd pair approve <code>` on headless and container hosts).
