@@ -88,11 +88,14 @@ export class BackendStore {
     return () => { this.removedListeners.delete(listener); };
   }
 
-  /** Loads the saved backends once; a storage failure leaves the list empty and records why. */
+  /** Loads the saved backends; a storage failure leaves the list empty, records why, and blocks every save
+   * until a retry loads them (a save then would overwrite the saved backends and delete their keys). */
   async hydrate(): Promise<void> {
+    this.savedSecrets.clear();
     try {
       await this.load();
     } catch (error) {
+      this.savedSecrets.clear();
       this.state.set({ hydrated: true, profiles: [], loadError: error instanceof Error ? error.message : String(error) });
     }
   }
@@ -116,6 +119,8 @@ export class BackendStore {
 
   /** Adds an unpaired backend; a new backend never inherits another's key or pin. */
   async add(input: { name: string; serverUrl: string }): Promise<BackendProfile> {
+    const { loadError } = this.state.get();
+    if (loadError) throw new Error(loadError);
     const now = this.now();
     const serverUrl = normalizeServerUrl(input.serverUrl);
     const profile: BackendProfile = {
@@ -161,6 +166,7 @@ export class BackendStore {
 
   /** Writes the profiles without keys, then each changed key; saves run one after another. */
   private persist(): Promise<void> {
+    if (this.state.get().loadError) return Promise.reject(new Error(this.state.get().loadError));
     const run = this.saving.then(async () => {
       const profiles = this.profiles;
       await this.storage.kv.setJson(PROFILES_KEY, profiles.map(({ deviceSecret: _secret, authToken: _token, ...rest }) => rest));

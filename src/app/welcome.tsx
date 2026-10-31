@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../components/icon';
 import { useT } from '../i18n';
+import { backends } from '../session/backends';
 import { useBackends } from '../session/useBackends';
 
 /** First launch: no backend yet. */
@@ -27,7 +28,11 @@ export default function WelcomeScreen() {
         ) : null}
       </View>
       <View className="gap-3 px-6 pb-6">
-        <Button onPress={() => router.push('/backends/add')}>{t('settings.addBackend')}</Button>
+        {loadError ? (
+          <Button onPress={() => { void backends.hydrate(); }}>{t('common.retry')}</Button>
+        ) : (
+          <Button onPress={() => router.push('/backends/add')}>{t('settings.addBackend')}</Button>
+        )}
         {__DEV__ ? (
           <Button variant="ghost" onPress={() => router.push('/dev/diagnostics')}>{t('diagnostics.title')}</Button>
         ) : null}

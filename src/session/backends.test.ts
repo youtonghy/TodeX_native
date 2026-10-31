@@ -94,3 +94,25 @@ test('label colours: saved colour wins, otherwise a stable pick from the id', ()
   expect(backendLabelColor({ ...base, labelColor: '#22C55E' })).toBe('#22c55e');
   expect(backendLabelColor(base)).toBe(backendLabelColor({ ...base }));
 });
+
+test('a failed load blocks every save until a retry loads the saved backends', async () => {
+  const storage = memoryStorage();
+  const store = new BackendStore(storage);
+  await store.hydrate();
+  const profile = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
+  await store.applyPairing(profile.id, PAIRED);
+
+  let locked = true;
+  const flaky = { ...storage, secrets: { ...storage.secrets, get: async (key: string) => { if (locked) throw new Error('keychain locked'); return storage.secrets.get(key); } } };
+  const reloaded = new BackendStore(flaky);
+  await reloaded.hydrate();
+  expect(reloaded.state.get()).toMatchObject({ hydrated: true, profiles: [], loadError: 'keychain locked' });
+  await expect(reloaded.add({ name: 'Other', serverUrl: 'http://10.0.0.9:7345' })).rejects.toThrow('keychain locked');
+  // Nothing was overwritten or deleted.
+  expect(storage.secretData.get(`todex.deviceSecret.v1.${profile.id}`)).toBe(PAIRED.deviceSecret);
+
+  locked = false;
+  await reloaded.hydrate();
+  expect(reloaded.profiles.map((item) => item.id)).toEqual([profile.id]);
+  expect(reloaded.state.get().loadError).toBeUndefined();
+});
