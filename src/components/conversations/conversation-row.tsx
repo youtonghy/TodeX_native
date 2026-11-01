@@ -1,8 +1,9 @@
 import { Chip, PressableFeedback, Typography, useThemeColor } from 'heroui-native';
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
-import { conversationBadge, type ConversationItem } from '../../session/conversations';
+import { badgeAt, type ConversationItem } from '../../session/conversations';
+import { useSeenSequence } from '../../session/useConversations';
 import { Icon } from '../icon';
 import { ProviderIcon, STATUS_DOT_CLASS } from './sidebar-icons';
 
@@ -40,20 +41,20 @@ export function TreeRow({ depth, selected = false, onPress, onLongPress, accessi
 /**
  * A conversation in the tree, as the desktop's sidebar draws it: the agent's
  * mark with a status dot, read-only and private markers, the title, pin,
- * schedule and a running chip.
+ * schedule and a running chip. It renders again only when its own
+ * conversation, read position, pin or selection changes.
  */
-export function ConversationRow({ item, depth, pinned, selected = false, seen, onPress, onLongPress }: {
+export const ConversationRow = memo(function ConversationRow({ item, depth, pinned, selected = false, onOpen, onActions }: {
   item: ConversationItem;
   depth: number;
   pinned: boolean;
   selected?: boolean;
-  seen: Record<string, number>;
-  onPress: () => void;
-  onLongPress?: () => void;
+  onOpen: (item: ConversationItem) => void;
+  onActions: (item: ConversationItem) => void;
 }) {
   const t = useT();
   const [foreground, muted] = useThemeColor(['foreground', 'muted']);
-  const badge = conversationBadge(item, seen);
+  const badge = badgeAt(item, useSeenSequence(item.backendId, item.id));
   const locked = item.title === null;
   const title = locked ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
   const statusLabel = badge === 'working' ? t('sidebar.statusWorking') : badge === 'issue' ? t('sidebar.statusIssue') : badge === 'unread' ? t('sidebar.statusUnread') : '';
@@ -62,8 +63,8 @@ export function ConversationRow({ item, depth, pinned, selected = false, seen, o
     <TreeRow
       depth={depth}
       selected={selected}
-      onPress={onPress}
-      onLongPress={onLongPress}
+      onPress={() => onOpen(item)}
+      onLongPress={() => onActions(item)}
       accessibilityLabel={[title, statusLabel, pinned ? t('sidebar.pinned') : ''].filter(Boolean).join(', ')}
     >
       <View className="size-5 items-center justify-center">
@@ -102,4 +103,4 @@ export function ConversationRow({ item, depth, pinned, selected = false, seen, o
       ) : null}
     </TreeRow>
   );
-}
+});

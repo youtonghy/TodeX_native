@@ -1,7 +1,7 @@
 import type { ConversationManifest } from '@todex/protocol/v2';
 import type { WorkspaceRecord } from '@todex/protocol/todex';
 import { NONE_WORKSPACE_ID, type BackendConversations, type ConversationItem, type ConversationStatus, type WorkspaceItem } from './conversations';
-import { buildSidebarTree, folderStatuses, nodeWorkspaces, type GroupNode, type SidebarTreeOptions, type TagNode, type TreeNode } from './sidebarTree';
+import { buildSidebarTree, createSidebarTreeBuilder, folderStatuses, nodeWorkspaces, type GroupNode, type SidebarTreeOptions, type TagNode, type TreeNode } from './sidebarTree';
 
 const record = (id: string, extra: Partial<WorkspaceRecord> = {}): WorkspaceRecord => ({
   id, name: id, path: `/w/${id}`, sessionId: '', tenantId: 'local', threadId: '', model: '', approvalPolicy: '', sandboxMode: '',
@@ -92,4 +92,34 @@ test('a search keeps matching titles, and everything under a matching workspace,
   expect(shape(buildSidebarTree(sample, options({ query: 'infra' })))).toEqual([{ group: 'Backend', workspaces: ['db'] }]);
   expect(shape(buildSidebarTree(sample, options({ query: 'untag', tagView: true })))).toEqual([{ tag: null, entries: ['solo', 'notes'] }]);
   expect(buildSidebarTree(sample, options({ query: 'nothing here' }))).toEqual([]);
+});
+
+test('a builder keeps every node a change does not reach, so only that branch renders again', () => {
+  const build = createSidebarTreeBuilder();
+  const first = build(sample, options());
+  // Same list, same options: the very same tree nodes.
+  expect(build(sample, options())).toEqual(first);
+  build(sample, options()).forEach((node, index) => expect(node).toBe(first[index]));
+
+  // c3 (in "web") moves on: "web" is new, None and the Backend group stay.
+  const moved = { ...sample, conversations: sample.conversations.map((item) => (item.id === 'c3' ? { ...item, lastSequence: 9, updatedAt: 5 } : item)) };
+  const second = build(moved, options());
+  const byKey = (nodes: TreeNode[], key: string) => nodes.find((node) => node.key === key);
+  expect(byKey(second, 'web')).not.toBe(byKey(first, 'web'));
+  expect(byKey(second, NONE_WORKSPACE_ID)).toBe(byKey(first, NONE_WORKSPACE_ID));
+  expect(byKey(second, 'group:g1')).toBe(byKey(first, 'group:g1'));
+
+  // A status change inside the group renews the workspace and its group, not the group's other workspace.
+  const failed = { ...moved, conversations: moved.conversations.map((item) => (item.id === 'c1' ? { ...item, status: 'failed' as const } : item)) };
+  const groupOf = (nodes: TreeNode[]) => nodes.find((node): node is GroupNode => node.kind === 'group');
+  const group = groupOf(build(failed, options()));
+  const oldGroup = groupOf(second);
+  expect(group).not.toBe(oldGroup);
+  expect(group?.workspaces[0].status).toBe('issue');
+  expect(group?.workspaces[1]).toBe(oldGroup?.workspaces[1]);
+
+  // The builder agrees with a fresh build in every view.
+  for (const extra of [{}, { tagView: true }, { query: 'login' }, { pins: new Set(['b1:c2']) }]) {
+    expect(shape(build(failed, options(extra)))).toEqual(shape(buildSidebarTree(failed, options(extra))));
+  }
 });

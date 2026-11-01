@@ -1,15 +1,15 @@
 import { router, useGlobalSearchParams, useSegments } from 'expo-router';
 import { Button, Description, SearchField, Spinner, Typography, useToast } from 'heroui-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
 import { conversationList } from '../../session';
 import { backendLabelColor, isPaired, type BackendProfile } from '../../session/backends';
-import { conversationKey, type ConversationItem } from '../../session/conversations';
+import { conversationKey, listedConversation, type ConversationItem } from '../../session/conversations';
 import { newConversationAgent } from '../../session/models';
 import { links } from '../../session/links';
 import { sidebarTree } from '../../session/sidebar';
-import { buildSidebarTree, nodeWorkspaces, type TreeNode } from '../../session/sidebarTree';
+import { createSidebarTreeBuilder, nodeWorkspaces, type TreeNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
 import { useBackends } from '../../session/useBackends';
 import { useBackendConversations, usePins, useSeen } from '../../session/useConversations';
@@ -37,12 +37,11 @@ function revealPath(nodes: TreeNode[], selected: string): { workspaceId: string;
 }
 
 /** One backend's workspaces, groups or tags, and conversations: the desktop's unified sidebar tree. */
-function BackendConversations({ profile, showHeader, query, pins, seen, selected, onOpen, onActions }: {
+function BackendConversations({ profile, showHeader, query, pins, selected, onOpen, onActions }: {
   profile: BackendProfile;
   showHeader: boolean;
   query: string;
   pins: ReadonlySet<string>;
-  seen: Record<string, number>;
   selected: string | null;
   onOpen: (item: ConversationItem) => void;
   onActions: (item: ConversationItem) => void;
@@ -51,12 +50,15 @@ function BackendConversations({ profile, showHeader, query, pins, seen, selected
   const { toast } = useToast();
   const openDetail = useOpenDetail();
   const data = useBackendConversations(profile.id);
+  const seen = useSeen();
   const link = useLinkStatus(profile.id);
-  const folds = useStore(sidebarTree.state);
+  const tagView = useStore(sidebarTree.state, (state) => state.tagView);
   const labels = useMemo(() => ({ noWorkspace: t('sidebar.noWorkspace'), unnamedGroup: t('sidebar.newGroupName'), untagged: t('sidebar.untagged') }), [t]);
+  // Keeps the nodes a change does not reach, so the memoized branches under them do not render again.
+  const [buildTree] = useState(createSidebarTreeBuilder);
   const tree = useMemo(
-    () => buildSidebarTree(data, { pins, seen, query, tagView: folds.tagView, labels }),
-    [data, pins, seen, query, folds.tagView, labels],
+    () => buildTree(data, { pins, seen, query, tagView, labels }),
+    [buildTree, data, pins, seen, query, tagView, labels],
   );
   // Picking a conversation opens the branches around it; folding them again afterwards is left alone (as on the desktop).
   const loaded = data.loadedAt > 0;
@@ -66,26 +68,24 @@ function BackendConversations({ profile, showHeader, query, pins, seen, selected
     if (path) sidebarTree.reveal(foldKey(profile.id, path.workspaceId), path.folders.map((id) => foldKey(profile.id, id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newly picked conversation (or the first load) reveals
   }, [selected, loaded]);
-  const ctx: TreeContext = {
-    backendId: profile.id,
-    folds,
-    searching: Boolean(query),
-    pins,
-    seen,
-    selected,
-    onOpen,
-    onActions,
-    onNew: (workspaceId) => {
-      const active = data.conversations.find((item) => conversationKey(item.backendId, item.id) === selected)?.id ?? null;
-      const provider = newConversationAgent({ providers: link.providers, conversations: data.conversations, activeConversationId: active, workspaceId });
-      if (!provider) {
-        toast.show({ variant: 'warning', label: t('alert.noAgent'), description: t('alert.noAgentHint') });
-        return;
-      }
-      openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: profile.id, conversationId: 'new', workspaceId, provider } });
-    },
-  };
-  const empty = !data.conversations.some((item) => !item.manifest.archivedAt && !item.manifest.parentConversationId);
+  // Reads the list and agents when pressed, so it stays the same while they change.
+  const onNew = useCallback((workspaceId: string) => {
+    const { conversations } = conversationList.data(profile.id);
+    const providers = links.statuses.get()[profile.id]?.providers ?? [];
+    const active = conversations.find((item) => conversationKey(item.backendId, item.id) === selected)?.id ?? null;
+    const provider = newConversationAgent({ providers, conversations, activeConversationId: active, workspaceId });
+    if (!provider) {
+      toast.show({ variant: 'warning', label: t('alert.noAgent'), description: t('alert.noAgentHint') });
+      return;
+    }
+    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: profile.id, conversationId: 'new', workspaceId, provider } });
+  }, [profile.id, selected, toast, t, openDetail]);
+  const searching = Boolean(query);
+  const ctx = useMemo<TreeContext>(
+    () => ({ backendId: profile.id, searching, pins, selected, onOpen, onActions, onNew }),
+    [profile.id, searching, pins, selected, onOpen, onActions, onNew],
+  );
+  const empty = !data.conversations.some(listedConversation);
   return (
     <View className="gap-1">
       {showHeader ? (
@@ -125,7 +125,6 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
   const t = useT();
   const { profiles } = useBackends();
   const pins = usePins();
-  const seen = useSeen();
   const pinSet = useMemo(() => new Set(pins), [pins]);
   const selected = useSelectedConversation();
   const openDetail = useOpenDetail();
@@ -140,7 +139,10 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
     await Promise.all(profiles.map((profile) => conversationList.refresh(profile.id)));
     setRefreshing(false);
   };
-  const open = (item: ConversationItem) => openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: item.backendId, conversationId: item.id } });
+  const open = useCallback(
+    (item: ConversationItem) => openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: item.backendId, conversationId: item.id } }),
+    [openDetail],
+  );
   // Deleting the conversation the detail pane shows leaves it.
   const deleted = actionsFor && conversationKey(actionsFor.backendId, actionsFor.id) === selected ? () => router.dismissTo('/') : undefined;
 
@@ -182,7 +184,6 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
             showHeader={profiles.length > 1}
             query={query.trim().toLowerCase()}
             pins={pinSet}
-            seen={seen}
             selected={selected}
             onOpen={open}
             onActions={setActionsFor}
