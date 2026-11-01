@@ -1,3 +1,4 @@
+import type { PasteEventPayload } from 'expo-clipboard';
 import { Button, TextArea } from 'heroui-native';
 import type { ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -14,7 +15,7 @@ import { AttachMenu, type AttachKind } from './composer-controls';
  */
 export function Composer({
   value, onChange, onSend, onStop, running, sending, disabled, canSend,
-  attachments, canAttach, onAttach, onRetryAttachment, onRemoveAttachment, controls,
+  attachments, canAttach, onAttach, onPaste, onRetryAttachment, onRemoveAttachment, controls,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -27,6 +28,7 @@ export function Composer({
   attachments: readonly ComposerAttachment[];
   canAttach: boolean;
   onAttach: (kind: AttachKind) => void;
+  onPaste: (payload: PasteEventPayload) => void;
   onRetryAttachment: (id: string) => void;
   onRemoveAttachment: (id: string) => void;
   /** Toolbar chips (agent, model, permission, mode). */
@@ -37,7 +39,7 @@ export function Composer({
     <View className="gap-2 border-t border-border bg-background px-3 pb-3 pt-2">
       <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
       <TextArea
-        className="max-h-40 min-h-11"
+        className="h-auto max-h-40 min-h-11"
         value={value}
         onChangeText={onChange}
         placeholder={t('chat.placeholder')}
@@ -45,7 +47,7 @@ export function Composer({
         numberOfLines={1}
       />
       <View className="flex-row items-center gap-2">
-        <AttachMenu onPick={onAttach} isDisabled={disabled || !canAttach} />
+        <AttachMenu onPick={onAttach} onPaste={onPaste} isDisabled={disabled || !canAttach} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" className="flex-1" contentContainerClassName="items-center gap-2">
           {controls}
         </ScrollView>

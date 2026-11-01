@@ -1,7 +1,9 @@
-import { Button, Chip, Menu } from 'heroui-native';
-import type { ComponentProps } from 'react';
+import { ClipboardPasteButton, type PasteEventPayload } from 'expo-clipboard';
+import { Button, Chip, Menu, useThemeColor } from 'heroui-native';
+import { useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
+import { systemPasteAvailable } from '../../platform/attachments';
 import { Icon } from '../icon';
 
 type IconName = ComponentProps<typeof Icon>['name'];
@@ -57,16 +59,26 @@ export function OptionMenu<T extends string>({ icon, title, label, options, valu
 
 export type AttachKind = 'photos' | 'files' | 'clipboard';
 
-/** The `+` button: photo library, files, or the clipboard. */
-export function AttachMenu({ onPick, isDisabled }: { onPick: (kind: AttachKind) => void; isDisabled?: boolean }) {
+/**
+ * The `+` button: photo library, files, or the clipboard. On iOS the
+ * clipboard row is the system Paste control, which pastes without a
+ * permission prompt.
+ */
+export function AttachMenu({ onPick, onPaste, isDisabled }: {
+  onPick: (kind: AttachKind) => void;
+  onPaste: (payload: PasteEventPayload) => void;
+  isDisabled?: boolean;
+}) {
   const t = useT();
+  const [open, setOpen] = useState(false);
+  const [surface, foreground] = useThemeColor(['default', 'default-foreground']);
   const items: { kind: AttachKind; icon: IconName; label: string }[] = [
     { kind: 'photos', icon: 'images-outline', label: t('chat.attachPhotos') },
     { kind: 'files', icon: 'document-outline', label: t('chat.attachFiles') },
-    { kind: 'clipboard', icon: 'clipboard-outline', label: t('chat.attachClipboard') },
+    ...(systemPasteAvailable ? [] : [{ kind: 'clipboard' as const, icon: 'clipboard-outline' as const, label: t('chat.attachClipboard') }]),
   ];
   return (
-    <Menu>
+    <Menu isOpen={open} onOpenChange={setOpen}>
       <Menu.Trigger asChild isDisabled={isDisabled}>
         <Button size="sm" variant="secondary" isIconOnly accessibilityLabel={t('chat.addAttachment')} isDisabled={isDisabled}>
           <Icon name="add" size={18} className="text-foreground" />
@@ -81,6 +93,22 @@ export function AttachMenu({ onPick, isDisabled }: { onPick: (kind: AttachKind) 
               <Menu.ItemTitle>{item.label}</Menu.ItemTitle>
             </Menu.Item>
           ))}
+          {systemPasteAvailable ? (
+            <View className="px-2 py-1.5">
+              <ClipboardPasteButton
+                style={{ height: 40, width: 188 }}
+                backgroundColor={surface}
+                foregroundColor={foreground}
+                cornerStyle="medium"
+                acceptedContentTypes={['plain-text', 'image']}
+                imageOptions={{ format: 'png' }}
+                onPress={(payload) => {
+                  setOpen(false);
+                  onPaste(payload);
+                }}
+              />
+            </View>
+          ) : null}
         </Menu.Content>
       </Menu.Portal>
     </Menu>

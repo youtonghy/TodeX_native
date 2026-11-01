@@ -3,7 +3,7 @@ import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2'
 import { Chip, useToast } from 'heroui-native';
 import { useState } from 'react';
 import { useT, type MessageKey } from '../../i18n';
-import { pickFiles, pickPhotos, readClipboard, textSource } from '../../platform/attachments';
+import { pastedContent, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
 import { links } from '../../session/links';
@@ -77,21 +77,26 @@ export function ChatComposer({ session, backendId, provider, onProviderChange, r
     }
   };
 
-  const attach = async (kind: AttachKind) => {
+  const addClipboard = (clipboard: ClipboardContent) => {
+    if (clipboard.kind === 'image') addSources([clipboard.source]);
+    else if (clipboard.kind === 'empty') toast.show(t('chat.clipboardEmpty'));
+    else if (pastedTextDisposition(clipboard.text) === 'file') addSources([textSource(`${t('chat.pastedTextName')}.md`, clipboard.text)]);
+    else setText((current) => current + clipboard.text);
+  };
+
+  const reading = async (read: () => Promise<void>) => {
     try {
-      if (kind === 'photos') addSources(await pickPhotos(MAX_COMPOSER_ATTACHMENTS - items.length));
-      else if (kind === 'files') addSources(await pickFiles());
-      else {
-        const clipboard = await readClipboard();
-        if (clipboard.kind === 'image') addSources([clipboard.source]);
-        else if (clipboard.kind === 'empty') toast.show(t('chat.clipboardEmpty'));
-        else if (pastedTextDisposition(clipboard.text) === 'file') addSources([textSource(`${t('chat.pastedTextName')}.md`, clipboard.text)]);
-        else setText((current) => current + clipboard.text);
-      }
+      await read();
     } catch (error) {
       toast.show({ variant: 'danger', label: t('chat.attachmentReadFailed'), description: error instanceof Error ? error.message : String(error) });
     }
   };
+
+  const attach = (kind: AttachKind) => reading(async () => {
+    if (kind === 'photos') addSources(await pickPhotos(MAX_COMPOSER_ATTACHMENTS - items.length));
+    else if (kind === 'files') addSources(await pickFiles());
+    else addClipboard(await readClipboard());
+  });
 
   // Text pasted past the inline limit goes up as a Markdown file, as on the desktop.
   const change = (next: string) => {
@@ -137,6 +142,7 @@ export function ChatComposer({ session, backendId, provider, onProviderChange, r
         attachments={items}
         canAttach={items.length < MAX_COMPOSER_ATTACHMENTS}
         onAttach={(kind) => { void attach(kind); }}
+        onPaste={(payload) => { void reading(async () => addClipboard(await pastedContent(payload))); }}
         onRetryAttachment={(id) => attachments.retry(id)}
         onRemoveAttachment={(id) => attachments.remove(id)}
         controls={(
