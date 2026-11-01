@@ -32,6 +32,44 @@ term.loadAddon(fit);
 term.open(document.getElementById('terminal'));
 term.onData((data) => send({ type: 'input', data }));
 term.onBinary((data) => send({ type: 'input', data }));
+// Hardware keyboard shortcuts, after the desktop's XtermTerminal: Cmd on
+// Apple devices, Ctrl+Shift elsewhere. Copying and clearing go to the app,
+// since this page has no clipboard access (about:blank, a sandboxed iframe).
+const APPLE = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+const copySelection = () => {
+  const text = term.getSelection();
+  if (text) send({ type: 'copy', text });
+};
+term.attachCustomKeyEventHandler((event) => {
+  if (event.type !== 'keydown') return true;
+  const mod = APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && event.shiftKey && !event.metaKey;
+  const key = event.key.toLowerCase();
+  if (mod && key === 'c') {
+    copySelection();
+    event.preventDefault();
+    return false;
+  }
+  // Ctrl+C copies a selection; without one it interrupts as usual.
+  if (!APPLE && event.ctrlKey && !event.shiftKey && !event.altKey && key === 'c' && term.hasSelection()) {
+    copySelection();
+    term.clearSelection();
+    event.preventDefault();
+    return false;
+  }
+  // The system turns the paste key into a paste event, which xterm handles.
+  if (mod && key === 'v') return false;
+  if (mod && key === 'a') {
+    term.selectAll();
+    event.preventDefault();
+    return false;
+  }
+  if (mod && key === 'k') {
+    send({ type: 'clear' });
+    event.preventDefault();
+    return false;
+  }
+  return true;
+});
 let size = { rows: 0, cols: 0 };
 const refit = () => {
   try { fit.fit(); } catch (error) { return; }

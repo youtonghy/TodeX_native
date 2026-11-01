@@ -1,4 +1,5 @@
 import type { TerminalStream } from '@todex/protocol/terminalStream';
+import * as Clipboard from 'expo-clipboard';
 import { useThemeColor } from 'heroui-native';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
@@ -6,12 +7,16 @@ export type TerminalViewProps = {
   stream: TerminalStream;
   onInput: (data: string) => void;
   onResize: (rows: number, cols: number) => void;
+  /** The clear shortcut (Cmd+K, or Ctrl+Shift+K) on a hardware keyboard. */
+  onClear?: () => void;
 };
 
 type PageMessage =
   | { type: 'ready'; rows: number; cols: number }
   | { type: 'input'; data: string }
-  | { type: 'resize'; rows: number; cols: number };
+  | { type: 'resize'; rows: number; cols: number }
+  | { type: 'copy'; text: string }
+  | { type: 'clear' };
 
 function parsePageMessage(text: string): PageMessage | null {
   try {
@@ -19,6 +24,8 @@ function parsePageMessage(text: string): PageMessage | null {
     if (!value || typeof value !== 'object') return null;
     const message = value as Record<string, unknown>;
     if (message.type === 'input' && typeof message.data === 'string') return { type: 'input', data: message.data };
+    if (message.type === 'copy' && typeof message.text === 'string') return { type: 'copy', text: message.text };
+    if (message.type === 'clear') return { type: 'clear' };
     if ((message.type === 'ready' || message.type === 'resize') && typeof message.rows === 'number' && typeof message.cols === 'number') {
       return { type: message.type, rows: message.rows, cols: message.cols };
     }
@@ -31,16 +38,17 @@ function parsePageMessage(text: string): PageMessage | null {
 /**
  * Connects the xterm page (`platform/terminal-html.ts`) to a terminal stream:
  * once the page is ready it gets the theme and the kept output, then every
- * update; keystrokes and size changes come back. `post` delivers one JSON
+ * update; keystrokes, size changes and the hardware keyboard's copy and
+ * clear shortcuts come back. `post` delivers one JSON
  * message to the page (a WebView, or an iframe on web).
  */
-export function useTerminalBridge({ stream, onInput, onResize }: TerminalViewProps, post: (message: string) => void) {
+export function useTerminalBridge({ stream, onInput, onResize, onClear }: TerminalViewProps, post: (message: string) => void) {
   const [background, foreground, accent, muted] = useThemeColor(['background', 'foreground', 'accent', 'muted']);
   const ready = useRef(false);
   const unsubscribe = useRef<(() => void) | null>(null);
-  const handlers = useRef({ onInput, onResize, post });
+  const handlers = useRef({ onInput, onResize, onClear, post });
   useLayoutEffect(() => {
-    handlers.current = { onInput, onResize, post };
+    handlers.current = { onInput, onResize, onClear, post };
   });
   const theme = JSON.stringify({ type: 'theme', theme: { background, foreground, cursor: accent, selectionBackground: muted } });
 
@@ -71,6 +79,14 @@ export function useTerminalBridge({ stream, onInput, onResize }: TerminalViewPro
     if (!message) return;
     if (message.type === 'input') {
       handlers.current.onInput(message.data);
+      return;
+    }
+    if (message.type === 'copy') {
+      Clipboard.setStringAsync(message.text).catch((error: unknown) => console.warn('terminal copy failed', error));
+      return;
+    }
+    if (message.type === 'clear') {
+      handlers.current.onClear?.();
       return;
     }
     if (message.type === 'ready') {

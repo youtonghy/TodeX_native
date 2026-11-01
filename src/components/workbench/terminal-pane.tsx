@@ -56,6 +56,7 @@ export function TerminalPane({ backendId, terminalId, cwd, workspaceId }: {
     send(withControl(data));
   }, [ctrl, send]);
   const onResize = useCallback((rows: number, cols: number) => terminals.resize(backendId, terminalId, rows, cols), [backendId, terminalId]);
+  const onClear = useCallback(() => terminals.clear(backendId, terminalId), [backendId, terminalId]);
   const phase = PHASES[state.phase];
   const ended = state.phase === 'exited' || state.phase === 'error';
 
@@ -69,7 +70,7 @@ export function TerminalPane({ backendId, terminalId, cwd, workspaceId }: {
             <Icon name="refresh" size={18} className="text-foreground" />
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('xterm.clear')} onPress={() => terminals.clear(backendId, terminalId)}>
+        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('xterm.clear')} onPress={onClear}>
           <Icon name="trash-bin-outline" size={18} className="text-foreground" />
         </Button>
       </View>
@@ -77,7 +78,7 @@ export function TerminalPane({ backendId, terminalId, cwd, workspaceId }: {
         <Typography.Paragraph type="body-xs" color="muted" className="px-3 pt-2">{t('workbench.terminalExited', { code: state.exitCode })}</Typography.Paragraph>
       ) : null}
       <View className="flex-1 bg-background">
-        <TerminalView stream={stream} onInput={onInput} onResize={onResize} />
+        <TerminalView stream={stream} onInput={onInput} onResize={onResize} onClear={onClear} />
       </View>
       <ScrollView horizontal keyboardShouldPersistTaps="always" className="max-h-12 border-t border-border" contentContainerClassName="items-center gap-1.5 px-2 py-1.5">
         <Button
