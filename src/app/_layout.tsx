@@ -11,7 +11,6 @@ import {
 } from '@expo-google-fonts/inter';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { HeroUINativeProvider } from 'heroui-native';
 import { LogBox, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -98,14 +97,12 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
         <GluestackUIProvider>
-          <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 2 }, devInfo: { stylingPrinciples: false } }}>
-            <StatusBar style="auto" />
-            <NavigationTheme>
-              <SplitLayout>
-                <Screens />
-              </SplitLayout>
-            </NavigationTheme>
-          </HeroUINativeProvider>
+          <StatusBar style="auto" />
+          <NavigationTheme>
+            <SplitLayout>
+              <Screens />
+            </SplitLayout>
+          </NavigationTheme>
         </GluestackUIProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>

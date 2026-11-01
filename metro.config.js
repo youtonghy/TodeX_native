@@ -22,16 +22,6 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName.startsWith('@todex/protocol-fixtures/')) {
     return resolve(context, path.join(protocolRoot, 'tests/fixtures', moduleName.slice('@todex/protocol-fixtures/'.length)), platform);
   }
-  // HeroUI Native Pro loads Skia only for charts, through an optional require
-  // that every Pro component pulls in (their shared internals include the
-  // chart base). The app uses no charts, and Skia breaks at load where its
-  // native side does not match: Expo Go ships another Skia build ("did not
-  // install the worklet serializer helper"), and web needs CanvasKit. So no
-  // platform gets it, the same as an app without Skia; using a Pro chart
-  // means removing this and running a development build.
-  if (moduleName === 'react-native-skia') {
-    return { type: 'empty' };
-  }
   if (moduleName.startsWith('@todex/protocol/')) {
     return resolve(context, path.join(protocolSrc, moduleName.slice('@todex/protocol/'.length)), platform);
   }
