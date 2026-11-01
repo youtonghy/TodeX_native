@@ -1,4 +1,5 @@
 import { backends } from './backends';
+import { CommandCatalog } from './composerSuggestions';
 import { ConversationActions } from './conversationActions';
 import { ConversationList } from './conversations';
 import { HistoryKeys } from './historyKeys';
@@ -14,6 +15,8 @@ export const conversationList = new ConversationList(links, historyKeys);
 export const conversationActions = new ConversationActions(links, conversationList);
 /** Model catalogs and the remembered model / effort per backend and agent. */
 export const modelCatalog = new ModelCatalog(links);
+/** Agent slash-command catalogs per backend and agent. */
+export const commandCatalog = new CommandCatalog(links);
 /** The workbench's terminals, running in each backend's PTY. */
 export const terminals = new Terminals({
   send: (backendId, type, payload) => links.send(backendId, type, payload),

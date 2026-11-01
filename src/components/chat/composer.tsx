@@ -3,7 +3,7 @@ import type { PasteEventPayload } from 'expo-clipboard';
 import { TextInputWrapper, type PasteEventPayload as InputPasteEvent } from 'expo-paste-input';
 import { Button, TextArea } from 'heroui-native';
 import type { ReactNode } from 'react';
-import { Platform, ScrollView, View, type TextInputKeyPressEvent } from 'react-native';
+import { Platform, ScrollView, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
 import { ComposerKeys } from '../../../modules/composer-keys';
 import { useT } from '../../i18n';
 import type { ComposerAttachment } from '../../session/uploads';
@@ -26,11 +26,13 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
  * out after the desktop's composer. No queueing while a turn runs. With a
  * hardware keyboard Return sends and Shift+Return starts a new line; the
  * on-screen keyboard's Return starts a new line. Images pasted into the
- * input become attachments.
+ * input become attachments. `suggestions` (the `@` / `/` menu) sits above
+ * the input; while it shows, `onReturn` may take the Return key instead.
  */
 export function Composer({
   value, onChange, onSend, onStop, running, sending, disabled, canSend,
   attachments, canAttach, onAttach, onPaste, onPasteImages, onRetryAttachment, onRemoveAttachment, controls,
+  selection, onSelectionChange, suggestions, onReturn,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -50,9 +52,16 @@ export function Composer({
   onRemoveAttachment: (id: string) => void;
   /** Toolbar chips (agent, model, permission, mode). */
   controls: ReactNode;
+  /** Moves the caret once (after a suggestion was inserted); otherwise the input owns it. */
+  selection?: { start: number; end: number };
+  onSelectionChange: (selection: { start: number; end: number }) => void;
+  suggestions?: ReactNode;
+  /** Return with a hardware keyboard; true when it was handled (a suggestion picked). */
+  onReturn?: () => boolean;
 }) {
   const t = useT();
   const submit = () => {
+    if (onReturn?.()) return;
     if (!running && !disabled && !sending && canSend) onSend();
   };
   const input = (
@@ -63,6 +72,8 @@ export function Composer({
       placeholder={t('chat.placeholder')}
       editable={!disabled}
       numberOfLines={1}
+      selection={selection}
+      onSelectionChange={(event: TextInputSelectionChangeEvent) => onSelectionChange(event.nativeEvent.selection)}
       onKeyPress={Platform.OS === 'web' ? (event) => {
         if (!webReturnSends(event)) return;
         event.preventDefault();
@@ -73,6 +84,7 @@ export function Composer({
   return (
     <View className="gap-2 border-t border-border bg-background px-3 pb-3 pt-2">
       <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
+      {suggestions}
       <ComposerKeys onSubmit={submit}>
         {inputPasteAvailable ? (
           <TextInputWrapper

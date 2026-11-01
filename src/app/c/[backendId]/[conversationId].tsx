@@ -180,6 +180,7 @@ function Chat({ backendId, target, title, provider: initialProvider, workspacePa
               session={session}
               backendId={backendId}
               provider={provider}
+              workspacePath={workspacePath}
               onProviderChange={switchProvider}
               running={running}
               disabled={state.opening}
