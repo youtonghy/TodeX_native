@@ -1,5 +1,4 @@
 import type { Ionicons } from '@expo/vector-icons';
-import { useThemeColor } from 'heroui-native';
 import { useEffect, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -18,6 +17,7 @@ import Svg, { Circle, Path, SvgXml } from 'react-native-svg';
 import { PROVIDER_ICONS, type ProviderIconKey } from '../../platform/provider-icons';
 import type { WorkspaceStatus } from '../../session/sidebarTree';
 import { Icon } from '../icon';
+import { useThemeColors } from '../use-theme-colors';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -71,13 +71,13 @@ export function WorkspaceGlyph({ icon, color, size = 16 }: { icon?: string; colo
   return <Icon name={(icon && WORKSPACE_ICONS[icon]) || 'folder-outline'} size={size} color={color} />;
 }
 
-/** Status colours: running (success), needs attention (warning), unread (accent), as the desktop's emerald, yellow and accent. */
+/** Status colours: running (success), needs attention (warning), unread (primary), as the desktop's emerald, yellow and accent. */
 export function useStatusColors(): Record<WorkspaceStatus, string> {
-  const [success, warning, accent] = useThemeColor(['success', 'warning', 'accent']);
-  return { working: success, issue: warning, unread: accent };
+  const [success, warning, primary] = useThemeColors(['success', 'warning', 'primary']);
+  return { working: success, issue: warning, unread: primary };
 }
 
-export const STATUS_DOT_CLASS: Record<WorkspaceStatus, string> = { working: 'bg-success', issue: 'bg-warning', unread: 'bg-accent' };
+export const STATUS_DOT_CLASS: Record<WorkspaceStatus, string> = { working: 'bg-success', issue: 'bg-warning', unread: 'bg-primary' };
 
 /** 0→1 progress repeating while `active`, still under Reduce Motion. */
 function useLoop(active: boolean, start: (value: SharedValue<number>) => void) {

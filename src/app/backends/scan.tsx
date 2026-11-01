@@ -1,9 +1,10 @@
 import { parsePairingAddress } from '@todex/protocol/transportCrypto';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router } from 'expo-router';
-import { Button, Typography } from 'heroui-native';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Button, ButtonText } from '../../components/ui/button';
+import { Text } from '../../components/ui/text';
 import { useT } from '../../i18n';
 
 /** Reads a backend's pairing QR code (only its address; no key is ever taken from a code). */
@@ -17,8 +18,8 @@ export default function ScanScreen() {
   if (!permission.granted) {
     return (
       <View className="flex-1 justify-center gap-4 bg-background p-6">
-        <Typography.Paragraph>{t('scan.permission')}</Typography.Paragraph>
-        <Button onPress={() => { void requestPermission(); }}>{t('scan.grant')}</Button>
+        <Text>{t('scan.permission')}</Text>
+        <Button onPress={() => { void requestPermission(); }}><ButtonText>{t('scan.grant')}</ButtonText></Button>
       </View>
     );
   }
@@ -44,7 +45,7 @@ export default function ScanScreen() {
       />
       {error ? (
         <View className="absolute inset-x-4 bottom-10 rounded-xl bg-background/90 p-4">
-          <Typography.Paragraph>{error}</Typography.Paragraph>
+          <Text>{error}</Text>
         </View>
       ) : null}
     </View>

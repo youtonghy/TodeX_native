@@ -1,13 +1,18 @@
-import { BottomSheet, Button, Dialog, FieldError, Input, ListGroup, Separator, TextField } from 'heroui-native';
-import { Fragment, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useRef, useState } from 'react';
 import { useT, type MessageKey } from '../../i18n';
 import { conversationActions } from '../../session';
 import { availableActions } from '../../session/conversationActions';
 import { conversationKey, type ConversationItem } from '../../session/conversations';
 import { usePins } from '../../session/useConversations';
 import { useLinkStatus } from '../../session/useLinks';
+import { Dialog } from '../dialog';
+import { Field } from '../field';
 import { Icon } from '../icon';
+import { ListGroup, ListGroupItem } from '../list-group';
+import { BottomSheet, BottomSheetTitle } from '../ui/bottomsheet';
+import { Button, ButtonText } from '../ui/button';
+import { Input, InputField } from '../ui/input';
+import { Text } from '../ui/text';
 import { useOpenDetail } from '../layout/use-open-detail';
 
 type Action = 'rename' | 'pin' | 'fork' | 'delete';
@@ -89,69 +94,67 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
           opening.current = null;
         }}
       >
-        <BottomSheet.Portal>
-          <BottomSheet.Overlay />
-          <BottomSheet.Content>
-            <BottomSheet.Title className="mb-3" numberOfLines={1}>{item.title || t('conversations.actions')}</BottomSheet.Title>
-            {error ? <FieldError isInvalid className="mb-2">{error}</FieldError> : null}
-            <ListGroup>
-              {rows.map((row, index) => (
-                <Fragment key={row.action}>
-                  {index > 0 ? <Separator className="mx-4" /> : null}
-                  <ListGroup.Item onPress={() => choose(row.action)} disabled={busy}>
-                    <ListGroup.ItemPrefix>
-                      <Icon name={row.icon} size={18} className={row.danger ? 'text-danger' : 'text-foreground'} />
-                    </ListGroup.ItemPrefix>
-                    <ListGroup.ItemContent>
-                      <ListGroup.ItemTitle className={row.danger ? 'text-danger' : undefined}>{t(row.label)}</ListGroup.ItemTitle>
-                    </ListGroup.ItemContent>
-                  </ListGroup.Item>
-                </Fragment>
-              ))}
-            </ListGroup>
-          </BottomSheet.Content>
-        </BottomSheet.Portal>
+        <BottomSheetTitle className="mb-1" numberOfLines={1}>{item.title || t('conversations.actions')}</BottomSheetTitle>
+        {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
+        <ListGroup>
+          {rows.map((row) => (
+            <ListGroupItem
+              key={row.action}
+              onPress={() => choose(row.action)}
+              disabled={busy}
+              prefix={<Icon name={row.icon} size={18} className={row.danger ? 'text-destructive' : 'text-foreground'} />}
+              title={t(row.label)}
+              titleClassName={row.danger ? 'text-destructive' : undefined}
+            />
+          ))}
+        </ListGroup>
       </BottomSheet>
 
-      <Dialog isOpen={dialog === 'rename'} onOpenChange={(open) => { if (!open) { setDialog(null); onClose(); } }}>
-        <Dialog.Portal>
-          <Dialog.Overlay />
-          <Dialog.Content>
-            <Dialog.Title className="mb-3">{t('sidebar.renameConversation')}</Dialog.Title>
-            <TextField isInvalid={Boolean(error)}>
-              <Input value={title} onChangeText={setTitle} placeholder={t('sidebar.renameConversationPrompt')} autoFocus maxLength={200} />
-              <FieldError>{error}</FieldError>
-            </TextField>
-            <View className="mt-5 flex-row justify-end gap-3">
-              <Button variant="ghost" size="sm" onPress={() => { setDialog(null); onClose(); }}>{t('common.cancel')}</Button>
-              <Button size="sm" isDisabled={busy || !title.trim()} onPress={() => { void run(() => conversationActions.rename(item, title)); }}>{t('common.save')}</Button>
-            </View>
-          </Dialog.Content>
-        </Dialog.Portal>
+      <Dialog
+        isOpen={dialog === 'rename'}
+        onClose={() => { setDialog(null); onClose(); }}
+        title={t('sidebar.renameConversation')}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" onPress={() => { setDialog(null); onClose(); }}><ButtonText>{t('common.cancel')}</ButtonText></Button>
+            <Button size="sm" isDisabled={busy || !title.trim()} onPress={() => { void run(() => conversationActions.rename(item, title)); }}><ButtonText>{t('common.save')}</ButtonText></Button>
+          </>
+        }
+      >
+        <Field error={error}>
+          <Input>
+            <InputField
+              value={title}
+              onChangeText={setTitle}
+              placeholder={t('sidebar.renameConversationPrompt')}
+              accessibilityLabel={t('sidebar.renameConversation')}
+              autoFocus
+              maxLength={200}
+            />
+          </Input>
+        </Field>
       </Dialog>
 
-      <Dialog isOpen={dialog === 'delete'} onOpenChange={(open) => { if (!open) { setDialog(null); onClose(); } }}>
-        <Dialog.Portal>
-          <Dialog.Overlay />
-          <Dialog.Content>
-            <View className="mb-5 gap-1.5">
-              <Dialog.Title>{t('sidebar.deleteConversationTitle')}</Dialog.Title>
-              <Dialog.Description>{t('sidebar.deleteConversationBody')}</Dialog.Description>
-              {error ? <FieldError isInvalid>{error}</FieldError> : null}
-            </View>
-            <View className="flex-row justify-end gap-3">
-              <Button variant="ghost" size="sm" onPress={() => { setDialog(null); onClose(); }}>{t('common.cancel')}</Button>
-              <Button
-                variant="danger"
-                size="sm"
-                isDisabled={busy}
-                onPress={() => { void run(async () => { await conversationActions.delete(item); onDeleted?.(); }); }}
-              >
-                {t('common.delete')}
-              </Button>
-            </View>
-          </Dialog.Content>
-        </Dialog.Portal>
+      <Dialog
+        isOpen={dialog === 'delete'}
+        onClose={() => { setDialog(null); onClose(); }}
+        title={t('sidebar.deleteConversationTitle')}
+        description={t('sidebar.deleteConversationBody')}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" onPress={() => { setDialog(null); onClose(); }}><ButtonText>{t('common.cancel')}</ButtonText></Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              isDisabled={busy}
+              onPress={() => { void run(async () => { await conversationActions.delete(item); onDeleted?.(); }); }}
+            >
+              <ButtonText>{t('common.delete')}</ButtonText>
+            </Button>
+          </>
+        }
+      >
+        {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
       </Dialog>
     </>
   );

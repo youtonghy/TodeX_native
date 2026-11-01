@@ -1,8 +1,13 @@
 import type { HistoryGrant } from '@todex/protocol/historyEncryption';
-import { Button, Card, Description, Dialog, Spinner, Typography } from 'heroui-native';
 import { Fragment, useState } from 'react';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
+import { Dialog } from '../dialog';
+import { Button, ButtonText } from '../ui/button';
+import { Card } from '../ui/card';
+import { Divider } from '../ui/divider';
+import { Spinner } from '../ui/spinner';
+import { Text } from '../ui/text';
 import { historyKeys } from '../../session';
 import { grantRunKey, incomingGrants } from '../../session/historyKeys';
 import { useStore } from '../../session/store';
@@ -49,28 +54,27 @@ export function PendingGrants({ backendId, disabled, onResult }: {
   };
 
   return (
-    <Card>
-      <Card.Body className="gap-3">
-        <Card.Title>{t('history.pendingGrants')}</Card.Title>
+    <Card className="gap-3">
+        <Text className="font-semibold">{t('history.pendingGrants')}</Text>
         {grants.map((grant, index) => {
           const run = runs[grantRunKey(backendId, grant.grantId)];
           const running = Boolean(run?.running);
           return (
             <Fragment key={grant.grantId}>
-              {index > 0 ? <View className="h-px bg-separator" /> : null}
+              {index > 0 ? <Divider /> : null}
               <View className="gap-2">
-                <Typography.Paragraph>{t('history.grantFrom', { device: deviceName(grant), time: requestedAt(grant) })}</Typography.Paragraph>
+                <Text>{t('history.grantFrom', { device: deviceName(grant), time: requestedAt(grant) })}</Text>
                 {run ? (
                   <View className="flex-row items-center gap-2">
-                    {running ? <Spinner size="sm" accessibilityLabel={t('history.authorizing')} /> : null}
-                    <Description className="flex-1">
+                    {running ? <Spinner size="small" accessibilityLabel={t('history.authorizing')} /> : null}
+                    <Text size="sm" className="flex-1 text-muted-foreground">
                       {run.error ?? t('history.progress', { processed: run.progress.processed, added: run.progress.added, skipped: run.progress.skipped })}
-                    </Description>
+                    </Text>
                   </View>
                 ) : null}
                 <View className="flex-row gap-2">
                   {running ? (
-                    <Button size="sm" variant="secondary" onPress={() => historyKeys.pauseGrant(backendId, grant.grantId)}>{t('history.pause')}</Button>
+                    <Button size="sm" variant="secondary" onPress={() => historyKeys.pauseGrant(backendId, grant.grantId)}><ButtonText>{t('history.pause')}</ButtonText></Button>
                   ) : (
                     <Button
                       size="sm"
@@ -78,41 +82,37 @@ export function PendingGrants({ backendId, disabled, onResult }: {
                       // A paused run was confirmed already: it resumes directly.
                       onPress={() => (run?.progress.cursor ? authorize(grant) : setConfirming(grant))}
                     >
-                      {run?.progress.cursor ? t('history.resume') : t('history.authorize')}
+                      <ButtonText>{run?.progress.cursor ? t('history.resume') : t('history.authorize')}</ButtonText>
                     </Button>
                   )}
                   <Button size="sm" variant="ghost" isDisabled={disabled || running || dismissing === grant.grantId} onPress={() => dismiss(grant)}>
-                    {t('history.dismiss')}
+                    <ButtonText>{t('history.dismiss')}</ButtonText>
                   </Button>
                 </View>
               </View>
             </Fragment>
           );
         })}
-      </Card.Body>
-      <Dialog isOpen={confirming !== null} onOpenChange={(open) => { if (!open) setConfirming(null); }}>
-        <Dialog.Portal>
-          <Dialog.Overlay />
-          <Dialog.Content>
-            <View className="mb-5 gap-1.5">
-              <Dialog.Title>{t('history.authorizeConfirmTitle', { device: confirming ? deviceName(confirming) : '' })}</Dialog.Title>
-              <Dialog.Description>{t('history.authorizeConfirmBody')}</Dialog.Description>
-            </View>
-            <View className="flex-row justify-end gap-3">
-              <Button variant="ghost" size="sm" onPress={() => setConfirming(null)}>{t('common.cancel')}</Button>
-              <Button
-                size="sm"
-                onPress={() => {
-                  if (confirming) authorize(confirming);
-                  setConfirming(null);
-                }}
-              >
-                {t('history.authorize')}
-              </Button>
-            </View>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog>
+      <Dialog
+        isOpen={confirming !== null}
+        onClose={() => setConfirming(null)}
+        title={t('history.authorizeConfirmTitle', { device: confirming ? deviceName(confirming) : '' })}
+        description={t('history.authorizeConfirmBody')}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" onPress={() => setConfirming(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
+            <Button
+              size="sm"
+              onPress={() => {
+                if (confirming) authorize(confirming);
+                setConfirming(null);
+              }}
+            >
+              <ButtonText>{t('history.authorize')}</ButtonText>
+            </Button>
+          </>
+        }
+      />
     </Card>
   );
 }

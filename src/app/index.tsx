@@ -1,9 +1,10 @@
 import { Redirect, Stack, router } from 'expo-router';
-import { Button, Typography } from 'heroui-native';
 import { View } from 'react-native';
 import { ConversationList } from '../components/conversations/conversation-list';
 import { Icon } from '../components/icon';
 import { useWideLayout } from '../components/layout/use-wide-layout';
+import { Button } from '../components/ui/button';
+import { Text } from '../components/ui/text';
 import { useT } from '../i18n';
 import { useBackends } from '../session/useBackends';
 
@@ -13,8 +14,8 @@ function NoConversation() {
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
       <Stack.Screen options={{ title: '', headerTransparent: false, headerShadowVisible: false }} />
-      <Icon name="chatbubbles-outline" size={40} className="text-muted" />
-      <Typography.Paragraph color="muted" className="text-center">{t('app.noConversationSelected')}</Typography.Paragraph>
+      <Icon name="chatbubbles-outline" size={40} className="text-muted-foreground" />
+      <Text className="text-center text-muted-foreground">{t('app.noConversationSelected')}</Text>
     </View>
   );
 }
@@ -33,7 +34,7 @@ export default function HomeScreen() {
         options={{
           title: t('app.name'),
           headerRight: () => (
-            <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('settings.backendConnections')} onPress={() => router.push('/backends')}>
+            <Button size="icon" variant="ghost" accessibilityLabel={t('settings.backendConnections')} onPress={() => router.push('/backends')}>
               <Icon name="server-outline" size={20} className="text-foreground" />
             </Button>
           ),

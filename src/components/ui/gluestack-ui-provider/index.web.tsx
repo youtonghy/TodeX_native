@@ -43,19 +43,13 @@ export function GluestackUIProvider({
     return () => media.removeEventListener('change', handleMediaQuery);
   }, [handleMediaQuery, mode]);
 
+  // TodeX: no inline <script> (the generated provider's Next.js SSR guard);
+  // the layout effects above set the document's theme class.
   return (
-    <>
-      <script
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{
-          __html: `(${script.toString()})('${mode}')`,
-        }}
-      />
-      <OverlayProvider>
-        <ToastProvider>
-          <BottomSheetModalProvider>{props.children}</BottomSheetModalProvider>
-        </ToastProvider>
-      </OverlayProvider>
-    </>
+    <OverlayProvider>
+      <ToastProvider>
+        <BottomSheetModalProvider>{props.children}</BottomSheetModalProvider>
+      </ToastProvider>
+    </OverlayProvider>
   );
 }

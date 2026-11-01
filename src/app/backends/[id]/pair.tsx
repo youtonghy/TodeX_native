@@ -1,9 +1,16 @@
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { Alert, Button, Card, Description, Input, Label, Spinner, TextField, Typography } from 'heroui-native';
-import { ProgressCircle } from 'heroui-native-pro/progress-circle';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { ApprovalCommands, approvalCommands } from '../../../components/backends/approval-commands';
+import { Field } from '../../../components/field';
+import { Notice } from '../../../components/notice';
+import { ProgressRing } from '../../../components/progress-ring';
+import { Button, ButtonText } from '../../../components/ui/button';
+import { Card } from '../../../components/ui/card';
+import { Heading } from '../../../components/ui/heading';
+import { Input, InputField } from '../../../components/ui/input';
+import { Spinner } from '../../../components/ui/spinner';
+import { Text } from '../../../components/ui/text';
 import { useT } from '../../../i18n';
 import { defaultDeviceName } from '../../../platform/device';
 import { backends } from '../../../session/backends';
@@ -49,87 +56,77 @@ export default function PairScreen() {
       <Stack.Screen options={{ title: t('pair.title') }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <View className="gap-1">
-          <Typography.Heading type="h4">{profile.name}</Typography.Heading>
-          <Typography.Paragraph type="body-sm" color="muted">{profile.serverUrl}</Typography.Paragraph>
+          <Heading size="lg">{profile.name}</Heading>
+          <Text size="sm" className="text-muted-foreground">{profile.serverUrl}</Text>
         </View>
 
         {!busy && state.phase !== 'approved' ? (
           <>
-            <TextField>
-              <Label>{t('pair.deviceName')}</Label>
-              <Input value={deviceName} onChangeText={setDeviceName} maxLength={80} />
-            </TextField>
-            <Description>{t('pair.hint')}</Description>
+            <Field label={t('pair.deviceName')} hint={t('pair.hint')}>
+              <Input>
+                <InputField value={deviceName} onChangeText={setDeviceName} accessibilityLabel={t('pair.deviceName')} maxLength={80} />
+              </Input>
+            </Field>
           </>
         ) : null}
 
         {state.phase === 'requesting' ? (
           <View className="flex-row items-center gap-3">
-            <Spinner size="sm" />
-            <Typography.Paragraph>{t('pair.requesting')}</Typography.Paragraph>
+            <Spinner size="small" />
+            <Text>{t('pair.requesting')}</Text>
           </View>
         ) : null}
 
         {state.phase === 'pending' ? (
-          <Card>
-            <Card.Body className="gap-4">
-              <View className="flex-row items-center justify-between gap-4">
-                <View className="flex-1 gap-1">
-                  <Card.Description>{t('pair.code')}</Card.Description>
-                  <Typography.Heading type="h2" selectable className="tracking-widest">{state.verificationCode}</Typography.Heading>
-                </View>
-                <ProgressCircle
-                  value={state.remainingSeconds}
-                  maxValue={state.totalSeconds || 1}
-                  size={56}
-                  color={state.remainingSeconds < 60 ? 'warning' : 'accent'}
-                  accessibilityLabel={t('pair.remaining', { seconds: state.remainingSeconds })}
-                >
-                  <ProgressCircle.Indicator />
-                  <ProgressCircle.ValueLabel>{String(state.remainingSeconds)}</ProgressCircle.ValueLabel>
-                </ProgressCircle>
+          <Card className="gap-4">
+            <View className="flex-row items-center justify-between gap-4">
+              <View className="flex-1 gap-1">
+                <Text size="sm" className="text-muted-foreground">{t('pair.code')}</Text>
+                <Heading size="2xl" selectable className="tracking-widest">{state.verificationCode}</Heading>
               </View>
-              <View className="gap-1">
-                <Card.Description>{t('pair.codeFingerprint')}</Card.Description>
-                <Typography.Code selectable>{state.transportFingerprint}</Typography.Code>
+              <ProgressRing
+                value={state.remainingSeconds / (state.totalSeconds || 1)}
+                size={56}
+                strokeWidth={4}
+                tone={state.remainingSeconds < 60 ? 'warning' : 'primary'}
+                accessibilityLabel={t('pair.remaining', { seconds: state.remainingSeconds })}
+              >
+                <Text size="sm" className="font-semibold">{String(state.remainingSeconds)}</Text>
+              </ProgressRing>
+            </View>
+            <View className="gap-1">
+              <Text size="sm" className="text-muted-foreground">{t('pair.codeFingerprint')}</Text>
+              <Text size="sm" className="font-mono" selectable>{state.transportFingerprint}</Text>
+            </View>
+            <View className="flex-row items-center gap-2">
+              <Spinner size="small" />
+              <Text size="sm">{t('pair.waiting')}</Text>
+            </View>
+            {state.deployment === 'container' ? (
+              <View className="gap-2">
+                <Text className="font-semibold">{t('pair.containerTitle')}</Text>
+                <Text size="sm" className="text-muted-foreground">{t('pair.containerHint')}</Text>
+                <ApprovalCommands commands={approvalCommands('container', state.verificationCode)} />
+                <Text size="sm" className="text-muted-foreground">{t('pair.containerNameHint')}</Text>
               </View>
-              <View className="flex-row items-center gap-2">
-                <Spinner size="sm" />
-                <Typography.Paragraph type="body-sm">{t('pair.waiting')}</Typography.Paragraph>
+            ) : (
+              <View className="gap-2">
+                <Text size="sm" className="text-muted-foreground">{t('pair.hint')}</Text>
+                <Text size="sm" className="text-muted-foreground">{t('pair.headlessHint')}</Text>
+                <ApprovalCommands commands={approvalCommands('host', state.verificationCode)} />
               </View>
-              {state.deployment === 'container' ? (
-                <View className="gap-2">
-                  <Card.Title>{t('pair.containerTitle')}</Card.Title>
-                  <Card.Description>{t('pair.containerHint')}</Card.Description>
-                  <ApprovalCommands commands={approvalCommands('container', state.verificationCode)} />
-                  <Card.Description>{t('pair.containerNameHint')}</Card.Description>
-                </View>
-              ) : (
-                <View className="gap-2">
-                  <Card.Description>{t('pair.hint')}</Card.Description>
-                  <Card.Description>{t('pair.headlessHint')}</Card.Description>
-                  <ApprovalCommands commands={approvalCommands('host', state.verificationCode)} />
-                </View>
-              )}
-            </Card.Body>
+            )}
           </Card>
         ) : null}
 
-        {result ? (
-          <Alert status={result.status}>
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Description>{result.text}</Alert.Description>
-            </Alert.Content>
-          </Alert>
-        ) : null}
+        {result ? <Notice status={result.status} description={result.text} /> : null}
 
         {state.phase === 'approved' ? (
-          <Button onPress={() => router.dismissTo('/')}>{t('pair.done')}</Button>
+          <Button onPress={() => router.dismissTo('/')}><ButtonText>{t('pair.done')}</ButtonText></Button>
         ) : busy ? (
-          <Button variant="tertiary" onPress={() => flow?.cancel()}>{t('pair.cancel')}</Button>
+          <Button variant="outline" onPress={() => flow?.cancel()}><ButtonText>{t('pair.cancel')}</ButtonText></Button>
         ) : (
-          <Button onPress={start} isDisabled={!deviceName.trim()}>{state.phase === 'idle' ? t('pair.request') : t('pair.reapply')}</Button>
+          <Button onPress={start} isDisabled={!deviceName.trim()}><ButtonText>{state.phase === 'idle' ? t('pair.request') : t('pair.reapply')}</ButtonText></Button>
         )}
       </ScrollView>
     </>

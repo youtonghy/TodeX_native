@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
-import { Alert, Button, Dialog } from 'heroui-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
+import { Dialog } from '../dialog';
+import { Notice } from '../notice';
+import { Button, ButtonText } from '../ui/button';
 import { historyKeys } from '../../session';
 import type { BackendProfile } from '../../session/backends';
 import { recoveryMissing } from '../../session/historyKeys';
@@ -20,44 +22,36 @@ export function RecoveryNotices({ profiles }: { profiles: BackendProfile[] }) {
   return (
     <View className="gap-3">
       {missing.map((profile) => (
-        <Alert key={profile.id} status="warning">
-          <Alert.Indicator />
-          <Alert.Content className="gap-2">
-            <Alert.Title>{profile.name}</Alert.Title>
-            <Alert.Description>{t('history.recoveryNotice')}</Alert.Description>
-            <View className="flex-row gap-2">
-              <Button size="sm" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id, setup: 'recovery' } })}>
-                {t('history.recoveryNoticeSetup')}
-              </Button>
-              <Button size="sm" variant="ghost" onPress={() => setConfirming(profile.id)}>{t('history.recoveryNoticeDismiss')}</Button>
-            </View>
-          </Alert.Content>
-        </Alert>
+        <Notice key={profile.id} status="warning" title={profile.name} description={t('history.recoveryNotice')}>
+          <View className="flex-row gap-2">
+            <Button size="sm" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id, setup: 'recovery' } })}>
+              <ButtonText>{t('history.recoveryNoticeSetup')}</ButtonText>
+            </Button>
+            <Button size="sm" variant="ghost" onPress={() => setConfirming(profile.id)}><ButtonText>{t('history.recoveryNoticeDismiss')}</ButtonText></Button>
+          </View>
+        </Notice>
       ))}
-      <Dialog isOpen={confirming !== null} onOpenChange={(open) => { if (!open) setConfirming(null); }}>
-        <Dialog.Portal>
-          <Dialog.Overlay />
-          <Dialog.Content>
-            <View className="mb-5 gap-1.5">
-              <Dialog.Title>{t('history.recoveryNoticeDismissTitle')}</Dialog.Title>
-              <Dialog.Description>{t('history.recoveryNoticeDismissBodyMobile')}</Dialog.Description>
-            </View>
-            <View className="flex-row justify-end gap-3">
-              <Button variant="ghost" size="sm" onPress={() => setConfirming(null)}>{t('common.cancel')}</Button>
-              <Button
-                variant="danger-soft"
-                size="sm"
-                onPress={() => {
-                  if (confirming) historyKeys.dismissRecoveryNotice(confirming);
-                  setConfirming(null);
-                }}
-              >
-                {t('history.recoveryNoticeDismissConfirm')}
-              </Button>
-            </View>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog>
+      <Dialog
+        isOpen={confirming !== null}
+        onClose={() => setConfirming(null)}
+        title={t('history.recoveryNoticeDismissTitle')}
+        description={t('history.recoveryNoticeDismissBodyMobile')}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" onPress={() => setConfirming(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onPress={() => {
+                if (confirming) historyKeys.dismissRecoveryNotice(confirming);
+                setConfirming(null);
+              }}
+            >
+              <ButtonText>{t('history.recoveryNoticeDismissConfirm')}</ButtonText>
+            </Button>
+          </>
+        }
+      />
     </View>
   );
 }

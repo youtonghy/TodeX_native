@@ -227,6 +227,7 @@ export const en = {
   'history.manage': 'History encryption',
   // conversations
   'sidebar.searchPlaceholder': 'Search workspaces and conversations…',
+  'sidebar.clearSearch': 'Clear search',
   'sidebar.showMore': 'Show more (+5)',
   'sidebar.noWorkspace': 'No workspace',
   'sidebar.noConversations': 'No conversations in this workspace yet.',

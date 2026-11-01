@@ -1,10 +1,12 @@
-import { Chip, PressableFeedback, Typography, useThemeColor } from 'heroui-native';
 import { memo, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { badgeAt, type ConversationItem } from '../../session/conversations';
 import { useSeenSequence } from '../../session/useConversations';
 import { Icon } from '../icon';
+import { Tag } from '../tag';
+import { Text } from '../ui/text';
+import { useThemeColors } from '../use-theme-colors';
 import { ProviderIcon, STATUS_DOT_CLASS } from './sidebar-icons';
 
 /** Left inset per tree level, in points. */
@@ -22,19 +24,17 @@ export function TreeRow({ depth, selected = false, onPress, onLongPress, accessi
   children: ReactNode;
 }) {
   return (
-    <PressableFeedback
-      animation={false}
+    <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected, ...(expanded === undefined ? {} : { expanded }) }}
-      className={selected ? 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg bg-default pr-2' : 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg pr-2'}
+      className={selected ? 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg bg-accent pr-2' : 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg pr-2 active:bg-accent web:hover:bg-accent/60'}
       style={{ paddingLeft: 8 + depth * INDENT }}
     >
-      <PressableFeedback.Highlight />
       {children}
-    </PressableFeedback>
+    </Pressable>
   );
 }
 
@@ -53,7 +53,7 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
   onActions: (item: ConversationItem) => void;
 }) {
   const t = useT();
-  const [foreground, muted] = useThemeColor(['foreground', 'muted']);
+  const [foreground, muted] = useThemeColors(['foreground', 'muted-foreground']);
   const badge = badgeAt(item, useSeenSequence(item.backendId, item.id));
   const locked = item.title === null;
   const title = locked ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
@@ -70,37 +70,30 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
       <View className="size-5 items-center justify-center">
         <ProviderIcon provider={item.provider} color={selected ? foreground : muted} />
         {badge ? (
-          <View className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 ${selected ? 'border-default' : 'border-background'} ${STATUS_DOT_CLASS[badge]}`} />
+          <View className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 ${selected ? 'border-accent' : 'border-background'} ${STATUS_DOT_CLASS[badge]}`} />
         ) : null}
       </View>
       <View className="min-w-0 flex-1 flex-row items-center gap-1">
-        {item.legacyPlaintext ? <Icon name="lock-closed-outline" size={12} className="text-muted" accessibilityLabel={t('history.readOnlyBadge')} /> : null}
-        {item.ephemeral ? <Icon name="eye-off-outline" size={14} className="text-muted" accessibilityLabel={t('private.badge')} /> : null}
-        <Typography.Paragraph
-          type="body-sm"
-          weight="medium"
+        {item.legacyPlaintext ? <Icon name="lock-closed-outline" size={12} className="text-muted-foreground" accessibilityLabel={t('history.readOnlyBadge')} /> : null}
+        {item.ephemeral ? <Icon name="eye-off-outline" size={14} className="text-muted-foreground" accessibilityLabel={t('private.badge')} /> : null}
+        <Text
+          size="sm"
           numberOfLines={1}
-          color={selected ? 'default' : 'muted'}
-          className={locked ? 'shrink italic' : 'shrink'}
+          className={`shrink font-medium ${selected ? 'text-foreground' : 'text-muted-foreground'} ${locked ? 'italic' : ''}`}
         >
           {title}
-        </Typography.Paragraph>
-        {pinned ? <Icon name="pin" size={12} className="text-muted" /> : null}
+        </Text>
+        {pinned ? <Icon name="pin" size={12} className="text-muted-foreground" /> : null}
       </View>
       {schedule ? (
         <Icon
           name="timer-outline"
           size={14}
-          className={schedule.interrupted ? 'text-danger' : 'text-accent'}
+          className={schedule.interrupted ? 'text-destructive' : 'text-foreground'}
           accessibilityLabel={schedule.interrupted ? t('schedule.tooltipInterrupted') : t('schedule.create')}
         />
       ) : null}
-      {badge === 'working' ? (
-        // The chip's own style aligns it to the top (`align-self: flex-start`), which a class does not override on web.
-        <Chip size="sm" variant="soft" color="default" animation="disable-all" style={{ alignSelf: 'center' }}>
-          <Chip.Label>{t('sidebar.running')}</Chip.Label>
-        </Chip>
-      ) : null}
+      {badge === 'working' ? <Tag>{t('sidebar.running')}</Tag> : null}
     </TreeRow>
   );
 });

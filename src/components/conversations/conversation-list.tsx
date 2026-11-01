@@ -1,5 +1,4 @@
 import { router, useGlobalSearchParams, useSegments } from 'expo-router';
-import { Button, Description, SearchField, Spinner, Typography, useToast } from 'heroui-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
@@ -19,6 +18,12 @@ import { GrantNotices } from '../history/grant-notices';
 import { RecoveryNotices } from '../history/recovery-notices';
 import { useOpenDetail } from '../layout/use-open-detail';
 import { Icon } from '../icon';
+import { useNotify } from '../notify';
+import { SearchInput } from '../search-input';
+import { Button, ButtonText } from '../ui/button';
+import { Heading } from '../ui/heading';
+import { Spinner } from '../ui/spinner';
+import { Text } from '../ui/text';
 import { ConversationActionsSheet } from './conversation-actions';
 import { TreeBranch, foldKey, type TreeContext } from './workspace-tree';
 
@@ -47,7 +52,7 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
   onActions: (item: ConversationItem) => void;
 }) {
   const t = useT();
-  const { toast } = useToast();
+  const notify = useNotify();
   const openDetail = useOpenDetail();
   const data = useBackendConversations(profile.id);
   const seen = useSeen();
@@ -75,11 +80,11 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
     const active = conversations.find((item) => conversationKey(item.backendId, item.id) === selected)?.id ?? null;
     const provider = newConversationAgent({ providers, conversations, activeConversationId: active, workspaceId });
     if (!provider) {
-      toast.show({ variant: 'warning', label: t('alert.noAgent'), description: t('alert.noAgentHint') });
+      notify({ status: 'warning', title: t('alert.noAgent'), description: t('alert.noAgentHint') });
       return;
     }
     openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: profile.id, conversationId: 'new', workspaceId, provider } });
-  }, [profile.id, selected, toast, t, openDetail]);
+  }, [profile.id, selected, notify, t, openDetail]);
   const searching = Boolean(query);
   const ctx = useMemo<TreeContext>(
     () => ({ backendId: profile.id, searching, pins, selected, onOpen, onActions, onNew }),
@@ -91,19 +96,19 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
       {showHeader ? (
         <View className="mb-1 flex-row items-center gap-2 px-2">
           <View className="size-2.5 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />
-          <Typography.Heading type="h6" className="flex-1">{profile.name}</Typography.Heading>
+          <Heading size="sm" className="flex-1">{profile.name}</Heading>
           <ConnectionChip profile={profile} />
         </View>
       ) : null}
       {!isPaired(profile) || link.phase === 'error' ? (
         <Button size="sm" variant="secondary" className="self-start" onPress={() => router.push({ pathname: '/backends/[id]', params: { id: profile.id } })}>
-          {isPaired(profile) ? t('pair.repair') : t('backends.pair')}
+          <ButtonText>{isPaired(profile) ? t('pair.repair') : t('backends.pair')}</ButtonText>
         </Button>
       ) : null}
-      {data.loading && !data.loadedAt ? <Spinner size="sm" /> : null}
+      {data.loading && !data.loadedAt ? <Spinner size="small" className="self-start px-2" /> : null}
       {data.loadedAt ? tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />) : null}
       {data.loadedAt && (query ? !tree.length : empty) ? (
-        <Description className="px-2">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Description>
+        <Text size="sm" className="px-2 text-muted-foreground">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
       ) : null}
     </View>
   );
@@ -157,22 +162,15 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} />}
       >
         <View className="flex-row items-center gap-2">
-          <SearchField value={query} onChange={setQuery} className="flex-1">
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input placeholder={t('sidebar.searchPlaceholder')} />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
+          <SearchInput value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} className="flex-1" />
           <Button
-            size="sm"
+            size="icon"
             variant={tagView ? 'secondary' : 'ghost'}
-            isIconOnly
             accessibilityLabel={t('sidebar.groupByTags')}
             accessibilityState={{ selected: tagView }}
             onPress={() => sidebarTree.toggleTagView()}
           >
-            <Icon name="pricetags-outline" size={18} className={tagView ? 'text-accent' : 'text-muted'} />
+            <Icon name="pricetags-outline" size={18} className={tagView ? 'text-foreground' : 'text-muted-foreground'} />
           </Button>
         </View>
         <GrantNotices profiles={profiles} />
@@ -190,7 +188,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
           />
         ))}
         {__DEV__ ? (
-          <Button variant="ghost" onPress={() => router.push('/dev/diagnostics')}>{t('diagnostics.title')}</Button>
+          <Button variant="ghost" onPress={() => router.push('/dev/diagnostics')}><ButtonText>{t('diagnostics.title')}</ButtonText></Button>
         ) : null}
       </ScrollView>
       <ConversationActionsSheet item={actionsFor} onClose={() => setActionsFor(null)} onDeleted={deleted} />

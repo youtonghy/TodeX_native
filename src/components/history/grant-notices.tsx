@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
-import { Alert, Button } from 'heroui-native';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
+import { Notice } from '../notice';
+import { Button, ButtonText } from '../ui/button';
 import { historyKeys } from '../../session';
 import type { BackendProfile } from '../../session/backends';
 import { incomingGrants } from '../../session/historyKeys';
@@ -16,18 +17,13 @@ export function GrantNotices({ profiles }: { profiles: BackendProfile[] }) {
   return (
     <View className="gap-3">
       {waiting.map((profile) => (
-        <Alert key={profile.id} status="accent">
-          <Alert.Indicator />
-          <Alert.Content className="gap-2">
-            <Alert.Title>{t('history.pendingGrants')}</Alert.Title>
-            <Alert.Description>{t('history.grantNotice', { backend: profile.name })}</Alert.Description>
-            <View className="flex-row">
-              <Button size="sm" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id } })}>
-                {t('history.grantNoticeAction')}
-              </Button>
-            </View>
-          </Alert.Content>
-        </Alert>
+        <Notice key={profile.id} status="accent" title={t('history.pendingGrants')} description={t('history.grantNotice', { backend: profile.name })}>
+          <View className="flex-row">
+            <Button size="sm" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id } })}>
+              <ButtonText>{t('history.grantNoticeAction')}</ButtonText>
+            </Button>
+          </View>
+        </Notice>
       ))}
     </View>
   );

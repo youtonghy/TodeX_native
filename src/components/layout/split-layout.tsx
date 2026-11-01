@@ -1,5 +1,4 @@
 import { router, useSegments } from 'expo-router';
-import { Button, Typography } from 'heroui-native';
 import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -10,6 +9,8 @@ import { useBackends } from '../../session/useBackends';
 import { ConversationList } from '../conversations/conversation-list';
 import { Icon } from '../icon';
 import { SafeAreaView } from '../safe-area-view';
+import { Button } from '../ui/button';
+import { Heading } from '../ui/heading';
 import { useWideLayout } from './use-wide-layout';
 
 const SLIDE = { duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1) };
@@ -20,9 +21,8 @@ export function SidebarToggle() {
   const collapsed = useStore(sidebar.collapsed);
   return (
     <Button
-      size="sm"
+      size="icon"
       variant="ghost"
-      isIconOnly
       accessibilityLabel={collapsed ? t('app.expandSidebar') : t('app.collapseSidebar')}
       onPress={() => sidebar.toggle()}
     >
@@ -44,8 +44,8 @@ function Sidebar({ width }: { width: number }) {
   return (
     <SafeAreaView edges={['top', 'left', 'bottom']} className="flex-1 bg-background" style={{ width }}>
       <View className="h-12 flex-row items-center gap-1 pl-4 pr-2">
-        <Typography.Heading type="h5" className="flex-1" numberOfLines={1}>{t('app.name')}</Typography.Heading>
-        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('settings.backendConnections')} onPress={() => router.push('/backends')}>
+        <Heading size="md" className="flex-1" numberOfLines={1}>{t('app.name')}</Heading>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('settings.backendConnections')} onPress={() => router.push('/backends')}>
           <Icon name="server-outline" size={20} className="text-foreground" />
         </Button>
         <SidebarToggle />

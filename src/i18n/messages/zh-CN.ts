@@ -225,6 +225,7 @@ export const zhCN: Messages = {
   'history.manage': '历史记录加密',
   // conversations
   'sidebar.searchPlaceholder': '搜索工作区和对话…',
+  'sidebar.clearSearch': '清除搜索',
   'sidebar.showMore': '显示更多 (+5)',
   'sidebar.noWorkspace': '无工作区',
   'sidebar.noConversations': '这个工作区还没有对话。',

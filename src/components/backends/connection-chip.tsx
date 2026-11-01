@@ -1,10 +1,10 @@
-import { Chip } from 'heroui-native';
 import { useT, type MessageKey } from '../../i18n';
 import { isPaired, type BackendProfile } from '../../session/backends';
 import type { LinkPhase } from '../../session/link';
 import { useLinkStatus } from '../../session/useLinks';
+import { Tag, type TagTone } from '../tag';
 
-const PHASES: Record<LinkPhase, { key: MessageKey; color: 'success' | 'warning' | 'danger' | 'default' }> = {
+const PHASES: Record<LinkPhase, { key: MessageKey; color: TagTone }> = {
   open: { key: 'conn.open', color: 'success' },
   connecting: { key: 'conn.connecting', color: 'default' },
   closed: { key: 'conn.closed', color: 'warning' },
@@ -17,8 +17,8 @@ export function ConnectionChip({ profile }: { profile: BackendProfile }) {
   const t = useT();
   const status = useLinkStatus(profile.id);
   if (!isPaired(profile)) {
-    return <Chip size="sm" variant="soft" color="warning">{t('settings.backendUnpaired')}</Chip>;
+    return <Tag tone="warning">{t('settings.backendUnpaired')}</Tag>;
   }
   const phase = PHASES[status.phase];
-  return <Chip size="sm" variant="soft" color={phase.color}>{t(phase.key)}</Chip>;
+  return <Tag tone={phase.color}>{t(phase.key)}</Tag>;
 }
