@@ -274,7 +274,7 @@ export const en = {
   'runStatus.allowOnce': 'Allow once',
   'runStatus.cwd': 'Directory',
   'rec.gapError': 'The conversation history has gaps and recovery is incomplete. Reconnect and check the records.',
-  'chat.placeholder': 'Message',
+  'chat.placeholder': 'Send a message, or paste images and files',
   'chat.commandSuggestions': 'Command suggestions',
   'chat.searchingFiles': 'Searching workspace files…',
   'chat.noFileSuggestions': 'No matching files',

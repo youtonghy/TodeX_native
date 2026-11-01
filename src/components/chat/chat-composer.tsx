@@ -1,9 +1,8 @@
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
 import type { ReferenceSuggestion, ReferenceType } from '@todex/protocol/referenceMenu';
-import { Chip, useToast } from 'heroui-native';
+import { useThemeColor, useToast } from 'heroui-native';
 import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { commandCatalog, modelCatalog } from '../../session';
@@ -16,7 +15,8 @@ import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type Attachme
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon } from '../icon';
 import { Composer } from './composer';
-import { OptionMenu, type AttachKind } from './composer-controls';
+import { ProviderIcon } from '../conversations/sidebar-icons';
+import { ComposerControl, OptionMenu, type AttachKind } from './composer-controls';
 import { ComposerSuggestions, type SuggestionRow } from './composer-suggestions';
 import { effortColors, ModelSheet } from './model-sheet';
 
@@ -51,6 +51,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, onPr
 }) {
   const t = useT();
   const { toast } = useToast();
+  const mutedColor = useThemeColor('muted');
   const state = useStore(session.state);
   const link = useLinkStatus(backendId);
   const [text, setText] = useState('');
@@ -250,7 +251,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, onPr
         controls={(
           <>
             <OptionMenu
-              icon="hardware-chip-outline"
+              icon={<ProviderIcon provider={provider} color={mutedColor} size={18} />}
               title={t('chat.selectAgent')}
               label={agentName}
               options={agents.map((item) => ({ id: item.id, label: item.displayName || item.id }))}
@@ -259,17 +260,17 @@ export function ChatComposer({ session, backendId, provider, workspacePath, onPr
               isDisabled={!onProviderChange || state.sending}
             />
             {models.length ? (
-              <Chip size="sm" variant="secondary" onPress={() => setPickingModel(true)} accessibilityLabel={t('chat.selectModel')}>
-                <Icon name="sparkles-outline" size={12} className="text-muted" />
-                <Chip.Label>
-                  {modelLabel}
-                  {effort ? <Text className={`font-semibold ${effortColors(effort).text}`}> · {effortLabel(effort)}</Text> : null}
-                </Chip.Label>
-              </Chip>
+              <ComposerControl
+                label={`${t('chat.selectModel')}: ${modelLabel}${effort ? ` · ${effortLabel(effort)}` : ''}`}
+                onPress={() => setPickingModel(true)}
+              >
+                {/* The desktop's CPU mark takes the effort's colour. */}
+                <Icon name="hardware-chip-outline" size={18} className={effort ? effortColors(effort).text : 'text-muted'} />
+              </ComposerControl>
             ) : null}
             {modes.length ? (
               <OptionMenu
-                icon="shield-checkmark-outline"
+                icon={<Icon name="shield-outline" size={18} className="text-muted" />}
                 title={t('chat.selectPermission')}
                 label={runModes.permissionMode ? t(PERMISSION_LABELS[runModes.permissionMode]) : t('chat.permissionUnavailable')}
                 options={modes.map((mode) => ({ id: mode, label: t(PERMISSION_LABELS[mode]) }))}
@@ -280,7 +281,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, onPr
             ) : null}
             {config?.supportsPlan ? (
               <OptionMenu
-                icon={runModes.workMode === 'plan' ? 'map-outline' : 'play-outline'}
+                icon={<Icon name="list-outline" size={18} className="text-muted" />}
                 title={t('chat.selectWorkMode')}
                 label={t(WORK_MODE_LABELS[runModes.workMode])}
                 options={(['implement', 'plan'] as const).map((mode) => ({ id: mode, label: t(WORK_MODE_LABELS[mode]) }))}

@@ -3,7 +3,7 @@ import type { PasteEventPayload } from 'expo-clipboard';
 import { TextInputWrapper, type PasteEventPayload as InputPasteEvent } from 'expo-paste-input';
 import { Button, TextArea } from 'heroui-native';
 import type { ReactNode } from 'react';
-import { Platform, ScrollView, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
+import { Platform, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
 import { ComposerKeys } from '../../../modules/composer-keys';
 import { useT } from '../../i18n';
 import type { ComposerAttachment } from '../../session/uploads';
@@ -21,9 +21,9 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
 }
 
 /**
- * Message input with its attachments above it and the toolbar below (attach,
- * then the agent / model / permission / mode chips, then send or stop), laid
- * out after the desktop's composer. No queueing while a turn runs. With a
+ * Message input in the desktop's composer card: attachments and the prompt
+ * on top, the toolbar below (attach, then the icon-only agent / model /
+ * permission / mode controls, then stop while a turn runs, and send). No queueing while a turn runs. With a
  * hardware keyboard Return sends and Shift+Return starts a new line; the
  * on-screen keyboard's Return starts a new line. Images pasted into the
  * input become attachments. `suggestions` (the `@` / `/` menu) sits above
@@ -50,7 +50,7 @@ export function Composer({
   onPasteImages: (uris: string[]) => void;
   onRetryAttachment: (id: string) => void;
   onRemoveAttachment: (id: string) => void;
-  /** Toolbar chips (agent, model, permission, mode). */
+  /** Toolbar controls (agent, model, permission, mode). */
   controls: ReactNode;
   /** Moves the caret once (after a suggestion was inserted); otherwise the input owns it. */
   selection?: { start: number; end: number };
@@ -66,7 +66,8 @@ export function Composer({
   };
   const input = (
     <TextArea
-      className="h-auto max-h-40 min-h-11"
+      variant="secondary"
+      className="h-auto max-h-48 min-h-10 rounded-none border-0 bg-transparent p-0 ios:outline-transparent ios:focus:outline-transparent android:border-0 android:focus:border-transparent"
       value={value}
       onChangeText={onChange}
       placeholder={t('chat.placeholder')}
@@ -82,35 +83,41 @@ export function Composer({
     />
   );
   return (
-    <View className="gap-2 border-t border-border bg-background px-3 pb-3 pt-2">
-      <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
+    <View className="gap-2 bg-background px-3 pb-3 pt-1">
       {suggestions}
-      <ComposerKeys onSubmit={submit}>
-        {inputPasteAvailable ? (
-          <TextInputWrapper
-            onPaste={(payload: InputPasteEvent) => {
-              // Text is already in the input; only images need handling.
-              if (payload.type === 'images' && payload.uris.length && canAttach && !disabled) onPasteImages(payload.uris);
-            }}
-          >
-            {input}
-          </TextInputWrapper>
-        ) : input}
-      </ComposerKeys>
-      <View className="flex-row items-center gap-2">
-        <AttachMenu onPick={onAttach} onPaste={onPaste} isDisabled={disabled || !canAttach} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" className="flex-1" contentContainerClassName="items-center gap-2">
-          {controls}
-        </ScrollView>
-        {running ? (
-          <Button size="sm" isIconOnly variant="danger-soft" accessibilityLabel={t('chat.stop')} onPress={onStop}>
-            <Icon name="stop" size={16} className="text-danger" />
-          </Button>
-        ) : (
-          <Button size="sm" isIconOnly accessibilityLabel={t('chat.send')} isDisabled={disabled || sending || !canSend} onPress={onSend}>
-            <Icon name="arrow-up" size={18} className="text-accent-foreground" />
-          </Button>
-        )}
+      {/* The desktop's composer card: the prompt on top, the controls under it. */}
+      <View className="gap-3 rounded-3xl border border-border bg-surface p-2.5">
+        <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
+        <View className="px-1.5 pt-1.5">
+          <ComposerKeys onSubmit={submit}>
+            {inputPasteAvailable ? (
+              <TextInputWrapper
+                onPaste={(payload: InputPasteEvent) => {
+                  // Text is already in the input; only images need handling.
+                  if (payload.type === 'images' && payload.uris.length && canAttach && !disabled) onPasteImages(payload.uris);
+                }}
+              >
+                {input}
+              </TextInputWrapper>
+            ) : input}
+          </ComposerKeys>
+        </View>
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="min-w-0 flex-1 flex-row items-center gap-1">
+            <AttachMenu onPick={onAttach} onPaste={onPaste} isDisabled={disabled || !canAttach} />
+            {controls}
+          </View>
+          <View className="shrink-0 flex-row items-center gap-2">
+            {running ? (
+              <Button size="sm" isIconOnly variant="outline" className="rounded-full bg-surface" accessibilityLabel={t('chat.stop')} onPress={onStop}>
+                <Icon name="stop" size={16} className="text-foreground" />
+              </Button>
+            ) : null}
+            <Button size="sm" isIconOnly className="rounded-full" accessibilityLabel={t('chat.send')} isDisabled={running || disabled || sending || !canSend} onPress={onSend}>
+              <Icon name="arrow-up" size={20} className="text-accent-foreground" />
+            </Button>
+          </View>
+        </View>
       </View>
     </View>
   );

@@ -1,7 +1,7 @@
 import { ClipboardPasteButton, type PasteEventPayload } from 'expo-clipboard';
-import { Button, Chip, Menu, useThemeColor } from 'heroui-native';
-import { useState, type ComponentProps } from 'react';
-import { View } from 'react-native';
+import { Button, Menu, useThemeColor } from 'heroui-native';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import { View, type PressableProps } from 'react-native';
 import { useT } from '../../i18n';
 import { systemPasteAvailable } from '../../platform/attachments';
 import { Icon } from '../icon';
@@ -9,9 +9,13 @@ import { Icon } from '../icon';
 type IconName = ComponentProps<typeof Icon>['name'];
 export type MenuOption<T extends string> = { id: T; label: string };
 
-/** A toolbar chip that opens a single-choice menu; with one option (or none) it only shows the value. */
+/**
+ * An icon-only composer control (the desktop's `ComposerSelect` at rest) that
+ * opens a single-choice menu; the menu heading and its checked row name the
+ * value. With one option (or none) there is nothing to pick.
+ */
 export function OptionMenu<T extends string>({ icon, title, label, options, value, onChange, isDisabled }: {
-  icon: IconName;
+  icon: ReactNode;
   /** Menu heading and the chip's accessibility label. */
   title: string;
   label: string;
@@ -24,11 +28,9 @@ export function OptionMenu<T extends string>({ icon, title, label, options, valu
   return (
     <Menu>
       <Menu.Trigger asChild isDisabled={isDisabled || fixed}>
-        <Chip size="sm" variant="secondary" accessibilityLabel={`${title}: ${label}`} className={isDisabled ? 'opacity-60' : undefined}>
-          <Icon name={icon} size={12} className="text-muted" />
-          <Chip.Label>{label}</Chip.Label>
-          {fixed ? null : <Icon name="chevron-down" size={12} className="text-muted" />}
-        </Chip>
+        <ComposerControl label={`${title}: ${label}`} isDisabled={isDisabled}>
+          {icon}
+        </ComposerControl>
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Overlay />
@@ -57,10 +59,23 @@ export function OptionMenu<T extends string>({ icon, title, label, options, valu
   );
 }
 
+/** The round, icon-only button the composer's toolbar controls share. */
+export function ComposerControl({ label, isDisabled, children, ...props }: Omit<PressableProps, 'children' | 'style' | 'disabled'> & {
+  label: string;
+  isDisabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Button {...props} size="sm" variant="ghost" isIconOnly className="rounded-full" accessibilityLabel={label} isDisabled={isDisabled}>
+      {children}
+    </Button>
+  );
+}
+
 export type AttachKind = 'photos' | 'files' | 'clipboard';
 
 /**
- * The `+` button: photo library, files, or the clipboard. On iOS the
+ * The paperclip button: photo library, files, or the clipboard. On iOS the
  * clipboard row is the system Paste control, which pastes without a
  * permission prompt.
  */
@@ -80,8 +95,8 @@ export function AttachMenu({ onPick, onPaste, isDisabled }: {
   return (
     <Menu isOpen={open} onOpenChange={setOpen}>
       <Menu.Trigger asChild isDisabled={isDisabled}>
-        <Button size="sm" variant="secondary" isIconOnly accessibilityLabel={t('chat.addAttachment')} isDisabled={isDisabled}>
-          <Icon name="add" size={18} className="text-foreground" />
+        <Button size="sm" variant="secondary" isIconOnly className="me-1 rounded-full" accessibilityLabel={t('chat.addAttachment')} isDisabled={isDisabled}>
+          <Icon name="attach" size={20} className="text-foreground" />
         </Button>
       </Menu.Trigger>
       <Menu.Portal>

@@ -272,7 +272,7 @@ export const zhCN: Messages = {
   'runStatus.allowOnce': '允许本次',
   'runStatus.cwd': '目录',
   'rec.gapError': '对话记录存在缺口，恢复未完成。请重新连接后核对记录。',
-  'chat.placeholder': '消息',
+  'chat.placeholder': '发送消息，或粘贴图片和文件',
   'chat.commandSuggestions': '命令建议',
   'chat.searchingFiles': '正在搜索工作区文件…',
   'chat.noFileSuggestions': '没有匹配的文件',
