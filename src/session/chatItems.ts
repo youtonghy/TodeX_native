@@ -18,11 +18,20 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
     .filter((entry) => isVisibleConversationEntry(entry) || isCollapsibleProgressEntry(entry));
   const lastOfTurn = latestIncomingEntryIds(chronological);
   const running = runtime.status === 'running' || runtime.status === 'waitingPermission';
+  // The protocol names a step group after its turn, so a turn whose steps a
+  // message splits yields one id twice: later ones get `#2`, `#3`, … (the
+  // list's keys must be unique; the first keeps its id and expanded state).
+  const seen = new Map<string, number>();
+  const unique = (id: string) => {
+    const count = (seen.get(id) ?? 0) + 1;
+    seen.set(id, count);
+    return count === 1 ? id : `${id}#${count}`;
+  };
   const items: ChatItem[] = buildConversationRenderItems(chronological).map((item): ChatItem => (item.type === 'entry'
-    ? { type: 'entry', id: item.entry.id, entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id) }
+    ? { type: 'entry', id: unique(item.entry.id), entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id) }
     : {
       type: 'executionGroup',
-      id: item.id,
+      id: unique(item.id),
       entries: item.entries,
       active: running && item.entries.some((entry) => entry.turnId === runtime.activeTurnId),
     }));

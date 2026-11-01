@@ -32,3 +32,23 @@ test('messages and folded steps come out newest first; a running turn shows the 
   expect(reply?.type === 'entry' && reply.entry.subtitle).toBe('Done.');
   expect(reply?.type === 'entry' && reply.lastOfTurn).toBe(true);
 });
+
+test('steps split by a message in the same turn get distinct row ids', () => {
+  const runtime = project(
+    event(1, 'turn.started', { turnId: 't' }),
+    event(2, 'tool.started', { turnId: 't', toolCallId: 'a', toolName: 'ls' }),
+    event(3, 'tool.completed', { turnId: 't', toolCallId: 'a', toolName: 'ls' }),
+    event(4, 'message.delta', { text: 'Looking further.', turnId: 't' }),
+    event(5, 'tool.started', { turnId: 't', toolCallId: 'b', toolName: 'cat' }),
+    event(6, 'tool.completed', { turnId: 't', toolCallId: 'b', toolName: 'cat' }),
+    event(7, 'turn.completed', { turnId: 't' }),
+  );
+  const items = buildChatItems(runtime, { hasEarlier: false });
+  const groups = items.filter((item) => item.type === 'executionGroup');
+  expect(groups).toHaveLength(2);
+  const ids = items.map((item) => item.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  // The turn's first group keeps the protocol's id, so its expanded state stays put.
+  expect(groups[1]?.id).toBe('execution-group-c-t');
+  expect(groups[0]?.id).toBe('execution-group-c-t#2');
+});
