@@ -6,10 +6,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
-import { Composer } from '../../../components/chat/composer';
+import { ChatComposer } from '../../../components/chat/chat-composer';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { Icon } from '../../../components/icon';
-import { ModelSheet } from '../../../components/chat/model-sheet';
 import { PermissionCard } from '../../../components/chat/permission-card';
 import { TimelineItem } from '../../../components/chat/timeline-item';
 import { useT } from '../../../i18n';
@@ -18,7 +17,6 @@ import { ChatSession, type ChatTarget } from '../../../session/chat';
 import { buildChatItems } from '../../../session/chatItems';
 import { NONE_WORKSPACE_ID } from '../../../session/conversations';
 import { links } from '../../../session/links';
-import { resolveChoice, type ModelChoice } from '../../../session/models';
 import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
 import { useBackendConversations } from '../../../session/useConversations';
@@ -33,7 +31,7 @@ const NEW = 'new';
  */
 const OPAQUE_HEADER = { headerTransparent: false, headerShadowVisible: false } as const;
 
-function Chat({ backendId, target, title, provider, workspacePath }: {
+function Chat({ backendId, target, title, provider: initialProvider, workspacePath }: {
   backendId: string;
   target: ChatTarget;
   title: string;
@@ -53,21 +51,18 @@ function Chat({ backendId, target, title, provider, workspacePath }: {
   }));
   const state = useStore(session.state);
   const link = useLinkStatus(backendId);
-  const [text, setText] = useState('');
-  const [pickingModel, setPickingModel] = useState(false);
+  const [provider, setProvider] = useState(initialProvider);
   const [menuOpen, setMenuOpen] = useState(false);
   const listItem = useStore(conversationList.byBackend, (all) => all[backendId]?.conversations.find((entry) => entry.id === state.conversationId));
-  useStore(modelCatalog.live);
-  const remembered = useStore(modelCatalog.prefs, (prefs) => prefs[`${backendId}:${provider}`]);
-  const models = modelCatalog.models(backendId, provider);
-  const choice: ModelChoice = resolveChoice(models, remembered);
   const deviceId = useMemo(() => (profile ? deviceIdentityFromSecret(profile.deviceSecret)?.deviceId : undefined), [profile]);
 
   useEffect(() => {
     session.open();
-    void modelCatalog.refresh(backendId, provider, workspacePath);
     return () => session.close();
-  }, [session, backendId, provider, workspacePath]);
+  }, [session]);
+  useEffect(() => {
+    void modelCatalog.refresh(backendId, provider, workspacePath);
+  }, [backendId, provider, workspacePath]);
 
   const runtime = state.runtime;
   // Reading the conversation marks it read up to its latest event.
@@ -77,18 +72,10 @@ function Chat({ backendId, target, title, provider, workspacePath }: {
 
   const items = useMemo(() => (runtime ? buildChatItems(runtime, { hasEarlier: state.hasEarlier }) : []), [runtime, state.hasEarlier]);
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
-  const selectedModel = models.find((model) => model.id === choice.model);
-  const modelLabel = selectedModel
-    ? [selectedModel.displayName || selectedModel.id, choice.reasoningEffort].filter(Boolean).join(' · ')
-    : t('chat.modelDefault');
-
-  const send = async () => {
-    const message = text;
-    setText('');
-    const accepted = await session.send(message, choice);
-    // A prompt the backend rejected comes back to the composer.
-    if (!accepted) setText((current) => current || message);
-  };
+  // A draft's agent can change until its conversation is created.
+  const switchProvider = target.kind === 'draft' && !state.conversationId
+    ? (next: ProviderKind) => { if (session.switchDraftProvider(next)) setProvider(next); }
+    : undefined;
 
   return (
     <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
@@ -152,27 +139,17 @@ function Chat({ backendId, target, title, provider, workspacePath }: {
           ))}
         </View>
         {!state.readOnly ? (
-          <Composer
-            value={text}
-            onChange={setText}
-            onSend={() => { void send(); }}
-            onStop={() => { void session.stop(); }}
+          <ChatComposer
+            session={session}
+            backendId={backendId}
+            provider={provider}
+            onProviderChange={switchProvider}
             running={running}
-            sending={state.sending}
             disabled={state.opening}
-            modelLabel={modelLabel}
-            onPickModel={models.length ? () => setPickingModel(true) : undefined}
           />
         ) : null}
       </KeyboardAvoidingView>
       <ConversationActionsSheet item={menuOpen ? listItem ?? null : null} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} />
-      <ModelSheet
-        isOpen={pickingModel}
-        onOpenChange={setPickingModel}
-        models={models}
-        choice={choice}
-        onChange={(next) => modelCatalog.remember(backendId, provider, next)}
-      />
     </SafeAreaView>
   );
 }

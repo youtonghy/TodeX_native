@@ -6,7 +6,17 @@ import {
   type ConversationRuntime,
   type RuntimePermission,
 } from '@todex/protocol/conversationRuntime';
-import { HISTORY_ENCRYPTION_CAPABILITY, normalizeConversationEvent, type ConversationEvent, type ConversationManifest, type ConversationReplay, type ProviderKind } from '@todex/protocol/v2';
+import {
+  HISTORY_ENCRYPTION_CAPABILITY,
+  normalizeConversationEvent,
+  type ConversationEvent,
+  type ConversationManifest,
+  type ConversationReplay,
+  type PermissionMode,
+  type PromptContentRef,
+  type ProviderKind,
+  type WorkMode,
+} from '@todex/protocol/v2';
 import { parseFrames, type HistoryDecryptor } from '@todex/protocol/historyEncryption';
 import { classifyPendingRequest, permissionDecision, type PendingRequest, type PermissionOption } from '@todex/protocol/todex';
 import { t } from '../i18n';
@@ -45,7 +55,14 @@ export type ChatDeps = {
   onUnlocked?: (listener: (backendId: string, conversationIds?: readonly string[]) => void) => () => void;
 };
 
-export type SendOptions = { model?: string; reasoningEffort?: string };
+/** What the next prompt carries besides its text (the desktop's `v2PromptFields`). */
+export type SendOptions = {
+  model?: string;
+  reasoningEffort?: string;
+  permissionMode?: PermissionMode;
+  workMode?: WorkMode;
+  content?: PromptContentRef[];
+};
 
 /** A permission request in the form the protocol's helpers read. */
 export function pendingRequestOf(conversationId: string, permission: RuntimePermission): PendingRequest | null {
@@ -196,7 +213,8 @@ export class ChatSession {
   /** Sends a prompt; a draft is created on the backend first. Never resent after a lost acknowledgement. */
   async send(text: string, options: SendOptions = {}): Promise<boolean> {
     const link = this.link;
-    if (!link || !text.trim() || this.state.get().sending) return false;
+    const content = options.content ?? [];
+    if (!link || (!text.trim() && !content.length) || this.state.get().sending) return false;
     this.patch({ sending: true, error: '' });
     try {
       if (this.target.kind === 'draft') await this.createFromDraft(this.target);
@@ -205,6 +223,9 @@ export class ChatSession {
         text,
         ...(options.model ? { model: options.model } : {}),
         ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
+        ...(options.permissionMode ? { permissionMode: options.permissionMode } : {}),
+        ...(options.workMode ? { workMode: options.workMode } : {}),
+        ...(content.length ? { content } : {}),
       }, 30_000);
       return true;
     } catch (error) {
@@ -214,6 +235,13 @@ export class ChatSession {
     } finally {
       this.patch({ sending: false });
     }
+  }
+
+  /** A draft's agent can change until its conversation is created (the desktop's `canSwitchConversationAgent`). */
+  switchDraftProvider(provider: ProviderKind): boolean {
+    if (this.target.kind !== 'draft' || this.state.get().sending) return false;
+    this.target = { ...this.target, provider };
+    return true;
   }
 
   /** Stops the running turn (first-party clients always name it). */

@@ -14,12 +14,14 @@ const journal = (length: number) => [event(1, 'turn.started', { turnId: 't1' }),
 
 function setup(events: ConversationEvent[]) {
   const commands: { type: string; payload: Record<string, unknown> }[] = [];
+  const createBodies: unknown[] = [];
   const json = (value: unknown) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: new TextEncoder().encode(JSON.stringify(value)) });
   const transport: SecureTransport = {
     mode: 'v2',
     fetch: async (request: SecureRequest) => {
       const query = new URLSearchParams(typeof request.query === 'string' ? request.query : request.path.split('?')[1] ?? '');
       if (request.method === 'POST' && request.path === '/v2/conversations') {
+        createBodies.push(JSON.parse(typeof request.body === 'string' ? request.body : new TextDecoder().decode(request.body)));
         const manifest: ConversationManifest = { schemaVersion: 3, id: 'new1', provider: 'codex', ownerId: 'o', workspace: '/w', status: 'idle', lastSequence: 0, createdAt: '', updatedAt: '' };
         return json(manifest);
       }
@@ -58,7 +60,7 @@ function setup(events: ConversationEvent[]) {
   const live = (item: ConversationEvent) => events_.onMessage?.(link, { type: 'conversation.event', payload: item }, { type: 'conversation.event', delivery: 'live', payload: item });
   const serverError = (payload: Record<string, unknown>) => events_.onMessage?.(link, { type: 'server.error', payload }, { type: 'server.error', payload });
   const flush = async () => { for (let index = 0; index < 50; index += 1) await Promise.resolve(); await new Promise((resolve) => setTimeout(resolve, 0)); };
-  return { deps, commands, live, serverError, flush, created, events };
+  return { deps, commands, live, serverError, flush, created, events, createBodies };
 }
 
 test('opens from the journal tail, subscribes after it, and pages earlier history below the floor', async () => {
@@ -101,6 +103,30 @@ test('a draft is created on its first prompt, then prompted', async () => {
   expect(chat.state.get().conversationId).toBe('new1');
   expect(commands.map((command) => command.type)).toEqual(['conversation.subscribe', 'conversation.prompt']);
   expect(commands[1].payload).toEqual({ conversationId: 'new1', text: 'hello', model: 'gpt', reasoningEffort: 'high' });
+});
+
+test('a prompt carries run modes and attachments, and may have no text', async () => {
+  const { deps, commands, flush } = setup(journal(3));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  const content = [{ type: 'localImage' as const, path: '/tmp/todex/file/u1/a.png' }];
+  expect(await chat.send('', { permissionMode: 'auto', workMode: 'plan', content })).toBe(true);
+  expect(commands.find((command) => command.type === 'conversation.prompt')?.payload).toEqual({
+    conversationId: 'c1', text: '', permissionMode: 'auto', workMode: 'plan', content,
+  });
+  expect(await chat.send('  ', {})).toBe(false);
+});
+
+test('a draft switches agent until its conversation exists', async () => {
+  const { deps, createBodies, flush } = setup([]);
+  const chat = new ChatSession('b1', { kind: 'draft', workspaceId: 'none', workspacePath: '', scratch: true, provider: 'codex' }, deps);
+  chat.open();
+  expect(chat.switchDraftProvider('claude-code')).toBe(true);
+  await chat.send('hello');
+  await flush();
+  expect(createBodies).toEqual([expect.objectContaining({ provider: 'claude-code', scratchWorkspace: true })]);
+  expect(chat.switchDraftProvider('codex')).toBe(false);
 });
 
 test('a subscription the backend ended is reported and subscribed again', async () => {

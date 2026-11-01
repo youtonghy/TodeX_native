@@ -1,7 +1,7 @@
 import type { ProviderModelDescriptor } from '@todex/protocol/v2';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { BottomSheet, Chip, ListGroup, Separator, Typography } from 'heroui-native';
-import { Fragment } from 'react';
+import { BottomSheet, Chip, Description, ListGroup, SearchField, Separator, Typography } from 'heroui-native';
+import { Fragment, useState } from 'react';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
 import type { ModelChoice } from '../../session/models';
@@ -16,7 +16,12 @@ export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange }: {
   onChange: (choice: ModelChoice) => void;
 }) {
   const t = useT();
+  const [query, setQuery] = useState('');
   const selected = models.find((model) => model.id === choice.model);
+  const needle = query.trim().toLowerCase();
+  const shown = needle
+    ? models.filter((model) => [model.id, model.displayName, model.description].some((text) => text?.toLowerCase().includes(needle)))
+    : models;
   return (
     <BottomSheet isOpen={isOpen} onOpenChange={onOpenChange}>
       <BottomSheet.Portal>
@@ -40,8 +45,18 @@ export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange }: {
                 </View>
               </View>
             ) : null}
+            {models.length > 6 ? (
+              <SearchField value={query} onChange={setQuery}>
+                <SearchField.Group>
+                  <SearchField.SearchIcon />
+                  <SearchField.Input placeholder={t('chat.searchModels')} />
+                  <SearchField.ClearButton />
+                </SearchField.Group>
+              </SearchField>
+            ) : null}
+            {!shown.length ? <Description>{t('chat.noMatchingModels')}</Description> : null}
             <ListGroup>
-              {models.map((model, index) => (
+              {shown.map((model, index) => (
                 <Fragment key={model.id}>
                   {index > 0 ? <Separator className="mx-4" /> : null}
                   <ListGroup.Item

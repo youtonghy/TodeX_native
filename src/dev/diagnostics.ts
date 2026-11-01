@@ -65,6 +65,12 @@ const checks: Check[] = [
     },
   },
   {
+    name: 'TextEncoder (UTF-8, pasted text uploads)',
+    run: () => {
+      expectEqual(Array.from(new TextEncoder().encode('你😀')).join(','), '228,189,160,240,159,152,128', 'encode');
+    },
+  },
+  {
     name: 'URL parts and setters',
     run: () => {
       const url = new URL('http://example.test:7345/base?a=1');
