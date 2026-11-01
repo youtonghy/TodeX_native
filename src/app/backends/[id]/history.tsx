@@ -88,86 +88,86 @@ export default function HistoryScreen() {
           <>
             {missing || draft ? (
               <Card className="gap-3">
-                  <Text className="font-semibold">{draft ? t('history.recoveryTitle') : t('history.recipientRecovery')}</Text>
-                  {draft ? (
-                    <>
-                      <Text size="sm" className="text-muted-foreground">{t('history.recoveryHint')}</Text>
-                      <View className="flex-row flex-wrap gap-2">
-                        {draft.words.map((word, index) => (
-                          <View key={`${index}-${word}`} className="w-[30%] flex-row items-baseline gap-1 rounded-md bg-muted px-2 py-1.5">
-                            <Text size="xs" className="text-muted-foreground">{index + 1}</Text>
-                            <Text size="sm" className="font-medium" selectable>{word}</Text>
-                          </View>
-                        ))}
-                      </View>
-                      <RecoveryQrCode payload={draft.qrPayload} label={t('history.recoveryQr')} />
-                      <Checkbox value="saved" isChecked={saved} onChange={setSaved} className="items-start">
-                        <CheckboxIndicator className="mt-0.5">
-                          <CheckboxIcon />
-                        </CheckboxIndicator>
-                        <CheckboxLabel className="flex-1">{t('history.recoverySavedConfirm')}</CheckboxLabel>
-                      </Checkbox>
-                      <Button
-                        isDisabled={!saved || busy}
-                        onPress={() => {
-                          // The upload gets its own copy (zeroed there); clearing the draft zeroes this one.
-                          const confirmed = { ...draft, seed: draft.seed.slice() };
-                          setDraft(null);
-                          void run(() => historyKeys.confirmRecoveryKey(id, confirmed), t('history.recoverySaved'));
-                        }}
-                      >
-                        <ButtonText>{t('history.confirmRecovery')}</ButtonText>
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <Text size="sm" className="text-muted-foreground">{t('history.recoveryMissing')}</Text>
-                      <Button onPress={startRecovery} variant={autoStart ? 'default' : 'secondary'}><ButtonText>{t('history.createRecovery')}</ButtonText></Button>
-                    </>
-                  )}
+                <Text className="font-semibold">{draft ? t('history.recoveryTitle') : t('history.recipientRecovery')}</Text>
+                {draft ? (
+                  <>
+                    <Text size="sm" className="text-muted-foreground">{t('history.recoveryHint')}</Text>
+                    <View className="flex-row flex-wrap gap-2">
+                      {draft.words.map((word, index) => (
+                        <View key={`${index}-${word}`} className="w-[30%] flex-row items-baseline gap-1 rounded-md bg-muted px-2 py-1.5">
+                          <Text size="xs" className="text-muted-foreground">{index + 1}</Text>
+                          <Text size="sm" className="font-medium" selectable>{word}</Text>
+                        </View>
+                      ))}
+                    </View>
+                    <RecoveryQrCode payload={draft.qrPayload} label={t('history.recoveryQr')} />
+                    <Checkbox value="saved" isChecked={saved} onChange={setSaved} className="items-start">
+                      <CheckboxIndicator className="mt-0.5">
+                        <CheckboxIcon />
+                      </CheckboxIndicator>
+                      <CheckboxLabel className="flex-1">{t('history.recoverySavedConfirm')}</CheckboxLabel>
+                    </Checkbox>
+                    <Button
+                      isDisabled={!saved || busy}
+                      onPress={() => {
+                        // The upload gets its own copy (zeroed there); clearing the draft zeroes this one.
+                        const confirmed = { ...draft, seed: draft.seed.slice() };
+                        setDraft(null);
+                        void run(() => historyKeys.confirmRecoveryKey(id, confirmed), t('history.recoverySaved'));
+                      }}
+                    >
+                      <ButtonText>{t('history.confirmRecovery')}</ButtonText>
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Text size="sm" className="text-muted-foreground">{t('history.recoveryMissing')}</Text>
+                    <Button onPress={startRecovery} variant={autoStart ? 'default' : 'secondary'}><ButtonText>{t('history.createRecovery')}</ButtonText></Button>
+                  </>
+                )}
               </Card>
             ) : null}
 
             <PendingGrants backendId={id} disabled={!open} onResult={setMessage} />
 
             <Card className="gap-3">
-                <Text className="font-semibold">{t('history.unlockTitle')}</Text>
-                <Text size="sm" className="text-muted-foreground">{t('history.unlockBody')}</Text>
-                <Button
-                  variant="secondary"
-                  isDisabled={busy || grantPending(view)}
-                  onPress={() => { void run(() => historyKeys.requestGrant(id), t('history.requested')); }}
-                >
-                  <ButtonText>{grantPending(view) ? t('history.requestPending') : t('history.requestAccess')}</ButtonText>
-                </Button>
-                <Field label={t('history.importRecovery')}>
-                  <Textarea>
-                    <TextareaInput
-                      value={recoveryInput}
-                      onChangeText={setRecoveryInput}
-                      accessibilityLabel={t('history.importRecovery')}
-                      placeholder={t('history.importPlaceholder')}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      secureTextEntry={false}
-                      numberOfLines={4}
-                    />
-                  </Textarea>
-                </Field>
-                {progress ? <Text size="sm" className="text-muted-foreground">{t('history.progress', { processed: progress.processed, added: progress.added, skipped: progress.skipped })}</Text> : null}
-                <Button
-                  isDisabled={busy || !recoveryInput.trim()}
-                  onPress={() => {
-                    const input = recoveryInput;
-                    void run(async () => {
-                      setProgress({ processed: 0, added: 0, skipped: 0 });
-                      await historyKeys.importRecoveryKey(id, input, setProgress);
-                      setRecoveryInput('');
-                    }, t('history.imported'));
-                  }}
-                >
-                  <ButtonText>{t('history.importAction')}</ButtonText>
-                </Button>
+              <Text className="font-semibold">{t('history.unlockTitle')}</Text>
+              <Text size="sm" className="text-muted-foreground">{t('history.unlockBody')}</Text>
+              <Button
+                variant="secondary"
+                isDisabled={busy || grantPending(view)}
+                onPress={() => { void run(() => historyKeys.requestGrant(id), t('history.requested')); }}
+              >
+                <ButtonText>{grantPending(view) ? t('history.requestPending') : t('history.requestAccess')}</ButtonText>
+              </Button>
+              <Field label={t('history.importRecovery')}>
+                <Textarea>
+                  <TextareaInput
+                    value={recoveryInput}
+                    onChangeText={setRecoveryInput}
+                    accessibilityLabel={t('history.importRecovery')}
+                    placeholder={t('history.importPlaceholder')}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    secureTextEntry={false}
+                    numberOfLines={4}
+                  />
+                </Textarea>
+              </Field>
+              {progress ? <Text size="sm" className="text-muted-foreground">{t('history.progress', { processed: progress.processed, added: progress.added, skipped: progress.skipped })}</Text> : null}
+              <Button
+                isDisabled={busy || !recoveryInput.trim()}
+                onPress={() => {
+                  const input = recoveryInput;
+                  void run(async () => {
+                    setProgress({ processed: 0, added: 0, skipped: 0 });
+                    await historyKeys.importRecoveryKey(id, input, setProgress);
+                    setRecoveryInput('');
+                  }, t('history.imported'));
+                }}
+              >
+                <ButtonText>{t('history.importAction')}</ButtonText>
+              </Button>
             </Card>
           </>
         ) : null}

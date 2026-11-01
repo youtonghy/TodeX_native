@@ -55,44 +55,44 @@ export function PendingGrants({ backendId, disabled, onResult }: {
 
   return (
     <Card className="gap-3">
-        <Text className="font-semibold">{t('history.pendingGrants')}</Text>
-        {grants.map((grant, index) => {
-          const run = runs[grantRunKey(backendId, grant.grantId)];
-          const running = Boolean(run?.running);
-          return (
-            <Fragment key={grant.grantId}>
-              {index > 0 ? <Divider /> : null}
-              <View className="gap-2">
-                <Text>{t('history.grantFrom', { device: deviceName(grant), time: requestedAt(grant) })}</Text>
-                {run ? (
-                  <View className="flex-row items-center gap-2">
-                    {running ? <Spinner size="small" accessibilityLabel={t('history.authorizing')} /> : null}
-                    <Text size="sm" className="flex-1 text-muted-foreground">
-                      {run.error ?? t('history.progress', { processed: run.progress.processed, added: run.progress.added, skipped: run.progress.skipped })}
-                    </Text>
-                  </View>
-                ) : null}
-                <View className="flex-row gap-2">
-                  {running ? (
-                    <Button size="sm" variant="secondary" onPress={() => historyKeys.pauseGrant(backendId, grant.grantId)}><ButtonText>{t('history.pause')}</ButtonText></Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      isDisabled={disabled || dismissing === grant.grantId}
-                      // A paused run was confirmed already: it resumes directly.
-                      onPress={() => (run?.progress.cursor ? authorize(grant) : setConfirming(grant))}
-                    >
-                      <ButtonText>{run?.progress.cursor ? t('history.resume') : t('history.authorize')}</ButtonText>
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" isDisabled={disabled || running || dismissing === grant.grantId} onPress={() => dismiss(grant)}>
-                    <ButtonText>{t('history.dismiss')}</ButtonText>
-                  </Button>
+      <Text className="font-semibold">{t('history.pendingGrants')}</Text>
+      {grants.map((grant, index) => {
+        const run = runs[grantRunKey(backendId, grant.grantId)];
+        const running = Boolean(run?.running);
+        return (
+          <Fragment key={grant.grantId}>
+            {index > 0 ? <Divider /> : null}
+            <View className="gap-2">
+              <Text>{t('history.grantFrom', { device: deviceName(grant), time: requestedAt(grant) })}</Text>
+              {run ? (
+                <View className="flex-row items-center gap-2">
+                  {running ? <Spinner size="small" accessibilityLabel={t('history.authorizing')} /> : null}
+                  <Text size="sm" className="flex-1 text-muted-foreground">
+                    {run.error ?? t('history.progress', { processed: run.progress.processed, added: run.progress.added, skipped: run.progress.skipped })}
+                  </Text>
                 </View>
+              ) : null}
+              <View className="flex-row gap-2">
+                {running ? (
+                  <Button size="sm" variant="secondary" onPress={() => historyKeys.pauseGrant(backendId, grant.grantId)}><ButtonText>{t('history.pause')}</ButtonText></Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    isDisabled={disabled || dismissing === grant.grantId}
+                    // A paused run was confirmed already: it resumes directly.
+                    onPress={() => (run?.progress.cursor ? authorize(grant) : setConfirming(grant))}
+                  >
+                    <ButtonText>{run?.progress.cursor ? t('history.resume') : t('history.authorize')}</ButtonText>
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" isDisabled={disabled || running || dismissing === grant.grantId} onPress={() => dismiss(grant)}>
+                  <ButtonText>{t('history.dismiss')}</ButtonText>
+                </Button>
               </View>
-            </Fragment>
-          );
-        })}
+            </View>
+          </Fragment>
+        );
+      })}
       <Dialog
         isOpen={confirming !== null}
         onClose={() => setConfirming(null)}
