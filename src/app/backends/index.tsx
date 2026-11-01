@@ -12,7 +12,7 @@ export default function BackendsScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('settings.backendConnections') }} />
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
         <Description>{t('settings.backendListHint')}</Description>
         <ListGroup>
           {profiles.map((profile, index) => (

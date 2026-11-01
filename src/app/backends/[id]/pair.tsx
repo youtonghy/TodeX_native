@@ -47,7 +47,7 @@ export default function PairScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('pair.title') }} />
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <View className="gap-1">
           <Typography.Heading type="h4">{profile.name}</Typography.Heading>
           <Typography.Paragraph type="body-sm" color="muted">{profile.serverUrl}</Typography.Paragraph>

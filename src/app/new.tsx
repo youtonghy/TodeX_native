@@ -47,7 +47,7 @@ export default function NewConversationScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('sidebar.newConversation') }} />
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-4 pb-10">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-4 p-4 pb-10">
         {paired.length > 1 ? (
           <View className="gap-2">
             {section(t('settings.backendConnections'))}

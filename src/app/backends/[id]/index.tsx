@@ -34,7 +34,7 @@ export default function BackendDetailScreen() {
   return (
     <>
       <Stack.Screen options={{ title: profile.name }} />
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <TextField>
           <Label>{t('settings.name')}</Label>
           <Input

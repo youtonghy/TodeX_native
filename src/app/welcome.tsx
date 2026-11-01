@@ -1,7 +1,7 @@
 import { Redirect, router } from 'expo-router';
 import { Alert, Button, Typography } from 'heroui-native';
 import { View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../components/safe-area-view';
 import { Icon } from '../components/icon';
 import { useT } from '../i18n';
 import { backends } from '../session/backends';

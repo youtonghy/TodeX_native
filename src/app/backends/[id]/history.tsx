@@ -52,7 +52,7 @@ export default function HistoryScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('history.title') }} />
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <Description>{t('history.hint')}</Description>
 
         {!open ? (

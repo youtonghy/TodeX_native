@@ -5,7 +5,7 @@ import { Alert, Button, CloseButton, Spinner, Typography } from 'heroui-native';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../../components/safe-area-view';
 import { Composer } from '../../../components/chat/composer';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { Icon } from '../../../components/icon';
@@ -25,6 +25,13 @@ import { useBackendConversations } from '../../../session/useConversations';
 import { useLinkStatus } from '../../../session/useLinks';
 
 const NEW = 'new';
+
+/**
+ * The inverted list sits inside a keyboard-avoiding column, so it cannot take the
+ * automatic inset under SDK 58's transparent iOS header: keep the header opaque
+ * (the navigation theme gives it the screen's background).
+ */
+const OPAQUE_HEADER = { headerTransparent: false, headerShadowVisible: false } as const;
 
 function Chat({ backendId, target, title, provider, workspacePath }: {
   backendId: string;
@@ -87,6 +94,7 @@ function Chat({ backendId, target, title, provider, workspacePath }: {
     <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
       <Stack.Screen
         options={{
+          ...OPAQUE_HEADER,
           title: listItem?.title || title,
           headerRight: listItem ? () => (
             <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
@@ -207,7 +215,13 @@ export default function ConversationScreen() {
   }
 
   if (!target) {
-    return <View className="flex-1 items-center justify-center bg-background"><Spinner /></View>;
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        {/* Without a title the header falls back to the route name. */}
+        <Stack.Screen options={{ ...OPAQUE_HEADER, title: '' }} />
+        <Spinner />
+      </View>
+    );
   }
   const title = item?.title || (item ? t('chat.untitledConversation') : t('chat.newConversation'));
   return <Chat backendId={params.backendId} target={target.target} title={title} provider={target.provider} workspacePath={target.workspacePath} />;

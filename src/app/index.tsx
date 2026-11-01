@@ -92,6 +92,7 @@ export default function HomeScreen() {
         }}
       />
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         className="flex-1 bg-background"
         contentContainerClassName="gap-5 p-4 pb-28"
         keyboardShouldPersistTaps="handled"

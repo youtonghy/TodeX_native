@@ -50,7 +50,7 @@ export default function AddBackendScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('settings.addBackend') }} />
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <Button variant="secondary" onPress={() => router.push('/backends/scan')}>
           <Icon name="qr-code-outline" size={18} className="text-foreground" />
           <Button.Label>{t('backends.scanQr')}</Button.Label>

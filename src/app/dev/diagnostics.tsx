@@ -27,7 +27,7 @@ export default function DiagnosticsScreen() {
   return (
     <>
       <Stack.Screen options={{ headerShown: true, title: t('diagnostics.title') }} />
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
         <Typography.Paragraph color="muted">
           {appliedPolyfills.length
             ? t('diagnostics.polyfills', { list: appliedPolyfills.join(', ') })
