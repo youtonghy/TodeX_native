@@ -18,6 +18,9 @@ export const zhCN: Messages = {
   // app
   'app.name': 'TodeX',
   'app.tagline': '在你运行的每个后端上使用编码 Agent。',
+  'app.collapseSidebar': '折叠侧栏',
+  'app.expandSidebar': '展开侧栏',
+  'app.noConversationSelected': '在侧栏中选择一个对话，或开始新对话。',
   // connection
   'conn.backendStarting': '等待后端完成加载',
   'conn.checking': '检测中',

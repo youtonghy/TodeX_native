@@ -20,6 +20,9 @@ export const en = {
   // app
   'app.name': 'TodeX',
   'app.tagline': 'Your coding agents, on every backend you run.',
+  'app.collapseSidebar': 'Collapse sidebar',
+  'app.expandSidebar': 'Expand sidebar',
+  'app.noConversationSelected': 'Choose a conversation in the sidebar, or start a new one.',
   // connection
   'conn.backendStarting': 'Waiting for the backend to finish loading',
   'conn.checking': 'Checking',

@@ -5,9 +5,10 @@ import { conversationBadge, type ConversationItem } from '../../session/conversa
 import { relativeTime } from '../format';
 import { Icon } from '../icon';
 
-export function ConversationRow({ item, pinned, seen, onPress, onLongPress }: {
+export function ConversationRow({ item, pinned, selected = false, seen, onPress, onLongPress }: {
   item: ConversationItem;
   pinned: boolean;
+  selected?: boolean;
   seen: Record<string, number>;
   onPress: () => void;
   onLongPress?: () => void;
@@ -16,7 +17,13 @@ export function ConversationRow({ item, pinned, seen, onPress, onLongPress }: {
   const badge = conversationBadge(item, seen);
   const locked = item.title === null;
   return (
-    <ListGroup.Item onPress={onPress} onLongPress={onLongPress} accessibilityHint={badge ?? undefined}>
+    <ListGroup.Item
+      onPress={onPress}
+      onLongPress={onLongPress}
+      accessibilityHint={badge ?? undefined}
+      accessibilityState={{ selected }}
+      className={selected ? 'bg-accent-soft' : undefined}
+    >
       <ListGroup.ItemPrefix>
         <View className="size-4 items-center justify-center">
           {badge === 'working' ? <Spinner size="sm" /> : badge ? (

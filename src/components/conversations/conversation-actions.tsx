@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { BottomSheet, Button, Dialog, FieldError, Input, ListGroup, Separator, TextField } from 'heroui-native';
 import { Fragment, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -9,6 +8,7 @@ import { conversationKey, type ConversationItem } from '../../session/conversati
 import { usePins } from '../../session/useConversations';
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon } from '../icon';
+import { useOpenDetail } from '../layout/use-open-detail';
 
 type Action = 'rename' | 'pin' | 'fork' | 'delete';
 
@@ -28,6 +28,7 @@ export function ConversationActionsSheet({ item, ...props }: Props) {
 function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item: ConversationItem }) {
   const t = useT();
   const pins = usePins();
+  const openDetail = useOpenDetail();
   const link = useLinkStatus(item?.backendId ?? '');
   const [sheetOpen, setSheetOpen] = useState(true);
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
@@ -72,7 +73,7 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
     } else {
       void run(async () => {
         const id = await conversationActions.fork(item);
-        router.push({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: item.backendId, conversationId: id } });
+        openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: item.backendId, conversationId: id } });
       });
     }
   };

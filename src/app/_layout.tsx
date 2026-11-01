@@ -18,9 +18,12 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { useUniwind } from 'uniwind';
 import '../../global.css';
+import { SidebarToggle, SplitLayout, useSidebarVisible } from '../components/layout/split-layout';
 import { useT } from '../i18n';
 import { backends } from '../session/backends';
 import { startSession } from '../session';
+import { sidebar } from '../session/sidebar';
+import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 
 /** Native headers and screen backgrounds in the HeroUI theme's colours, light or dark. */
@@ -34,11 +37,31 @@ function NavigationTheme({ children }: { children: ReactNode }) {
   return <ThemeProvider value={value}>{children}</ThemeProvider>;
 }
 
-export default function RootLayout() {
+/**
+ * The navigation stack. Beside the wide layout's sidebar, the sidebar is how one
+ * moves between conversations: the chat has no back button, and the home and chat
+ * headers offer to bring back a collapsed sidebar.
+ */
+function Screens() {
   const t = useT();
+  const withSidebar = useSidebarVisible();
+  const collapsed = useStore(sidebar.collapsed);
+  const toggle = withSidebar && collapsed ? { headerLeft: () => <SidebarToggle /> } : {};
+  return (
+    <Stack screenOptions={{ headerBackTitle: t('common.back') }}>
+      <Stack.Screen name="index" options={toggle} />
+      <Stack.Screen name="c/[backendId]/[conversationId]" options={withSidebar ? { headerBackVisible: false, ...toggle } : {}} />
+      <Stack.Screen name="welcome" options={{ headerShown: false }} />
+      <Stack.Screen name="backends/scan" options={{ presentation: 'modal', title: t('scan.title') }} />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
   const { hydrated } = useBackends();
   useEffect(() => {
     void backends.hydrate().then(startSession);
+    void sidebar.hydrate();
   }, []);
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
@@ -55,10 +78,9 @@ export default function RootLayout() {
         <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 2 } }}>
           <StatusBar style="auto" />
           <NavigationTheme>
-            <Stack screenOptions={{ headerBackTitle: t('common.back') }}>
-              <Stack.Screen name="welcome" options={{ headerShown: false }} />
-              <Stack.Screen name="backends/scan" options={{ presentation: 'modal', title: t('scan.title') }} />
-            </Stack>
+            <SplitLayout>
+              <Screens />
+            </SplitLayout>
           </NavigationTheme>
         </HeroUINativeProvider>
       </KeyboardProvider>

@@ -8,11 +8,13 @@ import { ConversationRow } from './conversation-row';
 const PAGE = 5;
 
 /** One workspace and its conversations, five at a time (the desktop's unified sidebar). */
-export function WorkspaceSection({ workspace, conversations, pins, seen, onOpen, onLongPress }: {
+export function WorkspaceSection({ workspace, conversations, pins, seen, selected = null, onOpen, onLongPress }: {
   workspace: WorkspaceItem;
   conversations: ConversationItem[];
   pins: ReadonlySet<string>;
   seen: Record<string, number>;
+  /** The `conversationKey` open beside the sidebar, highlighted. */
+  selected?: string | null;
   onOpen: (item: ConversationItem) => void;
   onLongPress?: (item: ConversationItem) => void;
 }) {
@@ -31,6 +33,7 @@ export function WorkspaceSection({ workspace, conversations, pins, seen, onOpen,
             <ConversationRow
               item={item}
               pinned={pins.has(conversationKey(item.backendId, item.id))}
+              selected={selected === conversationKey(item.backendId, item.id)}
               seen={seen}
               onPress={() => onOpen(item)}
               onLongPress={onLongPress ? () => onLongPress(item) : undefined}
