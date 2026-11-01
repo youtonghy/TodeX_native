@@ -8,12 +8,14 @@ export type SuggestionRow = { id: string; title: string; description: string; on
  * The composer's `@` and `/` menu above the input (the desktop's suggestion
  * popover). Rows are tapped; with a hardware keyboard Return picks the first.
  */
-export function ComposerSuggestions({ label, rows, empty, loading }: {
+export function ComposerSuggestions({ label, rows, empty, loading, hint }: {
   label: string;
   rows: readonly SuggestionRow[];
   /** Shown when there are no rows. */
   empty: string;
   loading: boolean;
+  /** A note under the rows. */
+  hint?: string;
 }) {
   return (
     <ListGroup variant="secondary" className="max-h-56 overflow-hidden" accessibilityLabel={label}>
@@ -30,6 +32,7 @@ export function ComposerSuggestions({ label, rows, empty, loading }: {
               </ListGroup.Item>
             </Fragment>
           ))}
+          {hint ? <Text className="px-4 py-2 text-xs text-muted">{hint}</Text> : null}
         </ScrollView>
       ) : (
         <View className="flex-row items-center gap-2 px-4 py-3">

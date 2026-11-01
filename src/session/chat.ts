@@ -14,6 +14,7 @@ import {
   type ConversationReplay,
   type PermissionMode,
   type PromptContentRef,
+  type PromptSkillRef,
   type ProviderKind,
   type WorkMode,
 } from '@todex/protocol/v2';
@@ -62,6 +63,8 @@ export type SendOptions = {
   permissionMode?: PermissionMode;
   workMode?: WorkMode;
   content?: PromptContentRef[];
+  /** Catalog skills attached with `@skill:` or `#`. */
+  skills?: PromptSkillRef[];
 };
 
 /** A permission request in the form the protocol's helpers read. */
@@ -214,7 +217,8 @@ export class ChatSession {
   async send(text: string, options: SendOptions = {}): Promise<boolean> {
     const link = this.link;
     const content = options.content ?? [];
-    if (!link || (!text.trim() && !content.length) || this.state.get().sending) return false;
+    const skills = options.skills ?? [];
+    if (!link || (!text.trim() && !content.length && !skills.length) || this.state.get().sending) return false;
     this.patch({ sending: true, error: '' });
     try {
       if (this.target.kind === 'draft') await this.createFromDraft(this.target);
@@ -225,6 +229,7 @@ export class ChatSession {
         ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
         ...(options.permissionMode ? { permissionMode: options.permissionMode } : {}),
         ...(options.workMode ? { workMode: options.workMode } : {}),
+        ...(skills.length ? { skills } : {}),
         ...(content.length ? { content } : {}),
       }, 30_000);
       return true;

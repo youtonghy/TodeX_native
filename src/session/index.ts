@@ -5,6 +5,7 @@ import { ConversationList } from './conversations';
 import { HistoryKeys } from './historyKeys';
 import { links } from './links';
 import { ModelCatalog } from './models';
+import { ReferenceSources } from './referenceSources';
 import { Terminals } from './terminals';
 
 /** The app's history keys, following the app's links. */
@@ -17,6 +18,8 @@ export const conversationActions = new ConversationActions(links, conversationLi
 export const modelCatalog = new ModelCatalog(links);
 /** Agent slash-command catalogs per backend and agent. */
 export const commandCatalog = new CommandCatalog(links);
+/** What the composer's `@` and `#` menus list besides workspace files. */
+export const referenceSources = new ReferenceSources(links);
 /** The workbench's terminals, running in each backend's PTY. */
 export const terminals = new Terminals({
   send: (backendId, type, payload) => links.send(backendId, type, payload),

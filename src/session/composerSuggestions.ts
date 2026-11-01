@@ -1,13 +1,11 @@
 import {
   buildEntryReferenceSuggestions,
-  buildReferenceTypeSuggestions,
-  referenceMenuState,
   TYPED_ENTRY_FETCH_LIMIT,
+  type ReferenceMenuState,
   type ReferenceSuggestion,
-  type ReferenceType,
   type WorkspaceEntryLike,
 } from '@todex/protocol/referenceMenu';
-import type { ProviderCommandDescriptor, ProviderKind, V2ApiClient } from '@todex/protocol/v2';
+import type { PromptSkillRef, ProviderCommandDescriptor, ProviderKind, SkillCatalogDescriptor, V2ApiClient } from '@todex/protocol/v2';
 import { createStore, type Store } from './store';
 
 /** An `@` being typed: `text.slice(start, end)` is `@query`, ending at the caret. */
@@ -33,41 +31,53 @@ export function insertMention(text: string, trigger: MentionTrigger, insertText:
   return `${text.slice(0, trigger.start)}${insertText}${text.slice(trigger.end)}`;
 }
 
+/** A workspace entry search behind the `@` menu. */
+export type EntrySearch = { query: string; mode?: 'file' | 'folder'; limit?: number };
+
 /**
- * The `@` types the phone offers. The desktop also has chat, skill, mcp, ssh
- * and app; their `@type:` stays a plain workspace search here.
+ * Workspace entries back an untyped `@query` (all kinds) and the `@file:` /
+ * `@folder:` lists (the desktop's `entryMode`); `@` alone and other types
+ * search nothing.
  */
-export const MOBILE_REFERENCE_TYPES: readonly ReferenceType[] = ['file', 'folder'];
-
-/** What an `@query` lists: the type rows plus an entry search, or one type's entries. */
-export type MentionPlan = {
-  /** `null` when no entry search runs (`@` alone, or a type the phone lacks). */
-  entries: { query: string; mode?: 'file' | 'folder'; limit?: number } | null;
-  typeRows: ReferenceSuggestion[];
-};
-
-export function mentionPlan(query: string, describe: (type: ReferenceType) => string): MentionPlan {
-  const state = referenceMenuState(query);
-  if (state.stage === 'item') {
-    if (state.type !== 'file' && state.type !== 'folder') return { entries: null, typeRows: [] };
-    return { entries: { query: state.query, mode: state.type, limit: TYPED_ENTRY_FETCH_LIMIT }, typeRows: [] };
-  }
-  const typeRows = buildReferenceTypeSuggestions(state.prefix, describe)
-    .filter((row) => MOBILE_REFERENCE_TYPES.some((type) => row.id === `type:${type}`));
-  // `@` alone shows only the types, as on the desktop.
-  return { entries: state.prefix ? { query: state.prefix } : null, typeRows };
+export function entrySearch(state: ReferenceMenuState): EntrySearch | null {
+  if (state.stage === 'type') return state.prefix ? { query: state.prefix } : null;
+  if (state.type === 'file' || state.type === 'folder') return { query: state.query, mode: state.type, limit: TYPED_ENTRY_FETCH_LIMIT };
+  return null;
 }
 
-/** Workspace entries for a plan's search, as `@` rows (the backend has no kind filter). */
+/**
+ * Workspace entries for a search, as `@` rows. The backend has no kind
+ * filter, so a typed list fetches more and filters here; `truncated` says a
+ * full page came back, so folders past it may be missing.
+ */
 export async function searchMentionEntries(
   api: Pick<V2ApiClient, 'listWorkspaceEntries'>,
   workspacePath: string,
-  search: NonNullable<MentionPlan['entries']>,
-): Promise<ReferenceSuggestion[]> {
+  search: EntrySearch,
+): Promise<{ rows: ReferenceSuggestion[]; truncated: boolean }> {
   const { entries } = await api.listWorkspaceEntries(workspacePath, search.query, search.limit);
-  const rows: WorkspaceEntryLike[] = entries;
-  return buildEntryReferenceSuggestions(rows, search.mode);
+  const found: WorkspaceEntryLike[] = entries;
+  return { rows: buildEntryReferenceSuggestions(found, search.mode), truncated: search.limit !== undefined && entries.length >= search.limit };
 }
+
+/** A catalog skill attached to the next prompt (the desktop's `SelectedSkillAttachment`). */
+export type SelectedSkill = { resourceId: string; name: string; path: string; provider: ProviderKind };
+
+const sameSkill = (item: SelectedSkill, skill: SkillCatalogDescriptor) =>
+  item.resourceId === skill.resourceId || (item.name === skill.name && item.path === skill.source);
+
+export const isSkillSelected = (selected: readonly SelectedSkill[], skill: SkillCatalogDescriptor) =>
+  selected.some((item) => sameSkill(item, skill));
+
+/** Attaches a skill, or detaches it when already attached (the desktop's `toggleCatalogSkill`). */
+export function toggleSkill(selected: readonly SelectedSkill[], skill: SkillCatalogDescriptor, provider: ProviderKind): SelectedSkill[] {
+  if (isSkillSelected(selected, skill)) return selected.filter((item) => !sameSkill(item, skill));
+  return [...selected, { resourceId: skill.resourceId, name: skill.name, path: skill.source, provider }];
+}
+
+/** The prompt's `skills` field (the desktop's `promptSkillsFromAttachments`). */
+export const promptSkills = (selected: readonly SelectedSkill[]): PromptSkillRef[] =>
+  selected.filter((skill) => skill.resourceId).map((skill) => ({ resourceId: skill.resourceId, name: skill.name }));
 
 /** Rows the slash menu shows at most (the desktop's limit). */
 export const SLASH_SUGGESTION_LIMIT = 12;

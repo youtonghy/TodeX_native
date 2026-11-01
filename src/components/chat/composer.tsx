@@ -32,7 +32,7 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
 export function Composer({
   value, onChange, onSend, onStop, running, sending, disabled, canSend,
   attachments, canAttach, onAttach, onPaste, onPasteImages, onRetryAttachment, onRemoveAttachment, controls,
-  selection, onSelectionChange, suggestions, onReturn,
+  selection, onSelectionChange, suggestions, onReturn, skills,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -58,6 +58,8 @@ export function Composer({
   suggestions?: ReactNode;
   /** Return with a hardware keyboard; true when it was handled (a suggestion picked). */
   onReturn?: () => boolean;
+  /** Skills attached to the next prompt, shown with the attachments. */
+  skills?: ReactNode;
 }) {
   const t = useT();
   const submit = () => {
@@ -88,6 +90,7 @@ export function Composer({
       {/* The desktop's composer card: the prompt on top, the controls under it. */}
       <View className="gap-3 rounded-3xl border border-border bg-surface p-2.5">
         <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
+        {skills}
         <View className="px-1.5 pt-1.5">
           <ComposerKeys onSubmit={submit}>
             {inputPasteAvailable ? (

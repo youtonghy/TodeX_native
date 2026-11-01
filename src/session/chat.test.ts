@@ -166,3 +166,13 @@ test('a hole the journal cannot fill stops the forward fill instead of refetchin
   await flush();
   expect(fetches.mock.calls.length).toBe(after);
 });
+
+test('a prompt can carry attached skills alone', async () => {
+  const { deps, commands, flush } = setup(journal(3));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  const skills = [{ resourceId: 'r1', name: 'review' }];
+  expect(await chat.send('', { skills })).toBe(true);
+  expect(commands.find((command) => command.type === 'conversation.prompt')?.payload).toEqual({ conversationId: 'c1', text: '', skills });
+});

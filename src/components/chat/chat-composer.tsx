@@ -1,14 +1,16 @@
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
-import type { ReferenceSuggestion, ReferenceType } from '@todex/protocol/referenceMenu';
-import { useThemeColor, useToast } from 'heroui-native';
-import { useEffect, useState } from 'react';
+import { Chip, useThemeColor, useToast } from 'heroui-native';
+import { useState } from 'react';
+import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
-import { commandCatalog, modelCatalog } from '../../session';
+import { historyKeys, modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
-import { findMentionTrigger, insertMention, mentionPlan, searchMentionEntries, slashCommandQuery, slashSuggestions } from '../../session/composerSuggestions';
+import { promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
+import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
+import { conversationFileName, exportConversationMarkdown } from '../../session/referenceSources';
 import { displayedEffort, effortLabel, permissionModes, resolveChoice, resolveRunModes } from '../../session/models';
 import { useStore } from '../../session/store';
 import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type AttachmentSource } from '../../session/uploads';
@@ -17,8 +19,9 @@ import { Icon } from '../icon';
 import { Composer } from './composer';
 import { ProviderIcon } from '../conversations/sidebar-icons';
 import { ComposerControl, OptionMenu, type AttachKind } from './composer-controls';
-import { ComposerSuggestions, type SuggestionRow } from './composer-suggestions';
+import { ComposerSuggestions } from './composer-suggestions';
 import { effortColors, ModelSheet } from './model-sheet';
+import { useComposerSuggestions } from './use-composer-suggestions';
 
 const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
   ask: 'chat.permissionAsk',
@@ -27,24 +30,22 @@ const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
   'full-access': 'chat.permissionFullAccess',
 };
 const WORK_MODE_LABELS: Record<WorkMode, MessageKey> = { implement: 'chat.modeImplement', plan: 'chat.modePlan' };
-const REFERENCE_TYPE_KEYS: Partial<Record<ReferenceType, MessageKey>> = { file: 'chat.referenceTypeFile', folder: 'chat.referenceTypeFolder' };
-/** Typing pauses this long before a workspace search runs. */
-const ENTRY_SEARCH_DELAY_MS = 150;
 
 /**
  * The conversation's composer: text, attachments, and the agent, model,
  * permission and work mode of the next prompt (the desktop's ChatPanel
  * composer). Model and modes are remembered per backend and agent; the
- * agent can change only on a draft (`onProviderChange`). `@` searches the
- * workspace's files and folders and `/` lists the agent's prompt commands,
- * as on the desktop.
+ * agent can change only on a draft (`onProviderChange`). `/`, `@` and `#`
+ * open the desktop's suggestion menus (`useComposerSuggestions`); skills
+ * picked there go with the next prompt as chips.
  */
-export function ChatComposer({ session, backendId, provider, workspacePath, onProviderChange, running, disabled }: {
+export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, onProviderChange, running, disabled }: {
   session: ChatSession;
   backendId: string;
   provider: ProviderKind;
-  /** Where `@` searches; empty for a conversation without a workspace. */
+  /** Where `@` searches and catalogs are read; empty for a conversation without a workspace. */
   workspacePath: string;
+  workspaceId: string;
   onProviderChange?: (provider: ProviderKind) => void;
   running: boolean;
   disabled: boolean;
@@ -61,82 +62,45 @@ export function ChatComposer({ session, backendId, provider, workspacePath, onPr
   // The caret as the input reports it; `moveCaret` sets it once after an insertion.
   const [caret, setCaret] = useState({ start: 0, end: 0 });
   const [moveCaret, setMoveCaret] = useState<{ start: number; end: number }>();
-  const [entries, setEntries] = useState<{ key: string; rows: ReferenceSuggestion[] }>({ key: '', rows: [] });
-
-  // `@` before the caret: the type rows and, once something is typed, workspace entries.
-  const mention = findMentionTrigger(text, Math.min(caret.end, text.length));
-  const plan = mention ? mentionPlan(mention.query, (type) => {
-    const key = REFERENCE_TYPE_KEYS[type];
-    return key ? t(key) : type;
-  }) : null;
-  const search = plan?.entries && workspacePath ? plan.entries : null;
-  const searchKey = search ? JSON.stringify([backendId, workspacePath, search.query, search.mode ?? '']) : '';
-  useEffect(() => {
-    if (!search) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      const api = links.link(backendId)?.api();
-      if (!api) {
-        setEntries({ key: searchKey, rows: [] });
-        return;
-      }
-      searchMentionEntries(api, workspacePath, search)
-        .then((rows) => { if (active) setEntries({ key: searchKey, rows }); })
-        .catch(() => { if (active) setEntries({ key: searchKey, rows: [] }); });
-    }, ENTRY_SEARCH_DELAY_MS);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- searchKey covers `search`, a new object each render
-  }, [searchKey]);
-  const entryRows = search && entries.key === searchKey ? entries.rows : [];
-  const searching = Boolean(search) && entries.key !== searchKey;
-
-  // `/word` alone: the agent's prompt commands (Pi's catalog follows its session).
-  const conversationId = state.conversationId || undefined;
-  useEffect(() => {
-    void commandCatalog.refresh(backendId, provider, workspacePath, conversationId);
-  }, [backendId, provider, workspacePath, conversationId]);
-  useStore(commandCatalog.live);
-  const slashQuery = slashCommandQuery(text);
-  const commands = slashQuery === null ? [] : slashSuggestions(commandCatalog.commands(backendId, provider, conversationId), slashQuery);
+  const [skills, setSkills] = useState<SelectedSkill[]>([]);
 
   const replaceText = (next: string, cursor: number) => {
     setText(next);
     setCaret({ start: cursor, end: cursor });
     setMoveCaret({ start: cursor, end: cursor });
   };
-  const suggestionRows: SuggestionRow[] = commands.length
-    ? commands.map((command) => ({
-      id: `command:${command.name}`,
-      title: `/${command.name}${command.argumentHint ? ` ${command.argumentHint}` : ''}`,
-      description: command.description,
-      onPress: () => {
-        const next = `/${command.name} `;
-        replaceText(next, next.length);
-      },
-    }))
-    : mention && plan ? [...plan.typeRows, ...entryRows].map((row) => ({
-      id: row.id,
-      title: row.label,
-      description: row.description,
-      onPress: () => {
-        if (row.action.kind !== 'insert') return;
-        replaceText(insertMention(text, mention, row.action.text), mention.start + row.action.text.length);
-      },
-    })) : [];
-  // A typed `@` with nothing to list still says so; `@` before a word that only
-  // the desktop offers (`@chat:`) shows nothing.
-  const showMentionMenu = Boolean(mention && plan && (plan.typeRows.length || search));
-  const suggestions = commands.length || showMentionMenu ? (
-    <ComposerSuggestions
-      label={t(commands.length ? 'chat.commandSuggestions' : 'chat.referenceSuggestions')}
-      rows={suggestionRows}
-      loading={searching}
-      empty={searching ? t('chat.searchingFiles') : t(search?.mode === 'folder' ? 'chat.noFolderSuggestions' : 'chat.noFileSuggestions')}
-    />
-  ) : null;
+
+  /** `@chat:` attaches the picked conversation as a Markdown file (the desktop's `attachConversationMention`). */
+  const attachConversation = (item: ConversationItem) => {
+    if (items.length >= MAX_COMPOSER_ATTACHMENTS) {
+      toast.show({ variant: 'warning', label: t('chat.maxAttachments', { max: MAX_COMPOSER_ATTACHMENTS }) });
+      return;
+    }
+    void (async () => {
+      try {
+        const api = links.link(backendId)?.api();
+        if (!api) throw new Error(t('chat.chatMentionFailed'));
+        const markdown = await exportConversationMarkdown(api, await historyKeys.decryptor(backendId), item);
+        addSources([textSource(conversationFileName(item.title || t('chat.newConversation')), markdown)]);
+      } catch (error) {
+        toast.show({ variant: 'danger', label: t('chat.chatMentionFailed'), description: error instanceof Error ? error.message : String(error) });
+      }
+    })();
+  };
+
+  const menu = useComposerSuggestions({
+    text,
+    caret: Math.min(caret.end, text.length),
+    backendId,
+    provider,
+    workspacePath,
+    workspaceId,
+    conversationId: state.conversationId || undefined,
+    skills,
+    onSkillsChange: setSkills,
+    replaceText,
+    attachConversation,
+  });
 
   useStore(modelCatalog.live);
   const rememberedModel = useStore(modelCatalog.prefs, (prefs) => prefs[`${backendId}:${provider}`]);
@@ -212,8 +176,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, onPr
       ...(runModes.permissionMode ? { permissionMode: runModes.permissionMode } : {}),
       workMode: runModes.workMode,
       content: attachments.content(),
+      skills: promptSkills(skills),
     });
-    if (accepted) attachments.clear();
+    if (accepted) {
+      attachments.clear();
+      setSkills([]);
+    }
     // A prompt the backend rejected comes back to the composer.
     else setText((current) => current || message);
   };
@@ -228,7 +196,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, onPr
         running={running}
         sending={state.sending}
         disabled={disabled}
-        canSend={Boolean(text.trim()) || items.length > 0}
+        canSend={Boolean(text.trim()) || items.length > 0 || skills.length > 0}
         attachments={items}
         canAttach={items.length < MAX_COMPOSER_ATTACHMENTS}
         onAttach={(kind) => { void attach(kind); }}
@@ -241,13 +209,30 @@ export function ChatComposer({ session, backendId, provider, workspacePath, onPr
           setCaret(next);
           setMoveCaret(undefined);
         }}
-        suggestions={suggestions}
+        suggestions={menu ? <ComposerSuggestions label={menu.label} rows={menu.rows} empty={menu.empty} loading={menu.loading} hint={menu.hint} /> : null}
         onReturn={() => {
-          const first = suggestionRows[0];
-          if (!suggestions || !first) return false;
+          const first = menu?.rows[0];
+          if (!first) return false;
           first.onPress();
           return true;
         }}
+        skills={skills.length ? (
+          <View className="flex-row flex-wrap gap-1.5 px-1">
+            {skills.map((skill) => (
+              <Chip
+                key={skill.resourceId || `${skill.name}:${skill.path}`}
+                size="sm"
+                variant="secondary"
+                accessibilityLabel={t('chat.removeAttachment', { name: skill.name })}
+                onPress={() => setSkills((current) => current.filter((item) => item !== skill))}
+              >
+                <Icon name="sparkles-outline" size={12} className="text-muted" />
+                <Chip.Label>{skill.name}</Chip.Label>
+                <Icon name="close" size={12} className="text-muted" />
+              </Chip>
+            ))}
+          </View>
+        ) : null}
         controls={(
           <>
             <OptionMenu

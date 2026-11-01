@@ -1,5 +1,6 @@
-import type { ProviderCommandDescriptor, ProviderKind } from '@todex/protocol/v2';
-import { CommandCatalog, findMentionTrigger, insertMention, mentionPlan, searchMentionEntries, slashCommandQuery, slashSuggestions } from './composerSuggestions';
+import { referenceMenuState } from '@todex/protocol/referenceMenu';
+import type { ProviderCommandDescriptor, ProviderKind, SkillCatalogDescriptor } from '@todex/protocol/v2';
+import { CommandCatalog, entrySearch, findMentionTrigger, insertMention, promptSkills, searchMentionEntries, slashCommandQuery, slashSuggestions, toggleSkill } from './composerSuggestions';
 
 test('an @ opens a mention only at a word start, up to the caret', () => {
   expect(findMentionTrigger('see @src/a', 10)).toEqual({ start: 4, end: 10, query: 'src/a' });
@@ -10,14 +11,11 @@ test('an @ opens a mention only at a word start, up to the caret', () => {
   expect(trigger && insertMention('open @ap now', trigger, '@app.ts ')).toBe('open @app.ts  now');
 });
 
-test('the @ menu offers file and folder types and searches what is typed', () => {
-  const describe = (type: string) => type;
-  expect(mentionPlan('', describe)).toEqual({ entries: null, typeRows: expect.arrayContaining([expect.objectContaining({ label: '@file:' }), expect.objectContaining({ label: '@folder:' })]) });
-  expect(mentionPlan('', describe).typeRows).toHaveLength(2);
-  expect(mentionPlan('fi', describe)).toEqual({ entries: { query: 'fi' }, typeRows: [expect.objectContaining({ label: '@file:' })] });
-  expect(mentionPlan('folder:src', describe)).toEqual({ entries: { query: 'src', mode: 'folder', limit: 100 }, typeRows: [] });
-  // Types only the desktop lists stay closed.
-  expect(mentionPlan('chat:x', describe)).toEqual({ entries: null, typeRows: [] });
+test('workspace search backs the untyped @query and the file and folder lists', () => {
+  expect(entrySearch(referenceMenuState(''))).toBeNull();
+  expect(entrySearch(referenceMenuState('src'))).toEqual({ query: 'src' });
+  expect(entrySearch(referenceMenuState('folder:src'))).toEqual({ query: 'src', mode: 'folder', limit: 100 });
+  expect(entrySearch(referenceMenuState('ssh:prod'))).toBeNull();
 });
 
 test('workspace entries become the desktop mention text', async () => {
@@ -27,11 +25,25 @@ test('workspace entries become the desktop mention text', async () => {
       { name: 'app.ts', path: 'src/app.ts', kind: 'file' as const },
     ] })),
   };
-  const rows = await searchMentionEntries(api, '/repo', { query: 'src' });
+  const found = await searchMentionEntries(api, '/repo', { query: 'src' });
   expect(api.listWorkspaceEntries).toHaveBeenCalledWith('/repo', 'src', undefined);
-  expect(rows.map((row) => row.action)).toEqual([{ kind: 'insert', text: '@src' }, { kind: 'insert', text: '@src/app.ts ' }]);
-  const folders = await searchMentionEntries(api, '/repo', { query: 'src', mode: 'folder', limit: 100 });
-  expect(folders.map((row) => row.action)).toEqual([{ kind: 'insert', text: '@src/ ' }]);
+  expect(found.rows.map((row) => row.action)).toEqual([{ kind: 'insert', text: '@src' }, { kind: 'insert', text: '@src/app.ts ' }]);
+  expect(found.truncated).toBe(false);
+  const folders = await searchMentionEntries(api, '/repo', { query: 'src', mode: 'folder', limit: 2 });
+  expect(folders.rows.map((row) => row.action)).toEqual([{ kind: 'insert', text: '@src/ ' }]);
+  // A full page may hide folders past it.
+  expect(folders.truncated).toBe(true);
+});
+
+const skill = (resourceId: string, name: string): SkillCatalogDescriptor => ({
+  resourceId, name, description: '', scope: 'user', source: `/skills/${name}`, active: true, valid: true,
+});
+
+test('picking a skill twice detaches it, and only skills with a resource id are sent', () => {
+  const attached = toggleSkill([], skill('r1', 'review'), 'claude-code');
+  expect(attached).toEqual([{ resourceId: 'r1', name: 'review', path: '/skills/review', provider: 'claude-code' }]);
+  expect(toggleSkill(attached, skill('r1', 'review'), 'codex')).toEqual([]);
+  expect(promptSkills([...attached, { resourceId: '', name: 'x', path: '/x', provider: 'pi' }])).toEqual([{ resourceId: 'r1', name: 'review' }]);
 });
 
 const command = (name: string, invocation: string): ProviderCommandDescriptor => ({ name, invocation, description: '', source: 'builtin' });
