@@ -1,12 +1,13 @@
 @import 'tailwindcss';
 @import 'uniwind';
-@import 'heroui-native/styles';
-@import 'heroui-native/styles/vibrant';
-@import 'heroui-native-pro/styles';
 
-@source './node_modules/heroui-native/lib';
-@source './node_modules/heroui-native-pro/lib';
-
+/*
+ * gluestack-ui's default neutral theme (components/ui), in Uniwind's theme
+ * variants. Values follow gluestack's default tokens; TodeX adds card-foreground
+ * (the generated Alert uses it), success and warning for status marks, and the
+ * desktop's reasoning effort ramp. `Uniwind.setTheme` (GluestackUIProvider)
+ * picks the variant; `useCSSVariable('--color-…')` reads a colour in code.
+ */
 @layer theme {
   :root {
     @variant light {
@@ -15,14 +16,33 @@
       --font-semibold: 'Inter-SemiBold';
       --font-bold: 'Inter-Bold';
 
-      --radius: 0.5rem;
+      --primary: rgb(23 23 23);
+      --primary-foreground: rgb(250 250 250);
+      --card: rgb(255 255 255);
+      --card-foreground: rgb(10 10 10);
+      --secondary: rgb(245 245 245);
+      --secondary-foreground: rgb(23 23 23);
+      --background: rgb(255 255 255);
+      --popover: rgb(255 255 255);
+      --popover-foreground: rgb(10 10 10);
+      --muted: rgb(245 245 245);
+      --muted-foreground: rgb(115 115 115);
+      --destructive: rgb(231 0 11);
+      --foreground: rgb(10 10 10);
+      --border: rgb(229 229 229);
+      --input: rgb(229 229 229);
+      --ring: rgb(212 212 212);
+      --accent: rgb(247 247 247);
+      --accent-foreground: rgb(52 52 52);
+      --success: rgb(22 163 74);
+      --warning: rgb(217 119 6);
 
-      /* Reasoning effort ramp (the desktop's --color-effort-*); medium is the accent. */
-      --color-effort-none: #a3a3a3;
-      --color-effort-minimal: #14b8a6;
-      --color-effort-low: #22c55e;
-      --color-effort-high: #f59e0b;
-      --color-effort-xhigh: #8b5cf6;
+      /* Reasoning effort ramp (the desktop's --color-effort-*); medium is the primary. */
+      --effort-none: #a3a3a3;
+      --effort-minimal: #14b8a6;
+      --effort-low: #22c55e;
+      --effort-high: #f59e0b;
+      --effort-xhigh: #8b5cf6;
     }
 
     @variant dark {
@@ -31,13 +51,60 @@
       --font-semibold: 'Inter-SemiBold';
       --font-bold: 'Inter-Bold';
 
-      --radius: 0.5rem;
+      --primary: rgb(255 245 245);
+      --primary-foreground: rgb(23 23 23);
+      --card: rgb(23 23 23);
+      --card-foreground: rgb(250 250 250);
+      --secondary: rgb(38 38 38);
+      --secondary-foreground: rgb(250 250 250);
+      --background: rgb(10 10 10);
+      --popover: rgb(23 23 23);
+      --popover-foreground: rgb(250 250 250);
+      --muted: rgb(38 38 38);
+      --muted-foreground: rgb(161 161 161);
+      --destructive: rgb(255 100 103);
+      --foreground: rgb(250 250 250);
+      --border: rgb(46 46 46);
+      --input: rgb(46 46 46);
+      --ring: rgb(115 115 115);
+      --accent: rgb(38 38 38);
+      --accent-foreground: rgb(250 250 250);
+      --success: rgb(74 222 128);
+      --warning: rgb(251 191 36);
 
-      --color-effort-none: #737373;
-      --color-effort-minimal: #2dd4bf;
-      --color-effort-low: #4ade80;
-      --color-effort-high: #fbbf24;
-      --color-effort-xhigh: #a78bfa;
+      --effort-none: #737373;
+      --effort-minimal: #2dd4bf;
+      --effort-low: #4ade80;
+      --effort-high: #fbbf24;
+      --effort-xhigh: #a78bfa;
     }
   }
+}
+
+@theme inline static {
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-background: var(--background);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-effort-none: var(--effort-none);
+  --color-effort-minimal: var(--effort-minimal);
+  --color-effort-low: var(--effort-low);
+  --color-effort-high: var(--effort-high);
+  --color-effort-xhigh: var(--effort-xhigh);
 }

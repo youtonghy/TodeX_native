@@ -14,8 +14,11 @@
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.1",
+    "@expo/html-elements": "^58.0.3",
     "@expo/metro-runtime": "~58.0.16",
     "@expo/vector-icons": "^15.1.1",
+    "@gluestack-ui/core": "^5.0.15",
+    "@gluestack-ui/utils": "^5.0.6",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@internationalized/date": "^3.12.4",
     "@internationalized/number": "^3.6.9",

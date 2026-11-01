@@ -11,13 +11,14 @@ import {
 } from '@expo-google-fonts/inter';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { HeroUINativeProvider, useThemeColor } from 'heroui-native';
+import { HeroUINativeProvider } from 'heroui-native';
 import { LogBox, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { useUniwind } from 'uniwind';
+import { useCSSVariable, useUniwind } from 'uniwind';
 import '../../global.css';
+import { GluestackUIProvider } from '../components/ui/gluestack-ui-provider';
 import { SidebarToggle, SplitLayout, useSidebarVisible } from '../components/layout/split-layout';
 import { useT } from '../i18n';
 import { backends } from '../session/backends';
@@ -27,20 +28,32 @@ import { workbenchLayout } from '../session/workbenchLayout';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 
-// @gorhom/bottom-sheet 5.2.14 (the latest, under HeroUI's BottomSheet) passes
+// @gorhom/bottom-sheet 5.2.14 (the latest, under components/ui/bottomsheet) passes
 // dependency arrays to Reanimated hooks, which Reanimated 4 ignores on native
 // and warns about once per call site. Harmless; kept out of the LogBox overlay
 // (the console still prints it) until the sheet stops passing them.
 LogBox.ignoreLogs(['[Reanimated] Dependencies should only be used on the web']);
 
-/** Native headers and screen backgrounds in the HeroUI theme's colours, light or dark. */
+/** Native headers and screen backgrounds in the theme's colours, light or dark. */
 function NavigationTheme({ children }: { children: ReactNode }) {
   const { theme } = useUniwind();
-  const [background, foreground, separator, accent] = useThemeColor(['background', 'foreground', 'separator', 'accent']);
+  const colors = useCSSVariable(['--color-background', '--color-foreground', '--color-border', '--color-primary']);
+  const [background, foreground, border, primary] = colors.map((color) => (typeof color === 'string' ? color : undefined));
   const value = useMemo<Theme>(() => {
     const base = theme === 'dark' ? DarkTheme : DefaultTheme;
-    return { ...base, colors: { ...base.colors, background, card: background, text: foreground, border: separator, primary: accent } };
-  }, [theme, background, foreground, separator, accent]);
+    const { colors: fallback } = base;
+    return {
+      ...base,
+      colors: {
+        ...fallback,
+        background: background ?? fallback.background,
+        card: background ?? fallback.card,
+        text: foreground ?? fallback.text,
+        border: border ?? fallback.border,
+        primary: primary ?? fallback.primary,
+      },
+    };
+  }, [theme, background, foreground, border, primary]);
   return <ThemeProvider value={value}>{children}</ThemeProvider>;
 }
 
@@ -84,14 +97,16 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
-        <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 2 }, devInfo: { stylingPrinciples: false } }}>
-          <StatusBar style="auto" />
-          <NavigationTheme>
-            <SplitLayout>
-              <Screens />
-            </SplitLayout>
-          </NavigationTheme>
-        </HeroUINativeProvider>
+        <GluestackUIProvider>
+          <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 2 }, devInfo: { stylingPrinciples: false } }}>
+            <StatusBar style="auto" />
+            <NavigationTheme>
+              <SplitLayout>
+                <Screens />
+              </SplitLayout>
+            </NavigationTheme>
+          </HeroUINativeProvider>
+        </GluestackUIProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
   );
