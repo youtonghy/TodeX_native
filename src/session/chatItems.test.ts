@@ -52,3 +52,26 @@ test('steps split by a message in the same turn get distinct row ids', () => {
   expect(groups[1]?.id).toBe('execution-group-c-t');
   expect(groups[0]?.id).toBe('execution-group-c-t#2');
 });
+
+test('while a turn runs only its latest step group spins; earlier ones read as done', () => {
+  const runtime = project(
+    event(1, 'turn.started', { turnId: 't' }),
+    event(2, 'tool.started', { turnId: 't', toolCallId: 'a', toolName: 'ls' }),
+    event(3, 'tool.completed', { turnId: 't', toolCallId: 'a', toolName: 'ls' }),
+    event(4, 'message.delta', { text: 'Looking further.', turnId: 't' }),
+    event(5, 'tool.started', { turnId: 't', toolCallId: 'b', toolName: 'cat' }),
+  );
+  const groups = buildChatItems(runtime, { hasEarlier: false }).filter((item) => item.type === 'executionGroup');
+  // Newest first: the group still working, then the finished one.
+  expect(groups.map((item) => item.type === 'executionGroup' && item.active)).toEqual([true, false]);
+
+  // Once the reply streams after the last group, no group spins.
+  const replying = project(
+    event(1, 'turn.started', { turnId: 't' }),
+    event(2, 'tool.started', { turnId: 't', toolCallId: 'a', toolName: 'ls' }),
+    event(3, 'tool.completed', { turnId: 't', toolCallId: 'a', toolName: 'ls' }),
+    event(4, 'message.delta', { text: 'Here is the list', turnId: 't' }),
+  );
+  const items = buildChatItems(replying, { hasEarlier: false });
+  expect(items.some((item) => item.type === 'executionGroup' && item.active)).toBe(false);
+});

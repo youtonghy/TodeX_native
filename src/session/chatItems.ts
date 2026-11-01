@@ -27,13 +27,27 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
     seen.set(id, count);
     return count === 1 ? id : `${id}#${count}`;
   };
-  const items: ChatItem[] = buildConversationRenderItems(chronological).map((item): ChatItem => (item.type === 'entry'
+  const rendered = buildConversationRenderItems(chronological);
+  // Only the running turn's newest step group is still working, until the
+  // agent replies after it (the desktop's `activeChatProcessId`).
+  let activeGroup = -1;
+  if (running && runtime.activeTurnId) {
+    for (let index = rendered.length - 1; index >= 0; index -= 1) {
+      const item = rendered[index];
+      if (item.type === 'executionGroup' && item.entries.some((entry) => entry.turnId === runtime.activeTurnId)) {
+        activeGroup = index;
+        break;
+      }
+    }
+    if (rendered.slice(activeGroup + 1).some((item) => item.type === 'entry' && item.entry.kind === 'incoming')) activeGroup = -1;
+  }
+  const items: ChatItem[] = rendered.map((item, index): ChatItem => (item.type === 'entry'
     ? { type: 'entry', id: unique(item.entry.id), entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id) }
     : {
       type: 'executionGroup',
       id: unique(item.id),
       entries: item.entries,
-      active: running && item.entries.some((entry) => entry.turnId === runtime.activeTurnId),
+      active: index === activeGroup,
     }));
   const last = items[items.length - 1];
   const streaming = last?.type === 'entry' && last.entry.kind === 'incoming' && last.entry.turnId === runtime.activeTurnId;
