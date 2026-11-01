@@ -42,3 +42,31 @@ export function maskedSshOutput(run: Pick<SshExecRun, 'output' | 'redactedValues
     .map((segments) => segments.map((segment) => (segment.redacted ? '••••••' : segment.text)).join(''))
     .join('');
 }
+
+/** The plain-text fallback terminal keeps this much of the latest output. */
+export const PLAIN_TERMINAL_LIMIT = 64 * 1024;
+
+/**
+ * Terminal output as plain text, for builds without the xterm WebView:
+ * escape sequences dropped, backspace and a lone carriage return (which
+ * redraws the line, as prompts and progress bars do) applied, other control
+ * characters removed. Keeps the last `limit` characters.
+ */
+export function appendPlainTerminal(current: string, data: string, limit = PLAIN_TERMINAL_LIMIT): string {
+  const clean = data.slice(-limit * 2).replace(ANSI, '').replace(/\r\n/g, '\n');
+  let text = current;
+  for (let index = 0; index < clean.length; index += 1) {
+    const char = clean[index];
+    if (char === '\n' || char === '\t') {
+      text += char;
+    } else if (char === '\r') {
+      // A carriage return at the end of a chunk is usually half of a split \r\n.
+      if (index < clean.length - 1) text = text.slice(0, text.lastIndexOf('\n') + 1);
+    } else if (char === '\b') {
+      if (text && !text.endsWith('\n')) text = text.slice(0, -1);
+    } else if (char >= ' ' && char !== '\x7f') {
+      text += char;
+    }
+  }
+  return text.length > limit ? text.slice(-limit) : text;
+}
