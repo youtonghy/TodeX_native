@@ -1,6 +1,6 @@
 # TodeX Native
 
-The TodeX mobile client: an Expo (SDK 58, React Native New Architecture) app built with HeroUI Native and HeroUI Native Pro. It connects to one or more TodeX backends (`todex-agentd`) over the end-to-end encrypted transport and history protocol shared with TodeX Desktop and TodeX Web.
+The TodeX mobile client: an Expo (SDK 58, React Native New Architecture) app built with gluestack-ui (UniWind). It connects to one or more TodeX backends (`todex-agentd`) over the end-to-end encrypted transport and history protocol shared with TodeX Desktop and TodeX Web.
 
 ## Setup
 
@@ -11,8 +11,6 @@ parent/
   TodeX_native/
   TodeX_protocol/
 ```
-
-`heroui-native-pro` is licensed: sign in once with `npx heroui-pro login` (or set `HEROUI_AUTH_TOKEN`) before installing.
 
 ```bash
 pnpm install
