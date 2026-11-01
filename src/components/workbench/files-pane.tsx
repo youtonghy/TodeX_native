@@ -1,12 +1,15 @@
 import { Image } from 'expo-image';
-import { Alert, Button, ListGroup, Spinner, Typography } from 'heroui-native';
+import { Alert, Button, ListGroup, Spinner, Tabs, Typography } from 'heroui-native';
 import { useEffect, useState } from 'react';
-import { FlatList, ScrollView, Text, View } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
 import { withUniwind } from 'uniwind';
 import { useT } from '../../i18n';
 import { links } from '../../session/links';
 import { useLinkStatus } from '../../session/useLinks';
 import { listDirectory, WORKSPACE_LIST_LIMIT, type WorkspaceEntry } from '../../session/workspaceData';
+import { Markdown } from '../chat/markdown';
+import { CodeView } from '../code/code-view';
+import { codeLanguage, isMarkdownFile } from '../code/highlight';
 import { Icon } from '../icon';
 
 const StyledImage = withUniwind(Image);
@@ -35,6 +38,8 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
   const [listing, setListing] = useState<Listing>({ path: '', status: 'loading', entries: [], error: '' });
   const [reload, setReload] = useState(0);
   const [file, setFile] = useState<{ path: string; status: 'loading' | 'ready' | 'error'; view: FileView | null; error: string } | null>(null);
+  // Markdown opens rendered, as on the desktop; the source is one tap away.
+  const [markdownMode, setMarkdownMode] = useState<'preview' | 'source'>('preview');
 
   useEffect(() => {
     const api = open && root ? links.link(backendId)?.api() : null;
@@ -55,6 +60,7 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
     const api = links.link(backendId)?.api();
     if (!api) return;
     setFile({ path: entry.path, status: 'loading', view: null, error: '' });
+    setMarkdownMode('preview');
     try {
       const view = await api.readWorkspaceFile(entry.path);
       setFile((current) => (current?.path === entry.path ? { path: entry.path, status: 'ready', view, error: '' } : current));
@@ -70,6 +76,8 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
 
   if (file) {
     const name = file.path.slice(file.path.lastIndexOf('/') + 1);
+    const text = file.status === 'ready' && typeof file.view?.text === 'string' && !file.view.mimeType.startsWith('image/') ? file.view.text : null;
+    const markdown = text !== null && isMarkdownFile(file.path);
     return (
       <View className="flex-1">
         <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
@@ -77,6 +85,15 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
             <Icon name="chevron-back" size={20} className="text-foreground" />
           </Button>
           <Typography.Paragraph type="body-sm" numberOfLines={1} className="flex-1">{name}</Typography.Paragraph>
+          {markdown ? (
+            <Tabs value={markdownMode} onValueChange={(value) => setMarkdownMode(value === 'source' ? 'source' : 'preview')} variant="primary">
+              <Tabs.List>
+                <Tabs.Indicator />
+                <Tabs.Trigger value="preview"><Tabs.Label>{t('aside.subagentPreview')}</Tabs.Label></Tabs.Trigger>
+                <Tabs.Trigger value="source"><Tabs.Label>{t('aside.subagentSource')}</Tabs.Label></Tabs.Trigger>
+              </Tabs.List>
+            </Tabs>
+          ) : null}
         </View>
         {file.status === 'loading' ? (
           <View className="flex-1 items-center justify-center gap-2">
@@ -92,10 +109,12 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
           </View>
         ) : file.view?.dataUrl && file.view.mimeType.startsWith('image/') ? (
           <StyledImage source={{ uri: file.view.dataUrl }} contentFit="contain" className="flex-1 m-3" accessibilityLabel={name} />
-        ) : typeof file.view?.text === 'string' ? (
+        ) : markdown && markdownMode === 'preview' ? (
           <ScrollView className="flex-1" contentContainerClassName="p-3">
-            <Text selectable className="font-mono text-[12px] leading-[17px] text-foreground">{file.view.text}</Text>
+            <Markdown text={text} />
           </ScrollView>
+        ) : text !== null ? (
+          <CodeView code={text} language={codeLanguage(file.path)} />
         ) : (
           <Typography.Paragraph type="body-sm" color="muted" className="p-4">{t('workbench.binaryFile')}</Typography.Paragraph>
         )}

@@ -17,6 +17,7 @@ import {
   unwrapHistoryKey,
 } from '@todex/protocol/historyCrypto';
 import { clientHandshake, deriveDevicePairingV3Material, deriveTransportKeys } from '@todex/protocol/secureChannel';
+import { highlightLines, type HighlightLanguage } from '../components/code/highlight';
 import { maskedSshOutput } from '../components/workbench/format';
 import historyVectors from '@todex/protocol-fixtures/history-crypto-v1.json';
 import transportVectors from '@todex/protocol-fixtures/transport-v2.json';
@@ -87,6 +88,20 @@ const checks: Check[] = [
       const names = ['a10', 'B', 'a2'].sort((left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }));
       expectEqual(names.join(','), 'a2,a10,B', 'natural order');
       expectEqual(maskedSshOutput({ output: [{ stream: 'stdout', data: '\x1b[1;32mok\x1b[0m\x1b]0;title\x07' }] }), 'ok', 'ansi');
+    },
+  },
+  {
+    name: 'code highlighting grammars (workbench files, Markdown code)',
+    run: () => {
+      // highlightLines falls back to plain text when a grammar's regex fails, so a missing scope means it did.
+      const samples: [HighlightLanguage, string][] = [
+        ['typescript', 'const a: number = 1;'], ['python', 'def f():\n    return "x"'], ['rust', 'fn main() { let x = 1; }'],
+        ['bash', 'if [ -f x ]; then echo "y"; fi'], ['xml', '<div class="a">b</div>'], ['markdown', '# Title\n`code`'],
+        ['json', '{"a": 1}'], ['yaml', 'a: "b"'], ['go', 'func main() { return }'], ['swift', 'let x = "y"'],
+      ];
+      for (const [language, code] of samples) {
+        if (!highlightLines(code, language).some((line) => line.some((token) => token.scope))) throw new Error(`${language}: no highlighting`);
+      }
     },
   },
   {

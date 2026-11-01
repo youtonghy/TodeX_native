@@ -140,6 +140,9 @@ importers:
       heroui-native-pro:
         specifier: ^1.0.0-beta.12.1
         version: 1.0.0-beta.12.1
+      highlight.js:
+        specifier: ^11.12.0
+        version: 11.12.0
       its-fine:
         specifier: ^1.2.5
         version: 1.2.5(@types/react@19.3.0)(react@19.3.0)
@@ -3466,6 +3469,10 @@ packages:
   heroui-pro@1.0.0-beta.14:
     resolution: {integrity: sha512-Q56lE9bVb92HTsqZRUVTaCF6NRMaC4l/BdR7dZp/t3B0vhNYtAKxNinKn5P+g8/vt5YZagjKriU05c+PCmWcGQ==}
     hasBin: true
+
+  highlight.js@11.12.0:
+    resolution: {integrity: sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==}
+    engines: {node: '>=12.0.0'}
 
   hosted-git-info@7.0.2:
     resolution: {integrity: sha512-puUZAUKT5m8Zzvs72XWy3HtvVbTWljRE66cP60bxJzAqf2DgICo7lYTY2IHUmLnNpjYvw5bvmoHvPc0QO2a62w==}
@@ -9649,6 +9656,8 @@ snapshots:
       yaml: 2.9.0
     optionalDependencies:
       '@zowe/secrets-for-zowe-sdk': 8.29.4
+
+  highlight.js@11.12.0: {}
 
   hosted-git-info@7.0.2:
     dependencies:

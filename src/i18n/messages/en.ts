@@ -424,6 +424,8 @@ export const en = {
   'aside.subagentUsageTokens': 'tokens',
   'aside.subagentUsageTools': 'Tool calls',
   'aside.subagentEmpty': 'No sub-agent runs recorded in this conversation yet.',
+  'aside.subagentPreview': 'Preview',
+  'aside.subagentSource': 'Source',
   'agentCalls.title': 'Agent calls',
   'agentCalls.empty': 'This conversation has not called other agents yet.',
   'agentCalls.task': 'Task',

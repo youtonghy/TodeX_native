@@ -421,6 +421,8 @@ export const zhCN: Messages = {
   'aside.subagentUsageTokens': 'tokens',
   'aside.subagentUsageTools': '工具调用',
   'aside.subagentEmpty': '当前对话尚未收到子 Agent 运行记录。',
+  'aside.subagentPreview': '预览',
+  'aside.subagentSource': '源码',
   'agentCalls.title': 'Agent 调用',
   'agentCalls.empty': '当前对话尚未调用其他 Agent。',
   'agentCalls.task': '任务',

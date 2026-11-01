@@ -5,6 +5,8 @@ import { Button, Separator, Typography } from 'heroui-native';
 import { memo, useMemo } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useT } from '../../i18n';
+import { CodeSnippet } from '../code/code-view';
+import { fenceLanguage } from '../code/highlight';
 import { Icon } from '../icon';
 
 /** Only web links open (in the in-app browser); anything else stays text. */
@@ -40,7 +42,7 @@ function CodeBlock({ code, language }: { code: string; language?: string }) {
         </Button>
       </View>
       <ScrollView horizontal contentContainerClassName="px-3 pb-3">
-        <Typography.Code selectable>{code}</Typography.Code>
+        <CodeSnippet code={code} language={fenceLanguage(language)} />
       </ScrollView>
     </View>
   );
