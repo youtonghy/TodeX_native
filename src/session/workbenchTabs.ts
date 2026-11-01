@@ -1,0 +1,172 @@
+import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
+import { keyValueStore, type KeyValueStore } from '../platform/storage';
+import { createStore, type Store } from './store';
+
+/** Tabs the user opens and closes (the desktop's + menu, minus the browser). */
+export const USER_TAB_TYPES = ['terminal', 'files', 'git-diff'] as const;
+export type UserTabType = (typeof USER_TAB_TYPES)[number];
+
+/**
+ * Tabs that are always there while the conversation has runs of their kind:
+ * they cannot be closed and are never stored (the desktop's system tabs).
+ */
+export const SYSTEM_TAB_TYPES = ['subagents', 'agent-calls', 'ssh-exec'] as const;
+export type SystemTabType = (typeof SYSTEM_TAB_TYPES)[number];
+
+export type WorkbenchItem = { id: string; type: UserTabType };
+/** `activeId` is a user tab's id, a system tab's type, or '' for the first tab. */
+export type WorkbenchTabsState = { items: WorkbenchItem[]; activeId: string };
+
+const EMPTY: WorkbenchTabsState = { items: [], activeId: '' };
+const TABS_KEY = 'workbench.tabs.v1';
+
+/** One conversation's workbench, keyed like the desktop's `conversation` sharing mode. */
+export function workbenchScope(backendId: string, conversationId: string): string {
+  return JSON.stringify([backendId, conversationId]);
+}
+
+export function isUserTabType(value: unknown): value is UserTabType {
+  return typeof value === 'string' && (USER_TAB_TYPES as readonly string[]).includes(value);
+}
+
+export function isSystemTabType(value: unknown): value is SystemTabType {
+  return typeof value === 'string' && (SYSTEM_TAB_TYPES as readonly string[]).includes(value);
+}
+
+function parseTabs(value: unknown): WorkbenchTabsState | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.items)) return null;
+  const items: WorkbenchItem[] = [];
+  for (const entry of record.items) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.id === 'string' && item.id && isUserTabType(item.type) && !items.some((other) => other.id === item.id)) {
+      items.push({ id: item.id, type: item.type });
+    }
+  }
+  const activeId = typeof record.activeId === 'string' ? record.activeId : '';
+  return { items, activeId };
+}
+
+/** The system tabs a runtime has something to show in, in tab order. */
+export function systemTabsFor(runtime: Pick<ConversationRuntime, 'subagents' | 'agentCalls' | 'sshExecs'> | null | undefined): SystemTabType[] {
+  if (!runtime) return [];
+  return SYSTEM_TAB_TYPES.filter((type) => (
+    type === 'subagents' ? runtime.subagents.length > 0
+      : type === 'agent-calls' ? runtime.agentCalls.length > 0
+        : runtime.sshExecs.length > 0
+  ));
+}
+
+/**
+ * The open workbench tabs of each conversation: added, closed and selected
+ * here, remembered per conversation (the desktop's `workbenchTabs.v1` store).
+ */
+export class WorkbenchTabs {
+  readonly byScope: Store<Record<string, WorkbenchTabsState>> = createStore<Record<string, WorkbenchTabsState>>({});
+  private readonly loading = new Map<string, Promise<void>>();
+  private readonly changed = new Set<string>();
+
+  constructor(
+    private readonly kv: KeyValueStore = keyValueStore,
+    private readonly newId: () => string = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+  ) {}
+
+  get(scope: string): WorkbenchTabsState {
+    return this.byScope.get()[scope] ?? EMPTY;
+  }
+
+  /** Loads a conversation's stored tabs once. */
+  hydrate(scope: string): Promise<void> {
+    let pending = this.loading.get(scope);
+    if (!pending) {
+      pending = this.kv.getJson(`${TABS_KEY}:${scope}`).catch(() => null).then((value) => {
+        const stored = parseTabs(value);
+        // Tabs changed before the stored ones arrived win.
+        if (stored && !this.changed.has(scope)) this.byScope.set((all) => ({ ...all, [scope]: stored }));
+      });
+      this.loading.set(scope, pending);
+    }
+    return pending;
+  }
+
+  add(scope: string, type: UserTabType): WorkbenchItem {
+    const item: WorkbenchItem = { id: `${type}-${this.newId()}`, type };
+    this.update(scope, (state) => ({ items: [...state.items, item], activeId: item.id }));
+    return item;
+  }
+
+  /** Closes a user tab; the one before it (or after, for the first) becomes active. */
+  close(scope: string, id: string): void {
+    this.update(scope, (state) => {
+      const index = state.items.findIndex((item) => item.id === id);
+      if (index < 0) return state;
+      const items = state.items.filter((item) => item.id !== id);
+      const activeId = state.activeId === id ? items[Math.max(0, index - 1)]?.id ?? '' : state.activeId;
+      return { items, activeId };
+    });
+  }
+
+  select(scope: string, id: string): void {
+    this.update(scope, (state) => (state.activeId === id ? state : { ...state, activeId: id }));
+  }
+
+  private update(scope: string, change: (state: WorkbenchTabsState) => WorkbenchTabsState): void {
+    const current = this.get(scope);
+    const next = change(current);
+    if (next === current) return;
+    this.changed.add(scope);
+    this.byScope.set((all) => ({ ...all, [scope]: next }));
+    // A system tab is only selected for this visit, never restored.
+    const stored = isSystemTabType(next.activeId) ? { ...next, activeId: '' } : next;
+    void this.kv.setJson(`${TABS_KEY}:${scope}`, stored).catch(() => {
+      // Not remembering the tabs is harmless; the next change retries.
+    });
+  }
+}
+
+export const workbenchTabs = new WorkbenchTabs();
+
+/**
+ * Which runs of the viewed conversation were already known, so that only
+ * new ones bring their tab forward. Ported from the desktop's `RunWatch`
+ * (`session/sshExecTabs.ts`).
+ */
+export type RunWatch = { conversationId: string; seen: Set<string> | null; sequence: number };
+
+export function createRunWatch(): RunWatch {
+  return { conversationId: '', seen: null, sequence: 0 };
+}
+
+/**
+ * The runs of the viewed conversation that started after it became the
+ * viewed one. The first runtime seen for a conversation and updates that did
+ * not advance the applied sequence (history paged in below the window) only
+ * mark their runs as known, so replayed history never opens their tab. Each
+ * id is reported at most once per activation.
+ */
+export function takeNewRuns<Run extends { id: string }>(
+  watch: RunWatch,
+  conversationId: string,
+  runs: readonly Run[] | undefined,
+  appliedSequence: number,
+): Run[] {
+  if (watch.conversationId !== conversationId) {
+    watch.conversationId = conversationId;
+    watch.seen = null;
+    watch.sequence = 0;
+  }
+  if (!conversationId || !runs) return [];
+  const seeding = !watch.seen || appliedSequence <= watch.sequence;
+  const seen = watch.seen ?? new Set<string>();
+  watch.seen = seen;
+  watch.sequence = Math.max(watch.sequence, appliedSequence);
+  const fresh: Run[] = [];
+  for (const run of runs) {
+    if (seen.has(run.id)) continue;
+    seen.add(run.id);
+    if (!seeding) fresh.push(run);
+  }
+  return fresh;
+}

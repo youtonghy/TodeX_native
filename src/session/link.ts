@@ -144,6 +144,15 @@ export class BackendLink implements LinkHandle {
     return this.commands.request({ id: createRequestId(type.replace(/\W+/g, '-')), type, payload }, timeoutMs);
   }
 
+  /**
+   * Sends a local-control command (`terminal.*`) that the backend answers on
+   * its event stream rather than with `server.result` (API.md, 统一 WebSocket
+   * 命令面). False when the link is not open; nothing is queued.
+   */
+  send(type: string, payload: Record<string, unknown>): boolean {
+    return this.sendFrame(JSON.stringify({ id: createRequestId(type.replace(/\W+/g, '-')), type, payload }));
+  }
+
   /** Connects, and keeps reconnecting after drops until `stop()`. */
   start(): void {
     this.wanted = true;

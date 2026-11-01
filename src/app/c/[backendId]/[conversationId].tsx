@@ -2,7 +2,7 @@ import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { Alert, Button, CloseButton, Spinner, Typography } from 'heroui-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
@@ -12,6 +12,9 @@ import { LockedHistoryNotice } from '../../../components/history/locked-history-
 import { Icon } from '../../../components/icon';
 import { PermissionCard } from '../../../components/chat/permission-card';
 import { TimelineItem } from '../../../components/chat/timeline-item';
+import { useWideLayout } from '../../../components/layout/use-wide-layout';
+import { WorkbenchColumn, WorkbenchSheet, useWorkbenchOpen } from '../../../components/workbench/workbench-column';
+import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/workbench/workbench-panel';
 import { useT } from '../../../i18n';
 import { conversationList, historyKeys, modelCatalog } from '../../../session';
 import { ChatSession, type ChatTarget } from '../../../session/chat';
@@ -22,6 +25,7 @@ import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
 import { useBackendConversations } from '../../../session/useConversations';
 import { useLinkStatus } from '../../../session/useLinks';
+import { WORKBENCH_MIN_WIDTH, fitWorkbenchWidth, workbenchLayout } from '../../../session/workbenchLayout';
 
 const NEW = 'new';
 
@@ -56,6 +60,12 @@ function Chat({ backendId, target, title, provider: initialProvider, workspacePa
   const [menuOpen, setMenuOpen] = useState(false);
   const listItem = useStore(conversationList.byBackend, (all) => all[backendId]?.conversations.find((entry) => entry.id === state.conversationId));
   const deviceId = useMemo(() => (profile ? deviceIdentityFromSecret(profile.deviceSecret)?.deviceId : undefined), [profile]);
+  const { wide } = useWideLayout();
+  const [rowWidth, setRowWidth] = useState(0);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const workbenchOpen = useWorkbenchOpen(rowWidth);
+  // Beside the chat only when both fit (an iPad in portrait with the sidebar open does not): else over it.
+  const besideChat = wide && fitWorkbenchWidth(WORKBENCH_MIN_WIDTH, rowWidth) > 0;
 
   useEffect(() => {
     session.open();
@@ -66,6 +76,17 @@ function Chat({ backendId, target, title, provider: initialProvider, workspacePa
   }, [backendId, provider, workspacePath]);
 
   const runtime = state.runtime;
+  // The workbench belongs to a conversation: a draft gets one once its first message creates it.
+  const workbench = useMemo<WorkbenchTarget | null>(() => (state.conversationId ? {
+    backendId,
+    conversationId: state.conversationId,
+    workspaceId: target.workspaceId === NONE_WORKSPACE_ID ? '' : target.workspaceId,
+    workspacePath,
+  } : null), [backendId, state.conversationId, target.workspaceId, workspacePath]);
+  const revealWorkbench = useCallback(() => {
+    if (besideChat) workbenchLayout.setCollapsed(false);
+  }, [besideChat]);
+  useRevealNewRuns(workbench, runtime ?? null, revealWorkbench);
   // Reading the conversation marks it read up to its latest event.
   useEffect(() => {
     if (state.conversationId && runtime?.appliedSequence) conversationList.markSeen(backendId, state.conversationId, runtime.appliedSequence);
@@ -79,80 +100,97 @@ function Chat({ backendId, target, title, provider: initialProvider, workspacePa
     : undefined;
 
   return (
-    <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
-      <Stack.Screen
-        options={{
-          ...OPAQUE_HEADER,
-          title: listItem?.title || title,
-          headerRight: listItem ? () => (
-            <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
-              <Icon name="ellipsis-horizontal" size={20} className="text-foreground" />
-            </Button>
-          ) : undefined,
-        }}
-      />
-      <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={90}>
-        {state.opening && !items.length ? (
-          <View className="flex-1 items-center justify-center gap-3">
-            <Spinner />
-            {link.phase !== 'open' ? <Typography.Paragraph color="muted">{t('conversations.notConnected')}</Typography.Paragraph> : null}
-          </View>
-        ) : (
-          <FlatList
-            inverted
-            className="flex-1"
-            contentContainerClassName="gap-4 px-4 py-4"
-            data={items}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <TimelineItem item={item} loadingEarlier={state.loadingEarlier} onLoadEarlier={() => { void session.loadEarlier(); }} />
-            )}
-            ListEmptyComponent={(
-              <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
-                <Typography.Paragraph color="muted">{t('chat.emptyHint')}</Typography.Paragraph>
+    <View className="flex-1 flex-row bg-background" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
+      <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
+        <Stack.Screen
+          options={{
+            ...OPAQUE_HEADER,
+            title: listItem?.title || title,
+            headerRight: listItem ? () => (
+              <View className="flex-row items-center">
+                {workbench ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    isIconOnly
+                    accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')}
+                    onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))}
+                  >
+                    <Icon name="albums-outline" size={20} className="text-foreground" />
+                  </Button>
+                ) : null}
+                <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
+                  <Icon name="ellipsis-horizontal" size={20} className="text-foreground" />
+                </Button>
               </View>
-            )}
-            keyboardShouldPersistTaps="handled"
-          />
-        )}
-        <View className="gap-2 px-3">
-          {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
-          {state.error ? (
-            <Alert status="danger">
-              <Alert.Indicator />
-              <Alert.Content><Alert.Description>{state.error}</Alert.Description></Alert.Content>
-              <CloseButton onPress={() => session.clearError()} />
-            </Alert>
-          ) : null}
-          {state.readOnly ? (
-            <Alert status="warning">
-              <Alert.Indicator />
-              <Alert.Content><Alert.Description>{t('history.readOnlyPlaceholder')}</Alert.Description></Alert.Content>
-            </Alert>
-          ) : null}
-          {runtime?.pendingPermissions.map((permission) => (
-            <PermissionCard
-              key={permission.id}
-              conversationId={state.conversationId}
-              permission={permission}
-              deviceId={deviceId}
-              onRespond={(selection) => { void session.respond(permission, selection); }}
+            ) : undefined,
+          }}
+        />
+        <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={90}>
+          {state.opening && !items.length ? (
+            <View className="flex-1 items-center justify-center gap-3">
+              <Spinner />
+              {link.phase !== 'open' ? <Typography.Paragraph color="muted">{t('conversations.notConnected')}</Typography.Paragraph> : null}
+            </View>
+          ) : (
+            <FlatList
+              inverted
+              className="flex-1"
+              contentContainerClassName="gap-4 px-4 py-4"
+              data={items}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <TimelineItem item={item} loadingEarlier={state.loadingEarlier} onLoadEarlier={() => { void session.loadEarlier(); }} />
+              )}
+              ListEmptyComponent={(
+                <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
+                  <Typography.Paragraph color="muted">{t('chat.emptyHint')}</Typography.Paragraph>
+                </View>
+              )}
+              keyboardShouldPersistTaps="handled"
             />
-          ))}
-        </View>
-        {!state.readOnly ? (
-          <ChatComposer
-            session={session}
-            backendId={backendId}
-            provider={provider}
-            onProviderChange={switchProvider}
-            running={running}
-            disabled={state.opening}
-          />
-        ) : null}
-      </KeyboardAvoidingView>
-      <ConversationActionsSheet item={menuOpen ? listItem ?? null : null} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} />
-    </SafeAreaView>
+          )}
+          <View className="gap-2 px-3">
+            {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
+            {state.error ? (
+              <Alert status="danger">
+                <Alert.Indicator />
+                <Alert.Content><Alert.Description>{state.error}</Alert.Description></Alert.Content>
+                <CloseButton onPress={() => session.clearError()} />
+              </Alert>
+            ) : null}
+            {state.readOnly ? (
+              <Alert status="warning">
+                <Alert.Indicator />
+                <Alert.Content><Alert.Description>{t('history.readOnlyPlaceholder')}</Alert.Description></Alert.Content>
+              </Alert>
+            ) : null}
+            {runtime?.pendingPermissions.map((permission) => (
+              <PermissionCard
+                key={permission.id}
+                conversationId={state.conversationId}
+                permission={permission}
+                deviceId={deviceId}
+                onRespond={(selection) => { void session.respond(permission, selection); }}
+              />
+            ))}
+          </View>
+          {!state.readOnly ? (
+            <ChatComposer
+              session={session}
+              backendId={backendId}
+              provider={provider}
+              onProviderChange={switchProvider}
+              running={running}
+              disabled={state.opening}
+            />
+          ) : null}
+        </KeyboardAvoidingView>
+        <ConversationActionsSheet item={menuOpen ? listItem ?? null : null} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} />
+      </SafeAreaView>
+      {workbench && besideChat ? <WorkbenchColumn target={workbench} runtime={runtime ?? null} available={rowWidth} /> : null}
+      {workbench && !besideChat ? <WorkbenchSheet target={workbench} runtime={runtime ?? null} visible={sheetOpen} onClose={() => setSheetOpen(false)} /> : null}
+    </View>
   );
 }
 

@@ -17,6 +17,7 @@ import {
   unwrapHistoryKey,
 } from '@todex/protocol/historyCrypto';
 import { clientHandshake, deriveDevicePairingV3Material, deriveTransportKeys } from '@todex/protocol/secureChannel';
+import { maskedSshOutput } from '../components/workbench/format';
 import historyVectors from '@todex/protocol-fixtures/history-crypto-v1.json';
 import transportVectors from '@todex/protocol-fixtures/transport-v2.json';
 
@@ -78,6 +79,14 @@ const checks: Check[] = [
       url.search = '?b=2';
       expectEqual(url.toString(), 'ws://example.test:7345/base?b=2', 'url');
       expectEqual(new URL('/v2/ws', 'http://h:1/base/x').toString(), 'http://h:1/v2/ws', 'relative url');
+    },
+  },
+  {
+    name: 'natural sort and ANSI stripping (workbench files, Agent SSH)',
+    run: () => {
+      const names = ['a10', 'B', 'a2'].sort((left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }));
+      expectEqual(names.join(','), 'a2,a10,B', 'natural order');
+      expectEqual(maskedSshOutput({ output: [{ stream: 'stdout', data: '\x1b[1;32mok\x1b[0m\x1b]0;title\x07' }] }), 'ok', 'ansi');
     },
   },
   {

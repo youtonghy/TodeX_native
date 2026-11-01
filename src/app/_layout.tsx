@@ -23,6 +23,7 @@ import { useT } from '../i18n';
 import { backends } from '../session/backends';
 import { startSession } from '../session';
 import { sidebar } from '../session/sidebar';
+import { workbenchLayout } from '../session/workbenchLayout';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 
@@ -62,6 +63,7 @@ export default function RootLayout() {
   useEffect(() => {
     void backends.hydrate().then(startSession);
     void sidebar.hydrate();
+    void workbenchLayout.hydrate();
   }, []);
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
