@@ -4,7 +4,7 @@ import { Chip, useToast } from 'heroui-native';
 import { useState } from 'react';
 import { Text } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
-import { pastedContent, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
+import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
 import { links } from '../../session/links';
@@ -143,6 +143,7 @@ export function ChatComposer({ session, backendId, provider, onProviderChange, r
         canAttach={items.length < MAX_COMPOSER_ATTACHMENTS}
         onAttach={(kind) => { void attach(kind); }}
         onPaste={(payload) => { void reading(async () => addClipboard(await pastedContent(payload))); }}
+        onPasteImages={(uris) => { void reading(async () => addSources(await pastedImageFiles(uris))); }}
         onRetryAttachment={(id) => attachments.retry(id)}
         onRemoveAttachment={(id) => attachments.remove(id)}
         controls={(

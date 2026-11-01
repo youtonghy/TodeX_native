@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["ComposerKeysModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.composerkeys.ComposerKeysModule"]
+  }
+}

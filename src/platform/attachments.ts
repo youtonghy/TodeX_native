@@ -3,6 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File, FileMode, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'react-native';
 import type { AttachmentSource } from '../session/uploads';
 
 const OCTET_STREAM = 'application/octet-stream';
@@ -42,8 +43,16 @@ async function compactImage(uri: string): Promise<string> {
 
 /** A picked or pasted image as an attachment, compacted when it is large (GIFs keep their animation). */
 async function imageSource(uri: string, name: string, mimeType: string | null | undefined, size: number | undefined, width?: number, height?: number): Promise<AttachmentSource> {
-  const large = (size ?? Number.POSITIVE_INFINITY) > SMALL_IMAGE_BYTES || Math.max(width ?? 0, height ?? 0) > MAX_IMAGE_EDGE;
-  if (!large || mimeType === 'image/gif') return fileSource(uri, name, mimeType, uri);
+  if (mimeType === 'image/gif') return fileSource(uri, name, mimeType, uri);
+  let large = (size ?? Number.POSITIVE_INFINITY) > SMALL_IMAGE_BYTES;
+  // A small file can still be a large image (a screenshot): measure it when the caller could not.
+  if (!large) {
+    const edge = width !== undefined && height !== undefined
+      ? Math.max(width, height)
+      : await Image.getSize(uri).then((measured) => Math.max(measured.width, measured.height), () => 0);
+    large = edge > MAX_IMAGE_EDGE;
+  }
+  if (!large) return fileSource(uri, name, mimeType, uri);
   const compacted = await compactImage(uri);
   return fileSource(compacted, jpegName(name), 'image/jpeg', compacted);
 }
@@ -119,6 +128,14 @@ async function pastedImage(dataUrl: string): Promise<ClipboardContent> {
 export function pastedContent(payload: Clipboard.PasteEventPayload): Promise<ClipboardContent> {
   if (payload.type === 'image') return pastedImage(payload.data);
   return Promise.resolve(payload.text ? { kind: 'text', text: payload.text } : { kind: 'empty' });
+}
+
+/** Images pasted into the composer's text input (`expo-paste-input` writes them to temporary files). */
+export function pastedImageFiles(uris: readonly string[]): Promise<AttachmentSource[]> {
+  return Promise.all(uris.map((uri) => {
+    const file = new File(uri);
+    return imageSource(file.uri, lastSegment(uri), file.type || 'image/png', file.size);
+  }));
 }
 
 /** The clipboard's image (written to the cache as PNG) or else its text. */
