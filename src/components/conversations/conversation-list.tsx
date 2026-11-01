@@ -11,6 +11,7 @@ import { useBackends } from '../../session/useBackends';
 import { useBackendConversations, usePins, useSeen } from '../../session/useConversations';
 import { useLinkStatus } from '../../session/useLinks';
 import { ConnectionChip } from '../backends/connection-chip';
+import { GrantNotices } from '../history/grant-notices';
 import { RecoveryNotices } from '../history/recovery-notices';
 import { useOpenDetail } from '../layout/use-open-detail';
 import { ConversationActionsSheet } from './conversation-actions';
@@ -120,6 +121,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
             <SearchField.ClearButton />
           </SearchField.Group>
         </SearchField>
+        <GrantNotices profiles={profiles} />
         <RecoveryNotices profiles={profiles} />
         {profiles.map((profile) => (
           <BackendConversations

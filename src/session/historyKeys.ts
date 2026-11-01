@@ -20,6 +20,7 @@ import {
   rewrapHistoryKeys,
   type HistoryCommandFrame,
   type HistoryEncryptionState,
+  type HistoryGrant,
   type HistoryRewrapProgress,
 } from '@todex/protocol/historyEncryption';
 import { parseRecoveryKey, recoveryQrPayload, recoveryWordsFromSeed } from '@todex/protocol/recoveryKey';
@@ -67,6 +68,20 @@ export function grantPending(view: HistoryView | undefined): boolean {
   return Boolean(view?.localRid && view.state?.grants.some((grant) => grant.rid === view.localRid && grant.status === 'pending'));
 }
 
+/**
+ * Other devices waiting for this one to share older history (the desktop
+ * panel's `incoming`): a revoked device, or one without its own key, has
+ * nothing to share.
+ */
+export function incomingGrants(view: HistoryView | undefined): HistoryGrant[] {
+  if (view?.status !== 'ready' || view.accessRevoked || !view.localRid || view.keyError) return [];
+  return view.state?.grants.filter((grant) => grant.status === 'pending' && grant.rid !== view.localRid) ?? [];
+}
+
+/** One authorization's progress; an interrupted run keeps its cursor and resumes from it. */
+export type GrantRun = { running: boolean; progress: HistoryRewrapProgress; error?: string };
+export const grantRunKey = (backendId: string, grantId: string) => `${backendId}:${grantId}`;
+
 export type HistoryLinks = {
   link: (id: string) => LinkHandle | undefined;
   listen: (events: LinkEvents) => () => void;
@@ -91,6 +106,9 @@ const IDLE_VIEW: HistoryView = { status: 'idle', accessRevoked: false };
 export class HistoryKeys {
   readonly views: Store<Record<string, HistoryView>> = createStore<Record<string, HistoryView>>({});
   readonly dismissedNotices: Store<string[]> = createStore<string[]>([]);
+  /** Authorizations of other devices' requests, by `grantRunKey`. */
+  readonly grantRuns: Store<Record<string, GrantRun>> = createStore<Record<string, GrantRun>>({});
+  private readonly grantControllers = new Map<string, AbortController>();
   private readonly decryptors = new Map<string, HistoryDecryptor>();
   private readonly seedsLoaded = new Map<string, Promise<void>>();
   private readonly registering = new Map<string, Promise<void>>();
@@ -188,6 +206,61 @@ export class HistoryKeys {
 
   async requestGrant(backendId: string): Promise<void> {
     await this.send(backendId, historyCommands.requestGrant());
+    await this.refresh(backendId);
+  }
+
+  /**
+   * Shares this device's history with a device that asked for it: re-wraps
+   * every key this device holds for the grant's public key, resuming from
+   * where an interrupted run stopped (the desktop's `authorizeGrant`). The
+   * seed is zeroed once the run ends.
+   */
+  async authorizeGrant(backendId: string, grant: HistoryGrant): Promise<void> {
+    const key = grantRunKey(backendId, grant.grantId);
+    if (this.grantControllers.has(key)) return;
+    if (!grant.publicKey) throw new Error(t('history.grantRecipientMissing'));
+    const targetPublicKey = decodeBase64Url(grant.publicKey);
+    const controller = new AbortController();
+    this.grantControllers.set(key, controller);
+    // An interrupted run resumes from its cursor; a finished one starts over.
+    const previous = this.grantRuns.get()[key]?.progress;
+    const start: HistoryRewrapProgress = previous?.cursor ? previous : { processed: 0, added: 0, skipped: 0 };
+    const update = (run: GrantRun) => this.grantRuns.set((runs) => ({ ...runs, [key]: run }));
+    update({ running: true, progress: start });
+    let last = start;
+    let seed: Uint8Array | null = null;
+    try {
+      seed = await this.loadSeed(backendId);
+      if (!seed) throw new Error(t('history.deviceKeyMissing'));
+      const result = await rewrapHistoryKeys({
+        send: (frame) => this.send(backendId, frame), sourceSeed: seed, targetPublicKey, grantId: grant.grantId,
+        cursor: start.cursor, signal: controller.signal,
+        onProgress: (progress) => {
+          last = { processed: start.processed + progress.processed, added: start.added + progress.added, skipped: start.skipped + progress.skipped, ...(progress.cursor ? { cursor: progress.cursor } : {}) };
+          update({ running: true, progress: last });
+        },
+      });
+      last = { processed: start.processed + result.processed, added: start.added + result.added, skipped: start.skipped + result.skipped };
+      update({ running: false, progress: last });
+      await this.refresh(backendId);
+    } catch (error) {
+      const aborted = error instanceof DOMException && error.name === 'AbortError';
+      update({ running: false, progress: last, error: aborted ? t('history.grantPaused') : error instanceof Error ? error.message : t('history.grantFailed') });
+      if (!aborted) throw error;
+    } finally {
+      seed?.fill(0);
+      this.grantControllers.delete(key);
+    }
+  }
+
+  /** Stops an authorization after its current batch; it resumes from there. */
+  pauseGrant(backendId: string, grantId: string): void {
+    this.grantControllers.get(grantRunKey(backendId, grantId))?.abort();
+  }
+
+  /** Declines another device's request. */
+  async dismissGrant(backendId: string, grantId: string): Promise<void> {
+    await this.send(backendId, historyCommands.dismissGrant(grantId));
     await this.refresh(backendId);
   }
 

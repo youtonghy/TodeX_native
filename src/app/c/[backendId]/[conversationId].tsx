@@ -8,6 +8,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatComposer } from '../../../components/chat/chat-composer';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
+import { LockedHistoryNotice } from '../../../components/history/locked-history-notice';
 import { Icon } from '../../../components/icon';
 import { PermissionCard } from '../../../components/chat/permission-card';
 import { TimelineItem } from '../../../components/chat/timeline-item';
@@ -115,6 +116,7 @@ function Chat({ backendId, target, title, provider: initialProvider, workspacePa
           />
         )}
         <View className="gap-2 px-3">
+          {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
           {state.error ? (
             <Alert status="danger">
               <Alert.Indicator />

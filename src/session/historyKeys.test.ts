@@ -2,17 +2,25 @@ import { decodeBase64Url, encodeBase64Url } from '@todex/protocol/deviceAuth';
 import { historyRecipientId, historyRecipientKeyPairFromSeed } from '@todex/protocol/historyCrypto';
 import type { KeyValueStore, SecretStore } from '../platform/storage';
 import { ProtocolCommandError } from './commands';
-import { HistoryKeys, grantPending, recoveryMissing } from './historyKeys';
+import { HistoryKeys, grantPending, grantRunKey, incomingGrants, recoveryMissing } from './historyKeys';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore } from './store';
 
 type Recipient = { rid: string; kind: 'device' | 'recovery'; deviceId: string | null; publicKey: string; addedAt: string; revokedAt: string | null };
 
 /** The backend side of the §7 commands this test needs. */
-function fakeBackend(options: { revokedRids?: string[]; myAccess?: 'active' | 'unregistered' | 'revoked' } = {}) {
+type KeysPage = { items: { conversationId: string; kid: string }[]; nextCursor?: string };
+
+function fakeBackend(options: {
+  revokedRids?: string[];
+  myAccess?: 'active' | 'unregistered' | 'revoked';
+  keyPages?: Record<string, KeysPage>;
+  onList?: (cursor: string) => void;
+} = {}) {
   const recipients: Recipient[] = [];
-  const grants: { grantId: string; rid: string; deviceId: string; requestedAt: string; status: string }[] = [];
+  const grants: { grantId: string; rid: string; deviceId: string; requestedAt: string; status: string; publicKey?: string }[] = [];
   const calls: string[] = [];
+  const fulfilled: Record<string, unknown>[] = [];
   let myRid: string | undefined;
   const handle = async (type: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> => {
     calls.push(type);
@@ -35,9 +43,27 @@ function fakeBackend(options: { revokedRids?: string[]; myAccess?: 'active' | 'u
       grants.push({ grantId: 'g1', rid: myRid ?? '', deviceId: 'dev_phone', requestedAt: '', status: 'pending' });
       return { grantId: 'g1' };
     }
+    if (type === 'history.keys.list') {
+      const cursor = typeof payload.cursor === 'string' ? payload.cursor : '';
+      options.onList?.(cursor);
+      return options.keyPages?.[cursor] ?? { items: [] };
+    }
+    // This device holds no wrap for the listed keys: each is skipped.
+    if (type === 'history.keys.wraps') return { wraps: {} };
+    if (type === 'history.grant.fulfill') {
+      fulfilled.push(payload);
+      const grant = grants.find((item) => item.grantId === payload.grantId);
+      if (grant && payload.complete) grant.status = 'fulfilled';
+      return { added: Array.isArray(payload.wraps) ? payload.wraps.length : 0 };
+    }
+    if (type === 'history.grant.dismiss') {
+      const grant = grants.find((item) => item.grantId === payload.grantId);
+      if (grant) grant.status = 'dismissed';
+      return {};
+    }
     throw new Error(`unexpected ${type}`);
   };
-  return { handle, calls, recipients, rid: () => myRid };
+  return { handle, calls, recipients, grants, fulfilled, rid: () => myRid };
 }
 
 function setup(backend = fakeBackend()) {
@@ -130,4 +156,72 @@ test('a seed that cannot be read now is read again on the next decrypt', async (
   fresh.secretData.set('todex.historySeed.v1.b1', saved);
   const second = await fresh.keys.decryptor('b1');
   expect(second.recipientIds).toHaveLength(1);
+});
+
+const otherDevice = encodeBase64Url(historyRecipientKeyPairFromSeed(new Uint8Array(32).fill(7)).publicKey);
+const askFromOther = (backend: ReturnType<typeof fakeBackend>, grantId = 'g2') => {
+  backend.grants.push({ grantId, rid: 'other-rid', deviceId: 'dev_laptop', requestedAt: '2026-11-01T10:00:00Z', status: 'pending', publicKey: otherDevice });
+};
+
+test('requests from other devices are offered for authorization; this device\'s own is not', async () => {
+  const backend = fakeBackend();
+  const { keys } = setup(backend);
+  await keys.refresh('b1', true);
+  await keys.requestGrant('b1');
+  askFromOther(backend);
+  await keys.refresh('b1');
+  expect(incomingGrants(keys.view('b1')).map((grant) => grant.grantId)).toEqual(['g2']);
+  expect(incomingGrants({ ...keys.view('b1'), accessRevoked: true })).toEqual([]);
+});
+
+test('authorizing re-wraps every page, finishes the grant and re-reads the state', async () => {
+  const backend = fakeBackend({ keyPages: { '': { items: [{ conversationId: 'c1', kid: 'k1' }], nextCursor: 'p2' }, p2: { items: [{ conversationId: 'c2', kid: 'k2' }] } } });
+  const { keys } = setup(backend);
+  await keys.refresh('b1', true);
+  askFromOther(backend);
+  await keys.refresh('b1');
+  const [grant] = incomingGrants(keys.view('b1'));
+  await keys.authorizeGrant('b1', grant);
+  expect(backend.fulfilled).toEqual([expect.objectContaining({ grantId: 'g2', complete: true, wraps: [] })]);
+  expect(keys.grantRuns.get()[grantRunKey('b1', 'g2')]).toEqual({ running: false, progress: { processed: 2, added: 0, skipped: 2 } });
+  expect(incomingGrants(keys.view('b1'))).toEqual([]);
+});
+
+test('a paused authorization resumes from its cursor', async () => {
+  let pause = () => {};
+  let paused = false;
+  const backend = fakeBackend({
+    keyPages: { '': { items: [{ conversationId: 'c1', kid: 'k1' }], nextCursor: 'p2' }, p2: { items: [{ conversationId: 'c2', kid: 'k2' }] } },
+    onList: (cursor) => { if (cursor === 'p2' && !paused) { paused = true; pause(); } },
+  });
+  const { keys } = setup(backend);
+  await keys.refresh('b1', true);
+  askFromOther(backend);
+  await keys.refresh('b1');
+  const [grant] = incomingGrants(keys.view('b1'));
+  pause = () => keys.pauseGrant('b1', 'g2');
+  await keys.authorizeGrant('b1', grant);
+  const run = keys.grantRuns.get()[grantRunKey('b1', 'g2')];
+  expect(run).toEqual(expect.objectContaining({ running: false, progress: { processed: 1, added: 0, skipped: 1, cursor: 'p2' } }));
+  expect(backend.fulfilled).toEqual([]);
+
+  const lists = backend.calls.filter((call) => call === 'history.keys.list').length;
+  await keys.authorizeGrant('b1', grant);
+  // Only the remaining page is listed again.
+  expect(backend.calls.filter((call) => call === 'history.keys.list').length - lists).toBe(1);
+  expect(keys.grantRuns.get()[grantRunKey('b1', 'g2')]?.progress).toEqual({ processed: 2, added: 0, skipped: 2 });
+  expect(backend.fulfilled).toEqual([expect.objectContaining({ grantId: 'g2', complete: true })]);
+});
+
+test('a request without a public key cannot be authorized, and a request can be dismissed', async () => {
+  const backend = fakeBackend();
+  const { keys } = setup(backend);
+  await keys.refresh('b1', true);
+  askFromOther(backend);
+  await keys.refresh('b1');
+  const [grant] = incomingGrants(keys.view('b1'));
+  await expect(keys.authorizeGrant('b1', { ...grant, publicKey: undefined })).rejects.toThrow();
+  await keys.dismissGrant('b1', 'g2');
+  expect(backend.grants.find((item) => item.grantId === 'g2')?.status).toBe('dismissed');
+  expect(incomingGrants(keys.view('b1'))).toEqual([]);
 });

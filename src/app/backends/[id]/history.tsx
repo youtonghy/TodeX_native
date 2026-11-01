@@ -3,6 +3,7 @@ import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { Alert, Button, Card, Checkbox, ControlField, Description, Label, Spinner, TextArea, TextField, Typography } from 'heroui-native';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { PendingGrants } from '../../../components/history/pending-grants';
 import { RecoveryQrCode } from '../../../components/history/recovery-qr';
 import { useT } from '../../../i18n';
 import { historyKeys } from '../../../session';
@@ -138,6 +139,8 @@ export default function HistoryScreen() {
                 </Card.Body>
               </Card>
             ) : null}
+
+            <PendingGrants backendId={id} disabled={!open} onResult={setMessage} />
 
             <Card>
               <Card.Body className="gap-3">
