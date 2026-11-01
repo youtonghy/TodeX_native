@@ -1,12 +1,15 @@
 import { router, useGlobalSearchParams, useSegments } from 'expo-router';
 import { Button, Description, SearchField, Spinner, Typography } from 'heroui-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
 import { conversationList } from '../../session';
 import { backendLabelColor, isPaired, type BackendProfile } from '../../session/backends';
-import { conversationKey, orderedWorkspaces, workspaceConversations, type ConversationItem } from '../../session/conversations';
+import { conversationKey, type ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
+import { sidebarTree } from '../../session/sidebar';
+import { buildSidebarTree, nodeWorkspaces, type TreeNode } from '../../session/sidebarTree';
+import { useStore } from '../../session/store';
 import { useBackends } from '../../session/useBackends';
 import { useBackendConversations, usePins, useSeen } from '../../session/useConversations';
 import { useLinkStatus } from '../../session/useLinks';
@@ -14,12 +17,25 @@ import { ConnectionChip } from '../backends/connection-chip';
 import { GrantNotices } from '../history/grant-notices';
 import { RecoveryNotices } from '../history/recovery-notices';
 import { useOpenDetail } from '../layout/use-open-detail';
+import { Icon } from '../icon';
 import { ConversationActionsSheet } from './conversation-actions';
-import { WorkspaceSection } from './workspace-section';
+import { TreeBranch, foldKey, type TreeContext } from './workspace-tree';
 
-const matches = (item: ConversationItem, query: string) => (item.title ?? '').toLowerCase().includes(query);
+/** Fold keys of the group and tag sections around the workspace that holds `selected`. */
+function revealPath(nodes: TreeNode[], selected: string): { workspaceId: string; folders: string[] } | null {
+  for (const node of nodes) {
+    const workspaces = node.kind === 'workspace' ? [node] : nodeWorkspaces(node);
+    const hit = workspaces.find((entry) => entry.conversations.some((item) => conversationKey(item.backendId, item.id) === selected));
+    if (!hit) continue;
+    if (node.kind === 'workspace') return { workspaceId: hit.workspace.id, folders: [] };
+    const group = node.kind === 'group' ? node : node.entries.find((entry) => entry.kind === 'group' && entry.workspaces.includes(hit));
+    const folders = [node.kind === 'tag' ? node.key : '', group?.kind === 'group' ? group.id : ''].filter(Boolean);
+    return { workspaceId: hit.workspace.id, folders };
+  }
+  return null;
+}
 
-/** One backend's workspaces with their conversations. */
+/** One backend's workspaces, groups or tags, and conversations: the desktop's unified sidebar tree. */
 function BackendConversations({ profile, showHeader, query, pins, seen, selected, onOpen, onActions }: {
   profile: BackendProfile;
   showHeader: boolean;
@@ -31,15 +47,39 @@ function BackendConversations({ profile, showHeader, query, pins, seen, selected
   onActions: (item: ConversationItem) => void;
 }) {
   const t = useT();
+  const openDetail = useOpenDetail();
   const data = useBackendConversations(profile.id);
   const link = useLinkStatus(profile.id);
-  const sections = orderedWorkspaces(data)
-    .map((workspace) => ({ workspace, conversations: workspaceConversations(data, workspace.id, pins).filter((item) => !query || matches(item, query)) }))
-    .filter((section) => section.conversations.length > 0);
+  const folds = useStore(sidebarTree.state);
+  const labels = useMemo(() => ({ noWorkspace: t('sidebar.noWorkspace'), unnamedGroup: t('sidebar.newGroupName'), untagged: t('sidebar.untagged') }), [t]);
+  const tree = useMemo(
+    () => buildSidebarTree(data, { pins, seen, query, tagView: folds.tagView, labels }),
+    [data, pins, seen, query, folds.tagView, labels],
+  );
+  // Picking a conversation opens the branches around it; folding them again afterwards is left alone (as on the desktop).
+  const loaded = data.loadedAt > 0;
+  useEffect(() => {
+    if (!selected || !loaded || query) return;
+    const path = revealPath(tree, selected);
+    if (path) sidebarTree.reveal(foldKey(profile.id, path.workspaceId), path.folders.map((id) => foldKey(profile.id, id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newly picked conversation (or the first load) reveals
+  }, [selected, loaded]);
+  const ctx: TreeContext = {
+    backendId: profile.id,
+    folds,
+    searching: Boolean(query),
+    pins,
+    seen,
+    selected,
+    onOpen,
+    onActions,
+    onNew: (workspaceId) => openDetail({ pathname: '/new', params: { backendId: profile.id, workspaceId } }),
+  };
+  const empty = !data.conversations.some((item) => !item.manifest.archivedAt && !item.manifest.parentConversationId);
   return (
-    <View className="gap-4">
+    <View className="gap-1">
       {showHeader ? (
-        <View className="flex-row items-center gap-2">
+        <View className="mb-1 flex-row items-center gap-2 px-2">
           <View className="size-2.5 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />
           <Typography.Heading type="h6" className="flex-1">{profile.name}</Typography.Heading>
           <ConnectionChip profile={profile} />
@@ -51,20 +91,9 @@ function BackendConversations({ profile, showHeader, query, pins, seen, selected
         </Button>
       ) : null}
       {data.loading && !data.loadedAt ? <Spinner size="sm" /> : null}
-      {sections.map(({ workspace, conversations }) => (
-        <WorkspaceSection
-          key={workspace.id}
-          workspace={workspace}
-          conversations={conversations}
-          pins={pins}
-          seen={seen}
-          selected={selected}
-          onOpen={onOpen}
-          onLongPress={onActions}
-        />
-      ))}
-      {data.loadedAt && !sections.length ? (
-        <Description>{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Description>
+      {data.loadedAt ? tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />) : null}
+      {data.loadedAt && (query ? !tree.length : empty) ? (
+        <Description className="px-2">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Description>
       ) : null}
     </View>
   );
@@ -93,6 +122,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [actionsFor, setActionsFor] = useState<ConversationItem | null>(null);
+  const tagView = useStore(sidebarTree.state, (state) => state.tagView);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -110,17 +140,29 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         // The sidebar sits below its own bar, not under the transparent native header.
         contentInsetAdjustmentBehavior={inSidebar ? 'never' : 'automatic'}
         className="flex-1 bg-background"
-        contentContainerClassName={inSidebar ? 'gap-5 px-3 pb-6 pt-1' : 'gap-5 p-4 pb-28'}
+        contentContainerClassName={inSidebar ? 'gap-4 px-2 pb-6 pt-1' : 'gap-4 px-3 pb-28 pt-2'}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} />}
       >
-        <SearchField value={query} onChange={setQuery}>
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input placeholder={t('sidebar.searchPlaceholder')} />
-            <SearchField.ClearButton />
-          </SearchField.Group>
-        </SearchField>
+        <View className="flex-row items-center gap-2">
+          <SearchField value={query} onChange={setQuery} className="flex-1">
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input placeholder={t('sidebar.searchPlaceholder')} />
+              <SearchField.ClearButton />
+            </SearchField.Group>
+          </SearchField>
+          <Button
+            size="sm"
+            variant={tagView ? 'secondary' : 'ghost'}
+            isIconOnly
+            accessibilityLabel={t('sidebar.groupByTags')}
+            accessibilityState={{ selected: tagView }}
+            onPress={() => sidebarTree.toggleTagView()}
+          >
+            <Icon name="pricetags-outline" size={18} className={tagView ? 'text-accent' : 'text-muted'} />
+          </Button>
+        </View>
         <GrantNotices profiles={profiles} />
         <RecoveryNotices profiles={profiles} />
         {profiles.map((profile) => (

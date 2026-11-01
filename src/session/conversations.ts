@@ -28,7 +28,16 @@ export type ConversationItem = {
   manifest: ConversationManifest;
 };
 
-export type WorkspaceItem = { backendId: string; id: string; name: string; path: string; sortOrder: number };
+export type WorkspaceItem = {
+  backendId: string;
+  id: string;
+  name: string;
+  path: string;
+  sortOrder: number;
+  createdAt: number;
+  /** The synced record (icon, ring style, group and tags as the desktop set them); null for "None". */
+  record: WorkspaceRecord | null;
+};
 
 export type BackendConversations = {
   workspaces: WorkspaceItem[];
@@ -74,9 +83,10 @@ export function conversationBadge(item: ConversationItem, seen: Record<string, n
   return seenSequence !== undefined && item.lastSequence > seenSequence ? 'unread' : null;
 }
 
-/** Workspaces of one backend in list order: "None" first, then the backend's order. */
+/** Workspaces of one backend in list order: "None" first, then the desktop's sidebar order (`sortOrder`, creation, id). */
 export function orderedWorkspaces(data: BackendConversations): WorkspaceItem[] {
-  return [...data.workspaces].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  return [...data.workspaces].sort((a, b) => Number(b.id === NONE_WORKSPACE_ID) - Number(a.id === NONE_WORKSPACE_ID)
+    || a.sortOrder - b.sortOrder || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
 }
 
 /** A workspace's visible conversations: no archived or child ones; pinned first, then most recent. */
@@ -226,7 +236,7 @@ export class ConversationList {
       const records = workspaceResponse.status >= 200 && workspaceResponse.status < 300
         ? parseWorkspaceSyncResponse(JSON.parse(new TextDecoder().decode(workspaceResponse.body)) as unknown)
         : [];
-      const workspaces = [{ backendId, id: NONE_WORKSPACE_ID, name: '', path: '', sortOrder: -1 }, ...records.map((record, index) => this.toWorkspace(backendId, record, index))];
+      const workspaces = [{ backendId, id: NONE_WORKSPACE_ID, name: '', path: '', sortOrder: -1, createdAt: 0, record: null }, ...records.map((record) => this.toWorkspace(backendId, record))];
       const items = conversations.map((manifest) => this.toItem(backendId, manifest, workspaces));
       this.patch(backendId, () => ({ workspaces, conversations: items, loading: false, error: '', loadedAt: Date.now() }));
       await this.decryptTitles(backendId, items);
@@ -235,8 +245,8 @@ export class ConversationList {
     }
   }
 
-  private toWorkspace(backendId: string, record: WorkspaceRecord, index: number): WorkspaceItem {
-    return { backendId, id: record.id, name: record.name, path: record.path, sortOrder: record.sortOrder ?? index };
+  private toWorkspace(backendId: string, record: WorkspaceRecord): WorkspaceItem {
+    return { backendId, id: record.id, name: record.name, path: record.path, sortOrder: record.sortOrder ?? 0, createdAt: record.createdAt, record };
   }
 
   private toItem(backendId: string, manifest: ConversationManifest, workspaces: WorkspaceItem[]): ConversationItem {

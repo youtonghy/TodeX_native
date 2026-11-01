@@ -1,4 +1,4 @@
-import { SidebarPreference } from './sidebar';
+import { SidebarPreference, SidebarTreePreference } from './sidebar';
 
 function memoryKv(initial: Record<string, unknown> = {}) {
   const saved = new Map<string, unknown>(Object.entries(initial));
@@ -26,4 +26,21 @@ test('a toggle before the stored value arrives is kept, and junk reads as expand
   const junk = new SidebarPreference(memoryKv({ 'layout.sidebarCollapsed.v1': 'yes' }).kv);
   await junk.hydrate();
   expect(junk.collapsed.get()).toBe(false);
+});
+
+test('the tree folds and view survive a restart, and picking a conversation reveals it', async () => {
+  const { kv } = memoryKv();
+  const first = new SidebarTreePreference(kv);
+  first.toggleFolded('b1:g1');
+  first.toggleWorkspace('b1:ws');
+  first.toggleTagView();
+  const second = new SidebarTreePreference(kv);
+  await second.hydrate();
+  expect(second.state.get()).toEqual({ folded: ['b1:g1'], foldedWorkspaces: ['b1:ws'], tagView: true });
+  second.reveal('b1:ws', ['b1:g1']);
+  expect(second.state.get()).toEqual({ folded: [], foldedWorkspaces: [], tagView: true });
+
+  const junk = new SidebarTreePreference(memoryKv({ 'layout.sidebarTree.v1': { folded: 'x', tagView: 'yes' } }).kv);
+  await junk.hydrate();
+  expect(junk.state.get()).toEqual({ folded: [], foldedWorkspaces: [], tagView: false });
 });
