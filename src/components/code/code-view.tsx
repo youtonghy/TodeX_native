@@ -4,11 +4,11 @@ import { highlightLines, type CodeToken, type HighlightLanguage } from './highli
 
 /** Theme colours for highlight.js scopes (the first segment decides: `title.function` → `title`). */
 const SCOPE_CLASSES: Record<string, string> = {
-  keyword: 'text-accent',
-  'selector-tag': 'text-accent',
-  tag: 'text-accent',
-  doctag: 'text-accent',
-  'meta-keyword': 'text-accent',
+  keyword: 'text-syntax-keyword',
+  'selector-tag': 'text-syntax-keyword',
+  tag: 'text-syntax-keyword',
+  doctag: 'text-syntax-keyword',
+  'meta-keyword': 'text-syntax-keyword',
   string: 'text-success',
   regexp: 'text-success',
   addition: 'text-success',
@@ -19,13 +19,13 @@ const SCOPE_CLASSES: Record<string, string> = {
   symbol: 'text-warning',
   bullet: 'text-warning',
   link: 'text-warning',
-  type: 'text-danger',
-  built_in: 'text-danger',
-  deletion: 'text-danger',
-  'selector-class': 'text-danger',
-  comment: 'text-muted italic',
-  quote: 'text-muted italic',
-  meta: 'text-muted',
+  type: 'text-destructive',
+  built_in: 'text-destructive',
+  deletion: 'text-destructive',
+  'selector-class': 'text-destructive',
+  comment: 'text-muted-foreground italic',
+  quote: 'text-muted-foreground italic',
+  meta: 'text-muted-foreground',
   title: 'font-semibold',
   section: 'font-semibold',
   name: 'font-semibold',
@@ -84,7 +84,7 @@ export const CodeView = memo(function CodeView({ code, language }: { code: strin
         windowSize={15}
         renderItem={({ item, index }) => (
           <View className="flex-row">
-            <Text className="pl-2 pr-3 text-right font-mono text-[12px] leading-[18px] text-muted" style={{ minWidth: gutter * 8 + 20 }}>
+            <Text className="pl-2 pr-3 text-right font-mono text-[12px] leading-[18px] text-muted-foreground" style={{ minWidth: gutter * 8 + 20 }}>
               {index + 1}
             </Text>
             <CodeLine tokens={item} />

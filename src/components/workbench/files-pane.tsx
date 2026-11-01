@@ -1,5 +1,4 @@
 import { Image } from 'expo-image';
-import { Alert, Button, ListGroup, Spinner, Tabs, Typography } from 'heroui-native';
 import { useEffect, useState } from 'react';
 import { FlatList, ScrollView, View } from 'react-native';
 import { withUniwind } from 'uniwind';
@@ -11,6 +10,12 @@ import { Markdown } from '../chat/markdown';
 import { CodeView } from '../code/code-view';
 import { codeLanguage, isMarkdownFile } from '../code/highlight';
 import { Icon } from '../icon';
+import { ListGroupItem } from '../list-group';
+import { Notice } from '../notice';
+import { Button } from '../ui/button';
+import { Spinner } from '../ui/spinner';
+import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
+import { Text } from '../ui/text';
 
 const StyledImage = withUniwind(Image);
 
@@ -71,7 +76,7 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
   };
 
   if (!root) {
-    return <Typography.Paragraph type="body-sm" color="muted" className="p-4">{t('workbench.noWorkspace')}</Typography.Paragraph>;
+    return <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.noWorkspace')}</Text>;
   }
 
   if (file) {
@@ -81,31 +86,25 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
     return (
       <View className="flex-1">
         <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
-          <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('workbench.back')} onPress={() => setFile(null)}>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => setFile(null)}>
             <Icon name="chevron-back" size={20} className="text-foreground" />
           </Button>
-          <Typography.Paragraph type="body-sm" numberOfLines={1} className="flex-1">{name}</Typography.Paragraph>
+          <Text size="sm" numberOfLines={1} className="flex-1">{name}</Text>
           {markdown ? (
-            <Tabs value={markdownMode} onValueChange={(value) => setMarkdownMode(value === 'source' ? 'source' : 'preview')} variant="primary">
-              <Tabs.List>
-                <Tabs.Indicator />
-                <Tabs.Trigger value="preview"><Tabs.Label>{t('aside.subagentPreview')}</Tabs.Label></Tabs.Trigger>
-                <Tabs.Trigger value="source"><Tabs.Label>{t('aside.subagentSource')}</Tabs.Label></Tabs.Trigger>
-              </Tabs.List>
+            <Tabs value={markdownMode} onValueChange={(value) => setMarkdownMode(value === 'source' ? 'source' : 'preview')}>
+              <TabsTrigger value="preview" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentPreview')}</TabsTriggerText></TabsTrigger>
+              <TabsTrigger value="source" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentSource')}</TabsTriggerText></TabsTrigger>
             </Tabs>
           ) : null}
         </View>
         {file.status === 'loading' ? (
           <View className="flex-1 items-center justify-center gap-2">
             <Spinner />
-            <Typography.Paragraph type="body-sm" color="muted">{t('workbench.readingFile')}</Typography.Paragraph>
+            <Text size="sm" className="text-muted-foreground">{t('workbench.readingFile')}</Text>
           </View>
         ) : file.status === 'error' ? (
           <View className="p-3">
-            <Alert status="danger">
-              <Alert.Indicator />
-              <Alert.Content><Alert.Description>{file.error}</Alert.Description></Alert.Content>
-            </Alert>
+            <Notice status="danger" description={file.error} />
           </View>
         ) : file.view?.dataUrl && file.view.mimeType.startsWith('image/') ? (
           <StyledImage source={{ uri: file.view.dataUrl }} contentFit="contain" className="flex-1 m-3" accessibilityLabel={name} />
@@ -116,7 +115,7 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
         ) : text !== null ? (
           <CodeView code={text} language={codeLanguage(file.path)} />
         ) : (
-          <Typography.Paragraph type="body-sm" color="muted" className="p-4">{t('workbench.binaryFile')}</Typography.Paragraph>
+          <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.binaryFile')}</Text>
         )}
       </View>
     );
@@ -126,13 +125,13 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
   return (
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
-        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('workbench.back')} isDisabled={directory === root} onPress={() => setDirectory(parentOf(directory, root))}>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} isDisabled={directory === root} onPress={() => setDirectory(parentOf(directory, root))}>
           <Icon name="chevron-back" size={20} className="text-foreground" />
         </Button>
-        <Typography.Paragraph type="body-xs" color="muted" numberOfLines={1} className="flex-1">
+        <Text size="xs" numberOfLines={1} className="flex-1 text-muted-foreground">
           {root.slice(root.lastIndexOf('/') + 1) || root}{relative}
-        </Typography.Paragraph>
-        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('workbench.refreshDir')} isDisabled={!open} onPress={() => {
+        </Text>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshDir')} isDisabled={!open} onPress={() => {
           setListing((current) => ({ ...current, status: 'loading' }));
           setReload((count) => count + 1);
         }}>
@@ -141,13 +140,10 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
       </View>
       {shown.status === 'error' ? (
         <View className="p-3">
-          <Alert status="danger">
-            <Alert.Indicator />
-            <Alert.Content><Alert.Description>{shown.error}</Alert.Description></Alert.Content>
-          </Alert>
+          <Notice status="danger" description={shown.error} />
         </View>
       ) : !open && !shown.entries.length ? (
-        <Typography.Paragraph type="body-sm" color="muted" className="p-4">{t('workbench.disconnected')}</Typography.Paragraph>
+        <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.disconnected')}</Text>
       ) : shown.status === 'loading' && !shown.entries.length ? (
         <View className="flex-1 items-center justify-center"><Spinner /></View>
       ) : (
@@ -157,18 +153,15 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
           data={shown.entries}
           keyExtractor={(entry) => entry.path}
           renderItem={({ item }) => (
-            <ListGroup.Item onPress={() => (item.kind === 'directory' ? setDirectory(item.path) : void preview(item))}>
-              <ListGroup.ItemPrefix>
-                <Icon name={item.kind === 'directory' ? 'folder-outline' : 'document-text-outline'} size={18} className="text-muted" />
-              </ListGroup.ItemPrefix>
-              <ListGroup.ItemContent>
-                <ListGroup.ItemTitle numberOfLines={1}>{item.name}</ListGroup.ItemTitle>
-              </ListGroup.ItemContent>
-            </ListGroup.Item>
+            <ListGroupItem
+              onPress={() => (item.kind === 'directory' ? setDirectory(item.path) : void preview(item))}
+              prefix={<Icon name={item.kind === 'directory' ? 'folder-outline' : 'document-text-outline'} size={18} className="text-muted-foreground" />}
+              title={item.name}
+            />
           )}
-          ListEmptyComponent={<Typography.Paragraph type="body-sm" color="muted" className="p-2">{t('workbench.treeEmpty')}</Typography.Paragraph>}
+          ListEmptyComponent={<Text size="sm" className="p-2 text-muted-foreground">{t('workbench.treeEmpty')}</Text>}
           ListFooterComponent={shown.entries.length >= WORKSPACE_LIST_LIMIT
-            ? <Typography.Paragraph type="body-xs" color="muted" className="p-2">{t('workbench.treeTruncated', { count: WORKSPACE_LIST_LIMIT })}</Typography.Paragraph>
+            ? <Text size="xs" className="p-2 text-muted-foreground">{t('workbench.treeTruncated', { count: WORKSPACE_LIST_LIMIT })}</Text>
             : undefined}
         />
       )}

@@ -107,7 +107,7 @@ export function WorkbenchColumn({ target, runtime, available }: {
               workbenchLayout.setWidth(fitWorkbenchWidth(fitted + step, available) || fitted);
             }}
           >
-            <View className="h-10 w-1 rounded-full bg-separator" />
+            <View className="h-10 w-1 rounded-full bg-border" />
           </View>
         </GestureDetector>
       ) : null}

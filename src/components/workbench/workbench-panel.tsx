@@ -1,5 +1,4 @@
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
-import { Button, Chip, Dialog, Menu, Tabs, Typography } from 'heroui-native';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
@@ -17,7 +16,13 @@ import {
   type UserTabType,
   type WorkbenchItem,
 } from '../../session/workbenchTabs';
+import { Dialog } from '../dialog';
 import { Icon } from '../icon';
+import { Tag } from '../tag';
+import { Button, ButtonText } from '../ui/button';
+import { Menu, MenuItem, MenuItemLabel } from '../ui/menu';
+import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
+import { Text } from '../ui/text';
 import { FilesPane } from './files-pane';
 import { GitDiffPane } from './git-diff-pane';
 import { AgentCallsPane, SshExecPane, SubagentsPane } from './run-panes';
@@ -68,21 +73,18 @@ export function useRevealNewRuns(target: WorkbenchTarget | null, runtime: Conver
 function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onCancel: () => void; onConfirm: () => void }) {
   const t = useT();
   return (
-    <Dialog isOpen={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay />
-        <Dialog.Content>
-          <View className="mb-5 gap-1.5">
-            <Dialog.Title>{t('xterm.closeRunningTitle')}</Dialog.Title>
-            <Dialog.Description>{t('xterm.closeRunningDescription')}</Dialog.Description>
-          </View>
-          <View className="flex-row justify-end gap-3">
-            <Button variant="ghost" size="sm" onPress={onCancel}>{t('common.cancel')}</Button>
-            <Button variant="danger" size="sm" onPress={onConfirm}>{t('xterm.closeRunningConfirm')}</Button>
-          </View>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog>
+    <Dialog
+      isOpen={open}
+      onClose={onCancel}
+      title={t('xterm.closeRunningTitle')}
+      description={t('xterm.closeRunningDescription')}
+      actions={
+        <>
+          <Button variant="ghost" size="sm" onPress={onCancel}><ButtonText>{t('common.cancel')}</ButtonText></Button>
+          <Button variant="destructive" size="sm" onPress={onConfirm}><ButtonText>{t('xterm.closeRunningConfirm')}</ButtonText></Button>
+        </>
+      }
+    />
   );
 }
 
@@ -140,54 +142,47 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
       <View className="h-12 flex-row items-center gap-1 border-b border-border pl-2 pr-1">
         <View className="flex-1">
           {items.length || system.length ? (
-            <Tabs value={active} onValueChange={(value) => workbenchTabs.select(scope, value)} variant="secondary">
-              <Tabs.List>
-                <Tabs.ScrollView scrollAlign="start">
-                  <Tabs.Indicator />
-                  {items.map((item) => (
-                    <Tabs.Trigger key={item.id} value={item.id}>
-                      <Icon name={TAB_META[item.type].icon} size={15} className="text-foreground" />
-                      <Tabs.Label numberOfLines={1}>{titleOf(item)}</Tabs.Label>
-                    </Tabs.Trigger>
-                  ))}
-                  {system.map((type) => (
-                    <Tabs.Trigger key={type} value={type}>
-                      <Icon name={TAB_META[type].icon} size={15} className="text-foreground" />
-                      <Tabs.Label numberOfLines={1}>{t(TAB_META[type].title)}</Tabs.Label>
-                      {type === 'subagents' && running ? <Chip size="sm" variant="soft" color="accent">{String(running)}</Chip> : null}
-                    </Tabs.Trigger>
-                  ))}
-                </Tabs.ScrollView>
-              </Tabs.List>
+            <Tabs value={active} onValueChange={(value) => workbenchTabs.select(scope, value)} variant="underlined" scrollable className="h-12 border-b-0">
+              {items.map((item) => (
+                <TabsTrigger key={item.id} value={item.id} className="h-12">
+                  <Icon name={TAB_META[item.type].icon} size={15} className={item.id === active ? 'text-foreground' : 'text-muted-foreground'} />
+                  <TabsTriggerText numberOfLines={1}>{titleOf(item)}</TabsTriggerText>
+                </TabsTrigger>
+              ))}
+              {system.map((type) => (
+                <TabsTrigger key={type} value={type} className="h-12">
+                  <Icon name={TAB_META[type].icon} size={15} className={type === active ? 'text-foreground' : 'text-muted-foreground'} />
+                  <TabsTriggerText numberOfLines={1}>{t(TAB_META[type].title)}</TabsTriggerText>
+                  {type === 'subagents' && running ? <Tag tone="accent">{String(running)}</Tag> : null}
+                </TabsTrigger>
+              ))}
             </Tabs>
           ) : (
-            <Typography.Paragraph type="body-sm" color="muted" className="px-2">{t('workbench.noTabs')}</Typography.Paragraph>
+            <Text size="sm" className="px-2 text-muted-foreground">{t('workbench.noTabs')}</Text>
           )}
         </View>
         {activeItem ? (
-          <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('workbench.closeTab', { title: titleOf(activeItem) })} onPress={() => requestClose(activeItem)}>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.closeTab', { title: titleOf(activeItem) })} onPress={() => requestClose(activeItem)}>
             <Icon name="close" size={18} className="text-foreground" />
           </Button>
         ) : null}
-        <Menu>
-          <Menu.Trigger asChild>
-            <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('workbench.newTab')}>
+        <Menu
+          placement="bottom right"
+          className="w-52"
+          trigger={(triggerProps) => (
+            <Button {...triggerProps} size="icon" variant="ghost" accessibilityLabel={t('workbench.newTab')}>
               <Icon name="add" size={20} className="text-foreground" />
             </Button>
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Overlay />
-            <Menu.Content presentation="popover" placement="bottom" align="end" width={200}>
-              {USER_TAB_TYPES.map((type) => (
-                <Menu.Item key={type} onPress={() => workbenchTabs.add(scope, type)}>
-                  <Icon name={TAB_META[type].icon} size={18} className="text-foreground" />
-                  <Menu.ItemTitle>{t(TAB_META[type].title)}</Menu.ItemTitle>
-                </Menu.Item>
-              ))}
-            </Menu.Content>
-          </Menu.Portal>
+          )}
+        >
+          {USER_TAB_TYPES.map((type) => (
+            <MenuItem key={type} textValue={t(TAB_META[type].title)} onPress={() => workbenchTabs.add(scope, type)} className="min-w-0 gap-2.5 px-3 py-2.5">
+              <Icon name={TAB_META[type].icon} size={18} className="text-foreground" />
+              <MenuItemLabel className="text-sm">{t(TAB_META[type].title)}</MenuItemLabel>
+            </MenuItem>
+          ))}
         </Menu>
-        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('app.closeAside')} onPress={onClose}>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('app.closeAside')} onPress={onClose}>
           <Icon name={closeIcon} size={20} className="text-foreground" />
         </Button>
       </View>
@@ -195,9 +190,9 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
       {!items.length && !system.length ? (
         <View className="flex-1 items-center justify-center gap-2 p-6">
           {USER_TAB_TYPES.map((type) => (
-            <Button key={type} variant="secondary" onPress={() => workbenchTabs.add(scope, type)}>
+            <Button key={type} variant="outline" onPress={() => workbenchTabs.add(scope, type)}>
               <Icon name={TAB_META[type].icon} size={18} className="text-foreground" />
-              <Button.Label>{t(TAB_META[type].title)}</Button.Label>
+              <ButtonText>{t(TAB_META[type].title)}</ButtonText>
             </Button>
           ))}
         </View>

@@ -9,6 +9,7 @@ import { tva } from '@gluestack-ui/utils/nativewind-utils';
 import { withUniwind } from 'uniwind';
 import React from 'react';
 import { Platform, Pressable, Text, TextProps, View } from 'react-native';
+import { Icon } from '../../icon';
 import { AnimatedHeight } from './AccordionAnimatedHeight';
 import { AnimatedIcon } from './AccordionAnimatedIcon';
 import { accordionAnimationConfig } from './animation-config';
@@ -131,9 +132,12 @@ const AccordionItem = React.forwardRef<
 const AccordionContent = React.forwardRef<
   React.ComponentRef<typeof UIAccordion.Content>,
   IAccordionContentProps
->(function AccordionContent({ className, ...props }, ref) {
+>(function AccordionContent({ className, children, ...props }, ref) {
   const { isExpanded } = React.useContext(AccordionItemContext);
 
+  // TodeX: a collapsed item's content is not mounted (the generated version
+  // kept it mounted at zero height), so long lists of items stay cheap and
+  // screen readers skip what is folded away.
   return (
     <AnimatedHeight
       isExpanded={isExpanded}
@@ -143,7 +147,9 @@ const AccordionContent = React.forwardRef<
         ref={ref}
         {...props}
         className={accordionContentStyle({ class: className })}
-      />
+      >
+        {isExpanded ? children : null}
+      </UIAccordion.Content>
     </AnimatedHeight>
   );
 });
@@ -181,6 +187,21 @@ const AccordionIcon = React.forwardRef<
     </AnimatedIcon>
   );
 });
+
+// TodeX: the app's Ionicons chevron (AccordionIcon expects a gluestack SVG
+// icon), turned by the same animation.
+function AccordionChevron({ className }: { className?: string }) {
+  const { isExpanded } = React.useContext(AccordionItemContext);
+  return (
+    <AnimatedIcon
+      isExpanded={isExpanded}
+      duration={accordionAnimationConfig.iconDuration}
+      rotation={accordionAnimationConfig.iconRotation}
+    >
+      <Icon name="chevron-down" size={16} className={accordionIconStyle({ class: className })} />
+    </AnimatedIcon>
+  );
+}
 
 const AccordionHeader = React.forwardRef<
   React.ComponentRef<typeof UIAccordion.Header>,
@@ -231,5 +252,5 @@ AccordionIcon.displayName = 'AccordionIcon';
 AccordionContent.displayName = 'AccordionContent';
 
 export {
-  Accordion, AccordionContent, AccordionContentText, AccordionHeader, AccordionIcon, AccordionItem, AccordionTitleText, AccordionTrigger
+  Accordion, AccordionChevron, AccordionContent, AccordionContentText, AccordionHeader, AccordionIcon, AccordionItem, AccordionTitleText, AccordionTrigger
 };

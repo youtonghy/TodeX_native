@@ -1,7 +1,8 @@
-import { Input, Typography } from 'heroui-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text as NativeText, View } from 'react-native';
 import { useT } from '../../i18n';
+import { Input, InputField } from '../ui/input';
+import { Text } from '../ui/text';
 import { appendPlainTerminal } from './format';
 import type { TerminalViewProps } from './terminal-bridge';
 
@@ -25,31 +26,34 @@ export function TerminalTextView({ stream, onInput }: TerminalViewProps) {
 
   return (
     <View className="flex-1">
-      <Typography.Paragraph type="body-xs" color="muted" className="px-3 pt-2">{t('workbench.terminalTextMode')}</Typography.Paragraph>
+      <Text size="xs" className="px-3 pt-2 text-muted-foreground">{t('workbench.terminalTextMode')}</Text>
       <ScrollView
         ref={scroll}
         className="flex-1"
         contentContainerClassName="px-3 py-2"
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
       >
-        <Text selectable className="font-mono text-[12px] leading-[17px] text-foreground">{output}</Text>
+        <NativeText selectable className="font-mono text-[12px] leading-[17px] text-foreground">{output}</NativeText>
       </ScrollView>
       <View className="border-t border-border px-2 py-1.5">
-        <Input
-          value={line}
-          onChangeText={setLine}
-          placeholder={t('workbench.terminalCommand')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          returnKeyType="send"
-          submitBehavior="submit"
-          onSubmitEditing={() => {
-            onInput(`${line}\r`);
-            setLine('');
-          }}
-          className="font-mono"
-        />
+        <Input>
+          <InputField
+            value={line}
+            onChangeText={setLine}
+            placeholder={t('workbench.terminalCommand')}
+            accessibilityLabel={t('workbench.terminalCommand')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            returnKeyType="send"
+            submitBehavior="submit"
+            onSubmitEditing={() => {
+              onInput(`${line}\r`);
+              setLine('');
+            }}
+            className="font-mono"
+          />
+        </Input>
       </View>
     </View>
   );

@@ -1,19 +1,22 @@
-import { Alert, Button, Spinner, Typography } from 'heroui-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, Text as NativeText, View } from 'react-native';
 import { useT } from '../../i18n';
 import { links } from '../../session/links';
 import { readGitWorkingTreeDiff, type GitWorkingTreeDiff } from '../../session/workspaceData';
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon } from '../icon';
+import { Notice } from '../notice';
+import { Button } from '../ui/button';
+import { Spinner } from '../ui/spinner';
+import { Text } from '../ui/text';
 
 type DiffState = { status: 'idle' | 'loading' | 'ready' | 'error'; diff: GitWorkingTreeDiff | null; error: string };
 
 function lineClass(line: string): string {
-  if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')) return 'text-muted';
+  if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')) return 'text-muted-foreground';
   if (line.startsWith('+')) return 'text-success';
-  if (line.startsWith('-')) return 'text-danger';
-  if (line.startsWith('@@')) return 'text-accent';
+  if (line.startsWith('-')) return 'text-destructive';
+  if (line.startsWith('@@')) return 'text-foreground font-semibold';
   return 'text-foreground';
 }
 
@@ -52,40 +55,37 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
   return (
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-2 border-b border-border px-3">
-        <Typography.Paragraph type="body-xs" color="muted" numberOfLines={1} className="flex-1">
+        <Text size="xs" numberOfLines={1} className="flex-1 text-muted-foreground">
           {baseLabel || state.diff?.repositoryPath || workspacePath}
-        </Typography.Paragraph>
-        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('workbench.refreshGitDiff')} isDisabled={!open || state.status === 'loading'} onPress={() => { void load(); }}>
+        </Text>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshGitDiff')} isDisabled={!open || state.status === 'loading'} onPress={() => { void load(); }}>
           <Icon name="refresh" size={18} className="text-foreground" />
         </Button>
       </View>
       {!workspacePath ? (
-        <Typography.Paragraph type="body-sm" color="muted" className="p-4">{t('workbench.noWorkspace')}</Typography.Paragraph>
+        <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.noWorkspace')}</Text>
       ) : state.status === 'error' ? (
         <View className="p-3">
-          <Alert status="danger">
-            <Alert.Indicator />
-            <Alert.Content><Alert.Description>{state.error}</Alert.Description></Alert.Content>
-          </Alert>
+          <Notice status="danger" description={state.error} />
         </View>
       ) : state.status === 'loading' && !state.diff ? (
         <View className="flex-1 items-center justify-center gap-2">
           <Spinner />
-          <Typography.Paragraph type="body-sm" color="muted">{t('aside.diffLoading')}</Typography.Paragraph>
+          <Text size="sm" className="text-muted-foreground">{t('aside.diffLoading')}</Text>
         </View>
       ) : !open && !state.diff ? (
-        <Typography.Paragraph type="body-sm" color="muted" className="p-4">{t('workbench.disconnected')}</Typography.Paragraph>
+        <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.disconnected')}</Text>
       ) : (
         <FlatList
           className="flex-1"
           contentContainerClassName="px-3 py-2"
           data={lines}
           keyExtractor={(_, index) => String(index)}
-          renderItem={({ item }) => <Text selectable className={`font-mono text-[12px] leading-[17px] ${lineClass(item)}`}>{item || ' '}</Text>}
+          renderItem={({ item }) => <NativeText selectable className={`font-mono text-[12px] leading-[17px] ${lineClass(item)}`}>{item || ' '}</NativeText>}
           initialNumToRender={60}
           windowSize={12}
-          ListEmptyComponent={state.status === 'ready' ? <Typography.Paragraph type="body-sm" color="muted">{t('aside.noDiff')}</Typography.Paragraph> : undefined}
-          ListFooterComponent={state.diff?.truncated ? <Typography.Paragraph type="body-xs" className="pt-2 text-warning">{t('aside.diffTruncated')}</Typography.Paragraph> : undefined}
+          ListEmptyComponent={state.status === 'ready' ? <Text size="sm" className="text-muted-foreground">{t('aside.noDiff')}</Text> : undefined}
+          ListFooterComponent={state.diff?.truncated ? <Text size="xs" className="pt-2 text-warning">{t('aside.diffTruncated')}</Text> : undefined}
         />
       )}
     </View>

@@ -1,7 +1,7 @@
 import type { TerminalStream } from '@todex/protocol/terminalStream';
 import * as Clipboard from 'expo-clipboard';
-import { useThemeColor } from 'heroui-native';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useThemeColors } from '../use-theme-colors';
 
 export type TerminalViewProps = {
   stream: TerminalStream;
@@ -43,14 +43,14 @@ function parsePageMessage(text: string): PageMessage | null {
  * message to the page (a WebView, or an iframe on web).
  */
 export function useTerminalBridge({ stream, onInput, onResize, onClear }: TerminalViewProps, post: (message: string) => void) {
-  const [background, foreground, accent, muted] = useThemeColor(['background', 'foreground', 'accent', 'muted']);
+  const [background, foreground, cursor, selection] = useThemeColors(['background', 'foreground', 'primary', 'ring']);
   const ready = useRef(false);
   const unsubscribe = useRef<(() => void) | null>(null);
   const handlers = useRef({ onInput, onResize, onClear, post });
   useLayoutEffect(() => {
     handlers.current = { onInput, onResize, onClear, post };
   });
-  const theme = JSON.stringify({ type: 'theme', theme: { background, foreground, cursor: accent, selectionBackground: muted } });
+  const theme = JSON.stringify({ type: 'theme', theme: { background, foreground, cursor, selectionBackground: selection } });
 
   useEffect(() => {
     if (ready.current) handlers.current.post(theme);

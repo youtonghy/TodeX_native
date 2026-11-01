@@ -1,13 +1,14 @@
 import { requireOptionalNativeModule } from 'expo';
 import type { PasteEventPayload } from 'expo-clipboard';
 import { TextInputWrapper, type PasteEventPayload as InputPasteEvent } from 'expo-paste-input';
-import { Button, TextArea } from 'heroui-native';
 import type { ReactNode } from 'react';
 import { Platform, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
 import { ComposerKeys } from '../../../modules/composer-keys';
 import { useT } from '../../i18n';
 import type { ComposerAttachment } from '../../session/uploads';
 import { Icon } from '../icon';
+import { Button } from '../ui/button';
+import { Textarea, TextareaInput } from '../ui/textarea';
 import { AttachmentStrip } from './attachment-strip';
 import { AttachMenu, type AttachKind } from './composer-controls';
 
@@ -67,28 +68,30 @@ export function Composer({
     if (!running && !disabled && !sending && canSend) onSend();
   };
   const input = (
-    <TextArea
-      variant="secondary"
-      className="h-auto max-h-48 min-h-10 rounded-none border-0 bg-transparent p-0 ios:outline-transparent ios:focus:outline-transparent android:border-0 android:focus:border-transparent"
-      value={value}
-      onChangeText={onChange}
-      placeholder={t('chat.placeholder')}
-      editable={!disabled}
-      numberOfLines={1}
-      selection={selection}
-      onSelectionChange={(event: TextInputSelectionChangeEvent) => onSelectionChange(event.nativeEvent.selection)}
-      onKeyPress={Platform.OS === 'web' ? (event) => {
-        if (!webReturnSends(event)) return;
-        event.preventDefault();
-        submit();
-      } : undefined}
-    />
+    <Textarea className="h-auto max-h-48 min-h-10 rounded-none border-0 bg-transparent dark:bg-transparent data-[focus=true]:border-0 data-[disabled=true]:bg-transparent data-[disabled=true]:opacity-100">
+      <TextareaInput
+        className="p-0 text-base"
+        scrollEnabled
+        value={value}
+        onChangeText={onChange}
+        placeholder={t('chat.placeholder')}
+        editable={!disabled}
+        numberOfLines={1}
+        selection={selection}
+        onSelectionChange={(event: TextInputSelectionChangeEvent) => onSelectionChange(event.nativeEvent.selection)}
+        onKeyPress={Platform.OS === 'web' ? (event) => {
+          if (!webReturnSends(event)) return;
+          event.preventDefault();
+          submit();
+        } : undefined}
+      />
+    </Textarea>
   );
   return (
     <View className="gap-2 bg-background px-3 pb-3 pt-1">
       {suggestions}
       {/* The desktop's composer card: the prompt on top, the controls under it. */}
-      <View className="gap-3 rounded-3xl border border-border bg-surface p-2.5">
+      <View className="gap-3 rounded-3xl border border-border bg-card p-2.5">
         <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
         {skills}
         <View className="px-1.5 pt-1.5">
@@ -112,12 +115,12 @@ export function Composer({
           </View>
           <View className="shrink-0 flex-row items-center gap-2">
             {running ? (
-              <Button size="sm" isIconOnly variant="outline" className="rounded-full bg-surface" accessibilityLabel={t('chat.stop')} onPress={onStop}>
+              <Button size="icon" variant="outline" className="rounded-full" accessibilityLabel={t('chat.stop')} onPress={onStop}>
                 <Icon name="stop" size={16} className="text-foreground" />
               </Button>
             ) : null}
-            <Button size="sm" isIconOnly className="rounded-full" accessibilityLabel={t('chat.send')} isDisabled={running || disabled || sending || !canSend} onPress={onSend}>
-              <Icon name="arrow-up" size={20} className="text-accent-foreground" />
+            <Button size="icon" className="rounded-full" accessibilityLabel={t('chat.send')} isDisabled={running || disabled || sending || !canSend} onPress={onSend}>
+              <Icon name="arrow-up" size={20} className="text-primary-foreground" />
             </Button>
           </View>
         </View>

@@ -1,4 +1,3 @@
-import { Button, Chip, Typography } from 'heroui-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
@@ -6,6 +5,9 @@ import { terminals } from '../../session';
 import { useStore } from '../../session/store';
 import { terminalKey, type TerminalPhase, type TerminalState } from '../../session/terminals';
 import { Icon } from '../icon';
+import { Tag } from '../tag';
+import { Button, ButtonText } from '../ui/button';
+import { Text } from '../ui/text';
 import { withControl } from './format';
 import { TerminalView } from './terminal-view';
 
@@ -63,19 +65,19 @@ export function TerminalPane({ backendId, terminalId, cwd, workspaceId }: {
   return (
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-2 border-b border-border px-3">
-        <Chip size="sm" variant="soft" color={phase.color}>{t(phase.key)}</Chip>
-        <Typography.Paragraph type="body-xs" color="muted" numberOfLines={1} className="flex-1">{state.cwd || cwd}</Typography.Paragraph>
+        <Tag tone={phase.color}>{t(phase.key)}</Tag>
+        <Text size="xs" numberOfLines={1} className="flex-1 text-muted-foreground">{state.cwd || cwd}</Text>
         {ended ? (
-          <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('workbench.restartTerminal')} onPress={() => terminals.restart(backendId, terminalId)}>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.restartTerminal')} onPress={() => terminals.restart(backendId, terminalId)}>
             <Icon name="refresh" size={18} className="text-foreground" />
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('xterm.clear')} onPress={onClear}>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.clear')} onPress={onClear}>
           <Icon name="trash-bin-outline" size={18} className="text-foreground" />
         </Button>
       </View>
       {state.phase === 'exited' && state.exitCode !== null ? (
-        <Typography.Paragraph type="body-xs" color="muted" className="px-3 pt-2">{t('workbench.terminalExited', { code: state.exitCode })}</Typography.Paragraph>
+        <Text size="xs" className="px-3 pt-2 text-muted-foreground">{t('workbench.terminalExited', { code: state.exitCode })}</Text>
       ) : null}
       <View className="flex-1 bg-background">
         <TerminalView stream={stream} onInput={onInput} onResize={onResize} onClear={onClear} />
@@ -83,16 +85,16 @@ export function TerminalPane({ backendId, terminalId, cwd, workspaceId }: {
       <ScrollView horizontal keyboardShouldPersistTaps="always" className="max-h-12 border-t border-border" contentContainerClassName="items-center gap-1.5 px-2 py-1.5">
         <Button
           size="sm"
-          variant={ctrl ? 'primary' : 'secondary'}
+          variant={ctrl ? 'default' : 'secondary'}
           accessibilityLabel={t('workbench.keyCtrl')}
           accessibilityState={{ selected: ctrl }}
           onPress={() => setCtrl((value) => !value)}
         >
-          Ctrl
+          <ButtonText>Ctrl</ButtonText>
         </Button>
         {KEYS.map((key) => (
           <Button key={key.label} size="sm" variant="secondary" accessibilityLabel={t(key.a11y)} onPress={() => send(key.data)}>
-            {key.label}
+            <ButtonText>{key.label}</ButtonText>
           </Button>
         ))}
       </ScrollView>

@@ -1,7 +1,6 @@
 import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { Alert, Button, CloseButton, Spinner, Typography } from 'heroui-native';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -10,6 +9,10 @@ import { ChatComposer } from '../../../components/chat/chat-composer';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { LockedHistoryNotice } from '../../../components/history/locked-history-notice';
 import { Icon } from '../../../components/icon';
+import { Notice } from '../../../components/notice';
+import { Button } from '../../../components/ui/button';
+import { Spinner } from '../../../components/ui/spinner';
+import { Text } from '../../../components/ui/text';
 import { PermissionCard } from '../../../components/chat/permission-card';
 import { TimelineItem } from '../../../components/chat/timeline-item';
 import { useWideLayout } from '../../../components/layout/use-wide-layout';
@@ -107,16 +110,15 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
       <View className="flex-row items-center">
         {hasWorkbench ? (
           <Button
-            size="sm"
+            size="icon"
             variant="ghost"
-            isIconOnly
             accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')}
             onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))}
           >
             <Icon name="albums-outline" size={20} className="text-foreground" />
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
           <Icon name="ellipsis-horizontal" size={20} className="text-foreground" />
         </Button>
       </View>
@@ -135,7 +137,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
           {state.opening && !items.length ? (
             <View className="flex-1 items-center justify-center gap-3">
               <Spinner />
-              {link.phase !== 'open' ? <Typography.Paragraph color="muted">{t('conversations.notConnected')}</Typography.Paragraph> : null}
+              {link.phase !== 'open' ? <Text className="text-muted-foreground">{t('conversations.notConnected')}</Text> : null}
             </View>
           ) : (
             <FlatList
@@ -149,7 +151,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               )}
               ListEmptyComponent={(
                 <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
-                  <Typography.Paragraph color="muted">{t('chat.emptyHint')}</Typography.Paragraph>
+                  <Text className="text-muted-foreground">{t('chat.emptyHint')}</Text>
                 </View>
               )}
               keyboardShouldPersistTaps="handled"
@@ -157,19 +159,8 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
           )}
           <View className="gap-2 px-3">
             {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
-            {state.error ? (
-              <Alert status="danger">
-                <Alert.Indicator />
-                <Alert.Content><Alert.Description>{state.error}</Alert.Description></Alert.Content>
-                <CloseButton onPress={() => session.clearError()} />
-              </Alert>
-            ) : null}
-            {state.readOnly ? (
-              <Alert status="warning">
-                <Alert.Indicator />
-                <Alert.Content><Alert.Description>{t('history.readOnlyPlaceholder')}</Alert.Description></Alert.Content>
-              </Alert>
-            ) : null}
+            {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
+            {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
             {runtime?.pendingPermissions.map((permission) => (
               <PermissionCard
                 key={permission.id}

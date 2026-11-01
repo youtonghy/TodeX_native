@@ -1,6 +1,8 @@
-import { ListGroup, Separator, Spinner } from 'heroui-native';
 import { Fragment } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Divider } from '../ui/divider';
+import { Spinner } from '../ui/spinner';
+import { Text } from '../ui/text';
 
 export type SuggestionRow = { id: string; title: string; description: string; onPress: () => void };
 
@@ -18,28 +20,26 @@ export function ComposerSuggestions({ label, rows, empty, loading, hint }: {
   hint?: string;
 }) {
   return (
-    <ListGroup variant="secondary" className="max-h-56 overflow-hidden" accessibilityLabel={label}>
+    <View className="max-h-56 overflow-hidden rounded-xl border border-border bg-popover" accessibilityLabel={label}>
       {rows.length ? (
         <ScrollView keyboardShouldPersistTaps="always">
           {rows.map((row, index) => (
             <Fragment key={row.id}>
-              {index ? <Separator className="mx-4" /> : null}
-              <ListGroup.Item onPress={row.onPress} className="py-2">
-                <ListGroup.ItemContent>
-                  <ListGroup.ItemTitle numberOfLines={1}>{row.title}</ListGroup.ItemTitle>
-                  {row.description ? <ListGroup.ItemDescription numberOfLines={1}>{row.description}</ListGroup.ItemDescription> : null}
-                </ListGroup.ItemContent>
-              </ListGroup.Item>
+              {index ? <Divider className="ml-4" /> : null}
+              <Pressable onPress={row.onPress} accessibilityRole="button" className="gap-0.5 px-4 py-2 active:bg-accent web:hover:bg-accent">
+                <Text size="sm" numberOfLines={1} className="font-medium">{row.title}</Text>
+                {row.description ? <Text size="xs" numberOfLines={1} className="text-muted-foreground">{row.description}</Text> : null}
+              </Pressable>
             </Fragment>
           ))}
-          {hint ? <Text className="px-4 py-2 text-xs text-muted">{hint}</Text> : null}
+          {hint ? <Text size="xs" className="px-4 py-2 text-muted-foreground">{hint}</Text> : null}
         </ScrollView>
       ) : (
         <View className="flex-row items-center gap-2 px-4 py-3">
-          {loading ? <Spinner size="sm" /> : null}
-          <Text className="text-sm text-muted">{empty}</Text>
+          {loading ? <Spinner size="small" /> : null}
+          <Text size="sm" className="text-muted-foreground">{empty}</Text>
         </View>
       )}
-    </ListGroup>
+    </View>
   );
 }

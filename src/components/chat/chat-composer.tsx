@@ -1,8 +1,7 @@
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
-import { Chip, useThemeColor, useToast } from 'heroui-native';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { historyKeys, modelCatalog } from '../../session';
@@ -16,6 +15,9 @@ import { useStore } from '../../session/store';
 import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type AttachmentSource } from '../../session/uploads';
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon } from '../icon';
+import { useNotify } from '../notify';
+import { Text } from '../ui/text';
+import { useThemeColors } from '../use-theme-colors';
 import { Composer } from './composer';
 import { ProviderIcon } from '../conversations/sidebar-icons';
 import { ComposerControl, OptionMenu, type AttachKind } from './composer-controls';
@@ -51,8 +53,8 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   disabled: boolean;
 }) {
   const t = useT();
-  const { toast } = useToast();
-  const mutedColor = useThemeColor('muted');
+  const notify = useNotify();
+  const [mutedColor] = useThemeColors(['muted-foreground']);
   const state = useStore(session.state);
   const link = useLinkStatus(backendId);
   const [text, setText] = useState('');
@@ -73,7 +75,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   /** `@chat:` attaches the picked conversation as a Markdown file (the desktop's `attachConversationMention`). */
   const attachConversation = (item: ConversationItem) => {
     if (items.length >= MAX_COMPOSER_ATTACHMENTS) {
-      toast.show({ variant: 'warning', label: t('chat.maxAttachments', { max: MAX_COMPOSER_ATTACHMENTS }) });
+      notify({ status: 'warning', title: t('chat.maxAttachments', { max: MAX_COMPOSER_ATTACHMENTS }) });
       return;
     }
     void (async () => {
@@ -83,7 +85,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         const markdown = await exportConversationMarkdown(api, await historyKeys.decryptor(backendId), item);
         addSources([textSource(conversationFileName(item.title || t('chat.newConversation')), markdown)]);
       } catch (error) {
-        toast.show({ variant: 'danger', label: t('chat.chatMentionFailed'), description: error instanceof Error ? error.message : String(error) });
+        notify({ status: 'danger', title: t('chat.chatMentionFailed'), description: error instanceof Error ? error.message : String(error) });
       }
     })();
   };
@@ -125,7 +127,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     for (const source of sources) {
       const refused = attachments.add(source);
       if (refused) {
-        toast.show({ variant: 'warning', label: refused });
+        notify({ status: 'warning', title: refused });
         return;
       }
     }
@@ -133,7 +135,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
 
   const addClipboard = (clipboard: ClipboardContent) => {
     if (clipboard.kind === 'image') addSources([clipboard.source]);
-    else if (clipboard.kind === 'empty') toast.show(t('chat.clipboardEmpty'));
+    else if (clipboard.kind === 'empty') notify(t('chat.clipboardEmpty'));
     else if (pastedTextDisposition(clipboard.text) === 'file') addSources([textSource(`${t('chat.pastedTextName')}.md`, clipboard.text)]);
     else setText((current) => current + clipboard.text);
   };
@@ -142,7 +144,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     try {
       await read();
     } catch (error) {
-      toast.show({ variant: 'danger', label: t('chat.attachmentReadFailed'), description: error instanceof Error ? error.message : String(error) });
+      notify({ status: 'danger', title: t('chat.attachmentReadFailed'), description: error instanceof Error ? error.message : String(error) });
     }
   };
 
@@ -166,7 +168,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const send = async () => {
     const blocked = attachments.blocker() ?? (modes.length && !runModes.permissionMode ? t('sess.permissionSelectRequired') : null);
     if (blocked) {
-      toast.show({ variant: 'warning', label: blocked });
+      notify({ status: 'warning', title: blocked });
       return;
     }
     const message = text;
@@ -219,17 +221,17 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         skills={skills.length ? (
           <View className="flex-row flex-wrap gap-1.5 px-1">
             {skills.map((skill) => (
-              <Chip
+              <Pressable
                 key={skill.resourceId || `${skill.name}:${skill.path}`}
-                size="sm"
-                variant="secondary"
+                accessibilityRole="button"
                 accessibilityLabel={t('chat.removeAttachment', { name: skill.name })}
                 onPress={() => setSkills((current) => current.filter((item) => item !== skill))}
+                className="flex-row items-center gap-1 rounded-md bg-secondary px-2 py-1 active:opacity-70"
               >
-                <Icon name="sparkles-outline" size={12} className="text-muted" />
-                <Chip.Label>{skill.name}</Chip.Label>
-                <Icon name="close" size={12} className="text-muted" />
-              </Chip>
+                <Icon name="sparkles-outline" size={12} className="text-muted-foreground" />
+                <Text size="xs" className="font-medium text-secondary-foreground">{skill.name}</Text>
+                <Icon name="close" size={12} className="text-muted-foreground" />
+              </Pressable>
             ))}
           </View>
         ) : null}
@@ -250,12 +252,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 onPress={() => setPickingModel(true)}
               >
                 {/* The desktop's CPU mark takes the effort's colour. */}
-                <Icon name="hardware-chip-outline" size={18} className={effort ? effortColors(effort).text : 'text-muted'} />
+                <Icon name="hardware-chip-outline" size={18} className={effort ? effortColors(effort).text : 'text-muted-foreground'} />
               </ComposerControl>
             ) : null}
             {modes.length ? (
               <OptionMenu
-                icon={<Icon name="shield-outline" size={18} className="text-muted" />}
+                icon={<Icon name="shield-outline" size={18} className="text-muted-foreground" />}
                 title={t('chat.selectPermission')}
                 label={runModes.permissionMode ? t(PERMISSION_LABELS[runModes.permissionMode]) : t('chat.permissionUnavailable')}
                 options={modes.map((mode) => ({ id: mode, label: t(PERMISSION_LABELS[mode]) }))}
@@ -266,7 +268,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
             ) : null}
             {config?.supportsPlan ? (
               <OptionMenu
-                icon={<Icon name="list-outline" size={18} className="text-muted" />}
+                icon={<Icon name="list-outline" size={18} className="text-muted-foreground" />}
                 title={t('chat.selectWorkMode')}
                 label={t(WORK_MODE_LABELS[runModes.workMode])}
                 options={(['implement', 'plan'] as const).map((mode) => ({ id: mode, label: t(WORK_MODE_LABELS[mode]) }))}

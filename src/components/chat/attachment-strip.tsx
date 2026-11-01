@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { CloseButton, Spinner, Typography } from 'heroui-native';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useT } from '../../i18n';
 import type { ComposerAttachment } from '../../session/uploads';
 import { Icon } from '../icon';
+import { Spinner } from '../ui/spinner';
+import { Text } from '../ui/text';
 
 /** One attachment: a thumbnail or file name, its upload state, and a remove button. A failed one retries on tap. */
 function AttachmentTile({ item, onRetry, onRemove }: { item: ComposerAttachment; onRetry: () => void; onRemove: () => void }) {
@@ -20,28 +21,31 @@ function AttachmentTile({ item, onRetry, onRemove }: { item: ComposerAttachment;
         accessibilityHint={failed ? item.error : undefined}
         disabled={!failed}
         onPress={onRetry}
-        className={`h-14 flex-row items-center gap-2 overflow-hidden rounded-xl border bg-surface ${failed ? 'border-danger' : 'border-border'} ${item.previewUri ? 'w-14' : 'max-w-48 px-3'}`}
+        className={`h-14 flex-row items-center gap-2 overflow-hidden rounded-xl border bg-card ${failed ? 'border-destructive' : 'border-border'} ${item.previewUri ? 'w-14' : 'max-w-48 px-3'}`}
       >
         {item.previewUri ? (
           <Image source={{ uri: item.previewUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
           <>
-            <Icon name="document-text-outline" size={20} className="text-muted" />
-            <Typography.Paragraph type="body-sm" numberOfLines={2} className="shrink">{item.name}</Typography.Paragraph>
+            <Icon name="document-text-outline" size={20} className="text-muted-foreground" />
+            <Text size="sm" numberOfLines={2} className="shrink">{item.name}</Text>
           </>
         )}
         {item.state !== 'uploaded' ? (
           <View className={`items-center justify-center bg-background/60 ${item.previewUri ? 'absolute inset-0' : ''}`}>
-            {failed ? <Icon name="refresh" size={18} className="text-danger" /> : <Spinner size="sm" />}
+            {failed ? <Icon name="refresh" size={18} className="text-destructive" /> : <Spinner size="small" />}
           </View>
         ) : null}
       </Pressable>
-      <CloseButton
-        iconProps={{ size: 12 }}
-        className="absolute right-0 top-0 size-5 rounded-full bg-default"
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel={t('chat.removeAttachment', { name: item.name })}
         onPress={onRemove}
-      />
+        hitSlop={6}
+        className="absolute right-0 top-0 size-5 items-center justify-center rounded-full border border-border bg-secondary active:opacity-70"
+      >
+        <Icon name="close" size={12} className="text-secondary-foreground" />
+      </Pressable>
     </View>
   );
 }

@@ -1,6 +1,6 @@
-import { Spinner } from 'heroui-native';
 import { Suspense, lazy } from 'react';
 import { TurboModuleRegistry, View } from 'react-native';
+import { Spinner } from '../ui/spinner';
 import type { TerminalViewProps } from './terminal-bridge';
 import { TerminalTextView } from './terminal-text-view';
 
