@@ -94,10 +94,13 @@ type IInputFieldProps = React.ComponentProps<typeof UIInput.Input> &
 const InputField = React.forwardRef<
   React.ComponentRef<typeof UIInput.Input>,
   IInputFieldProps
->(function InputField({ className, ...props }, ref) {
+>(function InputField({ className, accessibilityLabel, ...props }, ref) {
   return (
     <UIInput.Input
       ref={ref}
+      // TodeX: the creator labels every field "Input Field" through aria-label,
+      // which wins over accessibilityLabel; name the field instead.
+      aria-label={props['aria-label'] ?? accessibilityLabel ?? props.placeholder}
       // TodeX: Uniwind colours placeholders through this prop, not a `placeholder:` class.
       placeholderTextColorClassName="accent-muted-foreground"
       maxFontSizeMultiplier={2}

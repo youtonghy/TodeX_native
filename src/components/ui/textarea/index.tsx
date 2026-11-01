@@ -69,12 +69,15 @@ type ITextareaInputProps = React.ComponentProps<typeof UITextarea.Input> &
 const TextareaInput = React.forwardRef<
   React.ComponentRef<typeof UITextarea.Input>,
   ITextareaInputProps
->(function TextareaInput({ className, ...props }, ref) {
+>(function TextareaInput({ className, accessibilityLabel, ...props }, ref) {
   const { size: parentSize } = useStyleContext(SCOPE);
 
   return (
     <UITextarea.Input
       ref={ref}
+      // TodeX: the creator labels every field "Input Field" through aria-label,
+      // which wins over accessibilityLabel; name the field instead.
+      aria-label={props['aria-label'] ?? accessibilityLabel ?? props.placeholder}
       // TodeX: Uniwind colours placeholders through this prop, not a `placeholder:` class.
       placeholderTextColorClassName="accent-muted-foreground"
       maxFontSizeMultiplier={2}

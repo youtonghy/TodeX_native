@@ -54,14 +54,24 @@ function BottomSheet({ isOpen, onOpenChange, className, children, enableDynamicS
   const insets = useSafeAreaInsets();
   const [background, border, handle] = useCSSVariable(['--color-background', '--color-border', '--color-muted-foreground']);
 
+  // Whether the modal is presented: dismissing one that never was leaves
+  // gorhom's modal unable to present afterwards.
+  const presented = useRef(false);
   useEffect(() => {
-    if (isOpen) sheet.current?.present();
-    else sheet.current?.dismiss();
+    if (isOpen && !presented.current) {
+      presented.current = true;
+      sheet.current?.present();
+    } else if (!isOpen && presented.current) {
+      sheet.current?.dismiss();
+    }
   }, [isOpen]);
 
   // Called once the sheet is gone, whether it was dragged down, the backdrop
   // pressed, or `isOpen` turned false.
-  const onDismiss = useCallback(() => onOpenChange(false), [onOpenChange]);
+  const onDismiss = useCallback(() => {
+    presented.current = false;
+    onOpenChange(false);
+  }, [onOpenChange]);
 
   return (
     <BottomSheetModal
