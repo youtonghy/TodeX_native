@@ -1,8 +1,10 @@
+import type { AppStateStatus } from 'react-native';
 import type { SecureRequest, SecureTransport } from '@todex/protocol/secureTransport';
 import { V2ApiClient, type ConversationManifest } from '@todex/protocol/v2';
 import type { KeyValueStore } from '../platform/storage';
 import { ConversationList, NONE_WORKSPACE_ID, conversationBadge, workspaceConversations } from './conversations';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
+import type { AppStateSource } from './links';
 import { createStore } from './store';
 
 const manifest = (id: string, extra: Partial<ConversationManifest> = {}): ConversationManifest => ({
@@ -15,7 +17,7 @@ function setup(conversations: ConversationManifest[]) {
   const transport: SecureTransport = {
     mode: 'v2',
     fetch: async (request: SecureRequest) => {
-      if (request.path === '/v2/workspaces') return json({ workspaces: [{ id: 'ws_app', name: 'App', path: '/w/app', sessionId: '', tenantId: 'local', model: '', approvalPolicy: '', sandboxMode: '', createdAt: 0, updatedAt: 0 }] });
+      if (request.path === '/v2/workspaces') return json({ workspaces: [{ id: 'ws_app', name: 'App', path: '/w/app', sessionId: '', tenantId: 'local', model: '', approvalPolicy: '', sandboxMode: '', createdAt: 1, updatedAt: 1 }] });
       if (request.path === '/v2/conversations') return json({ conversations });
       return { status: 404, headers: {}, body: new Uint8Array() };
     },
@@ -30,15 +32,35 @@ function setup(conversations: ConversationManifest[]) {
   };
   let events: LinkEvents = {};
   const decryptor = { decryptTitle: jest.fn(async (id: string) => (id === 'locked' ? null : `secret ${id}`)) };
-  const kv: KeyValueStore = { getJson: async () => null, setJson: async () => undefined, remove: async () => undefined };
+  const kv: KeyValueStore = { getJson: async () => null, setJson: jest.fn(async () => undefined), remove: async () => undefined };
+  // Frames run only when the test says so.
+  const frames: (() => void)[] = [];
+  const schedule = (task: () => void) => {
+    frames.push(task);
+    return () => { frames.splice(frames.indexOf(task), 1); };
+  };
+  let onAppState: (state: AppStateStatus) => void = () => undefined;
+  const appState: AppStateSource = { currentState: 'active', addEventListener: (_type, listener) => { onAppState = listener; return { remove: () => undefined }; } };
   const list = new ConversationList(
     { link: () => link, listen: (listener) => { events = listener; return () => undefined; } },
     { decryptor: async () => decryptor, onUnlocked: () => () => undefined },
     kv,
+    schedule,
   );
-  list.attach();
-  return { list, decryptor, event: (payload: unknown) => events.onMessage?.(link, { type: 'conversation.event', payload: payload as Record<string, unknown> }, {}) };
+  const stop = list.attach(appState);
+  let notifications = 0;
+  list.byBackend.subscribe(() => { notifications += 1; });
+  return {
+    list, decryptor, kv, stop,
+    frame: () => { for (const task of frames.splice(0)) task(); },
+    notifications: () => notifications,
+    appState: (state: AppStateStatus) => onAppState(state),
+    event: (payload: unknown) => events.onMessage?.(link, { type: 'conversation.event', payload: payload as Record<string, unknown> }, {}),
+  };
 }
+
+const liveEvent = (conversationId: string, sequence: number, type: string) =>
+  ({ conversationId, sequence, type, time: '2026-10-04T00:00:00Z', eventId: `e${sequence}`, schemaVersion: 1, payload: {} });
 
 test('groups conversations by workspace, hides archived and child ones, decrypts titles', async () => {
   const { list } = setup([
@@ -71,6 +93,7 @@ test('pins come first; live events move the status; read positions drive the unr
   expect(workspaceConversations(list.data('b1'), 'ws_app', pins).map((item) => item.id)).toEqual(['b', 'a', 'p']);
 
   event({ conversationId: 'a', sequence: 5, type: 'turn.started', time: '2026-10-04T00:00:00Z', eventId: 'e', schemaVersion: 1, payload: {} });
+  list.flush();
   const a = list.find('b1', 'a');
   expect(a?.status).toBe('running');
   expect(a?.lastSequence).toBe(5);
@@ -78,10 +101,99 @@ test('pins come first; live events move the status; read positions drive the unr
 
   list.markSeen('b1', 'b', 4);
   event({ conversationId: 'b', sequence: 6, type: 'turn.completed', time: '2026-10-04T00:01:00Z', eventId: 'e2', schemaVersion: 1, payload: {} });
+  list.flush();
   const b = list.find('b1', 'b');
   expect(b && conversationBadge(b, list.seen.get())).toBe('unread');
   list.markSeen('b1', 'p', 9);
+  list.flush();
   expect(list.seen.get()['b1:p']).toBeUndefined();
+});
+
+test('a burst of live events changes the list once per frame, in arrival order', async () => {
+  const { list, event, frame, notifications } = setup([manifest('a'), manifest('b'), manifest('c')]);
+  await list.refresh('b1');
+  const before = list.data('b1');
+  const count = notifications();
+  event(liveEvent('a', 5, 'turn.started'));
+  for (let sequence = 6; sequence < 106; sequence += 1) event(liveEvent('a', sequence, 'message.delta'));
+  event(liveEvent('b', 5, 'turn.started'));
+  event(liveEvent('b', 6, 'permission.requested'));
+  event(liveEvent('c', 5, 'turn.started'));
+  event(liveEvent('c', 6, 'turn.failed'));
+  event(liveEvent('missing', 5, 'turn.started'));
+  expect(notifications()).toBe(count);
+  frame();
+  expect(notifications()).toBe(count + 1);
+  expect(list.find('b1', 'a')).toMatchObject({ status: 'running', lastSequence: 105 });
+  expect(list.find('b1', 'b')?.status).toBe('waiting_permission');
+  expect(list.find('b1', 'c')?.status).toBe('failed');
+  expect(list.data('b1').workspaces).toBe(before.workspaces);
+
+  // An event that changes nothing (already applied) leaves the list alone.
+  event(liveEvent('a', 50, 'message.delta'));
+  frame();
+  expect(notifications()).toBe(count + 1);
+});
+
+test('a refresh keeps unchanged entries and the list itself when nothing changed', async () => {
+  const conversations = [manifest('a'), manifest('b'), manifest('enc', { title: undefined, titleEnc: { kid: 'k', ct: 'one' } })];
+  const { list, notifications } = setup(conversations);
+  await list.refresh('b1');
+  const first = list.data('b1');
+  const count = notifications();
+
+  await list.refresh('b1');
+  expect(notifications()).toBe(count);
+  expect(list.data('b1')).toBe(first);
+
+  conversations[0] = manifest('a', { archivedAt: '2026-10-05T00:00:00Z' });
+  conversations[2] = manifest('enc', { title: undefined, titleEnc: { kid: 'k', ct: 'two' } });
+  await list.refresh('b1');
+  const next = list.data('b1');
+  expect(next.conversations).not.toBe(first.conversations);
+  expect(next.workspaces).toBe(first.workspaces);
+  expect(list.find('b1', 'a')?.manifest.archivedAt).toBe('2026-10-05T00:00:00Z');
+  expect(list.find('b1', 'b')).toBe(first.conversations[1]);
+  expect(list.find('b1', 'enc')?.title).toBe('secret enc');
+  expect(list.find('b1', 'enc')?.manifest.titleEnc?.ct).toBe('two');
+});
+
+test('decrypted titles arrive together instead of one list update each', async () => {
+  const many = Array.from({ length: 40 }, (_, index) => manifest(`t${index}`, { title: undefined, titleEnc: { kid: 'k', ct: `c${index}` } }));
+  const { list, notifications } = setup(many);
+  await list.refresh('b1');
+  expect(list.find('b1', 't39')?.title).toBe('secret t39');
+  // Progress on, the list, the titles: never one update per title.
+  expect(notifications()).toBeLessThanOrEqual(3);
+});
+
+test('read positions are written at most once a second, and at once when the app leaves the foreground', async () => {
+  jest.useFakeTimers();
+  try {
+    const { list, kv, frame, appState, stop } = setup([manifest('a', { lastSequence: 300 }), manifest('b', { lastSequence: 300 })]);
+    await list.refresh('b1');
+    for (let sequence = 1; sequence <= 100; sequence += 1) {
+      list.markSeen('b1', 'a', sequence);
+      frame();
+    }
+    expect(list.seen.get()['b1:a']).toBe(100);
+    expect(kv.setJson).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1_000);
+    expect(kv.setJson).toHaveBeenCalledTimes(1);
+    expect(kv.setJson).toHaveBeenLastCalledWith('conversations.seen.v1', { 'b1:a': 100 });
+
+    // Not yet applied, not yet written: leaving the foreground does both.
+    list.markSeen('b1', 'b', 7);
+    appState('background');
+    expect(kv.setJson).toHaveBeenCalledTimes(2);
+    expect(kv.setJson).toHaveBeenLastCalledWith('conversations.seen.v1', { 'b1:a': 100, 'b1:b': 7 });
+
+    list.markSeen('b1', 'a', 120);
+    stop();
+    expect(kv.setJson).toHaveBeenLastCalledWith('conversations.seen.v1', { 'b1:a': 120, 'b1:b': 7 });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('a title renamed elsewhere (new ciphertext) is decrypted again', async () => {

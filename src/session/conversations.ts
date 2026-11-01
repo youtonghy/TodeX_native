@@ -1,9 +1,12 @@
+import { AppState } from 'react-native';
+import { scheduleAnimationFrame, type FrameScheduler } from '@todex/protocol/frameBatch';
 import { normalizeConversationEvent, type ConversationManifest } from '@todex/protocol/v2';
 import { parseWorkspaceSyncResponse, type WorkspaceRecord } from '@todex/protocol/todex';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
 import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
 import type { HistoryLinks, UnlockListener } from './historyKeys';
 import type { LinkHandle } from './link';
+import type { AppStateSource } from './links';
 import { createStore, type Store } from './store';
 
 /** The built-in workspace for conversations started without one (one per backend, as on the desktop). */
@@ -53,6 +56,8 @@ const REFRESH_INTERVAL_MS = 15_000;
 const TITLE_CONCURRENCY = 4;
 const PINS_KEY = 'conversations.pins.v1';
 const SEEN_KEY = 'conversations.seen.v1';
+/** Read positions move with every event of the open conversation; they are written at most this often. */
+const SEEN_SAVE_DELAY_MS = 1_000;
 
 const statusOf = (value: string): ConversationStatus =>
   value === 'running' || value === 'waiting_permission' || value === 'interrupted' || value === 'failed' ? value : 'idle';
@@ -75,12 +80,18 @@ function statusAfterEvent(type: string, current: ConversationStatus): Conversati
 
 export const conversationKey = (backendId: string, conversationId: string) => `${backendId}:${conversationId}`;
 
-/** The list's status dot: working beats an issue beats unread. */
-export function conversationBadge(item: ConversationItem, seen: Record<string, number>): 'working' | 'issue' | 'unread' | null {
+export type ConversationBadge = 'working' | 'issue' | 'unread' | null;
+
+/** The list's status dot, given the conversation's read position: working beats an issue beats unread. */
+export function badgeAt(item: ConversationItem, seenSequence: number | undefined): ConversationBadge {
   if (item.status === 'running' || item.status === 'waiting_permission') return 'working';
   if (item.status === 'failed' || item.status === 'interrupted') return 'issue';
-  const seenSequence = seen[conversationKey(item.backendId, item.id)];
   return seenSequence !== undefined && item.lastSequence > seenSequence ? 'unread' : null;
+}
+
+/** The list's status dot: working beats an issue beats unread. */
+export function conversationBadge(item: ConversationItem, seen: Record<string, number>): ConversationBadge {
+  return badgeAt(item, seen[conversationKey(item.backendId, item.id)]);
 }
 
 /** Workspaces of one backend in list order: "None" first, then the desktop's sidebar order (`sortOrder`, creation, id). */
@@ -89,13 +100,65 @@ export function orderedWorkspaces(data: BackendConversations): WorkspaceItem[] {
     || a.sortOrder - b.sortOrder || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
 }
 
+/** Archived and child conversations stay out of the list. */
+export const listedConversation = (item: ConversationItem) => !item.manifest.archivedAt && !item.manifest.parentConversationId;
+
+/** Sorts listed conversations in place: pinned first, then most recent. */
+export function sortConversations(items: ConversationItem[], pins: ReadonlySet<string>): ConversationItem[] {
+  const pinned = new Set(pins.size ? items.filter((item) => pins.has(conversationKey(item.backendId, item.id))) : []);
+  return items.sort((a, b) => Number(pinned.has(b)) - Number(pinned.has(a)) || (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+}
+
 /** A workspace's visible conversations: no archived or child ones; pinned first, then most recent. */
 export function workspaceConversations(data: BackendConversations, workspaceId: string, pins: ReadonlySet<string>): ConversationItem[] {
-  return data.conversations
-    .filter((item) => item.workspaceId === workspaceId && !item.manifest.archivedAt && !item.manifest.parentConversationId)
-    .sort((a, b) => Number(pins.has(conversationKey(b.backendId, b.id))) - Number(pins.has(conversationKey(a.backendId, a.id)))
-      || (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+  return sortConversations(data.conversations.filter((item) => item.workspaceId === workspaceId && listedConversation(item)), pins);
 }
+
+const jsonCache = new WeakMap<object, string>();
+
+/** Two parsed server objects with the same content (each serialized once). */
+function sameJson(left: object | null, right: object | null): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  const text = (value: object) => {
+    let json = jsonCache.get(value);
+    if (json === undefined) {
+      json = JSON.stringify(value);
+      jsonCache.set(value, json);
+    }
+    return json;
+  };
+  return text(left) === text(right);
+}
+
+function sameConversation(a: ConversationItem, b: ConversationItem): boolean {
+  return a.workspaceId === b.workspaceId && a.title === b.title && a.provider === b.provider && a.status === b.status
+    && a.lastSequence === b.lastSequence && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt
+    && a.legacyPlaintext === b.legacyPlaintext && a.ephemeral === b.ephemeral && sameJson(a.manifest, b.manifest);
+}
+
+function sameWorkspace(a: WorkspaceItem, b: WorkspaceItem): boolean {
+  return a.name === b.name && a.path === b.path && a.sortOrder === b.sortOrder && a.createdAt === b.createdAt && sameJson(a.record, b.record);
+}
+
+/**
+ * `next` with every entry equal to its previous version (same id) replaced by
+ * that version, or `previous` itself when nothing changed: a refresh that
+ * brings nothing new leaves the list, and every row reading it, untouched.
+ */
+function shareEntries<T extends { id: string }>(previous: T[], next: T[], same: (a: T, b: T) => boolean): T[] {
+  const byId = new Map(previous.map((entry) => [entry.id, entry]));
+  let changed = next.length !== previous.length;
+  const shared = next.map((entry, index) => {
+    const old = byId.get(entry.id);
+    const kept = old && same(old, entry) ? old : entry;
+    if (kept !== previous[index]) changed = true;
+    return kept;
+  });
+  return changed ? shared : previous;
+}
+
+type ItemChange = (item: ConversationItem) => ConversationItem;
 
 /**
  * Workspaces and conversation manifests per backend, refreshed when a link
@@ -103,6 +166,13 @@ export function workspaceConversations(data: BackendConversations, workspaceId: 
  * history keys. Live conversation events move a conversation's status at
  * once. Pins and read positions are per device and never kept for private
  * conversations.
+ *
+ * Live events, decrypted titles and read positions arrive in bursts (every
+ * streamed delta, every title of a fresh list), so they are applied together
+ * once per frame, as the desktop's `frameBatch` coalesces realtime events; a
+ * refresh keeps every unchanged entry, so rows that read one do not render
+ * again. Read positions are written to storage at most once a second, and at
+ * once when the app leaves the foreground.
  */
 export class ConversationList {
   readonly byBackend: Store<Record<string, BackendConversations>> = createStore<Record<string, BackendConversations>>({});
@@ -112,6 +182,12 @@ export class ConversationList {
   private readonly titles = new Map<string, { ct: string; title: string | null }>();
   private readonly timers = new Map<string, ReturnType<typeof setInterval>>();
   private readonly inflight = new Map<string, Promise<void>>();
+  /** Changes waiting for the next frame, per backend and conversation, composed in arrival order. */
+  private pending = new Map<string, Map<string, ItemChange>>();
+  /** Read positions waiting for the next frame. */
+  private pendingSeen: Record<string, number> | null = null;
+  private cancelFrame: (() => void) | null = null;
+  private seenSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly links: HistoryLinks,
@@ -120,9 +196,10 @@ export class ConversationList {
       onUnlocked: (listener: UnlockListener) => () => void;
     },
     private readonly kv: KeyValueStore = keyValueStore,
+    private readonly schedule: FrameScheduler = scheduleAnimationFrame,
   ) {}
 
-  attach(): () => void {
+  attach(appState: AppStateSource = AppState): () => void {
     void this.kv.getJson(PINS_KEY).then((value) => {
       if (Array.isArray(value)) this.pins.set(value.filter((key): key is string => typeof key === 'string'));
     });
@@ -147,11 +224,52 @@ export class ConversationList {
       for (const [key, entry] of [...this.titles]) if (key.startsWith(`${backendId}:`) && entry.title === null) this.titles.delete(key);
       void this.refresh(backendId);
     });
+    // The app may be killed once it leaves the foreground: keep the latest read positions.
+    const appStateSubscription = appState.addEventListener('change', (state) => {
+      if (state !== 'active') this.persist();
+    });
     return () => {
       stopLinks();
       stopUnlock();
+      appStateSubscription.remove();
       for (const id of [...this.timers.keys()]) this.stopTimer(id);
+      this.persist();
     };
+  }
+
+  /** Applies the changes waiting for the next frame now: one list update and one read-position update at most. */
+  flush(): void {
+    this.cancelFrame?.();
+    this.cancelFrame = null;
+    const pending = this.pending;
+    if (pending.size) {
+      this.pending = new Map();
+      this.byBackend.set((state) => {
+        let next = state;
+        for (const [backendId, changes] of pending) {
+          const data = state[backendId];
+          if (!data) continue;
+          let changed = false;
+          const conversations = data.conversations.map((entry) => {
+            const updated = changes.get(entry.id)?.(entry) ?? entry;
+            if (updated !== entry) changed = true;
+            return updated;
+          });
+          if (changed) next = { ...next, [backendId]: { ...data, conversations } };
+        }
+        return next;
+      });
+    }
+    const seen = this.pendingSeen;
+    if (seen) {
+      this.pendingSeen = null;
+      const before = this.seen.get();
+      this.seen.set((current) => {
+        const moved = Object.entries(seen).filter(([key, sequence]) => (current[key] ?? -1) < sequence);
+        return moved.length ? { ...current, ...Object.fromEntries(moved) } : current;
+      });
+      if (this.seen.get() !== before) this.saveSeenSoon();
+    }
   }
 
   data(backendId: string): BackendConversations {
@@ -173,7 +291,7 @@ export class ConversationList {
 
   /** Replaces one conversation after a change the backend answered with its manifest. */
   upsert(backendId: string, manifest: ConversationManifest): void {
-    const item = this.toItem(backendId, manifest, this.data(backendId).workspaces);
+    const item = this.toItem(backendId, manifest, new Set(this.data(backendId).workspaces.map((workspace) => workspace.id)));
     this.patch(backendId, (data) => ({
       ...data,
       conversations: data.conversations.some((entry) => entry.id === item.id)
@@ -190,7 +308,7 @@ export class ConversationList {
     if (this.pins.get().includes(key)) this.togglePin(backendId, conversationId);
     const { [key]: _removed, ...seen } = this.seen.get();
     this.seen.set(seen);
-    void this.kv.setJson(SEEN_KEY, seen);
+    this.saveSeen();
   }
 
   /** Remembers a title the user just set (the backend stores it encrypted). */
@@ -212,22 +330,22 @@ export class ConversationList {
     void this.kv.setJson(PINS_KEY, next);
   }
 
-  /** The conversation was read up to its latest event. */
+  /** The conversation was read up to its latest event (applied with the next frame). */
   markSeen(backendId: string, conversationId: string, sequence: number): void {
     const item = this.find(backendId, conversationId);
     if (!item || item.ephemeral) return;
     const key = conversationKey(backendId, conversationId);
-    if ((this.seen.get()[key] ?? -1) >= sequence) return;
-    const next = { ...this.seen.get(), [key]: sequence };
-    this.seen.set(next);
-    void this.kv.setJson(SEEN_KEY, next);
+    if ((this.pendingSeen?.[key] ?? this.seen.get()[key] ?? -1) >= sequence) return;
+    this.pendingSeen = { ...this.pendingSeen, [key]: sequence };
+    this.scheduleFrame();
   }
 
   private async load(backendId: string): Promise<void> {
     const link = this.links.link(backendId);
     const api = link?.api();
     if (!link || !api || link.status.get().phase !== 'open') return;
-    this.patch(backendId, (data) => ({ ...data, loading: true }));
+    // Only the first load shows progress; later ones change nothing until their answer differs.
+    if (!this.data(backendId).loadedAt) this.patch(backendId, (data) => (data.loading ? data : { ...data, loading: true }));
     try {
       const [workspaceResponse, { conversations }] = await Promise.all([
         link.fetch({ method: 'GET', path: '/v2/workspaces', headers: { accept: 'application/json' } }),
@@ -236,12 +354,22 @@ export class ConversationList {
       const records = workspaceResponse.status >= 200 && workspaceResponse.status < 300
         ? parseWorkspaceSyncResponse(JSON.parse(new TextDecoder().decode(workspaceResponse.body)) as unknown)
         : [];
-      const workspaces = [{ backendId, id: NONE_WORKSPACE_ID, name: '', path: '', sortOrder: -1, createdAt: 0, record: null }, ...records.map((record) => this.toWorkspace(backendId, record))];
-      const items = conversations.map((manifest) => this.toItem(backendId, manifest, workspaces));
-      this.patch(backendId, () => ({ workspaces, conversations: items, loading: false, error: '', loadedAt: Date.now() }));
+      // Live events that arrived first apply first, so the answer replaces them as before.
+      this.flush();
+      const previous = this.data(backendId);
+      const workspaces = shareEntries(previous.workspaces, [
+        { backendId, id: NONE_WORKSPACE_ID, name: '', path: '', sortOrder: -1, createdAt: 0, record: null },
+        ...records.map((record) => this.toWorkspace(backendId, record)),
+      ], sameWorkspace);
+      const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
+      const items = shareEntries(previous.conversations, conversations.map((manifest) => this.toItem(backendId, manifest, workspaceIds)), sameConversation);
+      const unchanged = previous.loadedAt > 0 && !previous.loading && !previous.error
+        && workspaces === previous.workspaces && items === previous.conversations;
+      if (!unchanged) this.patch(backendId, () => ({ workspaces, conversations: items, loading: false, error: '', loadedAt: Date.now() }));
       await this.decryptTitles(backendId, items);
     } catch (error) {
-      this.patch(backendId, (data) => ({ ...data, loading: false, error: error instanceof Error ? error.message : String(error) }));
+      const message = error instanceof Error ? error.message : String(error);
+      this.patch(backendId, (data) => (data.loading || data.error !== message ? { ...data, loading: false, error: message } : data));
     }
   }
 
@@ -249,8 +377,8 @@ export class ConversationList {
     return { backendId, id: record.id, name: record.name, path: record.path, sortOrder: record.sortOrder ?? 0, createdAt: record.createdAt, record };
   }
 
-  private toItem(backendId: string, manifest: ConversationManifest, workspaces: WorkspaceItem[]): ConversationItem {
-    const workspaceId = !manifest.scratchWorkspace && manifest.workspaceId && workspaces.some((workspace) => workspace.id === manifest.workspaceId)
+  private toItem(backendId: string, manifest: ConversationManifest, workspaceIds: ReadonlySet<string>): ConversationItem {
+    const workspaceId = !manifest.scratchWorkspace && manifest.workspaceId && workspaceIds.has(manifest.workspaceId)
       ? manifest.workspaceId
       : NONE_WORKSPACE_ID;
     const cached = this.titles.get(conversationKey(backendId, manifest.id));
@@ -287,31 +415,63 @@ export class ConversationList {
         }
         const key = conversationKey(backendId, item.id);
         if (title !== null) this.titles.set(key, { ct: item.manifest.titleEnc?.ct ?? '', title });
-        const id = item.id;
-        this.patch(backendId, (data) => ({
-          ...data,
-          conversations: data.conversations.map((entry) => (entry.id === id ? { ...entry, title } : entry)),
-        }));
+        this.queue(backendId, item.id, (entry) => (entry.title === title ? entry : { ...entry, title }));
       }
     };
     await Promise.all(Array.from({ length: Math.min(TITLE_CONCURRENCY, queue.length) }, worker));
+    // The refresh that waited for them sees every title.
+    this.flush();
   }
 
   private applyEvent(backendId: string, payload: unknown): void {
     // Envelope fields stay readable; only the payload inside is encrypted.
     const event = normalizeConversationEvent(payload);
     if (!event?.conversationId) return;
-    this.patch(backendId, (data) => ({
-      ...data,
-      conversations: data.conversations.map((entry) => (entry.id === event.conversationId
-        ? {
-          ...entry,
-          status: statusAfterEvent(event.type, entry.status),
-          lastSequence: Math.max(entry.lastSequence, event.sequence),
-          updatedAt: Math.max(entry.updatedAt, time(event.time)),
-        }
-        : entry)),
-    }));
+    const { type, sequence } = event;
+    const at = time(event.time);
+    this.queue(backendId, event.conversationId, (entry) => {
+      const status = statusAfterEvent(type, entry.status);
+      const lastSequence = Math.max(entry.lastSequence, sequence);
+      const updatedAt = Math.max(entry.updatedAt, at);
+      return status === entry.status && lastSequence === entry.lastSequence && updatedAt === entry.updatedAt
+        ? entry
+        : { ...entry, status, lastSequence, updatedAt };
+    });
+  }
+
+  /** Changes one conversation with the next frame, after the changes already waiting. */
+  private queue(backendId: string, conversationId: string, change: ItemChange): void {
+    let changes = this.pending.get(backendId);
+    if (!changes) {
+      changes = new Map();
+      this.pending.set(backendId, changes);
+    }
+    const earlier = changes.get(conversationId);
+    changes.set(conversationId, earlier ? (entry) => change(earlier(entry)) : change);
+    this.scheduleFrame();
+  }
+
+  private scheduleFrame(): void {
+    this.cancelFrame ??= this.schedule(() => {
+      this.cancelFrame = null;
+      this.flush();
+    });
+  }
+
+  private saveSeenSoon(): void {
+    this.seenSaveTimer ??= setTimeout(() => this.saveSeen(), SEEN_SAVE_DELAY_MS);
+  }
+
+  private saveSeen(): void {
+    if (this.seenSaveTimer !== null) clearTimeout(this.seenSaveTimer);
+    this.seenSaveTimer = null;
+    void this.kv.setJson(SEEN_KEY, this.seen.get());
+  }
+
+  /** Applies what waits and writes read positions not saved yet. */
+  private persist(): void {
+    this.flush();
+    if (this.seenSaveTimer !== null) this.saveSeen();
   }
 
   private startTimer(link: LinkHandle): void {
@@ -325,7 +485,13 @@ export class ConversationList {
     this.timers.delete(backendId);
   }
 
+  /** Changes one backend's list at once, after the changes waiting for the next frame. */
   private patch(backendId: string, update: (data: BackendConversations) => BackendConversations): void {
-    this.byBackend.set((state) => ({ ...state, [backendId]: update(state[backendId] ?? EMPTY) }));
+    this.flush();
+    this.byBackend.set((state) => {
+      const current = state[backendId] ?? EMPTY;
+      const next = update(current);
+      return next === current ? state : { ...state, [backendId]: next };
+    });
   }
 }
