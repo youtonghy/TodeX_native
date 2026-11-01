@@ -10,7 +10,6 @@ import { useBackends } from '../../session/useBackends';
 import { ConversationList } from '../conversations/conversation-list';
 import { Icon } from '../icon';
 import { SafeAreaView } from '../safe-area-view';
-import { useOpenDetail } from './use-open-detail';
 import { useWideLayout } from './use-wide-layout';
 
 const SLIDE = { duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1) };
@@ -42,16 +41,12 @@ export function useSidebarVisible(): boolean {
 
 function Sidebar({ width }: { width: number }) {
   const t = useT();
-  const openDetail = useOpenDetail();
   return (
     <SafeAreaView edges={['top', 'left', 'bottom']} className="flex-1 bg-background" style={{ width }}>
       <View className="h-12 flex-row items-center gap-1 pl-4 pr-2">
         <Typography.Heading type="h5" className="flex-1" numberOfLines={1}>{t('app.name')}</Typography.Heading>
         <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('settings.backendConnections')} onPress={() => router.push('/backends')}>
           <Icon name="server-outline" size={20} className="text-foreground" />
-        </Button>
-        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('sidebar.newConversation')} onPress={() => openDetail('/new')}>
-          <Icon name="create-outline" size={20} className="text-foreground" />
         </Button>
         <SidebarToggle />
       </View>

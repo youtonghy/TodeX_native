@@ -1,6 +1,7 @@
 import { normalizeReasoningEffort } from '@todex/protocol/todex';
 import type { PermissionMode, ProviderCapabilities, ProviderDescriptor, ProviderKind, ProviderModelDescriptor, WorkMode } from '@todex/protocol/v2';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
+import type { ConversationItem } from './conversations';
 import type { HistoryLinks } from './historyKeys';
 import { createStore, type Store } from './store';
 
@@ -49,9 +50,31 @@ function isModelChoice(value: unknown): value is ModelChoice {
 }
 const prefKey = (backendId: string, provider: string) => `${backendId}:${provider}`;
 
-/** Agents a conversation can start with on this backend (available ones first). */
-export function startableProviders(providers: readonly ProviderDescriptor[]): ProviderDescriptor[] {
-  return [...providers].sort((a, b) => Number(b.available) - Number(a.available));
+/**
+ * The agent a new conversation in `workspaceId` starts with: the open
+ * conversation's, else the workspace's most recent one's, else the backend's
+ * most recent one's, else the first available agent; null when none is
+ * available (the desktop's `resolveCreateConversationAgent`). The draft can
+ * still switch agent before its first send.
+ */
+export function newConversationAgent(input: {
+  providers: readonly ProviderDescriptor[];
+  conversations: readonly ConversationItem[];
+  activeConversationId: string | null;
+  workspaceId: string;
+}): ProviderKind | null {
+  const available = input.providers.filter((item) => item.available);
+  const live = input.conversations.filter((item) => !item.manifest.archivedAt).sort((a, b) => b.updatedAt - a.updatedAt);
+  const candidates = [
+    input.conversations.find((item) => item.id === input.activeConversationId),
+    ...live.filter((item) => item.workspaceId === input.workspaceId),
+    ...live,
+  ];
+  for (const conversation of candidates) {
+    const found = available.find((item) => item.id === conversation?.provider);
+    if (found) return found.id;
+  }
+  return available[0]?.id ?? null;
 }
 
 /** The remembered choice when it still exists, else the provider's default model and effort. */

@@ -1,11 +1,12 @@
 import { router, useGlobalSearchParams, useSegments } from 'expo-router';
-import { Button, Description, SearchField, Spinner, Typography } from 'heroui-native';
+import { Button, Description, SearchField, Spinner, Typography, useToast } from 'heroui-native';
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
 import { conversationList } from '../../session';
 import { backendLabelColor, isPaired, type BackendProfile } from '../../session/backends';
 import { conversationKey, type ConversationItem } from '../../session/conversations';
+import { newConversationAgent } from '../../session/models';
 import { links } from '../../session/links';
 import { sidebarTree } from '../../session/sidebar';
 import { buildSidebarTree, nodeWorkspaces, type TreeNode } from '../../session/sidebarTree';
@@ -47,6 +48,7 @@ function BackendConversations({ profile, showHeader, query, pins, seen, selected
   onActions: (item: ConversationItem) => void;
 }) {
   const t = useT();
+  const { toast } = useToast();
   const openDetail = useOpenDetail();
   const data = useBackendConversations(profile.id);
   const link = useLinkStatus(profile.id);
@@ -73,7 +75,15 @@ function BackendConversations({ profile, showHeader, query, pins, seen, selected
     selected,
     onOpen,
     onActions,
-    onNew: (workspaceId) => openDetail({ pathname: '/new', params: { backendId: profile.id, workspaceId } }),
+    onNew: (workspaceId) => {
+      const active = data.conversations.find((item) => conversationKey(item.backendId, item.id) === selected)?.id ?? null;
+      const provider = newConversationAgent({ providers: link.providers, conversations: data.conversations, activeConversationId: active, workspaceId });
+      if (!provider) {
+        toast.show({ variant: 'warning', label: t('alert.noAgent'), description: t('alert.noAgentHint') });
+        return;
+      }
+      openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: profile.id, conversationId: 'new', workspaceId, provider } });
+    },
   };
   const empty = !data.conversations.some((item) => !item.manifest.archivedAt && !item.manifest.parentConversationId);
   return (
@@ -140,7 +150,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         // The sidebar sits below its own bar, not under the transparent native header.
         contentInsetAdjustmentBehavior={inSidebar ? 'never' : 'automatic'}
         className="flex-1 bg-background"
-        contentContainerClassName={inSidebar ? 'gap-4 px-2 pb-6 pt-1' : 'gap-4 px-3 pb-28 pt-2'}
+        contentContainerClassName={inSidebar ? 'gap-4 px-2 pb-6 pt-1' : 'gap-4 px-3 pb-10 pt-2'}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} />}
       >
