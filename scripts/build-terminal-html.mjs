@@ -41,6 +41,17 @@ const copySelection = () => {
   if (text) send({ type: 'copy', text });
 };
 term.attachCustomKeyEventHandler((event) => {
+  // xterm sends a plain space from keypress, which iPadOS does not dispatch
+  // for a hardware space (its insertText input is ignored after a keydown),
+  // so space is sent here and its keypress skipped. Not while an input method
+  // composes: there space picks a candidate.
+  if (event.key === ' ' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && event.keyCode !== 229) {
+    if (event.type === 'keydown') {
+      term.input(' ');
+      event.preventDefault();
+    }
+    return event.type === 'keyup';
+  }
   if (event.type !== 'keydown') return true;
   const mod = APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && event.shiftKey && !event.metaKey;
   const key = event.key.toLowerCase();
