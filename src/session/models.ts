@@ -1,3 +1,4 @@
+import { normalizeReasoningEffort } from '@todex/protocol/todex';
 import type { PermissionMode, ProviderCapabilities, ProviderDescriptor, ProviderKind, ProviderModelDescriptor, WorkMode } from '@todex/protocol/v2';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
 import type { HistoryLinks } from './historyKeys';
@@ -62,6 +63,83 @@ export function resolveChoice(models: readonly ProviderModelDescriptor[], rememb
     ? remembered.reasoningEffort
     : model.defaultReasoningEffort && efforts.includes(model.defaultReasoningEffort) ? model.defaultReasoningEffort : '';
   return { model: model.id, reasoningEffort };
+}
+
+/**
+ * The effort the model card shows: the chosen one, else the model's default,
+ * else `medium` or the first it supports (the desktop's `displayedReasoningEffort`).
+ */
+export function displayedEffort(model: ProviderModelDescriptor | undefined, choice: ModelChoice): string | null {
+  const efforts = model?.supportedReasoningEfforts ?? [];
+  return choice.reasoningEffort || model?.defaultReasoningEffort || (efforts.includes('medium') ? 'medium' : efforts[0]) || null;
+}
+
+const EFFORT_LABELS: Record<string, string> = {
+  none: 'off',
+  minimal: 'minimal',
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  xhigh: 'xhigh',
+  max: 'max',
+  ultra: 'ultra',
+  ultracode: 'ultracode',
+};
+
+/** Short label of an effort, as on the desktop's model trigger (`reasoningEffortLabel`). */
+export function effortLabel(effort: string): string {
+  const normalized = normalizeReasoningEffort(effort);
+  return normalized ? EFFORT_LABELS[normalized] ?? normalized : effort;
+}
+
+// Pretty labels for vendor-style families (the desktop's FAMILY_LABELS);
+// anything unknown is capitalized.
+const FAMILY_LABELS: Record<string, string> = {
+  anthropic: 'Anthropic',
+  cerebras: 'Cerebras',
+  claude: 'Claude',
+  deepseek: 'DeepSeek',
+  gemini: 'Gemini',
+  glm: 'GLM',
+  google: 'Google',
+  gpt: 'GPT',
+  grok: 'Grok',
+  groq: 'Groq',
+  kimi: 'Kimi',
+  meta: 'Meta',
+  minimax: 'MiniMax',
+  mistral: 'Mistral',
+  moonshot: 'Moonshot',
+  openai: 'OpenAI',
+  openrouter: 'OpenRouter',
+  qwen: 'Qwen',
+  swe: 'SWE',
+  xai: 'xAI',
+  zai: 'Z.ai',
+  zhipu: 'Zhipu',
+};
+
+export function familyLabel(family: string): string {
+  return FAMILY_LABELS[family] ?? family.charAt(0).toUpperCase() + family.slice(1);
+}
+
+export const modelFamily = (model: ProviderModelDescriptor | undefined) => model?.family?.trim().toLowerCase() || null;
+
+export type ModelFamily = { family: string; models: ProviderModelDescriptor[] };
+
+/**
+ * Models without a family, and the rest grouped by family in catalog order
+ * (the desktop model picker's two panes).
+ */
+export function groupModels(models: readonly ProviderModelDescriptor[]): { ungrouped: ProviderModelDescriptor[]; families: ModelFamily[] } {
+  const ungrouped: ProviderModelDescriptor[] = [];
+  const groups = new Map<string, ProviderModelDescriptor[]>();
+  for (const model of models) {
+    const family = modelFamily(model);
+    if (!family) ungrouped.push(model);
+    else groups.set(family, [...groups.get(family) ?? [], model]);
+  }
+  return { ungrouped, families: [...groups].map(([family, items]) => ({ family, models: items })) };
 }
 
 /**

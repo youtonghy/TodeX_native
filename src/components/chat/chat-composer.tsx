@@ -2,19 +2,20 @@ import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
 import { Chip, useToast } from 'heroui-native';
 import { useState } from 'react';
+import { Text } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedContent, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
 import { links } from '../../session/links';
-import { permissionModes, resolveChoice, resolveRunModes } from '../../session/models';
+import { displayedEffort, effortLabel, permissionModes, resolveChoice, resolveRunModes } from '../../session/models';
 import { useStore } from '../../session/store';
 import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type AttachmentSource } from '../../session/uploads';
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon } from '../icon';
 import { Composer } from './composer';
 import { OptionMenu, type AttachKind } from './composer-controls';
-import { ModelSheet } from './model-sheet';
+import { effortColors, ModelSheet } from './model-sheet';
 
 const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
   ask: 'chat.permissionAsk',
@@ -52,9 +53,8 @@ export function ChatComposer({ session, backendId, provider, onProviderChange, r
   const models = modelCatalog.models(backendId, provider);
   const choice = resolveChoice(models, rememberedModel);
   const selectedModel = models.find((model) => model.id === choice.model);
-  const modelLabel = selectedModel
-    ? [selectedModel.displayName || selectedModel.id, choice.reasoningEffort].filter(Boolean).join(' · ')
-    : t('chat.modelDefault');
+  const modelLabel = selectedModel ? selectedModel.displayName || selectedModel.id : t('chat.modelDefault');
+  const effort = displayedEffort(selectedModel, choice);
 
   const rememberedModes = useStore(modelCatalog.runModes, (modes) => modes[`${backendId}:${provider}`]);
   const config = link.providers.find((item) => item.id === provider)?.capabilities.permissionConfig;
@@ -159,7 +159,10 @@ export function ChatComposer({ session, backendId, provider, onProviderChange, r
             {models.length ? (
               <Chip size="sm" variant="secondary" onPress={() => setPickingModel(true)} accessibilityLabel={t('chat.selectModel')}>
                 <Icon name="sparkles-outline" size={12} className="text-muted" />
-                <Chip.Label>{modelLabel}</Chip.Label>
+                <Chip.Label>
+                  {modelLabel}
+                  {effort ? <Text className={`font-semibold ${effortColors(effort).text}`}> · {effortLabel(effort)}</Text> : null}
+                </Chip.Label>
               </Chip>
             ) : null}
             {modes.length ? (

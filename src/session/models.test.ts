@@ -1,4 +1,5 @@
-import { ModelCatalog, permissionModes, resolveRunModes, type PermissionConfig } from './models';
+import type { ProviderModelDescriptor } from '@todex/protocol/v2';
+import { displayedEffort, effortLabel, familyLabel, groupModels, ModelCatalog, permissionModes, resolveRunModes, type PermissionConfig } from './models';
 
 const config: PermissionConfig = { modes: ['full-access', 'ask', 'auto'], defaultMode: 'auto', supportsPlan: true };
 
@@ -31,4 +32,35 @@ test('run modes are remembered per backend and agent and survive a restart', asy
   await Promise.resolve();
   expect(second.rememberedRunModes('b1', 'codex')).toEqual({ permissionMode: 'auto', workMode: 'plan' });
   expect(second.rememberedRunModes('b1', 'pi')).toBeUndefined();
+});
+
+const model = (id: string, extra: Partial<ProviderModelDescriptor> = {}): ProviderModelDescriptor => ({
+  id, displayName: id, description: '', isDefault: false, supportedReasoningEfforts: [], ...extra,
+});
+
+test('the card shows the chosen effort, else the model default, else medium or the first stop', () => {
+  const efforts = ['low', 'medium', 'high'];
+  expect(displayedEffort(model('m', { supportedReasoningEfforts: efforts }), { model: 'm', reasoningEffort: 'high' })).toBe('high');
+  expect(displayedEffort(model('m', { supportedReasoningEfforts: efforts, defaultReasoningEffort: 'low' }), { model: 'm', reasoningEffort: '' })).toBe('low');
+  expect(displayedEffort(model('m', { supportedReasoningEfforts: efforts }), { model: 'm', reasoningEffort: '' })).toBe('medium');
+  expect(displayedEffort(model('m', { supportedReasoningEfforts: ['minimal', 'high'] }), { model: 'm', reasoningEffort: '' })).toBe('minimal');
+  expect(displayedEffort(model('m'), { model: 'm', reasoningEffort: '' })).toBeNull();
+  expect(effortLabel('none')).toBe('off');
+  expect(effortLabel('extra-high')).toBe('xhigh');
+});
+
+test('models with a family group under it in catalog order; the rest stay ungrouped', () => {
+  const { ungrouped, families } = groupModels([
+    model('default'),
+    model('opus', { family: 'opus' }),
+    model('sonnet-5', { family: ' Sonnet ' }),
+    model('opus-5', { family: 'opus' }),
+  ]);
+  expect(ungrouped.map((item) => item.id)).toEqual(['default']);
+  expect(families.map((group) => [group.family, group.models.map((item) => item.id)])).toEqual([
+    ['opus', ['opus', 'opus-5']],
+    ['sonnet', ['sonnet-5']],
+  ]);
+  expect(familyLabel('openai')).toBe('OpenAI');
+  expect(familyLabel('opus')).toBe('Opus');
 });

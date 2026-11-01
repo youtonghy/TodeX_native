@@ -16,6 +16,13 @@
       --font-bold: 'Inter-Bold';
 
       --radius: 0.5rem;
+
+      /* Reasoning effort ramp (the desktop's --color-effort-*); medium is the accent. */
+      --color-effort-none: #a3a3a3;
+      --color-effort-minimal: #14b8a6;
+      --color-effort-low: #22c55e;
+      --color-effort-high: #f59e0b;
+      --color-effort-xhigh: #8b5cf6;
     }
 
     @variant dark {
@@ -25,6 +32,12 @@
       --font-bold: 'Inter-Bold';
 
       --radius: 0.5rem;
+
+      --color-effort-none: #737373;
+      --color-effort-minimal: #2dd4bf;
+      --color-effort-low: #4ade80;
+      --color-effort-high: #fbbf24;
+      --color-effort-xhigh: #a78bfa;
     }
   }
 }
