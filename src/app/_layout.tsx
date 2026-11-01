@@ -12,7 +12,7 @@ import {
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { HeroUINativeProvider, useThemeColor } from 'heroui-native';
-import { StyleSheet } from 'react-native';
+import { LogBox, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useEffect, useMemo, type ReactNode } from 'react';
@@ -26,6 +26,12 @@ import { sidebar } from '../session/sidebar';
 import { workbenchLayout } from '../session/workbenchLayout';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
+
+// @gorhom/bottom-sheet 5.2.14 (the latest, under HeroUI's BottomSheet) passes
+// dependency arrays to Reanimated hooks, which Reanimated 4 ignores on native
+// and warns about once per call site. Harmless; kept out of the LogBox overlay
+// (the console still prints it) until the sheet stops passing them.
+LogBox.ignoreLogs(['[Reanimated] Dependencies should only be used on the web']);
 
 /** Native headers and screen backgrounds in the HeroUI theme's colours, light or dark. */
 function NavigationTheme({ children }: { children: ReactNode }) {
@@ -77,7 +83,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
-        <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 2 } }}>
+        <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 2 }, devInfo: { stylingPrinciples: false } }}>
           <StatusBar style="auto" />
           <NavigationTheme>
             <SplitLayout>
