@@ -2,7 +2,7 @@ import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { Alert, Button, CloseButton, Spinner, Typography } from 'heroui-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
@@ -19,11 +19,10 @@ import { useT } from '../../../i18n';
 import { conversationList, historyKeys, modelCatalog } from '../../../session';
 import { ChatSession, type ChatTarget } from '../../../session/chat';
 import { buildChatItems } from '../../../session/chatItems';
-import { NONE_WORKSPACE_ID } from '../../../session/conversations';
+import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
 import { links } from '../../../session/links';
 import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
-import { useBackendConversations } from '../../../session/useConversations';
 import { useLinkStatus } from '../../../session/useLinks';
 import { WORKBENCH_MIN_WIDTH, fitWorkbenchWidth, workbenchLayout } from '../../../session/workbenchLayout';
 
@@ -36,7 +35,8 @@ const NEW = 'new';
  */
 const OPAQUE_HEADER = { headerTransparent: false, headerShadowVisible: false } as const;
 
-function Chat({ backendId, target, title, provider: initialProvider, workspacePath }: {
+/** Memoized: the screen above renders whenever its list entry moves (every frame of a running turn), the chat only when its props change. */
+const Chat = memo(function Chat({ backendId, target, title, provider: initialProvider, workspacePath }: {
   backendId: string;
   target: ChatTarget;
   title: string;
@@ -58,7 +58,11 @@ function Chat({ backendId, target, title, provider: initialProvider, workspacePa
   const link = useLinkStatus(backendId);
   const [provider, setProvider] = useState(initialProvider);
   const [menuOpen, setMenuOpen] = useState(false);
-  const listItem = useStore(conversationList.byBackend, (all) => all[backendId]?.conversations.find((entry) => entry.id === state.conversationId));
+  // Only what the header and the actions sheet show, so other conversations' changes leave the chat alone.
+  const listItem = (all: Record<string, BackendConversations>) => all[backendId]?.conversations.find((entry) => entry.id === state.conversationId);
+  const listed = useStore(conversationList.byBackend, (all) => listItem(all) !== undefined);
+  const listTitle = useStore(conversationList.byBackend, (all) => listItem(all)?.title);
+  const menuItem = useStore(conversationList.byBackend, (all) => (menuOpen ? listItem(all) ?? null : null));
   const deviceId = useMemo(() => (profile ? deviceIdentityFromSecret(profile.deviceSecret)?.deviceId : undefined), [profile]);
   const { wide } = useWideLayout();
   const [rowWidth, setRowWidth] = useState(0);
@@ -94,6 +98,30 @@ function Chat({ backendId, target, title, provider: initialProvider, workspacePa
 
   const items = useMemo(() => (runtime ? buildChatItems(runtime, { hasEarlier: state.hasEarlier }) : []), [runtime, state.hasEarlier]);
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
+  const hasWorkbench = workbench !== null;
+  // A new options object makes the navigator set them (and render the header) again: only when they change.
+  const screenOptions = useMemo(() => ({
+    ...OPAQUE_HEADER,
+    title: listTitle || title,
+    headerRight: listed ? () => (
+      <View className="flex-row items-center">
+        {hasWorkbench ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            isIconOnly
+            accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')}
+            onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))}
+          >
+            <Icon name="albums-outline" size={20} className="text-foreground" />
+          </Button>
+        ) : null}
+        <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
+          <Icon name="ellipsis-horizontal" size={20} className="text-foreground" />
+        </Button>
+      </View>
+    ) : undefined,
+  }), [listTitle, title, listed, hasWorkbench, besideChat, workbenchOpen, t]);
   // A draft's agent can change until its conversation is created.
   const switchProvider = target.kind === 'draft' && !state.conversationId
     ? (next: ProviderKind) => { if (session.switchDraftProvider(next)) setProvider(next); }
@@ -102,30 +130,7 @@ function Chat({ backendId, target, title, provider: initialProvider, workspacePa
   return (
     <View className="flex-1 flex-row bg-background" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
       <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
-        <Stack.Screen
-          options={{
-            ...OPAQUE_HEADER,
-            title: listItem?.title || title,
-            headerRight: listItem ? () => (
-              <View className="flex-row items-center">
-                {workbench ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    isIconOnly
-                    accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')}
-                    onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))}
-                  >
-                    <Icon name="albums-outline" size={20} className="text-foreground" />
-                  </Button>
-                ) : null}
-                <Button size="sm" variant="ghost" isIconOnly accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
-                  <Icon name="ellipsis-horizontal" size={20} className="text-foreground" />
-                </Button>
-              </View>
-            ) : undefined,
-          }}
-        />
+        <Stack.Screen options={screenOptions} />
         <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={90}>
           {state.opening && !items.length ? (
             <View className="flex-1 items-center justify-center gap-3">
@@ -188,26 +193,28 @@ function Chat({ backendId, target, title, provider: initialProvider, workspacePa
             />
           ) : null}
         </KeyboardAvoidingView>
-        <ConversationActionsSheet item={menuOpen ? listItem ?? null : null} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} />
+        <ConversationActionsSheet item={menuItem} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} />
       </SafeAreaView>
       {workbench && besideChat ? <WorkbenchColumn target={workbench} runtime={runtime ?? null} available={rowWidth} /> : null}
       {workbench && !besideChat ? <WorkbenchSheet target={workbench} runtime={runtime ?? null} visible={sheetOpen} onClose={() => setSheetOpen(false)} /> : null}
     </View>
   );
-}
+});
 
 /** A conversation, or a new one (`new`) that is created on its first message. */
 export default function ConversationScreen() {
   const t = useT();
   const params = useLocalSearchParams<{ backendId: string; conversationId: string; workspaceId?: string; provider?: string }>();
-  const data = useBackendConversations(params.backendId);
   // The target is fixed when the screen opens: a draft that becomes a
   // conversation keeps its session while the route id updates.
   const [initial] = useState(() => ({ conversationId: params.conversationId, workspaceId: params.workspaceId, provider: params.provider }));
-  const item = data.conversations.find((entry) => entry.id === params.conversationId);
+  // This conversation and its workspace only: other entries' changes do not render the screen.
+  const item = useStore(conversationList.byBackend, (all) => all[params.backendId]?.conversations.find((entry) => entry.id === params.conversationId));
+  const loaded = useStore(conversationList.byBackend, (all) => (all[params.backendId]?.loadedAt ?? 0) > 0);
   const [target, setTarget] = useState<{ target: ChatTarget; provider: ProviderKind; workspacePath: string } | null>(null);
 
-  const workspace = data.workspaces.find((entry) => entry.id === (item?.workspaceId ?? initial.workspaceId ?? NONE_WORKSPACE_ID));
+  const workspaceId = item?.workspaceId ?? initial.workspaceId ?? NONE_WORKSPACE_ID;
+  const workspace = useStore(conversationList.byBackend, (all) => all[params.backendId]?.workspaces.find((entry) => entry.id === workspaceId));
   // A draft's agent must be one this backend offers (the route param is only text).
   const draftProvider = useStore(links.statuses, (statuses) => statuses[params.backendId]?.providers.find((entry) => entry.id === initial.provider)?.id);
   if (!target) {
@@ -228,7 +235,7 @@ export default function ConversationScreen() {
         provider: item.manifest.provider,
         workspacePath: item.manifest.workspace,
       });
-    } else if (data.loadedAt) {
+    } else if (loaded) {
       return <Redirect href="/" />;
     }
   }

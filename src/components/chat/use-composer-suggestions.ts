@@ -138,7 +138,8 @@ export function useComposerSuggestions({
   }, [referenceType, backendId]);
   const sshHosts = useStore(referenceSources.sshHosts, (all) => all[backendId]);
   const hostApps = useStore(referenceSources.apps, (all) => all[backendId]);
-  const conversations = useStore(conversationList.byBackend, (all) => all[backendId]?.conversations) ?? NO_CONVERSATIONS;
+  // Only `@chat:` lists conversations: otherwise every list change (each frame of a running turn) would render the composer.
+  const conversations = useStore(conversationList.byBackend, (all) => (referenceType === 'chat' ? all[backendId]?.conversations : undefined)) ?? NO_CONVERSATIONS;
 
   // `/word` alone: the agent's prompt commands (Pi's catalog follows its session).
   useEffect(() => {
