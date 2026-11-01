@@ -358,6 +358,7 @@ export const en = {
   'workbench.back': 'Back',
   'workbench.restartTerminal': 'Restart terminal',
   'workbench.terminalExited': 'The shell exited ({code}).',
+  'workbench.terminalNeedsRebuild': 'This build of the app has no web view for the terminal. Rebuild the development build (npx expo run:ios or run:android) to use it.',
   'workbench.keyEsc': 'Escape',
   'workbench.keyTab': 'Tab',
   'workbench.keyCtrl': 'Control',

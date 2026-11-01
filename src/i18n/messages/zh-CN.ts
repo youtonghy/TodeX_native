@@ -355,6 +355,7 @@ export const zhCN: Messages = {
   'workbench.back': '返回',
   'workbench.restartTerminal': '重新启动终端',
   'workbench.terminalExited': 'Shell 已退出（{code}）。',
+  'workbench.terminalNeedsRebuild': '当前安装的 App 构建缺少终端所需的 WebView。请重新构建开发版（npx expo run:ios 或 run:android）后再使用。',
   'workbench.keyEsc': 'Esc 键',
   'workbench.keyTab': 'Tab 键',
   'workbench.keyCtrl': 'Ctrl 键',

@@ -1,36 +1,33 @@
-import { useCallback, useRef } from 'react';
-import { WebView } from 'react-native-webview';
-import { TERMINAL_HTML } from '../../platform/terminal-html';
-import { useTerminalBridge, type TerminalViewProps } from './terminal-bridge';
+import { Alert, Spinner } from 'heroui-native';
+import { Suspense, lazy } from 'react';
+import { TurboModuleRegistry, View } from 'react-native';
+import { useT } from '../../i18n';
+import type { TerminalViewProps } from './terminal-bridge';
 
-/** `WebView`'s default `P = undefined` intersects its props down to `never` under strict TypeScript. */
-type NoExtraProps = Record<never, never>;
-
-const SOURCE = { html: TERMINAL_HTML, baseUrl: 'about:blank' };
-/** The page is inline; anything else it tries to load leaves the WebView. */
-const ORIGINS = ['about:blank'];
+/**
+ * A development build made before react-native-webview was added has no
+ * `RNCWebViewModule`, and importing the package then throws while the chat
+ * screen loads. Load it only when the native module is there.
+ */
+const webViewAvailable = TurboModuleRegistry.get('RNCWebViewModule') != null;
+const TerminalWebView = lazy(() => import('./terminal-webview'));
 
 /** xterm.js in a WebView, showing one terminal stream. */
 export function TerminalView(props: TerminalViewProps) {
-  const webView = useRef<WebView<NoExtraProps>>(null);
-  const post = useCallback((message: string) => webView.current?.postMessage(message), []);
-  const onMessage = useTerminalBridge(props, post);
+  const t = useT();
+  if (!webViewAvailable) {
+    return (
+      <View className="p-3">
+        <Alert status="warning">
+          <Alert.Indicator />
+          <Alert.Content><Alert.Description>{t('workbench.terminalNeedsRebuild')}</Alert.Description></Alert.Content>
+        </Alert>
+      </View>
+    );
+  }
   return (
-    <WebView<NoExtraProps>
-      ref={webView}
-      source={SOURCE}
-      originWhitelist={ORIGINS}
-      onShouldStartLoadWithRequest={(request) => request.url === 'about:blank'}
-      onMessage={(event) => onMessage(event.nativeEvent.data)}
-      style={{ flex: 1, backgroundColor: 'transparent' }}
-      scrollEnabled={false}
-      bounces={false}
-      overScrollMode="never"
-      keyboardDisplayRequiresUserAction={false}
-      hideKeyboardAccessoryView
-      automaticallyAdjustContentInsets={false}
-      javaScriptEnabled
-      setSupportMultipleWindows={false}
-    />
+    <Suspense fallback={<View className="flex-1 items-center justify-center"><Spinner /></View>}>
+      <TerminalWebView {...props} />
+    </Suspense>
   );
 }
