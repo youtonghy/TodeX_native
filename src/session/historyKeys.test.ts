@@ -2,7 +2,7 @@ import { decodeBase64Url, encodeBase64Url } from '@todex/protocol/deviceAuth';
 import { historyRecipientId, historyRecipientKeyPairFromSeed } from '@todex/protocol/historyCrypto';
 import type { KeyValueStore, SecretStore } from '../platform/storage';
 import { ProtocolCommandError } from './commands';
-import { HistoryKeys, grantPending, grantRunKey, incomingGrants, recoveryMissing } from './historyKeys';
+import { GRANT_WATCH_MS, HistoryKeys, grantPending, grantRunKey, incomingGrants, recoveryMissing } from './historyKeys';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore } from './store';
 
@@ -224,4 +224,29 @@ test('a request without a public key cannot be authorized, and a request can be 
   await keys.dismissGrant('b1', 'g2');
   expect(backend.grants.find((item) => item.grantId === 'g2')?.status).toBe('dismissed');
   expect(incomingGrants(keys.view('b1'))).toEqual([]);
+});
+
+test('a grant this device waits for unlocks on the next re-check when the push never arrives', async () => {
+  const backend = fakeBackend();
+  const { keys } = setup(backend);
+  await keys.refresh('b1', true);
+  await keys.requestGrant('b1');
+  const unlocked = jest.fn();
+  keys.onUnlocked(unlocked);
+  jest.useFakeTimers();
+  try {
+    const stop = keys.watchGrant('b1');
+    // The other device fulfilled it; no update frame reached this one.
+    backend.grants[0].status = 'fulfilled';
+    await jest.advanceTimersByTimeAsync(GRANT_WATCH_MS);
+    expect(unlocked).toHaveBeenCalledWith('b1', undefined);
+    expect(grantPending(keys.view('b1'))).toBe(false);
+    const reads = backend.calls.length;
+    await jest.advanceTimersByTimeAsync(GRANT_WATCH_MS * 3);
+    // Nothing is waited for any more: no further reads.
+    expect(backend.calls.length).toBe(reads);
+    stop();
+  } finally {
+    jest.useRealTimers();
+  }
 });

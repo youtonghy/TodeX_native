@@ -9,7 +9,7 @@ import { useT } from '../../../i18n';
 import { historyKeys } from '../../../session';
 import { grantPending, recoveryMissing, type RecoveryKeyDraft } from '../../../session/historyKeys';
 import { useBackend } from '../../../session/useBackends';
-import { useHistoryView, useLinkStatus } from '../../../session/useLinks';
+import { useGrantWatch, useHistoryView, useLinkStatus } from '../../../session/useLinks';
 
 /** History encryption for one backend: recovery key, access to older history. */
 export default function HistoryScreen() {
@@ -18,6 +18,7 @@ export default function HistoryScreen() {
   const profile = useBackend(id);
   const link = useLinkStatus(id);
   const view = useHistoryView(id);
+  useGrantWatch(id);
   const [draft, setDraft] = useState<RecoveryKeyDraft | null>(null);
   const [saved, setSaved] = useState(false);
   const [recoveryInput, setRecoveryInput] = useState('');

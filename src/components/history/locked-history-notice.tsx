@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { useT } from '../../i18n';
 import { historyKeys } from '../../session';
 import { grantPending } from '../../session/historyKeys';
-import { useHistoryView } from '../../session/useLinks';
+import { useGrantWatch, useHistoryView } from '../../session/useLinks';
 
 /**
  * Above a conversation that shows locked history: ask an authorized device
@@ -16,6 +16,7 @@ import { useHistoryView } from '../../session/useLinks';
 export function LockedHistoryNotice({ backendId }: { backendId: string }) {
   const t = useT();
   const view = useHistoryView(backendId);
+  useGrantWatch(backendId);
   const [closed, setClosed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

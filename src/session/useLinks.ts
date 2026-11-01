@@ -1,7 +1,9 @@
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { INITIAL_LINK_STATUS, type LinkStatus } from './link';
 import { links } from './links';
 import { historyKeys } from './index';
-import type { HistoryView } from './historyKeys';
+import { grantPending, type HistoryView } from './historyKeys';
 import { useStore } from './store';
 
 export function useLinkStatus(backendId: string): LinkStatus {
@@ -16,4 +18,18 @@ export function useHistoryView(backendId: string): HistoryView {
 
 export function useDismissedRecoveryNotices(): string[] {
   return useStore(historyKeys.dismissedNotices);
+}
+
+/** Re-checks a grant this device waits for, on a timer and when the app comes back to the foreground. */
+export function useGrantWatch(backendId: string): void {
+  useEffect(() => {
+    const stop = historyKeys.watchGrant(backendId);
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && grantPending(historyKeys.view(backendId))) void historyKeys.refresh(backendId);
+    });
+    return () => {
+      stop();
+      foreground.remove();
+    };
+  }, [backendId]);
 }

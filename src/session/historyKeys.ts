@@ -95,6 +95,8 @@ const DISMISSED_NOTICES_KEY = 'history.recoveryNoticeDismissed.v1';
 /** Pushed updates arrive in bursts (one per grant batch); they are folded. */
 const UPDATE_FOLD_MS = 250;
 const IDLE_VIEW: HistoryView = { status: 'idle', accessRevoked: false };
+/** How often a device waiting for a grant re-reads the state (a phone can miss the push). */
+export const GRANT_WATCH_MS = 15_000;
 
 /**
  * End-to-end history keys per backend (the desktop's `useHistoryEncryption`):
@@ -251,6 +253,18 @@ export class HistoryKeys {
       seed?.fill(0);
       this.grantControllers.delete(key);
     }
+  }
+
+  /**
+   * While this device waits for a grant, re-reads the state every
+   * `GRANT_WATCH_MS`: a fulfilled wait then unlocks even when the
+   * `history.encryption.updated` push never reached the phone. Returns a stop function.
+   */
+  watchGrant(backendId: string): () => void {
+    const timer = setInterval(() => {
+      if (grantPending(this.view(backendId))) void this.refresh(backendId);
+    }, GRANT_WATCH_MS);
+    return () => clearInterval(timer);
   }
 
   /** Stops an authorization after its current batch; it resumes from there. */
