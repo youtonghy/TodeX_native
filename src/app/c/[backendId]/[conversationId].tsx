@@ -8,6 +8,7 @@ import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatComposer } from '../../../components/chat/chat-composer';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { LockedHistoryNotice } from '../../../components/history/locked-history-notice';
+import { GitSheet } from '../../../components/git/git-sheet';
 import { Icon } from '../../../components/icon';
 import { Notice } from '../../../components/notice';
 import { Button } from '../../../components/ui/button';
@@ -39,12 +40,13 @@ const NEW = 'new';
 const OPAQUE_HEADER = { headerTransparent: false, headerShadowVisible: false } as const;
 
 /** Memoized: the screen above renders whenever its list entry moves (every frame of a running turn), the chat only when its props change. */
-const Chat = memo(function Chat({ backendId, target, title, provider: initialProvider, workspacePath }: {
+const Chat = memo(function Chat({ backendId, target, title, provider: initialProvider, workspacePath, workspaceName }: {
   backendId: string;
   target: ChatTarget;
   title: string;
   provider: ProviderKind;
   workspacePath: string;
+  workspaceName: string;
 }) {
   const t = useT();
   const profile = useBackend(backendId);
@@ -70,6 +72,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const { wide } = useWideLayout();
   const [rowWidth, setRowWidth] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [gitOpen, setGitOpen] = useState(false);
   const workbenchOpen = useWorkbenchOpen(rowWidth);
   // Beside the chat only when both fit (an iPad in portrait with the sidebar open does not): else over it.
   const besideChat = wide && fitWorkbenchWidth(WORKBENCH_MIN_WIDTH, rowWidth) > 0;
@@ -118,12 +121,17 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
             <Icon name="albums-outline" size={20} className="text-foreground" />
           </Button>
         ) : null}
+        {workspacePath ? (
+          <Button size="icon" variant="ghost" accessibilityLabel={t('app.githubActions')} onPress={() => setGitOpen(true)}>
+            <Icon name="git-branch-outline" size={20} className="text-foreground" />
+          </Button>
+        ) : null}
         <Button size="icon" variant="ghost" accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
           <Icon name="ellipsis-horizontal" size={20} className="text-foreground" />
         </Button>
       </View>
     ) : undefined,
-  }), [listTitle, title, listed, hasWorkbench, besideChat, workbenchOpen, t]);
+  }), [listTitle, title, listed, hasWorkbench, besideChat, workbenchOpen, workspacePath, t]);
   // A draft's agent can change until its conversation is created.
   const switchProvider = target.kind === 'draft' && !state.conversationId
     ? (next: ProviderKind) => { if (session.switchDraftProvider(next)) setProvider(next); }
@@ -187,6 +195,19 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
         <ConversationActionsSheet item={menuItem} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} />
       </SafeAreaView>
       {workbench && besideChat ? <WorkbenchColumn target={workbench} runtime={runtime ?? null} available={rowWidth} /> : null}
+      {workspacePath ? (
+        <GitSheet
+          visible={gitOpen}
+          onClose={() => setGitOpen(false)}
+          backendId={backendId}
+          workspacePath={workspacePath}
+          workspaceName={workspaceName}
+          provider={provider}
+          conversationTitle={listTitle || title}
+          session={session}
+          running={running}
+        />
+      ) : null}
       {workbench && !besideChat ? <WorkbenchSheet target={workbench} runtime={runtime ?? null} visible={sheetOpen} onClose={() => setSheetOpen(false)} /> : null}
     </View>
   );
@@ -241,5 +262,5 @@ export default function ConversationScreen() {
     );
   }
   const title = item?.title || (item ? t('chat.untitledConversation') : t('chat.newConversation'));
-  return <Chat backendId={params.backendId} target={target.target} title={title} provider={target.provider} workspacePath={target.workspacePath} />;
+  return <Chat backendId={params.backendId} target={target.target} title={title} provider={target.provider} workspacePath={target.workspacePath} workspaceName={workspace?.name ?? ''} />;
 }

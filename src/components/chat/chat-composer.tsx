@@ -10,7 +10,7 @@ import { promptSkills, type SelectedSkill } from '../../session/composerSuggesti
 import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
 import { conversationFileName, exportConversationMarkdown } from '../../session/referenceSources';
-import { displayedEffort, effortLabel, permissionModes, resolveChoice, resolveRunModes } from '../../session/models';
+import { displayedEffort, effortLabel } from '../../session/models';
 import { useStore } from '../../session/store';
 import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type AttachmentSource } from '../../session/uploads';
 import { useLinkStatus } from '../../session/useLinks';
@@ -24,6 +24,7 @@ import { ComposerControl, OptionMenu, type AttachKind } from './composer-control
 import { ComposerSuggestions } from './composer-suggestions';
 import { effortColors, ModelSheet } from './model-sheet';
 import { useComposerSuggestions } from './use-composer-suggestions';
+import { usePromptOptions } from './use-prompt-options';
 
 const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
   ask: 'chat.permissionAsk',
@@ -104,18 +105,11 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     attachConversation,
   });
 
-  useStore(modelCatalog.live);
-  const rememberedModel = useStore(modelCatalog.prefs, (prefs) => prefs[`${backendId}:${provider}`]);
-  const models = modelCatalog.models(backendId, provider);
-  const choice = resolveChoice(models, rememberedModel);
+  const { models, choice, config, modes, runModes, sendOptions, missingPermission } = usePromptOptions(backendId, provider);
   const selectedModel = models.find((model) => model.id === choice.model);
   const modelLabel = selectedModel ? selectedModel.displayName || selectedModel.id : t('chat.modelDefault');
   const effort = displayedEffort(selectedModel, choice);
 
-  const rememberedModes = useStore(modelCatalog.runModes, (modes) => modes[`${backendId}:${provider}`]);
-  const config = link.providers.find((item) => item.id === provider)?.capabilities.permissionConfig;
-  const modes = permissionModes(config);
-  const runModes = resolveRunModes(config, rememberedModes);
   const setRunModes = (patch: Partial<typeof runModes>) => modelCatalog.rememberRunModes(backendId, provider, { ...runModes, ...patch });
 
   const agents = onProviderChange
@@ -166,7 +160,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   };
 
   const send = async () => {
-    const blocked = attachments.blocker() ?? (modes.length && !runModes.permissionMode ? t('sess.permissionSelectRequired') : null);
+    const blocked = attachments.blocker() ?? (missingPermission ? t('sess.permissionSelectRequired') : null);
     if (blocked) {
       notify({ status: 'warning', title: blocked });
       return;
@@ -174,9 +168,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     const message = text;
     setText('');
     const accepted = await session.send(message, {
-      ...choice,
-      ...(runModes.permissionMode ? { permissionMode: runModes.permissionMode } : {}),
-      workMode: runModes.workMode,
+      ...sendOptions,
       content: attachments.content(),
       skills: promptSkills(skills),
     });
