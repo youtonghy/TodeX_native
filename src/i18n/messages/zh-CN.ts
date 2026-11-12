@@ -1594,7 +1594,6 @@ export const zhCN: Messages = {
   'settingsPage.confirmSaveTitle': '保存 {name} 设置？',
   'settingsPage.languageHint': '保存在本设备。跟随系统时使用系统语言，不支持的语言回退为英文。',
   'settingsPage.modelIdsHint': '每行一个模型 ID。已配置的模型保留其详细设置。',
-  'settingsPage.moreOnDesktop': '文件中的其他键保持不变；如需修改，请在桌面端的原始编辑器中进行。',
   'settingsPage.noBackend': '请先配对一个后端；这些设置保存在后端上。',
   'settingsPage.onBackend': '位于 {name}',
   'settingsPage.saving': '正在保存…',

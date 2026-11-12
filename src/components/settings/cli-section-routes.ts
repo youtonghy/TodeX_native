@@ -59,4 +59,9 @@ export const CLI_SECTION_ROUTES: Partial<Record<CliSectionId, CliSectionRoute>> 
     title: (_t, provider) => (provider === 'claude-code' ? 'CLAUDE.md' : 'AGENTS.md'),
     href: (provider, name) => ({ pathname: '/settings/cli/[provider]/instructions', params: { provider, name } }),
   },
+  raw: {
+    icon: 'code-slash-outline',
+    title: (t) => t('cliSettings.tabRaw'),
+    href: (provider, name) => ({ pathname: '/settings/cli/[provider]/raw', params: { provider, name } }),
+  },
 };

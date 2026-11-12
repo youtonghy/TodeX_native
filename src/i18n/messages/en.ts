@@ -1597,7 +1597,6 @@ export const en = {
   'settingsPage.confirmSaveTitle': 'Save {name} settings?',
   'settingsPage.languageHint': 'Saved on this device. Follow system uses the system language; unsupported languages fall back to English.',
   'settingsPage.modelIdsHint': 'One model ID per line. Models already configured keep their details.',
-  'settingsPage.moreOnDesktop': "Other keys in the file are kept as they are; edit them in the desktop app's raw editor.",
   'settingsPage.noBackend': 'Pair a backend first; these settings live on a backend.',
   'settingsPage.onBackend': 'On {name}',
   'settingsPage.saving': 'Saving…',
