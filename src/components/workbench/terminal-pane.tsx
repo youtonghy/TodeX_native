@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { terminals } from '../../session';
+import { useTerminalFontSize } from '../../session/preferences';
 import { useStore } from '../../session/store';
 import { IDLE_TERMINAL, terminalKey, type TerminalLaunch, type TerminalPhase } from '../../session/terminals';
 import { Icon } from '../icon';
@@ -45,6 +46,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   launch: Omit<TerminalLaunch, 'rows' | 'cols'>;
   /** A path tapped in the output, and the directory it is relative to. */
   onOpenPath?: (path: string, cwd: string) => void;
+  /** Overrides the font size chosen in Settings. */
   fontSize?: number;
   /** An SSH terminal reconnects through its owner (which may ask for a password); others restart here. */
   onReconnect?: () => void;
@@ -52,6 +54,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   autoOpen?: boolean;
 }) {
   const t = useT();
+  const preferredFontSize = useTerminalFontSize();
   const state = useStore(terminals.states, (all) => all[terminalKey(backendId, terminalId)] ?? IDLE_TERMINAL);
   const [ctrl, setCtrl] = useState(false);
   const [bar, setBar] = useState<Bar>('none');
@@ -206,7 +209,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
           onOpenPath={onOpenPath ? openPath : undefined}
           onFindResult={onFindResult}
           find={find}
-          fontSize={fontSize}
+          fontSize={fontSize ?? preferredFontSize}
         />
       </View>
       <ScrollView horizontal keyboardShouldPersistTaps="always" className="max-h-12 border-t border-border" contentContainerClassName="items-center gap-1.5 px-2 py-1.5">
