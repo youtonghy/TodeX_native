@@ -11,7 +11,7 @@ type NavItem = { href: Href; icon: ComponentProps<typeof Icon>['name']; label: M
 const NAV_ITEMS: readonly NavItem[] = [
   { href: '/kanban', icon: 'list-outline', label: 'sidebar.kanban' },
   { href: '/terminal', icon: 'terminal-outline', label: 'sidebar.terminal' },
-  { href: '/backends', icon: 'server-outline', label: 'settings.backendConnections' },
+  { href: '/settings', icon: 'settings-outline', label: 'app.settings' },
 ];
 
 /** The header buttons that open the app-level pages: the phone's home header and the wide layout's sidebar. */

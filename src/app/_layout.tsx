@@ -21,6 +21,7 @@ import { GluestackUIProvider } from '../components/ui/gluestack-ui-provider';
 import { SidebarToggle, SplitLayout, useSidebarVisible } from '../components/layout/split-layout';
 import { useT } from '../i18n';
 import { backends } from '../session/backends';
+import { preferences } from '../session/preferences';
 import { startSession } from '../session';
 import { sidebar, sidebarTree } from '../session/sidebar';
 import { workbenchLayout } from '../session/workbenchLayout';
@@ -83,6 +84,7 @@ export default function RootLayout() {
     void sidebar.hydrate();
     void sidebarTree.hydrate();
     void workbenchLayout.hydrate();
+    void preferences.hydrate();
   }, []);
   const [fontsLoaded] = useFonts({
     Inter_400Regular,

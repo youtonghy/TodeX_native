@@ -1,0 +1,48 @@
+import type { Locale } from '../i18n';
+import { PreferenceStore, TERMINAL_FONT_SIZE_DEFAULT, TERMINAL_FONT_SIZE_MAX } from './preferences';
+
+function memoryKv(initial: Record<string, unknown> = {}) {
+  const saved = new Map<string, unknown>(Object.entries(initial));
+  return { saved, kv: { getJson: async (key: string) => saved.get(key) ?? null, setJson: async (key: string, value: unknown) => { saved.set(key, value); }, remove: async () => {} } };
+}
+
+function store(initial: Record<string, unknown> = {}, system: Locale = 'en') {
+  const { kv, saved } = memoryKv(initial);
+  const applied: Locale[] = [];
+  return { saved, applied, prefs: new PreferenceStore(kv, (locale) => applied.push(locale), () => system) };
+}
+
+test('the language and font size survive a restart, and the language is applied', async () => {
+  const first = store();
+  first.prefs.setLanguage('zh-CN');
+  first.prefs.setTerminalFontSize(16);
+  expect(first.applied).toEqual(['zh-CN']);
+
+  const second = store(Object.fromEntries(first.saved));
+  await second.prefs.hydrate();
+  expect(second.prefs.state.get()).toEqual({ language: 'zh-CN', terminalFontSize: 16 });
+  expect(second.applied).toEqual(['zh-CN']);
+});
+
+test('"system" follows the system language', async () => {
+  const { prefs, applied } = store({}, 'zh-CN');
+  await prefs.hydrate();
+  expect(applied).toEqual(['zh-CN']);
+  prefs.setLanguage('en');
+  prefs.setLanguage('system');
+  expect(applied).toEqual(['zh-CN', 'en', 'zh-CN']);
+});
+
+test('junk reads as the defaults, sizes are clamped, and an early change wins', async () => {
+  const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big' } });
+  await junk.prefs.hydrate();
+  expect(junk.prefs.state.get()).toEqual({ language: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT });
+  junk.prefs.setTerminalFontSize(99);
+  expect(junk.prefs.state.get().terminalFontSize).toBe(TERMINAL_FONT_SIZE_MAX);
+
+  const early = store({ 'preferences.v1': { language: 'zh-CN', terminalFontSize: 12 } });
+  const hydrating = early.prefs.hydrate();
+  early.prefs.setTerminalFontSize(18);
+  await hydrating;
+  expect(early.prefs.state.get()).toEqual({ language: 'zh-CN', terminalFontSize: 18 });
+});
