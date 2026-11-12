@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["PreviewServerModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.previewserver.PreviewServerModule"]
+  }
+}
