@@ -55,3 +55,30 @@ export async function createScheduledConversation(
   const schedule = await setConversationSchedule(request, manifest.id, options.at);
   return { manifest: { ...manifest, ...(schedule ? { schedule } : {}) }, schedule };
 }
+
+const MINUTE = 60_000;
+
+/** "2 days 3 hours" style time left, as message keys (the desktop's `useScheduleTimeLeft`); under a minute is "sending soon". */
+export function scheduleTimeLeft(ms: number): { key: 'schedule.dueSoon' | 'schedule.leftDays' | 'schedule.leftHours' | 'schedule.leftMinutes'; params: Record<string, number> } {
+  const minutes = Math.floor(ms / MINUTE);
+  if (minutes < 1) return { key: 'schedule.dueSoon', params: {} };
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  if (days > 0) return { key: 'schedule.leftDays', params: { days, hours } };
+  if (hours > 0) return { key: 'schedule.leftHours', params: { hours, minutes: minutes % 60 } };
+  return { key: 'schedule.leftMinutes', params: { minutes } };
+}
+
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/** `YYYY-MM-DD HH:MM` in the device's time (Hermes builds differ in `toLocaleString` options). */
+export function formatScheduleTime(at: Date): string {
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+/** The default time of a new schedule: an hour from now, on the minute (the desktop's default). */
+export function defaultScheduleTime(now: number = Date.now()): Date {
+  const at = new Date(now + 60 * MINUTE);
+  at.setSeconds(0, 0);
+  return at;
+}

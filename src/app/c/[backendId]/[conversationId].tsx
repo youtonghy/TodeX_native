@@ -17,13 +17,14 @@ import { Spinner } from '../../../components/ui/spinner';
 import { Text } from '../../../components/ui/text';
 import { ComputerLiveView } from '../../../components/agent-desktop/computer-live-view';
 import { PermissionCard } from '../../../components/chat/permission-card';
+import { ScheduleBar } from '../../../components/schedule/schedule-bar';
 import { SshLoginCards } from '../../../components/chat/ssh-login-card';
 import { TimelineItem } from '../../../components/chat/timeline-item';
 import { useWideLayout } from '../../../components/layout/use-wide-layout';
 import { WorkbenchColumn, WorkbenchSheet, useWorkbenchOpen } from '../../../components/workbench/workbench-column';
 import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/workbench/workbench-panel';
 import { useT } from '../../../i18n';
-import { conversationList, historyKeys, modelCatalog, sshLogins } from '../../../session';
+import { conversationList, historyKeys, kanbanTasks, modelCatalog, sshLogins } from '../../../session';
 import { ChatSession, type ChatTarget } from '../../../session/chat';
 import { buildChatItems } from '../../../session/chatItems';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
@@ -71,6 +72,12 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const listed = useStore(conversationList.byBackend, (all) => listItem(all) !== undefined);
   const listTitle = useStore(conversationList.byBackend, (all) => listItem(all)?.title);
   const menuItem = useStore(conversationList.byBackend, (all) => (menuOpen ? listItem(all) ?? null : null));
+  // The schedule as the list reports it; a change made here refreshes the list, since no event announces one.
+  const scheduleKey = useStore(conversationList.byBackend, (all) => {
+    const schedule = listItem(all)?.manifest.schedule;
+    return schedule ? `${schedule.at}|${schedule.interrupted === true ? 1 : 0}` : '';
+  });
+  const timeZoneName = useStore(kanbanTasks.sync, (all) => all[backendId]?.timeZone?.name);
   const deviceId = useMemo(() => (profile ? deviceIdentityFromSecret(profile.deviceSecret)?.deviceId : undefined), [profile]);
   const { wide } = useWideLayout();
   const { height: windowHeight } = useWindowDimensions();
@@ -88,6 +95,15 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   useEffect(() => {
     void modelCatalog.refresh(backendId, provider, workspacePath);
   }, [backendId, provider, workspacePath]);
+
+  useEffect(() => {
+    const [at, interrupted] = scheduleKey.split('|');
+    session.syncSchedule(at ? { at, ...(interrupted === '1' ? { interrupted: true } : {}) } : null);
+  }, [session, scheduleKey]);
+  const afterSchedule = useCallback((done: boolean) => {
+    if (done) void conversationList.refresh(backendId);
+    return done;
+  }, [backendId]);
 
   const runtime = state.runtime;
   // The workbench belongs to a conversation: a draft gets one once its first message creates it.
@@ -184,6 +200,16 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
             {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
             {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
             {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
+            {state.schedule ? (
+              <ScheduleBar
+                schedule={state.schedule}
+                heldCount={runtime?.followUps.items.length ?? 0}
+                timeZoneName={timeZoneName}
+                onSendNow={() => session.sendScheduledNow().then(afterSchedule)}
+                onReschedule={(at) => session.reschedule(at).then(afterSchedule)}
+                onCancel={() => session.reschedule(null).then(afterSchedule)}
+              />
+            ) : null}
             {state.conversationId ? <ComputerLiveView backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopComputer} /> : null}
             {runtime?.pendingPermissions.length || loginWaiting ? (
               // A question deck can be tall: the cards scroll and leave the composer half the screen.
