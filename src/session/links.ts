@@ -28,6 +28,9 @@ type Entry = { link: BackendLink; key: string; unsubscribe: () => void };
  */
 export class LinkManager {
   readonly statuses: Store<Record<string, LinkStatus>> = createStore<Record<string, LinkStatus>>({});
+  /** Backends the user disconnected by hand (the desktop's Disconnect): they stay
+   * closed, through foreground changes too, until `connect`. Not saved. */
+  readonly disconnected: Store<readonly string[]> = createStore<readonly string[]>([]);
   private readonly entries = new Map<string, Entry>();
   private readonly listeners = new Set<LinkEvents>();
   private foreground = true;
@@ -73,12 +76,30 @@ export class LinkManager {
   }
 
   retry(id: string): void {
-    this.entries.get(id)?.link.retryNow();
+    this.connect(id);
+  }
+
+  /** Closes a backend's link and keeps it closed until `connect`. */
+  disconnect(id: string): void {
+    if (!this.entries.has(id)) return;
+    if (!this.isDisconnected(id)) this.disconnected.set((ids) => [...ids, id]);
+    this.entries.get(id)?.link.stop();
+  }
+
+  /** Connects a backend now: after a manual disconnect, or skipping a scheduled retry. */
+  connect(id: string): void {
+    if (this.isDisconnected(id)) this.disconnected.set((ids) => ids.filter((item) => item !== id));
+    if (this.foreground) this.entries.get(id)?.link.retryNow();
+  }
+
+  isDisconnected(id: string): boolean {
+    return this.disconnected.get().includes(id);
   }
 
   private sync(): void {
     const { profiles } = this.backends.state.get();
     const wanted = new Map(profiles.filter((profile) => isPaired(profile) && !profile.disabled).map((profile) => [profile.id, profile]));
+    if (this.disconnected.get().some((id) => !wanted.has(id))) this.disconnected.set((ids) => ids.filter((id) => wanted.has(id)));
     for (const id of [...this.entries.keys()]) {
       const profile = wanted.get(id);
       if (!profile || this.entries.get(id)?.key !== linkKey(profile)) this.drop(id);
@@ -89,7 +110,7 @@ export class LinkManager {
       const unsubscribe = link.status.subscribe(() => this.publish(profile.id, link.status.get()));
       this.entries.set(profile.id, { link, key: linkKey(profile), unsubscribe });
       this.publish(profile.id, link.status.get());
-      if (this.foreground) link.start();
+      if (this.foreground && !this.isDisconnected(profile.id)) link.start();
     }
   }
 
@@ -123,6 +144,7 @@ export class LinkManager {
       // Reconnect at once instead of waiting out a back-off; a link that
       // still looks open is pinged, since a suspended socket may be dead.
       for (const { link } of this.entries.values()) {
+        if (this.isDisconnected(link.id)) continue;
         if (link.status.get().phase !== 'open') link.retryNow();
         else void link.checkAlive();
       }

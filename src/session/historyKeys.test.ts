@@ -22,10 +22,25 @@ function fakeBackend(options: {
   const calls: string[] = [];
   const fulfilled: Record<string, unknown>[] = [];
   let myRid: string | undefined;
+  const revokedDevices: { deviceId: string; revokedAt: string }[] = [];
+  const state = () => ({ mode: 'e2e', epoch: 1, recipients, ...(myRid ? { myRid } : {}), grants, myAccess: options.myAccess ?? (myRid ? 'active' : 'unregistered'), revokedDevices });
   const handle = async (type: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> => {
     calls.push(type);
     if (type === 'history.encryption.get') {
-      return { mode: 'e2e', epoch: 1, recipients, ...(myRid ? { myRid } : {}), grants, myAccess: options.myAccess ?? (myRid ? 'active' : 'unregistered'), revokedDevices: [] };
+      return state();
+    }
+    if (type === 'history.recipient.revoke') {
+      const recipient = recipients.find((item) => item.rid === payload.rid);
+      if (recipient) {
+        recipient.revokedAt = '2026-01-01T00:00:00Z';
+        if (recipient.deviceId) revokedDevices.push({ deviceId: recipient.deviceId, revokedAt: recipient.revokedAt });
+      }
+      return state();
+    }
+    if (type === 'history.device.restore') {
+      const index = revokedDevices.findIndex((item) => item.deviceId === payload.deviceId);
+      if (index >= 0) revokedDevices.splice(index, 1);
+      return state();
     }
     const publicKey = String(payload.publicKey ?? '');
     const rid = publicKey ? encodeBase64Url(historyRecipientId(decodeBase64Url(publicKey))) : '';
@@ -63,7 +78,8 @@ function fakeBackend(options: {
     }
     throw new Error(`unexpected ${type}`);
   };
-  return { handle, calls, recipients, grants, fulfilled, rid: () => myRid };
+  const addDevice = (rid: string, deviceId: string) => recipients.push({ rid, kind: 'device', deviceId, publicKey: '', addedAt: '', revokedAt: null });
+  return { handle, calls, recipients, grants, fulfilled, revokedDevices, addDevice, rid: () => myRid };
 }
 
 function setup(backend = fakeBackend()) {
@@ -249,4 +265,19 @@ test('a grant this device waits for unlocks on the next re-check when the push n
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('revoking another device and restoring it update the view from the answer', async () => {
+  const { keys, backend } = setup();
+  await keys.refresh('b1', true);
+  backend.addDevice('rid-tablet', 'dev_tablet');
+  await keys.refresh('b1');
+  const revoked = await keys.revokeRecipient('b1', 'rid-tablet');
+  expect(revoked.revokedDevices).toEqual([{ deviceId: 'dev_tablet', revokedAt: '2026-01-01T00:00:00Z' }]);
+  expect(keys.view('b1').state?.recipients.find((item) => item.rid === 'rid-tablet')?.revokedAt).toBeTruthy();
+  expect(keys.view('b1').accessRevoked).toBe(false);
+
+  await keys.restoreDevice('b1', 'dev_tablet');
+  expect(keys.view('b1').state?.revokedDevices).toEqual([]);
+  expect(backend.calls).toEqual(expect.arrayContaining(['history.recipient.revoke', 'history.device.restore']));
 });

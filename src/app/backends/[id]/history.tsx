@@ -1,8 +1,12 @@
-import type { HistoryRewrapProgress } from '@todex/protocol/historyEncryption';
+import type { HistoryRecipient, HistoryRevokedDevice, HistoryRewrapProgress } from '@todex/protocol/historyEncryption';
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
+import { ListGroup, ListGroupItem } from '../../../components/list-group';
+import { SettingsSection } from '../../../components/settings/section';
+import { Tag } from '../../../components/tag';
 import { PendingGrants } from '../../../components/history/pending-grants';
 import { Notice } from '../../../components/notice';
 import { Button, ButtonText } from '../../../components/ui/button';
@@ -18,7 +22,9 @@ import { grantPending, recoveryMissing, type RecoveryKeyDraft } from '../../../s
 import { useBackend } from '../../../session/useBackends';
 import { useGrantWatch, useHistoryView, useLinkStatus } from '../../../session/useLinks';
 
-/** History encryption for one backend: recovery key, access to older history. */
+type Confirm = { kind: 'revoke'; recipient: HistoryRecipient } | { kind: 'restore'; device: HistoryRevokedDevice } | null;
+
+/** History encryption for one backend: recovery key, access to older history, recipients and revoked devices (the desktop's `HistoryEncryptionPanel`). */
 export default function HistoryScreen() {
   const t = useT();
   const { id, setup } = useLocalSearchParams<{ id: string; setup?: string }>();
@@ -32,6 +38,7 @@ export default function HistoryScreen() {
   const [progress, setProgress] = useState<HistoryRewrapProgress | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ status: 'success' | 'danger'; text: string } | null>(null);
+  const [confirm, setConfirm] = useState<Confirm>(null);
 
   // Leaving the screen with an unsaved draft zeroes its seed.
   useEffect(() => () => { draft?.seed.fill(0); }, [draft]);
@@ -56,6 +63,14 @@ export default function HistoryScreen() {
     setDraft(historyKeys.createRecoveryDraft());
   };
   const missing = recoveryMissing(view);
+  // A revoked device can only read the state until another device restores it.
+  const locked = busy || view.accessRevoked || !open;
+  const recipientLabel = (item: HistoryRecipient) => item.kind === 'recovery' ? t('history.recipientRecovery')
+    : item.rid === view.localRid ? t('history.recipientThisDevice')
+    : t('history.recipientDevice', { device: item.deviceId ?? item.rid.slice(0, 8) });
+  const ownDeviceId = view.state?.recipients.find((item) => item.rid === view.localRid)?.deviceId;
+  const deviceLabel = (device: HistoryRevokedDevice) => device.deviceId === ownDeviceId ? t('history.recipientThisDevice')
+    : t('history.recipientDevice', { device: device.deviceId });
   const autoStart = setup === 'recovery' && missing && !draft;
 
   return (
@@ -171,7 +186,77 @@ export default function HistoryScreen() {
             </Card>
           </>
         ) : null}
+
+        {view.status === 'ready' && view.state ? (
+          <>
+            <SettingsSection title={t('history.recipients')}>
+              {view.state.recipients.length ? (
+                <ListGroup>
+                  {view.state.recipients.map((item) => (
+                    <ListGroupItem
+                      key={item.rid}
+                      title={recipientLabel(item)}
+                      titleClassName={item.revokedAt ? 'text-muted-foreground line-through' : undefined}
+                      suffix={item.revokedAt ? <Tag>{t('history.revoked')}</Tag>
+                        : item.rid !== view.localRid ? (
+                          <Button size="sm" variant="secondary" isDisabled={locked} onPress={() => setConfirm({ kind: 'revoke', recipient: item })}>
+                            <ButtonText>{t('history.revoke')}</ButtonText>
+                          </Button>
+                        ) : null}
+                    />
+                  ))}
+                </ListGroup>
+              ) : <Text size="sm" className="px-1 text-muted-foreground">{t('history.noRecipients')}</Text>}
+            </SettingsSection>
+
+            {view.state.revokedDevices.length ? (
+              <SettingsSection title={t('history.revokedDevices')}>
+                <ListGroup>
+                  {view.state.revokedDevices.map((device) => (
+                    <ListGroupItem
+                      key={device.deviceId}
+                      title={t('history.revokedDevice', { device: deviceLabel(device), time: device.revokedAt })}
+                      // Only a device that still has access restores another.
+                      suffix={view.accessRevoked ? null : (
+                        <Button size="sm" variant="secondary" isDisabled={locked} onPress={() => setConfirm({ kind: 'restore', device })}>
+                          <ButtonText>{t('history.restore')}</ButtonText>
+                        </Button>
+                      )}
+                    />
+                  ))}
+                </ListGroup>
+              </SettingsSection>
+            ) : null}
+          </>
+        ) : null}
       </ScrollView>
+
+      <Dialog
+        isOpen={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm?.kind === 'restore' ? t('history.restoreTitle') : t('history.revokeTitle')}
+        description={confirm?.kind === 'restore' ? t('history.restoreBody', { name: deviceLabel(confirm.device) })
+          : confirm?.kind === 'revoke' ? t(confirm.recipient.kind === 'recovery' ? 'history.revokeRecoveryBody' : 'history.revokeBody', { name: recipientLabel(confirm.recipient) })
+          : undefined}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" onPress={() => setConfirm(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
+            <Button
+              variant={confirm?.kind === 'restore' ? 'default' : 'destructive'}
+              size="sm"
+              isDisabled={busy}
+              onPress={() => {
+                const current = confirm;
+                setConfirm(null);
+                if (current?.kind === 'restore') void run(() => historyKeys.restoreDevice(id, current.device.deviceId), t('history.restored'));
+                else if (current?.kind === 'revoke') void run(() => historyKeys.revokeRecipient(id, current.recipient.rid), t('history.revoked'));
+              }}
+            >
+              <ButtonText>{confirm?.kind === 'restore' ? t('history.restore') : t('history.revoke')}</ButtonText>
+            </Button>
+          </>
+        }
+      />
     </>
   );
 }

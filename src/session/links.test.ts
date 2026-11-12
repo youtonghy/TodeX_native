@@ -71,3 +71,28 @@ test('backgrounding closes every link after a delay; returning reconnects', asyn
   change('active');
   expect(manager.statuses.get()[backend.id]?.phase).toBe('connecting');
 });
+
+test('a disconnected backend stays closed, also after returning to the foreground, until connected', async () => {
+  const { store, manager, appState, change, policyCalls } = setup();
+  await store.hydrate();
+  manager.attach(appState);
+  const backend = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
+  await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
+  manager.disconnect(backend.id);
+  expect(manager.statuses.get()[backend.id]?.phase).toBe('idle');
+  expect(manager.disconnected.get()).toEqual([backend.id]);
+  change('background');
+  change('active');
+  expect(manager.statuses.get()[backend.id]?.phase).toBe('idle');
+  // A changed key builds a new link, which still waits for `connect`.
+  await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
+  expect(manager.statuses.get()[backend.id]?.phase).toBe('idle');
+  expect(policyCalls).toHaveLength(1);
+  manager.connect(backend.id);
+  expect(manager.disconnected.get()).toEqual([]);
+  expect(manager.statuses.get()[backend.id]?.phase).toBe('connecting');
+  // Removing the backend forgets the choice.
+  manager.disconnect(backend.id);
+  await store.update(backend.id, { serverUrl: 'http://10.0.0.3:7345' });
+  expect(manager.disconnected.get()).toEqual([]);
+});

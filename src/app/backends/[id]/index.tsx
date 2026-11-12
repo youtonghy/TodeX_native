@@ -15,6 +15,9 @@ import { links } from '../../../session/links';
 import { useBackend } from '../../../session/useBackends';
 import { useLinkStatus } from '../../../session/useLinks';
 import { ConnectionChip } from '../../../components/backends/connection-chip';
+import { Tag } from '../../../components/tag';
+import { todexBuildVersion } from '../../../platform/app-version';
+import { isVersionMismatch } from '../../../session/version';
 
 /** One backend: name, colour, address, pairing state, removal. */
 export default function BackendDetailScreen() {
@@ -29,6 +32,7 @@ export default function BackendDetailScreen() {
 
   if (!profile) return <Redirect href="/" />;
   const paired = isPaired(profile);
+  const connected = link.phase === 'open' || link.phase === 'connecting';
   const color = backendLabelColor(profile);
   const urlChanged = url.trim() !== '' && url.trim() !== profile.serverUrl;
   const run = (action: () => Promise<void>) => {
@@ -86,12 +90,22 @@ export default function BackendDetailScreen() {
                 <Text className="font-semibold">{t('settings.connection')}</Text>
                 <ConnectionChip profile={profile} />
               </View>
-              {link.version ? <Text size="sm" className="text-muted-foreground">{t('backends.version', { version: link.version.version })}</Text> : null}
+              {link.version ? (
+                <View className="flex-row flex-wrap items-center gap-2">
+                  <Text size="sm" className="text-muted-foreground">{t('backends.version', { version: link.version.version })}</Text>
+                  {isVersionMismatch(todexBuildVersion(), link.version.version) ? <Tag tone="warning">{t('conn.versionMismatchShort')}</Tag> : null}
+                </View>
+              ) : null}
               {link.error ? <Text size="sm" className="text-destructive">{link.error}</Text> : null}
             </View>
-            <View className="flex-row gap-2">
-              {link.phase !== 'open' && !link.needsRepair ? (
-                <Button size="sm" variant="secondary" onPress={() => links.retry(profile.id)}><ButtonText>{t('common.retry')}</ButtonText></Button>
+            <View className="flex-row flex-wrap gap-2">
+              {/* The desktop's Connect / Disconnect: a disconnected backend stays closed until connected again. */}
+              {connected ? (
+                <Button size="sm" variant="secondary" onPress={() => links.disconnect(profile.id)}><ButtonText>{t('settings.disconnect')}</ButtonText></Button>
+              ) : !link.needsRepair ? (
+                <Button size="sm" variant="secondary" onPress={() => links.connect(profile.id)}>
+                  <ButtonText>{link.phase === 'error' || link.phase === 'closed' ? t('common.retry') : t('settings.connect')}</ButtonText>
+                </Button>
               ) : null}
               <Button
                 size="sm"

@@ -278,6 +278,16 @@ export class HistoryKeys {
     await this.refresh(backendId);
   }
 
+  /** Revokes a device or recovery recipient: it can no longer read history this backend wraps from now on. */
+  revokeRecipient(backendId: string, rid: string): Promise<HistoryEncryptionState> {
+    return this.applyState(backendId, historyCommands.revoke(rid));
+  }
+
+  /** Lifts a revoked device's block; it registers a fresh key on its next connect. */
+  restoreDevice(backendId: string, deviceId: string): Promise<HistoryEncryptionState> {
+    return this.applyState(backendId, historyCommands.restoreDevice(deviceId));
+  }
+
   /** Imports a recovery key: a self-grant from the recovery recipient to this device. The recovery seed is never stored. */
   async importRecoveryKey(backendId: string, input: string, onProgress?: (progress: HistoryRewrapProgress) => void): Promise<HistoryRewrapProgress> {
     const recoverySeed = parseRecoveryKey(input);
@@ -321,6 +331,14 @@ export class HistoryKeys {
     this.seedsLoaded.delete(backendId);
     this.views.set(({ [backendId]: _removed, ...rest }) => rest);
     await this.storage.secrets.remove(seedKey(backendId));
+  }
+
+  /** Runs a settings action that answers with the encryption state (the desktop's `applyState`). */
+  private async applyState(backendId: string, frame: HistoryCommandFrame): Promise<HistoryEncryptionState> {
+    const state = parseHistoryEncryptionState(await this.send(backendId, frame));
+    if (this.removed.has(backendId)) return state;
+    this.patch(backendId, { status: 'ready', state, ...(state.myAccess ? { accessRevoked: state.myAccess === 'revoked' } : {}) });
+    return state;
   }
 
   private async readState(backendId: string, register: boolean): Promise<void> {
