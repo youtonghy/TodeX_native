@@ -96,3 +96,28 @@ test('a disconnected backend stays closed, also after returning to the foregroun
   await store.update(backend.id, { serverUrl: 'http://10.0.0.3:7345' });
   expect(manager.disconnected.get()).toEqual([]);
 });
+
+test('the links stay open in the background while the keep-open condition holds', async () => {
+  const { store, manager, appState, timers, change } = setup();
+  await store.hydrate();
+  manager.attach(appState);
+  const backend = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
+  await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
+  let keepOpen = true;
+  manager.setBackgroundKeepOpen(() => keepOpen);
+  change('background');
+  const closeTimers = () => timers.filter((entry) => entry.ms === BACKGROUND_DISCONNECT_MS);
+  expect(closeTimers()).toHaveLength(1);
+  closeTimers()[0]?.callback();
+  expect(manager.statuses.get()[backend.id]?.phase).toBe('connecting');
+  // The service stopped: the usual delay starts again, then the links close.
+  keepOpen = false;
+  manager.backgroundRuleChanged();
+  expect(closeTimers()).toHaveLength(2);
+  closeTimers()[1]?.callback();
+  expect(manager.statuses.get()[backend.id]?.phase).toBe('idle');
+  // In the foreground a change of the rule schedules nothing.
+  change('active');
+  manager.backgroundRuleChanged();
+  expect(closeTimers()).toHaveLength(2);
+});

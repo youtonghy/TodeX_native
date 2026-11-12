@@ -15,7 +15,11 @@ export type AppStateSource = {
   addEventListener: (type: 'change', listener: (state: AppStateStatus) => void) => { remove: () => void };
 };
 
-/** After this long in the background every socket closes; returning reconnects. */
+/**
+ * After this long in the background every socket closes; returning reconnects.
+ * Not while the keep-open condition holds (Android's background link service,
+ * see `setBackgroundKeepOpen`).
+ */
 export const BACKGROUND_DISCONNECT_MS = 30_000;
 
 type Entry = { link: BackendLink; key: string; unsubscribe: () => void };
@@ -34,7 +38,9 @@ export class LinkManager {
   private readonly entries = new Map<string, Entry>();
   private readonly listeners = new Set<LinkEvents>();
   private foreground = true;
+  private appState: string = 'active';
   private backgroundTimer: unknown = null;
+  private keepOpenInBackground: () => boolean = () => false;
 
   constructor(
     private readonly backends: BackendStore = defaultBackends,
@@ -44,6 +50,7 @@ export class LinkManager {
   /** Starts following the profiles and the app's foreground state; returns a stop function. */
   attach(appState: AppStateSource = AppState): () => void {
     this.foreground = appState.currentState !== 'background';
+    this.appState = appState.currentState ?? 'active';
     const unsubscribeProfiles = this.backends.state.subscribe(() => this.sync());
     const subscription = appState.addEventListener('change', (state) => this.onAppState(state));
     this.sync();
@@ -96,6 +103,21 @@ export class LinkManager {
     return this.disconnected.get().includes(id);
   }
 
+  /**
+   * The links stay open in the background while `condition` holds (a service
+   * keeps the process running); call `backgroundRuleChanged` when its answer
+   * changes.
+   */
+  setBackgroundKeepOpen(condition: () => boolean): void {
+    this.keepOpenInBackground = condition;
+    this.backgroundRuleChanged();
+  }
+
+  /** Re-applies the background rule: a backgrounded app whose links no longer may stay open closes them after the usual delay. */
+  backgroundRuleChanged(): void {
+    if (this.appState === 'background' && this.foreground && !this.keepOpenInBackground()) this.scheduleBackgroundClose();
+  }
+
   private sync(): void {
     const { profiles } = this.backends.state.get();
     const wanted = new Map(profiles.filter((profile) => isPaired(profile) && !profile.disabled).map((profile) => [profile.id, profile]));
@@ -138,6 +160,7 @@ export class LinkManager {
   }
 
   private onAppState(state: AppStateStatus): void {
+    this.appState = state;
     if (state === 'active') {
       this.foreground = true;
       this.clearBackgroundTimer();
@@ -150,13 +173,18 @@ export class LinkManager {
       }
       return;
     }
-    if (state === 'background' && this.backgroundTimer === null) {
-      this.backgroundTimer = this.deps.setTimeout(() => {
-        this.backgroundTimer = null;
-        this.foreground = false;
-        for (const { link } of this.entries.values()) link.stop();
-      }, BACKGROUND_DISCONNECT_MS);
-    }
+    if (state === 'background') this.scheduleBackgroundClose();
+  }
+
+  private scheduleBackgroundClose(): void {
+    if (this.backgroundTimer !== null) return;
+    this.backgroundTimer = this.deps.setTimeout(() => {
+      this.backgroundTimer = null;
+      // Checked when the delay ends: the service may have stopped meanwhile.
+      if (this.keepOpenInBackground()) return;
+      this.foreground = false;
+      for (const { link } of this.entries.values()) link.stop();
+    }, BACKGROUND_DISCONNECT_MS);
   }
 
   private clearBackgroundTimer(): void {
