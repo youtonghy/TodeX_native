@@ -9,6 +9,7 @@ type NavItem = { href: Href; icon: ComponentProps<typeof Icon>['name']; label: M
 
 /** App-level pages beside the conversations, in header order. */
 const NAV_ITEMS: readonly NavItem[] = [
+  { href: '/kanban', icon: 'list-outline', label: 'sidebar.kanban' },
   { href: '/backends', icon: 'server-outline', label: 'settings.backendConnections' },
 ];
 

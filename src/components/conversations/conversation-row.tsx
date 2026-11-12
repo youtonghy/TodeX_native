@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { badgeAt, type ConversationItem } from '../../session/conversations';
 import { useSeenSequence } from '../../session/useConversations';
+import { useConversationTasks } from '../../session/useKanban';
 import { Icon } from '../icon';
 import { Tag } from '../tag';
 import { Text } from '../ui/text';
@@ -41,8 +42,9 @@ export function TreeRow({ depth, selected = false, onPress, onLongPress, accessi
 /**
  * A conversation in the tree, as the desktop's sidebar draws it: the agent's
  * mark with a status dot, read-only and private markers, the title, pin,
- * schedule and a running chip. It renders again only when its own
- * conversation, read position, pin or selection changes.
+ * schedule, its plan tasks' chip and a running chip. It renders again only
+ * when its own conversation, read position, task counts, pin or selection
+ * changes.
  */
 export const ConversationRow = memo(function ConversationRow({ item, depth, pinned, selected = false, onOpen, onActions }: {
   item: ConversationItem;
@@ -61,13 +63,16 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
   const awaiting = item.status === 'waiting_permission';
   const statusLabel = awaiting ? t('home.waitPermission') : badge === 'working' ? t('sidebar.statusWorking') : badge === 'issue' ? t('sidebar.statusIssue') : badge === 'unread' ? t('sidebar.statusUnread') : '';
   const schedule = item.manifest.schedule;
+  // The desktop sidebar's chip: "Planning" while a linked task is open, "Done" once all are.
+  const tasks = useConversationTasks(item.backendId, item.id);
+  const tasksDone = tasks.count > 0 && tasks.pending === 0;
   return (
     <TreeRow
       depth={depth}
       selected={selected}
       onPress={() => onOpen(item)}
       onLongPress={() => onActions(item)}
-      accessibilityLabel={[title, statusLabel, pinned ? t('sidebar.pinned') : ''].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, statusLabel, pinned ? t('sidebar.pinned') : '', tasks.count ? t('sidebar.taskCount', { count: tasks.count }) : ''].filter(Boolean).join(', ')}
     >
       <View className="size-5 items-center justify-center">
         <ProviderIcon provider={item.provider} color={selected ? foreground : muted} />
@@ -86,6 +91,7 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
           {title}
         </Text>
         {pinned ? <Icon name="pin" size={12} className="text-muted-foreground" /> : null}
+        {tasks.count ? <Tag tone={tasksDone ? 'default' : 'accent'}>{tasksDone ? t('sidebar.tasksDone') : t('sidebar.tasksPlanning')}</Tag> : null}
       </View>
       {schedule ? (
         <Icon

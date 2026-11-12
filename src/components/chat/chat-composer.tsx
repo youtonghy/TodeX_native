@@ -1,11 +1,12 @@
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { historyKeys, modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
+import { composerDrafts, newDraftTarget } from '../../session/composerDrafts';
 import { promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
 import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
@@ -58,7 +59,13 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const [mutedColor] = useThemeColors(['muted-foreground']);
   const state = useStore(session.state);
   const link = useLinkStatus(backendId);
-  const [text, setText] = useState('');
+  // Text another screen left for this conversation or draft (a plan task's prompt), taken once.
+  const [handed] = useState(() => composerDrafts.take(backendId, state.conversationId || newDraftTarget(workspaceId)));
+  const [text, setText] = useState(handed?.text ?? '');
+  const createdId = state.conversationId;
+  useEffect(() => {
+    if (createdId) handed?.onCreated?.(createdId);
+  }, [createdId, handed]);
   const [pickingModel, setPickingModel] = useState(false);
   const [attachments] = useState(() => new ComposerAttachments(() => links.link(backendId)?.api() ?? null));
   const items = useStore(attachments.items);
