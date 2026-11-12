@@ -5,6 +5,7 @@ import { CommandCatalog } from './composerSuggestions';
 import { ConversationActions } from './conversationActions';
 import { ConversationList } from './conversations';
 import { HistoryKeys } from './historyKeys';
+import { KanbanTasks } from './kanbanTasks';
 import { links } from './links';
 import { ModelCatalog } from './models';
 import { ReferenceSources } from './referenceSources';
@@ -23,6 +24,8 @@ export const modelCatalog = new ModelCatalog(links);
 export const commandCatalog = new CommandCatalog(links);
 /** What the composer's `@` and `#` menus list besides workspace files. */
 export const referenceSources = new ReferenceSources(links);
+/** The plan board's tasks per backend, synced with `/v2/kanban/tasks`. */
+export const kanbanTasks = new KanbanTasks(links);
 /** The workbench's terminals, running in each backend's PTY. */
 export const terminals = new Terminals({
   send: (backendId, type, payload) => links.send(backendId, type, payload),
@@ -54,6 +57,7 @@ export function startSession(): void {
   historyKeys.attach(backends);
   conversationList.attach();
   modelCatalog.attach();
+  kanbanTasks.attach();
   terminals.attach();
   agentBrowser.attach();
   links.attach();
