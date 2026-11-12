@@ -197,3 +197,24 @@ test('a question answer carries its data, then the chat catches up with the jour
   expect(chat.state.get().runtime?.appliedSequence).toBe(4);
   expect(chat.state.get().runtime?.pendingPermissions).toEqual([]);
 });
+
+test('a scheduled conversation queues messages; send now, reschedule and cancel go to the backend', async () => {
+  const { deps, commands, flush } = setup(journal(2));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 2, running: false, readOnly: false }, { ...deps, newItemId: () => 'm1' });
+  chat.open();
+  await flush();
+  chat.syncSchedule({ at: '2030-01-01T09:00:00.000Z' });
+  expect(await chat.send('later', { model: 'gpt' })).toBe(true);
+  expect(commands.at(-1)).toEqual({ type: 'conversation.queue.add', payload: { conversationId: 'c1', itemId: 'm1', text: 'later', model: 'gpt' } });
+  expect(await chat.sendScheduledNow()).toBe(true);
+  expect(commands.at(-1)).toEqual({ type: 'conversation.queue.resume', payload: { conversationId: 'c1' } });
+  expect(chat.state.get().schedule).toBeNull();
+  // An interrupted schedule holds nothing: messages are prompted again.
+  chat.syncSchedule({ at: '2030-01-01T09:00:00.000Z', interrupted: true });
+  await chat.send('now');
+  expect(commands.at(-1)?.type).toBe('conversation.prompt');
+  await chat.reschedule(new Date('2031-02-03T04:05:06.000Z'));
+  expect(commands.at(-1)).toEqual({ type: 'conversation.schedule', payload: { conversationId: 'c1', at: '2031-02-03T04:05:06.000Z' } });
+  await chat.reschedule(null);
+  expect(commands.at(-1)).toEqual({ type: 'conversation.schedule', payload: { conversationId: 'c1', at: null } });
+});

@@ -12,6 +12,7 @@ import {
   type ConversationEvent,
   type ConversationManifest,
   type ConversationReplay,
+  type ConversationSchedule,
   type PermissionMode,
   type PromptContentRef,
   type PromptSkillRef,
@@ -19,12 +20,14 @@ import {
   type WorkMode,
 } from '@todex/protocol/v2';
 import { parseFrames, type HistoryDecryptor } from '@todex/protocol/historyEncryption';
+import { followUpQueueFrame } from '@todex/protocol/conversationCommands';
 import { classifyPendingRequest, permissionDecision, type PendingRequest, type PermissionOption } from '@todex/protocol/todex';
 import { t } from '../i18n';
 import { ProtocolCommandError } from './commands';
 import type { HistoryLinks } from './historyKeys';
 import { historyErrorMessage } from './historyKeys';
 import type { LinkHandle } from './link';
+import { activeSchedule, setConversationSchedule } from './schedules';
 import { createStore, type Store } from './store';
 
 /** Events per history page (full detail; a page also caps at ~8 MiB server-side). */
@@ -45,6 +48,8 @@ export type ChatState = {
   sending: boolean;
   error: string;
   readOnly: boolean;
+  /** The conversation's schedule (from its manifest): while active, messages are queued until its time. */
+  schedule: ConversationSchedule | null;
 };
 
 export type ChatDeps = {
@@ -52,6 +57,8 @@ export type ChatDeps = {
   decryptor: (backendId: string) => Promise<Pick<HistoryDecryptor, 'decryptPage' | 'decryptEvents'>>;
   /** The backend created the draft's conversation. */
   onCreated: (backendId: string, manifest: ConversationManifest) => void;
+  /** Ids for queued messages (tests pin them). */
+  newItemId?: () => string;
   /** New history keys arrived for a backend (rows that were locked may open). */
   onUnlocked?: (listener: (backendId: string, conversationIds?: readonly string[]) => void) => () => void;
 };
@@ -100,12 +107,14 @@ export class ChatSession {
   /** Applied sequence a forward fill could not get past (a hole in the journal); not refetched until it moves. */
   private stalledAt = -1;
   private stopListening: () => void = () => undefined;
+  private readonly newItemId: () => string;
 
   constructor(
     readonly backendId: string,
     private target: ChatTarget,
     private readonly deps: ChatDeps,
   ) {
+    this.newItemId = deps.newItemId ?? (() => `m_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
     this.state = createStore<ChatState>({
       conversationId: target.kind === 'conversation' ? target.conversationId : '',
       runtime: target.kind === 'draft' ? createConversationRuntime('', target.workspaceId) : null,
@@ -115,6 +124,7 @@ export class ChatSession {
       sending: false,
       error: '',
       readOnly: target.kind === 'conversation' && target.readOnly,
+      schedule: null,
     });
   }
 
@@ -222,8 +232,7 @@ export class ChatSession {
     this.patch({ sending: true, error: '' });
     try {
       if (this.target.kind === 'draft') await this.createFromDraft(this.target);
-      await link.request('conversation.prompt', {
-        conversationId: this.conversationId,
+      const fields = {
         text,
         ...(options.model ? { model: options.model } : {}),
         ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
@@ -231,7 +240,16 @@ export class ChatSession {
         ...(options.workMode ? { workMode: options.workMode } : {}),
         ...(skills.length ? { skills } : {}),
         ...(content.length ? { content } : {}),
-      }, 30_000);
+      };
+      if (activeSchedule(this.state.get().schedule)) {
+        // A scheduled conversation refuses prompts: the backend holds queued
+        // messages until its time (the desktop's `queueV2FollowUp`). The item
+        // id makes a resend after a lost answer harmless.
+        const frame = followUpQueueFrame('add', this.conversationId, { ...fields, itemId: this.newItemId() });
+        await link.request(frame.type, frame.payload, 30_000);
+        return true;
+      }
+      await link.request('conversation.prompt', { conversationId: this.conversationId, ...fields }, 30_000);
       return true;
     } catch (error) {
       this.patch({ error: commandMessage(error) });
@@ -247,6 +265,43 @@ export class ChatSession {
     if (this.target.kind !== 'draft' || this.state.get().sending) return false;
     this.target = { ...this.target, provider };
     return true;
+  }
+
+  /** The conversation's schedule as its manifest reports it (the list refreshes it; no event announces a change). */
+  syncSchedule(schedule: ConversationSchedule | null | undefined): void {
+    const next = schedule ?? null;
+    const current = this.state.get().schedule;
+    if (current?.at === next?.at && current?.interrupted === next?.interrupted) return;
+    this.patch({ schedule: next });
+  }
+
+  /** Sets a new time (also re-arming an interrupted schedule) or cancels it (`null`); false when the backend refused. */
+  async reschedule(at: Date | null): Promise<boolean> {
+    const link = this.link;
+    if (!link || !this.conversationId) return false;
+    try {
+      const schedule = await setConversationSchedule((type, payload) => link.request(type, payload), this.conversationId, at);
+      this.patch({ schedule });
+      return true;
+    } catch (error) {
+      this.patch({ error: commandMessage(error) });
+      return false;
+    }
+  }
+
+  /** Sends the held messages now and ends the schedule (`conversation.queue.resume`, the desktop's "Send now"). */
+  async sendScheduledNow(): Promise<boolean> {
+    const link = this.link;
+    if (!link || !this.conversationId) return false;
+    try {
+      const frame = followUpQueueFrame('resume', this.conversationId);
+      await link.request(frame.type, frame.payload);
+      this.patch({ schedule: null });
+      return true;
+    } catch (error) {
+      this.patch({ error: commandMessage(error) });
+      return false;
+    }
   }
 
   /** Stops the running turn (first-party clients always name it). */
