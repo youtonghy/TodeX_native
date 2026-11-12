@@ -1,7 +1,7 @@
 import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
 import { V2ApiClient, type ConversationEvent, type ConversationManifest } from '@todex/protocol/v2';
 import type { SecureRequest, SecureTransport } from '@todex/protocol/secureTransport';
-import { ChatSession, HISTORY_PAGE } from './chat';
+import { ChatSession } from './chat';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore } from './store';
 
@@ -75,7 +75,28 @@ test('opens from the journal tail, subscribes after it, and pages earlier histor
   const before = state.runtime?.timeline.length ?? 0;
   await chat.loadEarlier();
   expect(chat.state.get().runtime?.timeline.length).toBeGreaterThanOrEqual(before);
-  expect(chat.state.get().hasEarlier).toBe(250 - 2 * HISTORY_PAGE > 0);
+  // No user message below the window: one tap pages back to the journal's start.
+  expect(chat.state.get().hasEarlier).toBe(false);
+});
+
+test('load earlier pages back to the previous user message, not one fixed page', async () => {
+  const prompt = (sequence: number, text: string) => event(sequence, 'message.created', { role: 'user', text, turnId: `t${sequence}` });
+  const events = journal(400);
+  events[9] = prompt(10, 'first task');
+  events[119] = prompt(120, 'second task');
+  const { deps, flush } = setup(events);
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 400, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  const outgoing = () => chat.state.get().runtime?.timeline.filter((entry) => entry.kind === 'outgoing').map((entry) => entry.subtitle) ?? [];
+  expect(outgoing()).toEqual([]);
+  await chat.loadEarlier();
+  // Two pages (201–300, 101–200) to reach the prompt at 120; the one at 10 waits for the next tap.
+  expect(outgoing()).toEqual(['second task']);
+  expect(chat.state.get().hasEarlier).toBe(true);
+  await chat.loadEarlier();
+  expect(outgoing()).toEqual(['second task', 'first task']);
+  expect(chat.state.get().hasEarlier).toBe(false);
 });
 
 test('a live event past a gap fills the gap forward; the running turn below the window is found for stop', async () => {

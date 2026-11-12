@@ -33,6 +33,15 @@ import { createStore, type Store } from './store';
 /** Events per history page (full detail; a page also caps at ~8 MiB server-side). */
 export const HISTORY_PAGE = 100;
 const FORWARD_PAGE = 200;
+/** Upper bound on pages one "load earlier" tap fetches while looking for the previous user message. */
+const EARLIER_PAGES_PER_LOAD = 20;
+
+/** User messages in a runtime's timeline (the protocol projects them as `outgoing` rows). */
+function countUserMessages(runtime: ConversationRuntime): number {
+  let count = 0;
+  for (const entry of runtime.timeline) if (entry.kind === 'outgoing') count += 1;
+  return count;
+}
 
 export type ChatTarget =
   | { kind: 'conversation'; conversationId: string; workspaceId: string; lastSequence: number; running: boolean; readOnly: boolean }
@@ -206,21 +215,35 @@ export class ChatSession {
     if (id) void this.link?.request('conversation.unsubscribe', { conversationId: id }).catch(() => undefined);
   }
 
-  /** Pages the next older window in below the floor. */
+  /**
+   * Pages older history in below the floor until it reaches the previous user
+   * message, so one tap shows a whole earlier task (prompt, steps and reply)
+   * rather than a fixed slice of it. Stops at the journal's start, or after
+   * `EARLIER_PAGES_PER_LOAD` pages for a very long task (the next tap goes on).
+   */
   async loadEarlier(): Promise<void> {
     const { runtime, loadingEarlier } = this.state.get();
     const api = this.link?.api();
     if (!runtime || loadingEarlier || this.floor <= 0 || !api) return;
     this.patch({ loadingEarlier: true });
     try {
-      const page = await this.decryptedPage(api.replayEventsBefore(this.conversationId, this.floor, HISTORY_PAGE, 'full'));
-      // Only events below the floor are history; the window above is already projected.
-      const events = page.events.filter((event) => event.sequence <= this.floor);
-      const first = events[0]?.sequence ?? 0;
-      this.floor = page.hasMore && first > 1 ? first - 1 : 0;
-      const current = this.state.get().runtime;
-      if (current && events.length) this.patch({ runtime: prependConversationRuntimeEvents(current, events) });
-      this.patch({ hasEarlier: this.floor > 0 });
+      for (let pages = 0; pages < EARLIER_PAGES_PER_LOAD && this.floor > 0 && !this.closed; pages += 1) {
+        const floor = this.floor;
+        const page = await this.decryptedPage(api.replayEventsBefore(this.conversationId, floor, HISTORY_PAGE, 'full'));
+        // Only events below the floor are history; the window above is already projected.
+        const events = page.events.filter((event) => event.sequence <= floor);
+        const first = events[0]?.sequence ?? 0;
+        this.floor = page.hasMore && first > 1 ? first - 1 : 0;
+        const current = this.state.get().runtime;
+        let reachedPrompt = false;
+        if (current && events.length) {
+          const next = prependConversationRuntimeEvents(current, events);
+          reachedPrompt = countUserMessages(next) > countUserMessages(current);
+          this.patch({ runtime: next });
+        }
+        this.patch({ hasEarlier: this.floor > 0 });
+        if (reachedPrompt) break;
+      }
     } catch (error) {
       this.patch({ error: commandMessage(error) });
     } finally {
