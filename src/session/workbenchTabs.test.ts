@@ -1,4 +1,4 @@
-import { WorkbenchTabs, createRunWatch, systemTabsFor, takeNewRuns, workbenchScope } from './workbenchTabs';
+import { WorkbenchTabs, createAgentBrowserTabWatch, createRunWatch, systemTabsFor, takeNewAgentBrowserTab, takeNewRuns, workbenchScope } from './workbenchTabs';
 
 function memoryKv(initial: Record<string, unknown> = {}) {
   const saved = new Map<string, unknown>(Object.entries(initial));
@@ -50,9 +50,23 @@ test('stored tabs drop unknown types and duplicates; changes before hydration wi
 
 test('system tabs follow the runtime runs', () => {
   expect(systemTabsFor(null)).toEqual([]);
-  expect(systemTabsFor({ subagents: [], agentCalls: [], sshExecs: [] })).toEqual([]);
+  const browser = { granted: false, actions: [] };
+  expect(systemTabsFor({ subagents: [], agentCalls: [], sshExecs: [], desktopBrowser: browser })).toEqual([]);
   const run = { id: 'r', conversationId: 'c1', title: '', task: '', status: 'running' as const };
-  expect(systemTabsFor({ subagents: [run], agentCalls: [], sshExecs: [] })).toEqual(['subagents']);
+  expect(systemTabsFor({ subagents: [run], agentCalls: [], sshExecs: [], desktopBrowser: browser })).toEqual(['subagents']);
+  expect(systemTabsFor({ subagents: [], agentCalls: [], sshExecs: [], desktopBrowser: { ...browser, tabOpen: true } })).toEqual(['agent-browser']);
+});
+
+test('a new agent browser tab lifetime is reported once; history only seeds it', () => {
+  const watch = createAgentBrowserTabWatch();
+  const runtime = (tabSince: string | undefined, appliedSequence: number) => ({ desktopBrowser: { granted: true, tabSince, actions: [] }, appliedSequence });
+  expect(takeNewAgentBrowserTab(watch, 'c1', runtime('a1', 10))).toBe(false);
+  expect(takeNewAgentBrowserTab(watch, 'c1', runtime('a1', 11))).toBe(false);
+  expect(takeNewAgentBrowserTab(watch, 'c1', runtime('a2', 12))).toBe(true);
+  expect(takeNewAgentBrowserTab(watch, 'c1', runtime('a2', 13))).toBe(false);
+  // Paged-in history does not advance the sequence.
+  expect(takeNewAgentBrowserTab(watch, 'c1', runtime('a3', 13))).toBe(false);
+  expect(takeNewAgentBrowserTab(watch, 'c2', runtime('b1', 20))).toBe(false);
 });
 
 test('only runs that arrive while the conversation is viewed are new', () => {

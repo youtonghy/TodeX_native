@@ -7,8 +7,10 @@ import { useStore } from '../../session/store';
 import { terminalIdFor } from '../../session/terminals';
 import {
   USER_TAB_TYPES,
+  createAgentBrowserTabWatch,
   createRunWatch,
   systemTabsFor,
+  takeNewAgentBrowserTab,
   takeNewRuns,
   workbenchScope,
   workbenchTabs,
@@ -16,6 +18,7 @@ import {
   type UserTabType,
   type WorkbenchItem,
 } from '../../session/workbenchTabs';
+import { AgentBrowserPane } from '../agent-desktop/agent-browser-pane';
 import { Dialog } from '../dialog';
 import { Icon } from '../icon';
 import { Tag } from '../tag';
@@ -25,7 +28,8 @@ import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
 import { Text } from '../ui/text';
 import { FilesPane } from './files-pane';
 import { GitDiffPane } from './git-diff-pane';
-import { AgentCallsPane, SshExecPane, SubagentsPane } from './run-panes';
+import { AgentCallsPane, SubagentsPane } from './run-panes';
+import { SshExecPane } from './ssh-exec-pane';
 import { TerminalPane } from './terminal-pane';
 
 type IconName = ComponentProps<typeof Icon>['name'];
@@ -37,6 +41,7 @@ const TAB_META: Record<UserTabType | SystemTabType, { title: MessageKey; icon: I
   subagents: { title: 'aside.subagentsTitle', icon: 'people-outline' },
   'agent-calls': { title: 'agentCalls.title', icon: 'git-network-outline' },
   'ssh-exec': { title: 'workbench.tabSshExec', icon: 'server-outline' },
+  'agent-browser': { title: 'agentBrowser.title', icon: 'globe-outline' },
 };
 
 export type WorkbenchTarget = {
@@ -52,7 +57,7 @@ export type WorkbenchTarget = {
  * history only marks runs as known. `onReveal` opens a collapsed workbench.
  */
 export function useRevealNewRuns(target: WorkbenchTarget | null, runtime: ConversationRuntime | null, onReveal: () => void): void {
-  const watches = useRef({ subagents: createRunWatch(), calls: createRunWatch(), ssh: createRunWatch() });
+  const watches = useRef({ subagents: createRunWatch(), calls: createRunWatch(), ssh: createRunWatch(), browser: createAgentBrowserTabWatch() });
   const reveal = useEffectEvent(onReveal);
   const backendId = target?.backendId ?? '';
   const conversationId = target?.conversationId ?? '';
@@ -64,6 +69,13 @@ export function useRevealNewRuns(target: WorkbenchTarget | null, runtime: Conver
       : takeNewRuns(watches.current.calls, conversationId, runtime.agentCalls.map((call) => ({ id: call.childConversationId })), sequence).length ? 'agent-calls'
         : takeNewRuns(watches.current.ssh, conversationId, runtime.sshExecs, sequence).length ? 'ssh-exec'
           : null;
+    // Every watch sees every update, so none of them mistakes later history for news.
+    const browser = takeNewAgentBrowserTab(watches.current.browser, conversationId, runtime);
+    if (!fresh && browser) {
+      workbenchTabs.select(scope, 'agent-browser');
+      reveal();
+      return;
+    }
     if (!fresh) return;
     workbenchTabs.select(scope, fresh);
     reveal();
@@ -91,7 +103,7 @@ function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onC
 /**
  * The workbench beside (or, on a phone, over) a conversation: the user's
  * terminal, files and Git diff tabs plus the system tabs (subagents, agent
- * calls, agent SSH) the conversation has runs for. Ported from the desktop's
+ * calls, agent SSH, the agent's browser) the conversation has runs for. Ported from the desktop's
  * `WorkbenchPanel`; panes stay mounted while hidden so terminals keep their view.
  */
 export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-forward' }: {
@@ -212,7 +224,9 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
       ))}
       {active === 'subagents' ? <SubagentsPane runs={runtime?.subagents ?? []} /> : null}
       {active === 'agent-calls' ? <AgentCallsPane calls={runtime?.agentCalls ?? []} /> : null}
-      {active === 'ssh-exec' ? <SshExecPane runs={runtime?.sshExecs ?? []} /> : null}
+      {active === 'ssh-exec' ? <SshExecPane conversationId={conversationId} runs={runtime?.sshExecs ?? []} /> : null}
+      {/* Mounted only while shown: the live view streams frames only then. */}
+      {active === 'agent-browser' ? <AgentBrowserPane backendId={backendId} conversationId={conversationId} state={runtime?.desktopBrowser} /> : null}
 
       <CloseTerminalDialog
         open={confirmClose !== null}

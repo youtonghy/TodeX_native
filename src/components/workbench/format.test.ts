@@ -1,4 +1,4 @@
-import { appendPlainTerminal, maskedSshOutput, usageStats, withControl } from './format';
+import { appendPlainTerminal, countLines, isSshExecFailed, maskedSshOutput, sshExecClearOf, sshExecTranscript, sshExecTurns, usageStats, visibleSshExecs, withControl } from './format';
 
 test('Ctrl turns a letter into its control character and leaves other input alone', () => {
   expect(withControl('c')).toBe('\x03');
@@ -31,4 +31,25 @@ test('the plain-text terminal drops escape codes and applies backspace and carri
   expect(appendPlainTerminal('', 'progress 10%\rprogress 90%\n')).toBe('progress 90%\n');
   expect(appendPlainTerminal('a\n', '\x07b\x1b]0;title\x07c')).toBe('a\nbc');
   expect(appendPlainTerminal('', 'x'.repeat(30), 10)).toBe('x'.repeat(10));
+});
+
+test('Agent SSH log helpers: lines, failures, transcript, turns and clear view', () => {
+  expect(countLines('')).toBe(0);
+  expect(countLines('a\nb\n')).toBe(2);
+  expect(isSshExecFailed({ status: 'completed', exitCode: 1 })).toBe(true);
+  expect(isSshExecFailed({ status: 'completed', exitCode: 0 })).toBe(false);
+  expect(sshExecTranscript([
+    { command: 'ls', output: [{ stream: 'stdout', data: '\x1b[1ma\x1b[0m\r\n' }] },
+    { command: 'true', output: [] },
+  ])).toBe('$ ls\na\n\n$ true');
+  const runs = [
+    { id: 'r1', turnId: 't1', startedAt: '2026-01-01T00:00:01Z' },
+    { id: 'r2', turnId: 't1', startedAt: '2026-01-01T00:00:02Z' },
+    { id: 'r3', turnId: 't2', startedAt: '2026-01-01T00:00:03Z' },
+  ];
+  expect([...sshExecTurns(runs).entries()]).toEqual([['t1', { ordinal: 1, startedAt: '2026-01-01T00:00:01Z' }], ['t2', { ordinal: 2, startedAt: '2026-01-01T00:00:03Z' }]]);
+  const clear = sshExecClearOf(runs.slice(0, 2));
+  // r3 started after the press; an older call paged in later stays hidden.
+  const older = { id: 'r0', turnId: 't0', startedAt: '2026-01-01T00:00:00Z' };
+  expect(visibleSshExecs([older, ...runs], clear).map((run) => run.id)).toEqual(['r3']);
 });

@@ -10,7 +10,7 @@ export type UserTabType = (typeof USER_TAB_TYPES)[number];
  * Tabs that are always there while the conversation has runs of their kind:
  * they cannot be closed and are never stored (the desktop's system tabs).
  */
-export const SYSTEM_TAB_TYPES = ['subagents', 'agent-calls', 'ssh-exec'] as const;
+export const SYSTEM_TAB_TYPES = ['subagents', 'agent-calls', 'ssh-exec', 'agent-browser'] as const;
 export type SystemTabType = (typeof SYSTEM_TAB_TYPES)[number];
 
 export type WorkbenchItem = { id: string; type: UserTabType };
@@ -49,13 +49,19 @@ function parseTabs(value: unknown): WorkbenchTabsState | null {
   return { items, activeId };
 }
 
-/** The system tabs a runtime has something to show in, in tab order. */
-export function systemTabsFor(runtime: Pick<ConversationRuntime, 'subagents' | 'agentCalls' | 'sshExecs'> | null | undefined): SystemTabType[] {
+/**
+ * The system tabs a runtime has something to show in, in tab order. The agent
+ * browser's ("Browser use") is there while the agent has a tab open or has
+ * used the browser in this conversation; the desktop opens it as a closable
+ * session tab, the phone keeps it with the other system tabs.
+ */
+export function systemTabsFor(runtime: Pick<ConversationRuntime, 'subagents' | 'agentCalls' | 'sshExecs' | 'desktopBrowser'> | null | undefined): SystemTabType[] {
   if (!runtime) return [];
   return SYSTEM_TAB_TYPES.filter((type) => (
     type === 'subagents' ? runtime.subagents.length > 0
       : type === 'agent-calls' ? runtime.agentCalls.length > 0
-        : runtime.sshExecs.length > 0
+        : type === 'ssh-exec' ? runtime.sshExecs.length > 0
+          : runtime.desktopBrowser.tabOpen === true || runtime.desktopBrowser.actions.length > 0
   ));
 }
 
@@ -169,4 +175,39 @@ export function takeNewRuns<Run extends { id: string }>(
     if (!seeding) fresh.push(run);
   }
   return fresh;
+}
+
+/** Which agent-browser tab lifetime of the viewed conversation was already known (the desktop's `AgentBrowserWatch`). */
+export type AgentBrowserTabWatch = { conversationId: string; seeded: boolean; sequence: number; tabSince: string };
+
+export function createAgentBrowserTabWatch(): AgentBrowserTabWatch {
+  return { conversationId: '', seeded: false, sequence: 0, tabSince: '' };
+}
+
+/**
+ * Whether the viewed conversation's agent browser started a new tab lifetime
+ * (`desktopBrowser.tabSince` changed) after it became the viewed one. Like
+ * `takeNewRuns`, the first runtime seen and updates that did not advance the
+ * applied sequence only record it. Ported from the desktop's
+ * `takeNewAgentBrowserTab` (`session/agentBrowserTabs.ts`).
+ */
+export function takeNewAgentBrowserTab(
+  watch: AgentBrowserTabWatch,
+  conversationId: string,
+  runtime: Pick<ConversationRuntime, 'desktopBrowser' | 'appliedSequence'> | undefined,
+): boolean {
+  if (watch.conversationId !== conversationId) {
+    watch.conversationId = conversationId;
+    watch.seeded = false;
+    watch.sequence = 0;
+    watch.tabSince = '';
+  }
+  if (!conversationId || !runtime) return false;
+  const seeding = !watch.seeded || runtime.appliedSequence <= watch.sequence;
+  const tabSince = runtime.desktopBrowser.tabSince ?? '';
+  const started = tabSince !== '' && tabSince !== watch.tabSince;
+  watch.seeded = true;
+  watch.sequence = Math.max(watch.sequence, runtime.appliedSequence);
+  watch.tabSince = tabSince;
+  return started && !seeding;
 }

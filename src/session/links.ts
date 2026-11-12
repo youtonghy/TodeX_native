@@ -63,8 +63,8 @@ export class LinkManager {
   }
 
   /** Sends an event-answered command to one backend; false when its link is not open. */
-  send(id: string, type: string, payload: Record<string, unknown>): boolean {
-    return this.entries.get(id)?.link.send(type, payload) ?? false;
+  send(id: string, type: string, payload: Record<string, unknown>, idPrefix?: string): boolean {
+    return this.entries.get(id)?.link.send(type, payload, idPrefix) ?? false;
   }
 
   /** The tenant a backend's commands name (`tenantId` in `terminal.*` payloads). */

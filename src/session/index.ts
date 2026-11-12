@@ -1,3 +1,5 @@
+import { AgentBrowserWatches } from './agentBrowser';
+import { t } from '../i18n';
 import { backends } from './backends';
 import { CommandCatalog } from './composerSuggestions';
 import { ConversationActions } from './conversationActions';
@@ -6,6 +8,7 @@ import { HistoryKeys } from './historyKeys';
 import { links } from './links';
 import { ModelCatalog } from './models';
 import { ReferenceSources } from './referenceSources';
+import { SshLogins } from './sshLogin';
 import { Terminals } from './terminals';
 
 /** The app's history keys, following the app's links. */
@@ -27,6 +30,21 @@ export const terminals = new Terminals({
   listen: (events) => links.listen(events),
 });
 
+/** Live views of the agents' browser tabs. */
+export const agentBrowser = new AgentBrowserWatches({
+  send: (backendId, type, payload, idPrefix) => links.send(backendId, type, payload, idPrefix),
+  listen: (events) => links.listen(events),
+});
+
+/** The logins agents' SSH commands wait on in the open conversations. */
+export const sshLogins = new SshLogins({
+  answer: (backendId, host, input) => {
+    const api = links.link(backendId)?.api();
+    if (!api) return Promise.reject(new Error(t('history.notConnected')));
+    return api.answerSshLogin(host, input);
+  },
+});
+
 let started = false;
 
 /** Connects the paired backends and starts the per-backend services; once, after the profiles loaded. */
@@ -37,5 +55,6 @@ export function startSession(): void {
   conversationList.attach();
   modelCatalog.attach();
   terminals.attach();
+  agentBrowser.attach();
   links.attach();
 }

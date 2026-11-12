@@ -70,3 +70,70 @@ export function appendPlainTerminal(current: string, data: string, limit = PLAIN
   }
   return text.length > limit ? text.slice(-limit) : text;
 }
+
+// Agent SSH log helpers, ported from the desktop's `session/sshExecTabs.ts`.
+
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI, '').replace(/\r\n/g, '\n');
+}
+
+/** Lines of output as shown, ignoring a final newline. */
+export function countLines(text: string): number {
+  if (!text) return 0;
+  let lines = 1;
+  for (let index = text.indexOf('\n'); index !== -1; index = text.indexOf('\n', index + 1)) lines += 1;
+  return text.endsWith('\n') ? lines - 1 : lines;
+}
+
+/** A call that failed to run or exited non-zero. */
+export function isSshExecFailed(run: Pick<SshExecRun, 'status' | 'exitCode'>): boolean {
+  return run.status === 'failed' || (run.exitCode !== undefined && run.exitCode !== 0);
+}
+
+/** Plain-text transcript of the given calls, for "copy all". */
+export function sshExecTranscript(runs: readonly Pick<SshExecRun, 'command' | 'output'>[]): string {
+  return runs.map((run) => {
+    const output = stripAnsi(run.output.map((chunk) => chunk.data).join('')).replace(/\n$/, '');
+    return output ? `$ ${run.command}\n${output}` : `$ ${run.command}`;
+  }).join('\n\n');
+}
+
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/** Local wall-clock time of an ISO timestamp, `HH:MM` or `HH:MM:SS`. */
+export function formatClock(iso: string | undefined, withSeconds: boolean): string {
+  const time = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(time)) return '';
+  const date = new Date(time);
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return withSeconds ? `${clock}:${pad(date.getSeconds())}` : clock;
+}
+
+/** 1-based ordinal of each distinct turn and the start of its first call. */
+export function sshExecTurns(runs: readonly Pick<SshExecRun, 'turnId' | 'startedAt'>[]): Map<string, { ordinal: number; startedAt?: string }> {
+  const turns = new Map<string, { ordinal: number; startedAt?: string }>();
+  for (const run of runs) {
+    if (!run.turnId) continue;
+    const turn = turns.get(run.turnId);
+    if (!turn) turns.set(run.turnId, { ordinal: turns.size + 1, startedAt: run.startedAt });
+    else if (!turn.startedAt && run.startedAt) turn.startedAt = run.startedAt;
+  }
+  return turns;
+}
+
+/** "Clear view" hides every call known at the press, plus older ones paged in later. Session-only. */
+export type SshExecClear = { ids: ReadonlySet<string>; before: number };
+
+export function sshExecClearOf(runs: readonly Pick<SshExecRun, 'id' | 'startedAt'>[]): SshExecClear {
+  const before = runs.reduce((latest, run) => Math.max(latest, (run.startedAt && Date.parse(run.startedAt)) || 0), 0);
+  return { ids: new Set(runs.map((run) => run.id)), before };
+}
+
+export function visibleSshExecs<Run extends Pick<SshExecRun, 'id' | 'startedAt'>>(runs: readonly Run[], clear: SshExecClear | undefined): readonly Run[] {
+  if (!clear) return runs;
+  return runs.filter((run) => {
+    if (clear.ids.has(run.id)) return false;
+    const started = run.startedAt ? Date.parse(run.startedAt) : NaN;
+    return !(Number.isFinite(started) && started <= clear.before);
+  });
+}

@@ -1,5 +1,4 @@
 import type { AgentCallSession, AgentCallStatus } from '@todex/protocol/agentCalling';
-import type { SshExecRun } from '@todex/protocol/ssh';
 import type { SubagentRun, SubagentStatus } from '@todex/protocol/v2';
 import type { ReactNode } from 'react';
 import { ScrollView, Text as NativeText, View } from 'react-native';
@@ -8,7 +7,7 @@ import { Markdown } from '../chat/markdown';
 import { Tag, type TagTone } from '../tag';
 import { Accordion, AccordionChevron, AccordionContent, AccordionHeader, AccordionItem, AccordionTrigger } from '../ui/accordion';
 import { Text } from '../ui/text';
-import { formatMs, maskedSshOutput, usageStats } from './format';
+import { formatMs, usageStats } from './format';
 
 // Run cards follow the desktop's SubagentsPanel, AgentCallsPanel and
 // SshExecPane: collapsed by default, status and timing in the header.
@@ -165,51 +164,5 @@ export function AgentCallsPane({ calls }: { calls: readonly AgentCallSession[] }
         );
       })}
     </RunList>
-  );
-}
-
-function sshStatus(run: SshExecRun, t: (key: MessageKey, params?: Record<string, string | number>) => string): { label: string; color: TagTone } {
-  if (run.status === 'running') return { label: t('sshExec.running'), color: 'accent' };
-  if (run.status === 'cancelled' || run.failure === 'cancelled') return { label: t('sshExec.cancelled'), color: 'default' };
-  if (run.status === 'failed' && run.exitCode === undefined) return { label: t('sshExec.failed'), color: 'danger' };
-  if (run.exitCode === undefined) return { label: t('sshExec.completed'), color: 'success' };
-  return { label: t('sshExec.exitCode', { code: run.exitCode }), color: run.exitCode === 0 ? 'success' : 'danger' };
-}
-
-export function SshExecPane({ runs }: { runs: readonly SshExecRun[] }) {
-  const t = useT();
-  const failed = runs.filter((run) => run.status === 'failed' || (run.exitCode !== undefined && run.exitCode !== 0)).length;
-  return (
-    <View className="flex-1">
-      <View className="h-11 flex-row items-center gap-2 border-b border-border px-3">
-        <Text size="sm" className="shrink-0">{t('sshExec.title')}</Text>
-        <Text size="xs" numberOfLines={1} className="flex-1 text-muted-foreground">{t('sshExec.summary', { count: runs.length, failed })}</Text>
-      </View>
-      <RunList empty={t('sshExec.empty')} count={runs.length}>
-        {runs.map((run) => {
-          const output = maskedSshOutput(run);
-          const meta = typeof run.durationMs === 'number' ? formatMs(run.durationMs) : '';
-          return (
-            <AccordionItem className="rounded-xl border border-border bg-card px-3" key={run.id} value={run.id}>
-              <AccordionHeader>
-              <AccordionTrigger>
-                <RunHeader title={`${run.host}: ${run.command}`} meta={meta} chip={sshStatus(run, t)} />
-                <AccordionChevron />
-                </AccordionTrigger>
-              </AccordionHeader>
-              <AccordionContent>
-                <View className="gap-2 pb-2">
-                  {run.cwd ? <DetailRow label={t('sshExec.cwd')} value={run.cwd} /> : null}
-                  <ScrollView horizontal className="rounded-xl bg-muted" contentContainerClassName="px-3 py-2">
-                    <NativeText selectable className="font-mono text-[12px] leading-[17px] text-foreground">{output || t('sshExec.noOutput')}</NativeText>
-                  </ScrollView>
-                  {run.outputTruncated ? <Text size="xs" className="text-muted-foreground">{t('sshExec.outputTruncated')}</Text> : null}
-                </View>
-              </AccordionContent>
-            </AccordionItem>
-          );
-        })}
-      </RunList>
-    </View>
   );
 }

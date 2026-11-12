@@ -1,4 +1,5 @@
 import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
+import { isSshLoginPending } from '@todex/protocol/ssh';
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -14,13 +15,15 @@ import { Notice } from '../../../components/notice';
 import { Button } from '../../../components/ui/button';
 import { Spinner } from '../../../components/ui/spinner';
 import { Text } from '../../../components/ui/text';
+import { ComputerLiveView } from '../../../components/agent-desktop/computer-live-view';
 import { PermissionCard } from '../../../components/chat/permission-card';
+import { SshLoginCards } from '../../../components/chat/ssh-login-card';
 import { TimelineItem } from '../../../components/chat/timeline-item';
 import { useWideLayout } from '../../../components/layout/use-wide-layout';
 import { WorkbenchColumn, WorkbenchSheet, useWorkbenchOpen } from '../../../components/workbench/workbench-column';
 import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/workbench/workbench-panel';
 import { useT } from '../../../i18n';
-import { conversationList, historyKeys, modelCatalog } from '../../../session';
+import { conversationList, historyKeys, modelCatalog, sshLogins } from '../../../session';
 import { ChatSession, type ChatTarget } from '../../../session/chat';
 import { buildChatItems } from '../../../session/chatItems';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
@@ -103,6 +106,17 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     if (state.conversationId && runtime?.appliedSequence) conversationList.markSeen(backendId, state.conversationId, runtime.appliedSequence);
   }, [backendId, state.conversationId, runtime?.appliedSequence]);
 
+  // Logins the agent's SSH commands wait on: answered with a saved password, or asked for here.
+  const sshExecs = runtime?.sshExecs;
+  useEffect(() => {
+    if (!state.conversationId || !sshExecs) return;
+    const now = Date.now();
+    sshLogins.sync(backendId, state.conversationId, sshExecs.flatMap((run) => (
+      run.login && isSshLoginPending(run.login, now) ? [{ requestId: run.login.requestId, host: run.host }] : []
+    )));
+  }, [backendId, state.conversationId, sshExecs]);
+  const loginWaiting = useStore(sshLogins.prompts, (all) => all.some((prompt) => prompt.backendId === backendId && prompt.conversationId === state.conversationId));
+
   const items = useMemo(() => (runtime ? buildChatItems(runtime, { hasEarlier: state.hasEarlier }) : []), [runtime, state.hasEarlier]);
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
   const hasWorkbench = workbench !== null;
@@ -170,10 +184,12 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
             {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
             {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
             {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
-            {runtime?.pendingPermissions.length ? (
+            {state.conversationId ? <ComputerLiveView backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopComputer} /> : null}
+            {runtime?.pendingPermissions.length || loginWaiting ? (
               // A question deck can be tall: the cards scroll and leave the composer half the screen.
               <ScrollView style={{ maxHeight: windowHeight / 2 }} contentContainerClassName="gap-2" keyboardShouldPersistTaps="handled">
-                {runtime.pendingPermissions.map((permission) => (
+                <SshLoginCards backendId={backendId} conversationId={state.conversationId} conversationTitle={listTitle || title} />
+                {runtime?.pendingPermissions.map((permission) => (
                   <PermissionCard
                     key={permission.id}
                     conversationId={state.conversationId}
