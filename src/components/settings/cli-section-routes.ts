@@ -48,6 +48,11 @@ export const CLI_SECTION_ROUTES: Partial<Record<CliSectionId, CliSectionRoute>> 
     title: (t) => t('cliPage.tabAccounts'),
     href: (provider) => ({ pathname: '/settings/accounts/[agent]', params: { agent: provider } }),
   },
+  cleanup: {
+    icon: 'trash-bin-outline',
+    title: (t) => t('cliPage.tabCleanup'),
+    href: (provider, name) => ({ pathname: '/settings/cli/[provider]/cleanup', params: { provider, name } }),
+  },
   instructions: {
     icon: 'document-text-outline',
     // The desktop labels the tab AGENTS.md for every CLI; the file Claude Code reads is CLAUDE.md.
