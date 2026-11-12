@@ -82,10 +82,16 @@ export const conversationKey = (backendId: string, conversationId: string) => `$
 
 export type ConversationBadge = 'working' | 'issue' | 'unread' | null;
 
-/** The list's status dot, given the conversation's read position: working beats an issue beats unread. */
+/**
+ * The list's status dot, given the conversation's read position: working beats an issue beats unread.
+ * As the desktop's `getConversationStatus`, an issue is an attention marker that clears once the
+ * conversation was read past the failure; one never opened on this device keeps it.
+ */
 export function badgeAt(item: ConversationItem, seenSequence: number | undefined): ConversationBadge {
   if (item.status === 'running' || item.status === 'waiting_permission') return 'working';
-  if (item.status === 'failed' || item.status === 'interrupted') return 'issue';
+  if (item.status === 'failed' || item.status === 'interrupted') {
+    return seenSequence === undefined || item.lastSequence > seenSequence ? 'issue' : null;
+  }
   return seenSequence !== undefined && item.lastSequence > seenSequence ? 'unread' : null;
 }
 

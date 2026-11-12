@@ -29,17 +29,20 @@ test('home sorts conversations into running and waiting, and counts today from u
       item('run', 'running', { updatedAt: NOW - 10 }),
       item('ask', 'waiting_permission'),
       item('bad', 'failed'),
+      item('seenBad', 'interrupted'),
+      item('newBad', 'failed', { lastSequence: 7 }),
       item('new', 'idle'),
       item('read', 'idle'),
       item('secret', 'running', { ephemeral: true }),
       item('today', 'idle', { updatedAt: NOW - 1000 }),
     ],
-    seen: { 'b:new': 2, 'b:read': 5, 'b:today': 5 },
+    seen: { 'b:new': 2, 'b:read': 5, 'b:today': 5, 'b:seenBad': 5, 'b:newBad': 5 },
     usage: { b: [usage('u1', 'run', NOW - 100, 30, 't1'), usage('u2', 'run', NOW - 50, 20, 't2'), usage('u3', 'read', YESTERDAY, 99), usage('u4', 'secret', NOW, 7)] },
     now: NOW,
   });
   expect(summary.running.map((entry) => entry.id)).toEqual(['run']);
-  expect(summary.waiting.map((entry) => [entry.item.id, entry.reason])).toEqual([['ask', 'permission'], ['bad', 'issue'], ['new', 'unread']]);
+  // An issue clears once read past the failure, as on the desktop; one never opened here keeps it.
+  expect(summary.waiting.map((entry) => [entry.item.id, entry.reason])).toEqual([['ask', 'permission'], ['bad', 'issue'], ['newBad', 'issue'], ['new', 'unread']]);
   expect(summary.today.map((row) => [row.item.id, row.turns, row.tokens])).toEqual([['run', 2, 50], ['today', 0, 0]]);
   // Private conversations and other days do not count.
   expect(summary.todayTokens).toBe(50);
