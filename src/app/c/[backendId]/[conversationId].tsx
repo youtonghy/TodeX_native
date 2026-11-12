@@ -201,6 +201,9 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                 </View>
               )}
               keyboardShouldPersistTaps="handled"
+              // Inverted: the list's end is the top, so scrolling up to it loads the previous task (the button stays for taps).
+              onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
+              onEndReachedThreshold={0.2}
             />
           )}
           <View className="gap-2 px-3">
