@@ -38,6 +38,11 @@ export const CLI_SECTION_ROUTES: Partial<Record<CliSectionId, CliSectionRoute>> 
     title: () => 'MCP',
     href: (provider, name) => ({ pathname: '/settings/cli/[provider]/mcp', params: { provider, name } }),
   },
+  capabilities: {
+    icon: 'sparkles-outline',
+    title: (t) => t('cliPage.tabCapabilities'),
+    href: (provider, name) => ({ pathname: '/settings/cli/[provider]/capabilities', params: { provider, name } }),
+  },
   accounts: {
     icon: 'key-outline',
     title: (t) => t('cliPage.tabAccounts'),

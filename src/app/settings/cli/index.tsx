@@ -72,6 +72,25 @@ export default function CliManagerScreen() {
   const state = useStore(manager.state);
   const [iconColor] = useThemeColors(['foreground']);
   const [moreOpen, setMoreOpen] = useState(false);
+  const notify = useNotify();
+  const [removingIntegration, setRemovingIntegration] = useState(false);
+  // TodeX keeps a PreToolUse hook and its MCP servers in Antigravity's global
+  // config (shared with the Antigravity app); this takes them out again
+  // (the desktop's `CliManagerPanel`). The next Antigravity turn adds them back.
+  const removeAntigravityIntegration = async () => {
+    const client = backend.api();
+    if (!client) return;
+    setRemovingIntegration(true);
+    try {
+      const { removed } = await client.removeAntigravityIntegration();
+      notify({ status: 'success', title: t(removed ? 'cli.antigravityIntegrationRemoved' : 'cli.antigravityIntegrationAbsent') });
+    } catch (error) {
+      notify({ status: 'danger', title: error instanceof Error ? error.message : t('cli.antigravityIntegrationRemoveFailed') });
+    } finally {
+      setRemovingIntegration(false);
+    }
+  };
+  const sharedAvailable = providers.some((item) => item.available);
 
   const installed = state.clis.filter((cli) => cli.status !== 'notInstalled');
   const available = state.clis.filter((cli) => cli.status === 'notInstalled');
@@ -117,6 +136,17 @@ export default function CliManagerScreen() {
                 <ButtonText>{running(cli.id) ? t('cli.upgradingNow') : target ? t('cli.upgradeTo', { version: target }) : t('cli.upgradeToLatest')}</ButtonText>
               </Button>
             ) : <Tag tone={status.tone}>{t(status.key)}</Tag>}
+            {cli.id === 'antigravity' ? (
+              <Button
+                size="icon"
+                variant="ghost"
+                accessibilityLabel={t('cli.antigravityRemoveIntegration')}
+                isDisabled={removingIntegration}
+                onPress={() => { void removeAntigravityIntegration(); }}
+              >
+                {removingIntegration ? <ButtonSpinner /> : <Icon name="trash-outline" size={18} className="text-muted-foreground" />}
+              </Button>
+            ) : null}
             {hasPage(cli, providers) ? <Icon name="chevron-forward" size={16} className="text-muted-foreground" /> : null}
           </View>
         )}
@@ -138,6 +168,15 @@ export default function CliManagerScreen() {
               onPress={() => router.push('/settings/cli/presets')}
               suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
             />
+            {sharedAvailable ? (
+              <ListGroupItem
+                prefix={<Icon name="extension-puzzle-outline" size={20} className="text-muted-foreground" />}
+                title={t('cliPage.shared')}
+                description={t('cliPage.sharedHint')}
+                onPress={() => router.push('/settings/cli/shared')}
+                suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+              />
+            ) : null}
           </ListGroup>
 
           <SettingsSection
