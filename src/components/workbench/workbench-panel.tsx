@@ -30,6 +30,7 @@ import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
 import { Text } from '../ui/text';
 import { FilesPane } from './files-pane';
 import { GitDiffPane } from './git-diff-pane';
+import { BrowserPane, browserTabAvailable } from './browser-pane';
 import { AgentCallsPane, SubagentsPane } from './run-panes';
 import { SshExecPane } from './ssh-exec-pane';
 import { resolveTerminalPath } from './format';
@@ -41,11 +42,15 @@ const TAB_META: Record<UserTabType | SystemTabType, { title: MessageKey; icon: I
   terminal: { title: 'workbench.tabTerminal', icon: 'terminal-outline' },
   files: { title: 'workbench.tabFiles', icon: 'folder-open-outline' },
   'git-diff': { title: 'workbench.tabGitDiff', icon: 'git-compare-outline' },
+  browser: { title: 'workbench.tabBrowser', icon: 'globe-outline' },
   subagents: { title: 'aside.subagentsTitle', icon: 'people-outline' },
   'agent-calls': { title: 'agentCalls.title', icon: 'git-network-outline' },
   'ssh-exec': { title: 'workbench.tabSshExec', icon: 'server-outline' },
   'agent-browser': { title: 'agentBrowser.title', icon: 'globe-outline' },
 };
+
+/** The tabs the + menu offers: the browser only in a build that can show pages. */
+const OFFERED_TAB_TYPES = USER_TAB_TYPES.filter((type) => type !== 'browser' || browserTabAvailable);
 
 export type WorkbenchTarget = {
   backendId: string;
@@ -105,7 +110,7 @@ function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onC
 
 /**
  * The workbench beside (or, on a phone, over) a conversation: the user's
- * terminal, files and Git diff tabs plus the system tabs (subagents, agent
+ * terminal, files, Git diff and browser tabs plus the system tabs (subagents, agent
  * calls, agent SSH, the agent's browser) the conversation has runs for. Ported from the desktop's
  * `WorkbenchPanel`; panes stay mounted while hidden so terminals keep their view.
  */
@@ -120,7 +125,8 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
   const { backendId, conversationId, workspaceId, workspacePath } = target;
   const scope = workbenchScope(backendId, conversationId);
   const tabs = useStore(workbenchTabs.byScope, (all) => all[scope]);
-  const items = useMemo(() => tabs?.items ?? [], [tabs]);
+  // A browser tab restored into a build that cannot show pages stays stored but hidden.
+  const items = useMemo(() => (tabs?.items ?? []).filter((item) => item.type !== 'browser' || browserTabAvailable), [tabs]);
   const system = useMemo(() => systemTabsFor(runtime), [runtime]);
   const [confirmClose, setConfirmClose] = useState<WorkbenchItem | null>(null);
   const notify = useNotify();
@@ -211,7 +217,7 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
             </Button>
           )}
         >
-          {USER_TAB_TYPES.map((type) => (
+          {OFFERED_TAB_TYPES.map((type) => (
             <MenuItem key={type} textValue={t(TAB_META[type].title)} onPress={() => workbenchTabs.add(scope, type)} className="min-w-0 gap-2.5 px-3 py-2.5">
               <Icon name={TAB_META[type].icon} size={18} className="text-foreground" />
               <MenuItemLabel className="text-sm">{t(TAB_META[type].title)}</MenuItemLabel>
@@ -225,7 +231,7 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
 
       {!items.length && !system.length ? (
         <View className="flex-1 items-center justify-center gap-2 p-6">
-          {USER_TAB_TYPES.map((type) => (
+          {OFFERED_TAB_TYPES.map((type) => (
             <Button key={type} variant="outline" onPress={() => workbenchTabs.add(scope, type)}>
               <Icon name={TAB_META[type].icon} size={18} className="text-foreground" />
               <ButtonText>{t(TAB_META[type].title)}</ButtonText>
@@ -241,6 +247,16 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
             <TerminalPane backendId={backendId} terminalId={terminalIdFor(conversationId, item.id)} launch={launch} onOpenPath={openPath} />
           ) : item.type === 'files' ? (
             <FilesPane backendId={backendId} workspacePath={workspacePath} target={item.path} onAddToChat={addToChat} />
+          ) : item.type === 'browser' ? (
+            <BrowserPane
+              backendId={backendId}
+              conversationId={conversationId}
+              scope={scope}
+              itemId={item.id}
+              url={item.url}
+              visible={item.id === active}
+              workspacePath={workspacePath}
+            />
           ) : (
             <GitDiffPane backendId={backendId} workspacePath={workspacePath} />
           )}

@@ -1,9 +1,10 @@
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
+import { isLoopbackUrl } from '@todex/protocol/loopback';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
 import { createStore, type Store } from './store';
 
-/** Tabs the user opens and closes (the desktop's + menu, minus the browser). */
-export const USER_TAB_TYPES = ['terminal', 'files', 'git-diff'] as const;
+/** Tabs the user opens and closes (the desktop's + menu). The browser needs the `preview-server` native module. */
+export const USER_TAB_TYPES = ['terminal', 'files', 'git-diff', 'browser'] as const;
 export type UserTabType = (typeof USER_TAB_TYPES)[number];
 
 /**
@@ -13,8 +14,11 @@ export type UserTabType = (typeof USER_TAB_TYPES)[number];
 export const SYSTEM_TAB_TYPES = ['subagents', 'agent-calls', 'ssh-exec', 'agent-browser'] as const;
 export type SystemTabType = (typeof SYSTEM_TAB_TYPES)[number];
 
-/** `path`: the file a Files tab shows (a path tapped in a terminal, the desktop's `target.filePath`). */
-export type WorkbenchItem = { id: string; type: UserTabType; path?: string };
+/**
+ * `path`: the file a Files tab shows (a path tapped in a terminal, the desktop's `target.filePath`).
+ * `url`: the page a Browser tab shows, as the backend host names it (the desktop's `target.url`).
+ */
+export type WorkbenchItem = { id: string; type: UserTabType; path?: string; url?: string };
 /** `activeId` is a user tab's id, a system tab's type, or '' for the first tab. */
 export type WorkbenchTabsState = { items: WorkbenchItem[]; activeId: string };
 
@@ -43,7 +47,12 @@ function parseTabs(value: unknown): WorkbenchTabsState | null {
     if (!entry || typeof entry !== 'object') continue;
     const item = entry as Record<string, unknown>;
     if (typeof item.id === 'string' && item.id && isUserTabType(item.type) && !items.some((other) => other.id === item.id)) {
-      items.push({ id: item.id, type: item.type, ...(item.type === 'files' && typeof item.path === 'string' && item.path ? { path: item.path } : {}) });
+      items.push({
+        id: item.id,
+        type: item.type,
+        ...(item.type === 'files' && typeof item.path === 'string' && item.path ? { path: item.path } : {}),
+        ...(item.type === 'browser' && typeof item.url === 'string' && isLoopbackUrl(item.url) ? { url: item.url } : {}),
+      });
     }
   }
   const activeId = typeof record.activeId === 'string' ? record.activeId : '';
@@ -116,6 +125,15 @@ export class WorkbenchTabs {
       items: state.items.map((item) => (item.id === existing.id ? { ...item, path } : item)),
       activeId: existing.id,
     }));
+  }
+
+  /** Remembers the page a Browser tab shows, so it opens again there. */
+  setUrl(scope: string, id: string, url: string): void {
+    this.update(scope, (state) => {
+      const item = state.items.find((entry) => entry.id === id);
+      if (!item || item.type !== 'browser' || item.url === url) return state;
+      return { ...state, items: state.items.map((entry) => (entry.id === id ? { ...entry, url } : entry)) };
+    });
   }
 
   /** Closes a user tab; the one before it (or after, for the first) becomes active. */

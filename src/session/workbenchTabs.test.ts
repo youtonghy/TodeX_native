@@ -35,7 +35,7 @@ test('tabs are added, selected and closed per conversation, and restored', async
 
 test('stored tabs drop unknown types and duplicates; changes before hydration win', async () => {
   const { kv } = memoryKv({
-    [`workbench.tabs.v1:${scope}`]: { items: [{ id: 'a', type: 'terminal' }, { id: 'a', type: 'files' }, { id: 'b', type: 'browser' }], activeId: 'a' },
+    [`workbench.tabs.v1:${scope}`]: { items: [{ id: 'a', type: 'terminal' }, { id: 'a', type: 'files' }, { id: 'b', type: 'remote-files' }], activeId: 'a' },
   });
   const tabs = new WorkbenchTabs(kv, ids());
   await tabs.hydrate(scope);
@@ -99,4 +99,24 @@ test('a file opens in the first Files tab, or a new one, and is remembered', asy
   const reloaded = new WorkbenchTabs({ getJson: async (key) => stored[key] ?? null, setJson: async () => undefined, remove: async () => undefined });
   await reloaded.hydrate(scope);
   expect(reloaded.get(scope).items[1].path).toBe('/w/b.ts');
+});
+
+test('a browser tab remembers its loopback page', async () => {
+  const stored: Record<string, unknown> = {};
+  const tabs = new WorkbenchTabs({
+    getJson: async (key) => stored[key] ?? null,
+    setJson: async (key, value) => { stored[key] = value; },
+    remove: async () => undefined,
+  }, () => 'x');
+  const scope = workbenchScope('b', 'c');
+  tabs.add(scope, 'browser');
+  tabs.setUrl(scope, 'browser-x', 'http://localhost:5173/app');
+  expect(tabs.get(scope).items[0]).toEqual({ id: 'browser-x', type: 'browser', url: 'http://localhost:5173/app' });
+  const reloaded = new WorkbenchTabs({ getJson: async (key) => stored[key] ?? null, setJson: async () => undefined, remove: async () => undefined });
+  await reloaded.hydrate(scope);
+  expect(reloaded.get(scope).items[0].url).toBe('http://localhost:5173/app');
+  stored[`workbench.tabs.v1:${scope}`] = { items: [{ id: 'browser-y', type: 'browser', url: 'https://example.com/' }], activeId: '' };
+  const offsite = new WorkbenchTabs({ getJson: async (key) => stored[key] ?? null, setJson: async () => undefined, remove: async () => undefined });
+  await offsite.hydrate(scope);
+  expect(offsite.get(scope).items).toEqual([{ id: 'browser-y', type: 'browser' }]);
 });
