@@ -1,4 +1,4 @@
-import { appendPlainTerminal, countLines, isSshExecFailed, maskedSshOutput, sshExecClearOf, sshExecTranscript, sshExecTurns, usageStats, visibleSshExecs, withControl } from './format';
+import { appendPlainTerminal, cdCommand, countLines, resolveTerminalPath, isSshExecFailed, maskedSshOutput, sshExecClearOf, sshExecTranscript, sshExecTurns, usageStats, visibleSshExecs, withControl } from './format';
 
 test('Ctrl turns a letter into its control character and leaves other input alone', () => {
   expect(withControl('c')).toBe('\x03');
@@ -52,4 +52,13 @@ test('Agent SSH log helpers: lines, failures, transcript, turns and clear view',
   // r3 started after the press; an older call paged in later stays hidden.
   const older = { id: 'r0', turnId: 't0', startedAt: '2026-01-01T00:00:00Z' };
   expect(visibleSshExecs([older, ...runs], clear).map((run) => run.id)).toEqual(['r3']);
+});
+
+test('terminal path taps resolve inside the workspace only; cd quotes for the shell', () => {
+  expect(resolveTerminalPath('src/a.ts:12:3', '/w/app', '/w')).toBe('/w/app/src/a.ts');
+  expect(resolveTerminalPath('../b.md', '/w/app', '/w')).toBe('/w/b.md');
+  expect(resolveTerminalPath('/etc/passwd', '/w', '/w')).toBeNull();
+  expect(resolveTerminalPath('../../x', '/w/app', '/w')).toBeNull();
+  expect(resolveTerminalPath('~/x', '/w', '/w')).toBeNull();
+  expect(cdCommand("it's here")).toBe("cd 'it'\\''s here'\r");
 });

@@ -137,3 +137,29 @@ export function visibleSshExecs<Run extends Pick<SshExecRun, 'id' | 'startedAt'>
     return !(Number.isFinite(started) && started <= clear.before);
   });
 }
+
+/** `cd` into a path, quoted for a POSIX shell (the desktop's terminal path field). */
+export function cdCommand(path: string): string {
+  return `cd '${path.replace(/'/g, `'\\''`)}'\r`;
+}
+
+/**
+ * A path tapped in terminal output, as a workspace file: `:line[:col]`
+ * dropped, relative to the shell's directory, `.` and `..` applied. Only
+ * files inside the workspace open (the desktop's rule); `~` cannot be
+ * resolved on the phone. Null otherwise.
+ */
+export function resolveTerminalPath(raw: string, cwd: string, root: string): string | null {
+  const bare = raw.replace(/(?::\d+){1,2}$/, '');
+  if (!bare || bare.startsWith('~') || !root) return null;
+  const base = bare.startsWith('/') ? '' : (cwd || root);
+  const parts: string[] = [];
+  for (const part of `${base}/${bare}`.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') parts.pop();
+    else parts.push(part);
+  }
+  const path = `/${parts.join('/')}`;
+  const top = root.replace(/\/+$/, '');
+  return path === top || path.startsWith(`${top}/`) ? path : null;
+}

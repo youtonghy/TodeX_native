@@ -10,10 +10,18 @@ export type TerminalState = {
   shell: string;
   exitCode: number | null;
   error: string;
+  /** The program's window title (OSC 0 / 2), '' until it sets one. */
+  title: string;
+  /** The SSH host the shell runs on (`Local` for the backend machine), '' for a workspace shell. */
+  sshHost: string;
 };
 
-/** Where a terminal starts when the backend has none running under its id. */
-export type TerminalLaunch = { cwd: string; workspaceId: string; rows: number; cols: number };
+/**
+ * Where a terminal starts when the backend has none running under its id.
+ * With `ssh`, the backend runs `ssh -tt <host>` instead (`Local`: the backend
+ * user's login shell) and ignores `cwd` and `workspaceId`.
+ */
+export type TerminalLaunch = { cwd: string; workspaceId: string; rows: number; cols: number; ssh?: { host: string } };
 
 export type TerminalDeps = {
   /** Sends an event-answered command; false when the backend's link is not open. */
@@ -22,7 +30,7 @@ export type TerminalDeps = {
   listen: (events: LinkEvents) => () => void;
 };
 
-const IDLE: TerminalState = { phase: 'idle', cwd: '', shell: '', exitCode: null, error: '' };
+export const IDLE_TERMINAL: TerminalState = { phase: 'idle', cwd: '', shell: '', exitCode: null, error: '', title: '', sshHost: '' };
 
 /** The backend limits a PTY to 8–200 rows and 20–400 columns (API.md, 终端). */
 function clampSize(rows: number, cols: number): { rows: number; cols: number } {
@@ -40,6 +48,11 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+/** `ssh: { host }` of `terminal.started` / `terminal.attached`. */
+function sshHostOf(value: unknown): string {
+  return value && typeof value === 'object' && 'host' in value ? text(value.host) : '';
+}
+
 /**
  * The workbench's terminals. Each runs in the backend's PTY and outlives the
  * socket: opening one attaches to it (starting it when the backend has none
@@ -53,6 +66,8 @@ export class Terminals {
   private readonly launches = new Map<string, TerminalLaunch>();
   /** Attaches waiting for `terminal.attached`; an error instead means a backend without replay. */
   private readonly attaching = new Set<string>();
+  /** An SSH password waiting for its terminal's next start; dropped once sent. */
+  private readonly passwords = new Map<string, string>();
 
   constructor(private readonly deps: TerminalDeps) {}
 
@@ -68,7 +83,7 @@ export class Terminals {
   }
 
   state(backendId: string, terminalId: string): TerminalState {
-    return this.states.get()[terminalKey(backendId, terminalId)] ?? IDLE;
+    return this.states.get()[terminalKey(backendId, terminalId)] ?? IDLE_TERMINAL;
   }
 
   stream(backendId: string, terminalId: string): TerminalStream {
@@ -89,10 +104,35 @@ export class Terminals {
     this.sendAttach(backendId, terminalId);
   }
 
-  /** Starts a fresh shell under an exited terminal's id. */
-  restart(backendId: string, terminalId: string): void {
-    const launch = this.launches.get(terminalKey(backendId, terminalId));
-    if (launch) this.start(backendId, terminalId, launch);
+  /**
+   * Shows a terminal like `open`; an SSH terminal that must start sends
+   * `password` with that start only (it is not kept for restarts).
+   */
+  openWithPassword(backendId: string, terminalId: string, launch: TerminalLaunch, password: string | undefined): void {
+    if (password) this.passwords.set(terminalKey(backendId, terminalId), password);
+    this.open(backendId, terminalId, launch);
+  }
+
+  /** Starts a fresh shell under an exited terminal's id (an SSH one reconnects, with `password` if given). */
+  restart(backendId: string, terminalId: string, password?: string): void {
+    const id = terminalKey(backendId, terminalId);
+    const launch = this.launches.get(id);
+    if (!launch) return;
+    if (password) this.passwords.set(id, password);
+    this.start(backendId, terminalId, launch);
+  }
+
+  /** Asks the shell to end (the desktop's Stop); closing the tab stops it by force instead. */
+  stop(backendId: string, terminalId: string): void {
+    const { phase } = this.state(backendId, terminalId);
+    if (phase !== 'running' && phase !== 'starting') return;
+    this.deps.send(backendId, 'terminal.stop', { terminalId, tenantId: this.deps.tenantId(backendId) });
+  }
+
+  /** The program's title, reported by the terminal page. */
+  setTitle(backendId: string, terminalId: string, title: string): void {
+    const id = terminalKey(backendId, terminalId);
+    if (this.launches.has(id) && this.state(backendId, terminalId).title !== title) this.patch(id, { title });
   }
 
   input(backendId: string, terminalId: string, data: string): void {
@@ -125,6 +165,7 @@ export class Terminals {
       this.deps.send(backendId, 'terminal.stop', { terminalId, tenantId: this.deps.tenantId(backendId), force: true });
     }
     this.launches.delete(id);
+    this.passwords.delete(id);
     this.attaching.delete(id);
     this.streams.delete(id);
     this.states.set(({ [id]: _removed, ...rest }) => rest);
@@ -149,14 +190,17 @@ export class Terminals {
   private start(backendId: string, terminalId: string, launch: TerminalLaunch): void {
     const id = terminalKey(backendId, terminalId);
     this.stream(backendId, terminalId).restart();
-    this.patch(id, { phase: 'starting', exitCode: null, error: '' });
+    this.patch(id, { phase: 'starting', exitCode: null, error: '', title: '' });
+    const password = this.passwords.get(id);
+    this.passwords.delete(id);
     this.deps.send(backendId, 'terminal.start', {
       terminalId,
       tenantId: this.deps.tenantId(backendId),
-      ...(launch.workspaceId ? { workspaceId: launch.workspaceId } : {}),
+      ...(launch.workspaceId && !launch.ssh ? { workspaceId: launch.workspaceId } : {}),
       cwd: launch.cwd,
       rows: launch.rows,
       cols: launch.cols,
+      ...(launch.ssh ? { ssh: { host: launch.ssh.host, ...(password ? { password } : {}) } } : {}),
     });
   }
 
@@ -199,11 +243,11 @@ export class Terminals {
           data: text(payload.data),
           seq: typeof payload.seq === 'number' ? payload.seq : 0,
         });
-        this.patch(id, { phase: 'running', cwd: text(payload.cwd), shell: text(payload.shell), error: '' });
+        this.patch(id, { phase: 'running', cwd: text(payload.cwd), shell: text(payload.shell), error: '', sshHost: sshHostOf(payload.ssh) });
         return;
       }
       case 'terminal.started':
-        this.patch(id, { phase: 'running', cwd: text(payload.cwd), shell: text(payload.shell), exitCode: null, error: '' });
+        this.patch(id, { phase: 'running', cwd: text(payload.cwd), shell: text(payload.shell), exitCode: null, error: '', sshHost: sshHostOf(payload.ssh) });
         return;
       case 'terminal.stopping':
         this.patch(id, { phase: 'stopping' });
@@ -233,7 +277,7 @@ export class Terminals {
   }
 
   private patch(id: string, patch: Partial<TerminalState>): void {
-    this.states.set((all) => ({ ...all, [id]: { ...(all[id] ?? IDLE), ...patch } }));
+    this.states.set((all) => ({ ...all, [id]: { ...(all[id] ?? IDLE_TERMINAL), ...patch } }));
   }
 }
 

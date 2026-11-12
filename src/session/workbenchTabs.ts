@@ -13,7 +13,8 @@ export type UserTabType = (typeof USER_TAB_TYPES)[number];
 export const SYSTEM_TAB_TYPES = ['subagents', 'agent-calls', 'ssh-exec', 'agent-browser'] as const;
 export type SystemTabType = (typeof SYSTEM_TAB_TYPES)[number];
 
-export type WorkbenchItem = { id: string; type: UserTabType };
+/** `path`: the file a Files tab shows (a path tapped in a terminal, the desktop's `target.filePath`). */
+export type WorkbenchItem = { id: string; type: UserTabType; path?: string };
 /** `activeId` is a user tab's id, a system tab's type, or '' for the first tab. */
 export type WorkbenchTabsState = { items: WorkbenchItem[]; activeId: string };
 
@@ -42,7 +43,7 @@ function parseTabs(value: unknown): WorkbenchTabsState | null {
     if (!entry || typeof entry !== 'object') continue;
     const item = entry as Record<string, unknown>;
     if (typeof item.id === 'string' && item.id && isUserTabType(item.type) && !items.some((other) => other.id === item.id)) {
-      items.push({ id: item.id, type: item.type });
+      items.push({ id: item.id, type: item.type, ...(item.type === 'files' && typeof item.path === 'string' && item.path ? { path: item.path } : {}) });
     }
   }
   const activeId = typeof record.activeId === 'string' ? record.activeId : '';
@@ -101,6 +102,20 @@ export class WorkbenchTabs {
     const item: WorkbenchItem = { id: `${type}-${this.newId()}`, type };
     this.update(scope, (state) => ({ items: [...state.items, item], activeId: item.id }));
     return item;
+  }
+
+  /** Shows a file in the Files tab (the first one, or a new one), and selects it. */
+  openFile(scope: string, path: string): void {
+    const existing = this.get(scope).items.find((item) => item.type === 'files');
+    if (!existing) {
+      const item: WorkbenchItem = { id: `files-${this.newId()}`, type: 'files', path };
+      this.update(scope, (state) => ({ items: [...state.items, item], activeId: item.id }));
+      return;
+    }
+    this.update(scope, (state) => ({
+      items: state.items.map((item) => (item.id === existing.id ? { ...item, path } : item)),
+      activeId: existing.id,
+    }));
   }
 
   /** Closes a user tab; the one before it (or after, for the first) becomes active. */

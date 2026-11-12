@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Text as NativeText, View } from 'react-native';
 import { useT } from '../../i18n';
+import { gitRepoOptions, readGitScan, type GitRepoOption } from '../../session/git';
+import { gitRepoChoices } from '../../session/gitPanel';
 import { links } from '../../session/links';
 import { readGitWorkingTreeDiff, type GitWorkingTreeDiff } from '../../session/workspaceData';
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon } from '../icon';
 import { Notice } from '../notice';
 import { Button } from '../ui/button';
+import { Menu, MenuItem, MenuItemLabel } from '../ui/menu';
 import { Spinner } from '../ui/spinner';
 import { Text } from '../ui/text';
 
@@ -21,8 +24,10 @@ function lineClass(line: string): string {
 }
 
 /**
- * The workspace repository's working-tree diff, read when the tab opens and on
- * refresh (the desktop reads it on a conversation change, then on demand).
+ * The working-tree diff of the workspace's repository, read when the tab
+ * opens and on refresh (the desktop reads it on a conversation change, then
+ * on demand). A workspace with several repositories diffs the one picked in
+ * the Git menu (the desktop's `selectedGitRepoByWorkspace`), and can switch here.
  */
 export function GitDiffPane({ backendId, workspacePath }: { backendId: string; workspacePath: string }) {
   const t = useT();
@@ -30,17 +35,38 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
   const [state, setState] = useState<DiffState>({ status: 'idle', diff: null, error: '' });
   const open = link.phase === 'open';
 
-  const load = useCallback(async () => {
+  const [repos, setRepos] = useState<GitRepoOption[]>([]);
+  const [repoPath, setRepoPath] = useState('');
+  const choiceKey = `${backendId}:${workspacePath}`;
+
+  const load = useCallback(async (pick?: string) => {
     const handle = links.link(backendId);
     if (!handle || !workspacePath) return;
+    const fetcher = (request: Parameters<typeof handle.fetch>[0]) => handle.fetch(request);
     setState((current) => ({ ...current, status: 'loading', error: '' }));
+    let target = pick ?? repoPath;
+    if (!target) {
+      // Without the scan the diff still reads the workspace's own repository.
+      const scanned = await readGitScan(fetcher, workspacePath).catch(() => null);
+      const { options, selected } = gitRepoOptions(workspacePath, '', null, scanned, await gitRepoChoices.get(choiceKey));
+      setRepos(options.filter((option) => !option.uninitialized));
+      target = selected || workspacePath;
+      setRepoPath(target);
+    }
     try {
-      const diff = await readGitWorkingTreeDiff((request) => handle.fetch(request), workspacePath);
+      const diff = await readGitWorkingTreeDiff(fetcher, target);
       setState({ status: 'ready', diff, error: '' });
     } catch (error) {
       setState((current) => ({ ...current, status: 'error', error: error instanceof Error ? error.message : t('workbench.gitDiffFailed') }));
     }
-  }, [backendId, workspacePath, t]);
+  }, [backendId, workspacePath, repoPath, choiceKey, t]);
+
+  const pickRepo = (path: string) => {
+    gitRepoChoices.set(choiceKey, path);
+    setRepoPath(path);
+    void load(path);
+  };
+  const currentRepo = repos.find((repo) => repo.path === repoPath);
 
   useEffect(() => {
     if (open && state.status === 'idle') void load();
@@ -55,8 +81,27 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
   return (
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-2 border-b border-border px-3">
+        {repos.length > 1 ? (
+          <Menu
+            placement="bottom left"
+            className="max-w-80"
+            trigger={(triggerProps) => (
+              <Button {...triggerProps} size="sm" variant="outline" accessibilityLabel={t('git.selectRepository')} className="max-w-40">
+                <Icon name="git-branch-outline" size={14} className="text-foreground" />
+                <Text size="xs" numberOfLines={1}>{currentRepo?.name ?? repoPath}</Text>
+              </Button>
+            )}
+          >
+            {repos.map((repo) => (
+              <MenuItem key={repo.path} textValue={repo.name} onPress={() => pickRepo(repo.path)} className="min-w-0 gap-2 px-3 py-2.5">
+                <Icon name={repo.path === repoPath ? 'checkmark' : 'git-branch-outline'} size={16} className="text-foreground" />
+                <MenuItemLabel className="text-sm" numberOfLines={1}>{repo.changedFiles ? `${repo.name} · ${repo.changedFiles}` : repo.name}</MenuItemLabel>
+              </MenuItem>
+            ))}
+          </Menu>
+        ) : null}
         <Text size="xs" numberOfLines={1} className="flex-1 text-muted-foreground">
-          {baseLabel || state.diff?.repositoryPath || workspacePath}
+          {baseLabel || state.diff?.repositoryPath || repoPath || workspacePath}
         </Text>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshGitDiff')} isDisabled={!open || state.status === 'loading'} onPress={() => { void load(); }}>
           <Icon name="refresh" size={18} className="text-foreground" />

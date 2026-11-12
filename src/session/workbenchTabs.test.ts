@@ -80,3 +80,23 @@ test('only runs that arrive while the conversation is viewed are new', () => {
   // Switching conversations seeds again.
   expect(takeNewRuns(watch, 'c2', [{ id: 'x' }], 3)).toEqual([]);
 });
+
+test('a file opens in the first Files tab, or a new one, and is remembered', async () => {
+  const stored: Record<string, unknown> = {};
+  const tabs = new WorkbenchTabs({
+    getJson: async (key) => stored[key] ?? null,
+    setJson: async (key, value) => { stored[key] = value; },
+    remove: async () => undefined,
+  }, () => 'x');
+  const scope = workbenchScope('b', 'c');
+  tabs.add(scope, 'terminal');
+  tabs.openFile(scope, '/w/a.ts');
+  expect(tabs.get(scope)).toEqual({ items: [{ id: 'terminal-x', type: 'terminal' }, { id: 'files-x', type: 'files', path: '/w/a.ts' }], activeId: 'files-x' });
+  tabs.select(scope, 'terminal-x');
+  tabs.openFile(scope, '/w/b.ts');
+  expect(tabs.get(scope).items[1]).toEqual({ id: 'files-x', type: 'files', path: '/w/b.ts' });
+  expect(tabs.get(scope).activeId).toBe('files-x');
+  const reloaded = new WorkbenchTabs({ getJson: async (key) => stored[key] ?? null, setJson: async () => undefined, remove: async () => undefined });
+  await reloaded.hydrate(scope);
+  expect(reloaded.get(scope).items[1].path).toBe('/w/b.ts');
+});

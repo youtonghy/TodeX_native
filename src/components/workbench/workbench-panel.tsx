@@ -1,10 +1,10 @@
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { terminals } from '../../session';
 import { useStore } from '../../session/store';
-import { terminalIdFor } from '../../session/terminals';
+import { terminalIdFor, terminalKey } from '../../session/terminals';
 import {
   USER_TAB_TYPES,
   createAgentBrowserTabWatch,
@@ -20,6 +20,7 @@ import {
 } from '../../session/workbenchTabs';
 import { AgentBrowserPane } from '../agent-desktop/agent-browser-pane';
 import { Dialog } from '../dialog';
+import { useNotify } from '../notify';
 import { Icon } from '../icon';
 import { Tag } from '../tag';
 import { Button, ButtonText } from '../ui/button';
@@ -30,6 +31,7 @@ import { FilesPane } from './files-pane';
 import { GitDiffPane } from './git-diff-pane';
 import { AgentCallsPane, SubagentsPane } from './run-panes';
 import { SshExecPane } from './ssh-exec-pane';
+import { resolveTerminalPath } from './format';
 import { TerminalPane } from './terminal-pane';
 
 type IconName = ComponentProps<typeof Icon>['name'];
@@ -120,6 +122,7 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
   const items = useMemo(() => tabs?.items ?? [], [tabs]);
   const system = useMemo(() => systemTabsFor(runtime), [runtime]);
   const [confirmClose, setConfirmClose] = useState<WorkbenchItem | null>(null);
+  const notify = useNotify();
 
   useEffect(() => {
     void workbenchTabs.hydrate(scope);
@@ -131,11 +134,26 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
     : items[0]?.id ?? system[0] ?? '';
   const activeItem = items.find((item) => item.id === active);
 
+  // A terminal tab takes its program's title (OSC 0 / 2), as on the desktop.
+  const terminalTitles = useStore(terminals.states, (all) => items
+    .filter((item) => item.type === 'terminal')
+    .map((item) => all[terminalKey(backendId, terminalIdFor(conversationId, item.id))]?.title ?? '')
+    .join('\n'));
   const titleOf = (item: WorkbenchItem) => {
     const same = items.filter((other) => other.type === item.type);
+    if (item.type === 'terminal') {
+      const title = terminalTitles.split('\n')[same.indexOf(item)];
+      if (title) return title;
+    }
     const base = t(TAB_META[item.type].title);
     return same.length > 1 ? `${base} ${same.indexOf(item) + 1}` : base;
   };
+  const launch = useMemo(() => ({ cwd: workspacePath, workspaceId }), [workspacePath, workspaceId]);
+  const openPath = useCallback((raw: string, cwd: string) => {
+    const path = resolveTerminalPath(raw, cwd, workspacePath);
+    if (path) workbenchTabs.openFile(scope, path);
+    else notify({ status: 'warning', title: t('xterm.fileOutsideWorkspace') });
+  }, [notify, scope, t, workspacePath]);
 
   const close = (item: WorkbenchItem) => {
     if (item.type === 'terminal') terminals.close(backendId, terminalIdFor(conversationId, item.id));
@@ -214,9 +232,9 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
         // Hidden panes stay mounted: a terminal keeps its page and scrollback.
         <View key={item.id} className={item.id === active ? 'flex-1' : 'hidden'}>
           {item.type === 'terminal' ? (
-            <TerminalPane backendId={backendId} terminalId={terminalIdFor(conversationId, item.id)} cwd={workspacePath} workspaceId={workspaceId} />
+            <TerminalPane backendId={backendId} terminalId={terminalIdFor(conversationId, item.id)} launch={launch} onOpenPath={openPath} />
           ) : item.type === 'files' ? (
-            <FilesPane backendId={backendId} workspacePath={workspacePath} />
+            <FilesPane backendId={backendId} workspacePath={workspacePath} target={item.path} />
           ) : (
             <GitDiffPane backendId={backendId} workspacePath={workspacePath} />
           )}

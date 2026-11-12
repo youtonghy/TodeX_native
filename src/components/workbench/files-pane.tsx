@@ -1,6 +1,7 @@
+import { ConnectionError } from '@todex/protocol/connectionError';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { FlatList, ScrollView, View } from 'react-native';
+import { FlatList, ScrollView, TextInput, View } from 'react-native';
 import { withUniwind } from 'uniwind';
 import { useT } from '../../i18n';
 import { links } from '../../session/links';
@@ -9,19 +10,29 @@ import { listDirectory, WORKSPACE_LIST_LIMIT, type WorkspaceEntry } from '../../
 import { Markdown } from '../chat/markdown';
 import { CodeView } from '../code/code-view';
 import { codeLanguage, isMarkdownFile } from '../code/highlight';
+import { Dialog } from '../dialog';
 import { Icon } from '../icon';
 import { ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
-import { Button } from '../ui/button';
+import { useNotify } from '../notify';
+import { Button, ButtonSpinner, ButtonText } from '../ui/button';
+import { Input, InputField } from '../ui/input';
 import { Spinner } from '../ui/spinner';
 import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
 import { Text } from '../ui/text';
 
 const StyledImage = withUniwind(Image);
+const StyledTextInput = withUniwind(TextInput);
+
+/** The backend saves text up to 1 MiB; a phone text field stays usable up to about this much. */
+const EDIT_LIMIT = 200 * 1024;
 
 type FileView = { name: string; path: string; mimeType: string; text?: string; dataUrl?: string };
+type OpenFile = { path: string; status: 'loading' | 'ready' | 'error'; view: FileView | null; error: string };
 /** The last directory read; `path` tells a stale listing from the one being shown. */
 type Listing = { path: string; status: 'loading' | 'ready' | 'error'; entries: WorkspaceEntry[]; error: string };
+/** An open edit: `base` is the text read from the backend, which a save must still find there. */
+type Edit = { base: string; text: string; saving: boolean };
 
 function parentOf(path: string, root: string): string {
   if (path === root) return root;
@@ -29,22 +40,39 @@ function parentOf(path: string, root: string): string {
   return parent.length < root.length ? root : parent;
 }
 
+const directoryOf = (path: string) => path.replace(/\/[^/]*$/, '') || '/';
+
+/** Only text and JSON files can be saved (`PUT /v2/workspace/file`). */
+const editable = (view: FileView | null) => Boolean(view && typeof view.text === 'string'
+  && (view.mimeType.startsWith('text/') || view.mimeType === 'application/json'));
+
 /**
  * The workspace's files, one directory at a time (folders first), with a
- * read-only preview of text and images (`GET /v2/workspace/entries` and
- * `/v2/workspace/file`, as the desktop's Files pane reads them).
+ * preview of text and images and, for text, editing (`GET /v2/workspace/entries`
+ * and `/v2/workspace/file`, saved with `expectedText` as the desktop's Files
+ * pane does). A save that finds the file changed asks before overwriting;
+ * leaving unsaved edits asks first. `target` opens a file (a path tapped in
+ * a terminal); the path field re-roots the listing.
  */
-export function FilesPane({ backendId, workspacePath }: { backendId: string; workspacePath: string }) {
+export function FilesPane({ backendId, workspacePath, target }: { backendId: string; workspacePath: string; target?: string }) {
   const t = useT();
+  const notify = useNotify();
   const link = useLinkStatus(backendId);
   const open = link.phase === 'open';
-  const root = workspacePath.replace(/\/+$/, '') || workspacePath;
-  const [directory, setDirectory] = useState(root);
+  const workspaceRoot = workspacePath.replace(/\/+$/, '') || workspacePath;
+  const [root, setRoot] = useState(workspaceRoot);
+  const [directory, setDirectory] = useState(workspaceRoot);
   const [listing, setListing] = useState<Listing>({ path: '', status: 'loading', entries: [], error: '' });
   const [reload, setReload] = useState(0);
-  const [file, setFile] = useState<{ path: string; status: 'loading' | 'ready' | 'error'; view: FileView | null; error: string } | null>(null);
+  const [file, setFile] = useState<OpenFile | null>(null);
   // Markdown opens rendered, as on the desktop; the source is one tap away.
   const [markdownMode, setMarkdownMode] = useState<'preview' | 'source'>('preview');
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState<(() => void) | null>(null);
+  const [pathDraft, setPathDraft] = useState<string | null>(null);
+  const [shownTarget, setShownTarget] = useState<string | undefined>(undefined);
+  const dirty = edit !== null && edit.text !== edit.base;
 
   useEffect(() => {
     const api = open && root ? links.link(backendId)?.api() : null;
@@ -61,17 +89,67 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
   }, [open, root, directory, backendId, reload, t]);
   const shown = listing.path === directory ? listing : { path: directory, status: 'loading' as const, entries: [], error: '' };
 
-  const preview = async (entry: WorkspaceEntry) => {
+  const preview = async (path: string) => {
     const api = links.link(backendId)?.api();
     if (!api) return;
-    setFile({ path: entry.path, status: 'loading', view: null, error: '' });
+    setFile({ path, status: 'loading', view: null, error: '' });
+    setEdit(null);
     setMarkdownMode('preview');
     try {
-      const view = await api.readWorkspaceFile(entry.path);
-      setFile((current) => (current?.path === entry.path ? { path: entry.path, status: 'ready', view, error: '' } : current));
+      const view = await api.readWorkspaceFile(path);
+      setFile((current) => (current?.path === path ? { path, status: 'ready', view, error: '' } : current));
     } catch (error) {
       const message = error instanceof Error ? error.message : t('workbench.fileReadFailed');
-      setFile((current) => (current?.path === entry.path ? { path: entry.path, status: 'error', view: null, error: message } : current));
+      setFile((current) => (current?.path === path ? { path, status: 'error', view: null, error: message } : current));
+    }
+  };
+
+  // A file opened from elsewhere (a terminal) replaces what is shown, once the link can read it.
+  useEffect(() => {
+    if (!target || target === shownTarget || !open) return;
+    const timer = setTimeout(() => {
+      setShownTarget(target);
+      setDirectory(directoryOf(target).startsWith(root) ? directoryOf(target) : root);
+      void preview(target);
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new target opens a file
+  }, [target, open]);
+
+  /** Runs `action` now, or after confirming that unsaved edits may go. */
+  const leaving = (action: () => void) => {
+    if (dirty) setConfirmDiscard(() => action);
+    else action();
+  };
+
+  const save = async (expected: string) => {
+    const api = links.link(backendId)?.api();
+    if (!api || !edit || !file?.view) return;
+    const { text } = edit;
+    const path = file.path;
+    setEdit({ ...edit, saving: true });
+    try {
+      await api.saveWorkspaceFile(path, text, expected);
+      setFile((current) => (current?.path === path && current.view ? { ...current, view: { ...current.view, text } } : current));
+      setEdit(null);
+      notify({ status: 'success', title: t('filePreview.saved') });
+    } catch (error) {
+      setEdit((current) => (current ? { ...current, saving: false } : current));
+      if (error instanceof ConnectionError && error.httpStatus === 409) setConflict(true);
+      else notify({ status: 'danger', title: t('workbench.fileSaveFailed'), description: error instanceof Error ? error.message : undefined });
+    }
+  };
+
+  /** Saves over a file that changed since it was opened: the text there now becomes the expected one. */
+  const overwrite = async () => {
+    setConflict(false);
+    const api = links.link(backendId)?.api();
+    if (!api || !file) return;
+    try {
+      const latest = await api.readWorkspaceFile(file.path);
+      await save(latest.text ?? '');
+    } catch (error) {
+      notify({ status: 'danger', title: t('workbench.fileSaveFailed'), description: error instanceof Error ? error.message : undefined });
     }
   };
 
@@ -79,25 +157,105 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
     return <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.noWorkspace')}</Text>;
   }
 
+  const dialogs = (
+    <>
+      <Dialog
+        isOpen={conflict}
+        onClose={() => setConflict(false)}
+        title={t('filePreview.conflictTitle')}
+        description={t('filePreview.conflictBodyPhone')}
+        actions={(
+          <>
+            <Button variant="ghost" size="sm" onPress={() => setConflict(false)}><ButtonText>{t('filePreview.keepEditing')}</ButtonText></Button>
+            <Button variant="secondary" size="sm" onPress={() => { setConflict(false); if (file) void preview(file.path); }}>
+              <ButtonText>{t('filePreview.loadLatest')}</ButtonText>
+            </Button>
+            <Button variant="destructive" size="sm" onPress={() => { void overwrite(); }}><ButtonText>{t('filePreview.overwrite')}</ButtonText></Button>
+          </>
+        )}
+      />
+      <Dialog
+        isOpen={confirmDiscard !== null}
+        onClose={() => setConfirmDiscard(null)}
+        title={t('filePreview.unsaved')}
+        description={t('filePreview.discardChanges')}
+        actions={(
+          <>
+            <Button variant="ghost" size="sm" onPress={() => setConfirmDiscard(null)}><ButtonText>{t('filePreview.keepEditing')}</ButtonText></Button>
+            <Button variant="destructive" size="sm" onPress={() => {
+              const action = confirmDiscard;
+              setConfirmDiscard(null);
+              setEdit(null);
+              action?.();
+            }}>
+              <ButtonText>{t('filePreview.discard')}</ButtonText>
+            </Button>
+          </>
+        )}
+      />
+    </>
+  );
+
   if (file) {
     const name = file.path.slice(file.path.lastIndexOf('/') + 1);
     const text = file.status === 'ready' && typeof file.view?.text === 'string' && !file.view.mimeType.startsWith('image/') ? file.view.text : null;
     const markdown = text !== null && isMarkdownFile(file.path);
+    const canEdit = editable(file.view) && text !== null;
+    const tooLarge = canEdit && text.length > EDIT_LIMIT;
     return (
       <View className="flex-1">
         <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => setFile(null)}>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => leaving(() => setFile(null))}>
             <Icon name="chevron-back" size={20} className="text-foreground" />
           </Button>
-          <Text size="sm" numberOfLines={1} className="flex-1">{name}</Text>
-          {markdown ? (
-            <Tabs value={markdownMode} onValueChange={(value) => setMarkdownMode(value === 'source' ? 'source' : 'preview')}>
-              <TabsTrigger value="preview" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentPreview')}</TabsTriggerText></TabsTrigger>
-              <TabsTrigger value="source" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentSource')}</TabsTriggerText></TabsTrigger>
-            </Tabs>
-          ) : null}
+          <Text size="sm" numberOfLines={1} className="flex-1">{dirty ? `${name} •` : name}</Text>
+          {edit ? (
+            <>
+              <Button size="sm" variant="ghost" isDisabled={edit.saving} onPress={() => leaving(() => setEdit(null))}>
+                <ButtonText>{t('filePreview.cancelEdit')}</ButtonText>
+              </Button>
+              <Button size="sm" isDisabled={!dirty || edit.saving} onPress={() => { void save(edit.base); }}>
+                {edit.saving ? <ButtonSpinner /> : null}
+                <ButtonText>{edit.saving ? t('filePreview.saving') : t('filePreview.save')}</ButtonText>
+              </Button>
+            </>
+          ) : (
+            <>
+              {markdown ? (
+                <Tabs value={markdownMode} onValueChange={(value) => setMarkdownMode(value === 'source' ? 'source' : 'preview')}>
+                  <TabsTrigger value="preview" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentPreview')}</TabsTriggerText></TabsTrigger>
+                  <TabsTrigger value="source" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentSource')}</TabsTriggerText></TabsTrigger>
+                </Tabs>
+              ) : null}
+              {canEdit ? (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  accessibilityLabel={t('filePreview.edit')}
+                  isDisabled={tooLarge || !open}
+                  onPress={() => setEdit({ base: text, text, saving: false })}
+                >
+                  <Icon name="create-outline" size={18} className="text-foreground" />
+                </Button>
+              ) : null}
+            </>
+          )}
         </View>
-        {file.status === 'loading' ? (
+        {tooLarge && !edit ? <Text size="xs" className="px-3 pt-2 text-muted-foreground">{t('filePreview.tooLarge')}</Text> : null}
+        {edit ? (
+          <StyledTextInput
+            value={edit.text}
+            onChangeText={(next) => setEdit((current) => (current ? { ...current, text: next } : current))}
+            multiline
+            textAlignVertical="top"
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            scrollEnabled
+            accessibilityLabel={t('filePreview.editorLabel')}
+            className="flex-1 p-3 font-mono text-[13px] leading-[19px] text-foreground"
+          />
+        ) : file.status === 'loading' ? (
           <View className="flex-1 items-center justify-center gap-2">
             <Spinner />
             <Text size="sm" className="text-muted-foreground">{t('workbench.readingFile')}</Text>
@@ -117,6 +275,7 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
         ) : (
           <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.binaryFile')}</Text>
         )}
+        {dialogs}
       </View>
     );
   }
@@ -131,6 +290,9 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
         <Text size="xs" numberOfLines={1} className="flex-1 text-muted-foreground">
           {root.slice(root.lastIndexOf('/') + 1) || root}{relative}
         </Text>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.pathLabel')} onPress={() => setPathDraft(pathDraft === null ? directory : null)}>
+          <Icon name="navigate-outline" size={17} className={pathDraft !== null ? 'text-primary' : 'text-foreground'} />
+        </Button>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshDir')} isDisabled={!open} onPress={() => {
           setListing((current) => ({ ...current, status: 'loading' }));
           setReload((count) => count + 1);
@@ -138,6 +300,33 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
           <Icon name="refresh" size={18} className="text-foreground" />
         </Button>
       </View>
+      {pathDraft !== null ? (
+        <View className="flex-row items-center gap-1 border-b border-border px-2 py-1.5">
+          <Input className="h-9 flex-1">
+            <InputField
+              value={pathDraft}
+              onChangeText={setPathDraft}
+              accessibilityLabel={t('workbench.pathLabel')}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+              returnKeyType="go"
+              onSubmitEditing={() => {
+                // An absolute path re-roots the listing (the desktop's path field); a relative one is under the root.
+                const next = pathDraft.trim().replace(/\/+$/, '');
+                if (!next) return;
+                const absolute = next.startsWith('/') ? next : `${root}/${next}`;
+                setRoot(absolute);
+                setDirectory(absolute);
+                setPathDraft(null);
+              }}
+            />
+          </Input>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('common.cancel')} onPress={() => setPathDraft(null)}>
+            <Icon name="close" size={17} className="text-foreground" />
+          </Button>
+        </View>
+      ) : null}
       {shown.status === 'error' ? (
         <View className="p-3">
           <Notice status="danger" description={shown.error} />
@@ -154,7 +343,7 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
           keyExtractor={(entry) => entry.path}
           renderItem={({ item }) => (
             <ListGroupItem
-              onPress={() => (item.kind === 'directory' ? setDirectory(item.path) : void preview(item))}
+              onPress={() => (item.kind === 'directory' ? setDirectory(item.path) : void preview(item.path))}
               prefix={<Icon name={item.kind === 'directory' ? 'folder-outline' : 'document-text-outline'} size={18} className="text-muted-foreground" />}
               title={item.name}
             />
@@ -165,6 +354,7 @@ export function FilesPane({ backendId, workspacePath }: { backendId: string; wor
             : undefined}
         />
       )}
+      {dialogs}
     </View>
   );
 }
