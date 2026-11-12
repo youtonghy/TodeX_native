@@ -9,6 +9,7 @@ import {
   type SecureRequest,
   type SecureResponse,
   type SecureSocket,
+  type SecureStreamResponse,
   type SecureTransport,
   type SecureTransportProfile,
 } from '@todex/protocol/secureTransport';
@@ -87,6 +88,11 @@ export interface LinkHandle {
   api: () => V2ApiClient | null;
   /** One raw request through the sealed transport, for routes the API client lacks. */
   fetch: (request: SecureRequest) => Promise<SecureResponse>;
+  /**
+   * One raw request whose body is read as it arrives (the Browser tab's
+   * forwarded pages). Optional so test doubles need not implement it.
+   */
+  fetchStream?: (request: SecureRequest) => Promise<SecureStreamResponse>;
 }
 
 export type LinkEvents = {
@@ -138,6 +144,11 @@ export class BackendLink implements LinkHandle {
   fetch(request: SecureRequest): Promise<SecureResponse> {
     if (!this.transport) return Promise.reject(new Error(t('history.notConnected')));
     return this.transport.fetch(request);
+  }
+
+  fetchStream(request: SecureRequest): Promise<SecureStreamResponse> {
+    if (!this.transport) return Promise.reject(new Error(t('history.notConnected')));
+    return this.transport.fetchStream(request);
   }
 
   request(type: string, payload: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>> {
