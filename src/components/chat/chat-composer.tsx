@@ -66,6 +66,11 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   useEffect(() => {
     if (createdId) handed?.onCreated?.(createdId);
   }, [createdId, handed]);
+  // References added from elsewhere while the composer is open (the Files tab's "add to conversation").
+  useEffect(() => {
+    if (!createdId) return;
+    return composerDrafts.listen(backendId, createdId, (added) => setText((current) => (current && !/\s$/.test(current) ? `${current} ${added}` : current + added)));
+  }, [backendId, createdId]);
   const [pickingModel, setPickingModel] = useState(false);
   const [attachments] = useState(() => new ComposerAttachments(() => links.link(backendId)?.api() ?? null));
   const items = useStore(attachments.items);

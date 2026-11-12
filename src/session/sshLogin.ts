@@ -1,6 +1,9 @@
 import { isNotFoundError, isSshFailureKind, type SshFailureKind, type SshLoginAnswer, type SshLoginAnswerInput } from '@todex/protocol/ssh';
 import { secretStore, type SecretStore } from '../platform/storage';
+import { sshPasswordKey } from './sshPasswords';
 import { createStore, type Store } from './store';
+
+export { sshPasswordKey };
 
 /** Why the last answer did not log in: a failure kind, or a request error's message. */
 export type SshLoginError = { failure?: SshFailureKind; message?: string; saved?: boolean };
@@ -12,12 +15,6 @@ export type SshLoginDeps = {
   answer: (backendId: string, host: string, input: SshLoginAnswerInput) => Promise<SshLoginAnswer>;
   secrets?: SecretStore;
 };
-
-/** SecureStore keys allow `[A-Za-z0-9._-]`: the host goes in as hex. */
-export function sshPasswordKey(backendId: string, host: string): string {
-  const hex = Array.from(new TextEncoder().encode(host), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return `todex.sshPassword.v1.${backendId.replace(/[^A-Za-z0-9._-]/g, '_')}.${hex}`;
-}
 
 /**
  * Answers the logins agents wait on in the open conversations, after the

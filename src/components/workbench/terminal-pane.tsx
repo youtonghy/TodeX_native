@@ -39,7 +39,7 @@ type Bar = 'none' | 'find' | 'cd';
  * restart, clear), the xterm view, and a row of keys a phone keyboard lacks.
  * Paths tapped in the output open through `onOpenPath`.
  */
-export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSize, onReconnect }: {
+export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSize, onReconnect, autoOpen = true }: {
   backendId: string;
   terminalId: string;
   launch: Omit<TerminalLaunch, 'rows' | 'cols'>;
@@ -48,6 +48,8 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   fontSize?: number;
   /** An SSH terminal reconnects through its owner (which may ask for a password); others restart here. */
   onReconnect?: () => void;
+  /** Off when the owner opens the terminal itself (an SSH start that sends a password). */
+  autoOpen?: boolean;
 }) {
   const t = useT();
   const state = useStore(terminals.states, (all) => all[terminalKey(backendId, terminalId)] ?? IDLE_TERMINAL);
@@ -62,8 +64,8 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   const sshHost = ssh?.host;
 
   useEffect(() => {
-    terminals.open(backendId, terminalId, { cwd, workspaceId, rows: 24, cols: 80, ...(sshHost ? { ssh: { host: sshHost } } : {}) });
-  }, [backendId, terminalId, cwd, workspaceId, sshHost]);
+    if (autoOpen) terminals.open(backendId, terminalId, { cwd, workspaceId, rows: 24, cols: 80, ...(sshHost ? { ssh: { host: sshHost } } : {}) });
+  }, [backendId, terminalId, cwd, workspaceId, sshHost, autoOpen]);
 
   const send = useCallback((data: string) => terminals.input(backendId, terminalId, data), [backendId, terminalId]);
   const onInput = useCallback((data: string) => {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { terminals } from '../../session';
+import { composerDrafts } from '../../session/composerDrafts';
 import { useStore } from '../../session/store';
 import { terminalIdFor, terminalKey } from '../../session/terminals';
 import {
@@ -148,6 +149,11 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
     const base = t(TAB_META[item.type].title);
     return same.length > 1 ? `${base} ${same.indexOf(item) + 1}` : base;
   };
+  // The `@path` reference the composer's `@` menu inserts.
+  const addToChat = useCallback((path: string) => {
+    composerDrafts.append(backendId, conversationId, `@${path} `);
+    notify({ status: 'success', title: t('filePreview.addToChat') });
+  }, [backendId, conversationId, notify, t]);
   const launch = useMemo(() => ({ cwd: workspacePath, workspaceId }), [workspacePath, workspaceId]);
   const openPath = useCallback((raw: string, cwd: string) => {
     const path = resolveTerminalPath(raw, cwd, workspacePath);
@@ -234,7 +240,7 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
           {item.type === 'terminal' ? (
             <TerminalPane backendId={backendId} terminalId={terminalIdFor(conversationId, item.id)} launch={launch} onOpenPath={openPath} />
           ) : item.type === 'files' ? (
-            <FilesPane backendId={backendId} workspacePath={workspacePath} target={item.path} />
+            <FilesPane backendId={backendId} workspacePath={workspacePath} target={item.path} onAddToChat={addToChat} />
           ) : (
             <GitDiffPane backendId={backendId} workspacePath={workspacePath} />
           )}

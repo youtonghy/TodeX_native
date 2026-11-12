@@ -54,7 +54,13 @@ const editable = (view: FileView | null) => Boolean(view && typeof view.text ===
  * leaving unsaved edits asks first. `target` opens a file (a path tapped in
  * a terminal); the path field re-roots the listing.
  */
-export function FilesPane({ backendId, workspacePath, target }: { backendId: string; workspacePath: string; target?: string }) {
+export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
+  backendId: string;
+  workspacePath: string;
+  target?: string;
+  /** Adds a reference to the file to the conversation's composer. */
+  onAddToChat?: (path: string) => void;
+}) {
   const t = useT();
   const notify = useNotify();
   const link = useLinkStatus(backendId);
@@ -226,6 +232,11 @@ export function FilesPane({ backendId, workspacePath, target }: { backendId: str
                   <TabsTrigger value="preview" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentPreview')}</TabsTriggerText></TabsTrigger>
                   <TabsTrigger value="source" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentSource')}</TabsTriggerText></TabsTrigger>
                 </Tabs>
+              ) : null}
+              {onAddToChat && file.status === 'ready' ? (
+                <Button size="icon" variant="ghost" accessibilityLabel={t('filePreview.addToChat')} onPress={() => onAddToChat(file.path)}>
+                  <Icon name="chatbox-ellipses-outline" size={18} className="text-foreground" />
+                </Button>
               ) : null}
               {canEdit ? (
                 <Button

@@ -9,6 +9,7 @@ import { KanbanTasks } from './kanbanTasks';
 import { links } from './links';
 import { ModelCatalog } from './models';
 import { ReferenceSources } from './referenceSources';
+import { SshHosts, SshTerminalList } from './sshHosts';
 import { SshLogins } from './sshLogin';
 import { Terminals } from './terminals';
 
@@ -47,6 +48,11 @@ export const sshLogins = new SshLogins({
     return api.answerSshLogin(host, input);
   },
 });
+
+/** The SSH hosts of each backend, for the terminal page. */
+export const sshHosts = new SshHosts((backendId) => links.link(backendId)?.api() ?? null);
+/** This client's SSH terminals per backend. */
+export const sshTerminalList = new SshTerminalList();
 
 let started = false;
 
