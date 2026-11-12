@@ -2278,4 +2278,7 @@ export const zhCN: Messages = {
   // app-only: leaving a plugin, template or MCP server page with unsaved edits
   'settingsPage.discardBody': '离开此页面并放弃这些更改？',
   'settingsPage.discard': '放弃',
+  // Hidden content (from the desktop)
+  'cliSettings.rawHiddenTitle': '内容已隐藏',
+  'cliSettings.reveal': '显示',
 };

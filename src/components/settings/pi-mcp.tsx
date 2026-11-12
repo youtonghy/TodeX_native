@@ -267,6 +267,14 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
   };
 
   const mono = { autoCapitalize: 'none', autoCorrect: false, className: 'font-mono' } as const;
+  // env and headers may hold tokens (the backend serves them as stored): hidden until asked, like the raw file.
+  const [revealed, setRevealed] = useState(false);
+  const hidden = (value: string) => (!revealed && value.trim() !== '' ? (
+    <View className="flex-row items-center gap-2 rounded-md border border-border px-3 py-2">
+      <Text size="sm" className="flex-1 text-muted-foreground">{t('cliSettings.rawHiddenTitle')}</Text>
+      <Button size="sm" variant="outline" onPress={() => setRevealed(true)}><ButtonText>{t('cliSettings.reveal')}</ButtonText></Button>
+    </View>
+  ) : null);
 
   return (
     <View className="gap-4">
@@ -285,9 +293,11 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
       </Field>
       {mode === 'json' ? (
         <Field label={t('piMcp.json')} hint={parsed ? t('piMcp.jsonHint') : undefined} error={parsed ? undefined : t('piMcp.jsonInvalid')}>
-          <Textarea className="min-h-80">
-            <TextareaInput value={json} onChangeText={setJson} accessibilityLabel={t('piMcp.json')} spellCheck={false} {...mono} className="font-mono text-xs" />
-          </Textarea>
+          {hidden(json) ?? (
+            <Textarea className="min-h-80">
+              <TextareaInput value={json} onChangeText={setJson} accessibilityLabel={t('piMcp.json')} spellCheck={false} {...mono} className="font-mono text-xs" />
+            </Textarea>
+          )}
         </Field>
       ) : (
         <>
@@ -323,9 +333,11 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
               </Field>
               {/* Values may hold credentials: they are shown as stored, as on the desktop, since `${VAR}` references are the norm. */}
               <Field label={t('piMcp.env')} hint={fieldError('env') ? undefined : t('piMcp.keyValueHint')} error={fieldError('env')}>
-                <Textarea>
-                  <TextareaInput value={form.env} onChangeText={(env) => update({ env })} accessibilityLabel={t('piMcp.env')} placeholder="API_KEY=..." spellCheck={false} {...mono} className="font-mono text-xs" />
-                </Textarea>
+                {hidden(form.env) ?? (
+                  <Textarea>
+                    <TextareaInput value={form.env} onChangeText={(env) => update({ env })} accessibilityLabel={t('piMcp.env')} placeholder="API_KEY=..." spellCheck={false} {...mono} className="font-mono text-xs" />
+                  </Textarea>
+                )}
               </Field>
               <Field label={t('piMcp.cwd')}>
                 <Input>
@@ -341,9 +353,11 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
                 </Input>
               </Field>
               <Field label={t('piMcp.headers')} hint={fieldError('headers') ? undefined : t('piMcp.keyValueHint')} error={fieldError('headers')}>
-                <Textarea>
-                  <TextareaInput value={form.headers} onChangeText={(headers) => update({ headers })} accessibilityLabel={t('piMcp.headers')} placeholder="Authorization=Bearer ${TOKEN}" spellCheck={false} {...mono} className="font-mono text-xs" />
-                </Textarea>
+                {hidden(form.headers) ?? (
+                  <Textarea>
+                    <TextareaInput value={form.headers} onChangeText={(headers) => update({ headers })} accessibilityLabel={t('piMcp.headers')} placeholder="Authorization=Bearer ${TOKEN}" spellCheck={false} {...mono} className="font-mono text-xs" />
+                  </Textarea>
+                )}
               </Field>
             </>
           )}

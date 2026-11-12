@@ -2281,4 +2281,7 @@ export const en = {
   // app-only: leaving a plugin, template or MCP server page with unsaved edits
   'settingsPage.discardBody': 'Leave this page and discard the changes?',
   'settingsPage.discard': 'Discard',
+  // Hidden content (from the desktop)
+  'cliSettings.rawHiddenTitle': 'Content hidden',
+  'cliSettings.reveal': 'Show',
 } as const;
