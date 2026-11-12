@@ -75,3 +75,25 @@ test('while a turn runs only its latest step group spins; earlier ones read as d
   const items = buildChatItems(replying, { hasEarlier: false });
   expect(items.some((item) => item.type === 'executionGroup' && item.active)).toBe(false);
 });
+
+test('a pending approval labels its step group; resolved permission rows are not shown', () => {
+  const requested = event(3, 'permission.requested', {
+    turnId: 't', permissionId: 'perm_1', kind: 'command', title: 'Run?', details: { command: 'ls' },
+    options: [{ optionId: 'a', name: 'Allow once', kind: 'allow_once' }],
+  });
+  const waiting = project(
+    event(1, 'turn.started', { turnId: 't' }),
+    event(2, 'tool.started', { turnId: 't', toolCallId: 'x', toolName: 'ls' }),
+    requested,
+  );
+  expect(waiting.pendingPermissions.map((permission) => permission.id)).toEqual(['perm_1']);
+  const group = buildChatItems(waiting, { hasEarlier: false }).find((item) => item.type === 'executionGroup');
+  expect(group?.type === 'executionGroup' && group.awaitingApproval).toBe(true);
+
+  const answered = applyConversationRuntimeEvents(waiting, [event(4, 'permission.resolved', { turnId: 't', permissionId: 'perm_1', outcome: 'allow_once', optionId: 'a' })]).state;
+  const items = buildChatItems(answered, { hasEarlier: false });
+  const rows = items.flatMap((item) => (item.type === 'entry' ? [item.entry] : item.type === 'executionGroup' ? item.entries : []));
+  expect(rows.some((entry) => entry.title === 'permission.resolved')).toBe(false);
+  const after = items.find((item) => item.type === 'executionGroup');
+  expect(after?.type === 'executionGroup' && after.awaitingApproval).toBe(false);
+});

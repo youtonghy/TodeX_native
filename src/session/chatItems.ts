@@ -2,10 +2,22 @@ import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import {
   buildConversationRenderItems,
   isCollapsibleProgressEntry,
+  isStepProgressEntry,
   isVisibleConversationEntry,
   latestIncomingEntryIds,
+  type TimelineEntry,
 } from '@todex/protocol/mobileParity';
 import type { ChatItem } from '../components/chat/timeline-item';
+
+/**
+ * Rows the chat shows (the desktop's `isChatTimelineEntry`): messages, steps,
+ * errors and notices, but not the raw protocol rows (`permission.resolved`,
+ * `mcp.*`, …) the timeline keeps for its own bookkeeping.
+ */
+export function isChatTimelineEntry(entry: TimelineEntry): boolean {
+  return entry.kind !== 'system' || isStepProgressEntry(entry) || entry.category === 'error' || entry.category === 'extension'
+    || entry.detailLocked === true || entry.providerTrigger !== undefined || entry.providerNotice !== undefined || entry.title === 'turn.failed';
+}
 
 /**
  * The rows of a chat, newest first (for an inverted list): visible messages
@@ -15,7 +27,7 @@ import type { ChatItem } from '../components/chat/timeline-item';
 export function buildChatItems(runtime: ConversationRuntime, options: { hasEarlier: boolean }): ChatItem[] {
   // The runtime keeps its timeline newest first; grouping reads it in order.
   const chronological = [...runtime.timeline].reverse()
-    .filter((entry) => isVisibleConversationEntry(entry) || isCollapsibleProgressEntry(entry));
+    .filter((entry) => (isVisibleConversationEntry(entry) || isCollapsibleProgressEntry(entry)) && isChatTimelineEntry(entry));
   const lastOfTurn = latestIncomingEntryIds(chronological);
   const running = runtime.status === 'running' || runtime.status === 'waitingPermission';
   // The protocol names a step group after its turn, so a turn whose steps a
@@ -28,6 +40,7 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
     return count === 1 ? id : `${id}#${count}`;
   };
   const rendered = buildConversationRenderItems(chronological);
+  const pending = new Set(runtime.pendingPermissions.map((permission) => permission.id));
   // Only the running turn's newest step group is still working, until the
   // agent replies after it (the desktop's `activeChatProcessId`).
   let activeGroup = -1;
@@ -48,6 +61,8 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
       id: unique(item.id),
       entries: item.entries,
       active: index === activeGroup,
+      // The desktop's `progressGroupLabel`: a group holding an unanswered approval says so.
+      awaitingApproval: item.entries.some((entry) => entry.requestId !== undefined && pending.has(entry.requestId)),
     }));
   const last = items[items.length - 1];
   const streaming = last?.type === 'entry' && last.entry.kind === 'incoming' && last.entry.turnId === runtime.activeTurnId;

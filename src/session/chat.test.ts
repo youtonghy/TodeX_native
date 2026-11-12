@@ -176,3 +176,24 @@ test('a prompt can carry attached skills alone', async () => {
   expect(await chat.send('', { skills })).toBe(true);
   expect(commands.find((command) => command.type === 'conversation.prompt')?.payload).toEqual({ conversationId: 'c1', text: '', skills });
 });
+
+test('a question answer carries its data, then the chat catches up with the journal', async () => {
+  const { deps, commands, flush, events } = setup(journal(2));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 2, running: true, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  // The resolution was missed live: the catch-up after answering brings it in.
+  events.push(
+    event(3, 'permission.requested', { turnId: 't1', permissionId: 'perm_q', kind: 'user_input', options: [{ optionId: 'ans', name: 'Answer', kind: 'answer' }] }),
+    event(4, 'permission.resolved', { turnId: 't1', permissionId: 'perm_q', outcome: 'answer', optionId: 'ans' }),
+  );
+  const permission = { id: 'perm_q', turnId: 't1', event: events[2], payload: {} };
+  const data = { answers: { q0: { answers: ['Rust'] } } };
+  expect(await chat.respond(permission, { optionId: 'ans', name: 'Answer', kind: 'answer' }, data)).toBe(true);
+  await flush();
+  expect(commands.find((command) => command.type === 'conversation.permission.respond')?.payload).toEqual({
+    conversationId: 'c1', permissionId: 'perm_q', decision: { outcome: 'answer', optionId: 'ans', data },
+  });
+  expect(chat.state.get().runtime?.appliedSequence).toBe(4);
+  expect(chat.state.get().runtime?.pendingPermissions).toEqual([]);
+});

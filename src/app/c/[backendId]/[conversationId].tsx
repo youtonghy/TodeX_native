@@ -2,7 +2,7 @@ import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, View } from 'react-native';
+import { FlatList, ScrollView, View, useWindowDimensions } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatComposer } from '../../../components/chat/chat-composer';
@@ -70,6 +70,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const menuItem = useStore(conversationList.byBackend, (all) => (menuOpen ? listItem(all) ?? null : null));
   const deviceId = useMemo(() => (profile ? deviceIdentityFromSecret(profile.deviceSecret)?.deviceId : undefined), [profile]);
   const { wide } = useWideLayout();
+  const { height: windowHeight } = useWindowDimensions();
   const [rowWidth, setRowWidth] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
@@ -169,15 +170,20 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
             {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
             {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
             {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
-            {runtime?.pendingPermissions.map((permission) => (
-              <PermissionCard
-                key={permission.id}
-                conversationId={state.conversationId}
-                permission={permission}
-                deviceId={deviceId}
-                onRespond={(selection) => { void session.respond(permission, selection); }}
-              />
-            ))}
+            {runtime?.pendingPermissions.length ? (
+              // A question deck can be tall: the cards scroll and leave the composer half the screen.
+              <ScrollView style={{ maxHeight: windowHeight / 2 }} contentContainerClassName="gap-2" keyboardShouldPersistTaps="handled">
+                {runtime.pendingPermissions.map((permission) => (
+                  <PermissionCard
+                    key={permission.id}
+                    conversationId={state.conversationId}
+                    permission={permission}
+                    deviceId={deviceId}
+                    onRespond={(selection, data) => session.respond(permission, selection, data)}
+                  />
+                ))}
+              </ScrollView>
+            ) : null}
           </View>
           {!state.readOnly ? (
             <ChatComposer

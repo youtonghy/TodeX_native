@@ -260,15 +260,27 @@ export class ChatSession {
     }
   }
 
-  async respond(permission: RuntimePermission, selection: boolean | PermissionOption): Promise<void> {
+  /**
+   * Answers a permission request; question and form answers carry `data`
+   * (`@todex/protocol/permissionForm`). Like the desktop's
+   * `sendApprovalResponse`, it then catches up with the journal, so a
+   * missed `permission.resolved` cannot leave the card standing.
+   */
+  async respond(permission: RuntimePermission, selection: boolean | PermissionOption, data?: Record<string, unknown>): Promise<boolean> {
+    const link = this.link;
+    if (!link) return false;
     try {
-      await this.link?.request('conversation.permission.respond', {
+      await link.request('conversation.permission.respond', {
         conversationId: this.conversationId,
         permissionId: permission.id,
-        decision: permissionDecision(selection),
+        decision: permissionDecision(selection, data),
       });
+      return true;
     } catch (error) {
       this.patch({ error: commandMessage(error) });
+      return false;
+    } finally {
+      this.enqueue(() => this.fillForward());
     }
   }
 

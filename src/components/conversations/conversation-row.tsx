@@ -57,7 +57,9 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
   const badge = badgeAt(item, useSeenSequence(item.backendId, item.id));
   const locked = item.title === null;
   const title = locked ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
-  const statusLabel = badge === 'working' ? t('sidebar.statusWorking') : badge === 'issue' ? t('sidebar.statusIssue') : badge === 'unread' ? t('sidebar.statusUnread') : '';
+  // Waiting on an answer is still "working" for the dot and the workspace ring, but the chip says what it needs.
+  const awaiting = item.status === 'waiting_permission';
+  const statusLabel = awaiting ? t('home.waitPermission') : badge === 'working' ? t('sidebar.statusWorking') : badge === 'issue' ? t('sidebar.statusIssue') : badge === 'unread' ? t('sidebar.statusUnread') : '';
   const schedule = item.manifest.schedule;
   return (
     <TreeRow
@@ -93,7 +95,7 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
           accessibilityLabel={schedule.interrupted ? t('schedule.tooltipInterrupted') : t('schedule.create')}
         />
       ) : null}
-      {badge === 'working' ? <Tag>{t('sidebar.running')}</Tag> : null}
+      {awaiting ? <Tag tone="warning">{t('home.waitPermission')}</Tag> : badge === 'working' ? <Tag>{t('sidebar.running')}</Tag> : null}
     </TreeRow>
   );
 });
