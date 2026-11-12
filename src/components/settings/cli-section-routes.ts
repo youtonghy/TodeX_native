@@ -27,6 +27,17 @@ export const CLI_SECTION_ROUTES: Partial<Record<CliSectionId, CliSectionRoute>> 
     title: (t) => t('cliSettings.tabEnv'),
     href: (provider, name) => ({ pathname: '/settings/cli/[provider]/env', params: { provider, name } }),
   },
+  plugins: {
+    icon: 'extension-puzzle-outline',
+    title: (t) => t('cliSettings.tabPlugins'),
+    href: (provider, name) => ({ pathname: '/settings/cli/[provider]/plugins', params: { provider, name } }),
+  },
+  mcp: {
+    icon: 'server-outline',
+    // The desktop labels the tab MCP in every language.
+    title: () => 'MCP',
+    href: (provider, name) => ({ pathname: '/settings/cli/[provider]/mcp', params: { provider, name } }),
+  },
   accounts: {
     icon: 'key-outline',
     title: (t) => t('cliPage.tabAccounts'),

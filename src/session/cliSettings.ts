@@ -321,8 +321,8 @@ export const PI_SETTINGS: CliSettingsSchema = {
 };
 
 // DeepSeek Harness's acp profile patch is a YAML list of rows whose configs
-// dsh replaces wholesale, so it has no generic form; only its instructions
-// are edited here.
+// dsh replaces wholesale, so it has no generic form: plugins and their known
+// settings live in its Plugins section (`session/dshPlugins.ts`).
 export const DSH_SETTINGS: CliSettingsSchema = {
   provider: 'deepseek-harness',
   name: 'DeepSeek Harness',
