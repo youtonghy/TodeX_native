@@ -20,7 +20,7 @@ test('the language and font size survive a restart, and the language is applied'
 
   const second = store(Object.fromEntries(first.saved));
   await second.prefs.hydrate();
-  expect(second.prefs.state.get()).toEqual({ language: 'zh-CN', terminalFontSize: 16 });
+  expect(second.prefs.state.get()).toMatchObject({ language: 'zh-CN', terminalFontSize: 16 });
   expect(second.applied).toEqual(['zh-CN']);
 });
 
@@ -36,7 +36,7 @@ test('"system" follows the system language', async () => {
 test('junk reads as the defaults, sizes are clamped, and an early change wins', async () => {
   const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big' } });
   await junk.prefs.hydrate();
-  expect(junk.prefs.state.get()).toEqual({ language: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT });
+  expect(junk.prefs.state.get()).toEqual({ language: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, notifications: false, backgroundDelivery: true });
   junk.prefs.setTerminalFontSize(99);
   expect(junk.prefs.state.get().terminalFontSize).toBe(TERMINAL_FONT_SIZE_MAX);
 
@@ -44,5 +44,17 @@ test('junk reads as the defaults, sizes are clamped, and an early change wins', 
   const hydrating = early.prefs.hydrate();
   early.prefs.setTerminalFontSize(18);
   await hydrating;
-  expect(early.prefs.state.get()).toEqual({ language: 'zh-CN', terminalFontSize: 18 });
+  expect(early.prefs.state.get()).toMatchObject({ language: 'zh-CN', terminalFontSize: 18 });
+});
+
+test('notifications stay off until turned on; background delivery defaults on and both survive a restart', async () => {
+  const first = store();
+  await first.prefs.hydrate();
+  expect(first.prefs.state.get()).toMatchObject({ notifications: false, backgroundDelivery: true });
+  first.prefs.setNotifications(true);
+  first.prefs.setBackgroundDelivery(false);
+
+  const second = store(Object.fromEntries(first.saved));
+  await second.prefs.hydrate();
+  expect(second.prefs.state.get()).toMatchObject({ notifications: true, backgroundDelivery: false });
 });

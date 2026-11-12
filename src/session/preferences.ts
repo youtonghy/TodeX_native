@@ -13,11 +13,21 @@ export const TERMINAL_FONT_SIZE_DEFAULT = 13;
 export type AppPreferences = {
   language: LanguagePreference;
   terminalFontSize: number;
+  /** Conversation alerts on this device (the desktop's `completionNotifications`); off until the user turns them on and the system allows them. */
+  notifications: boolean;
+  /** Android: keep the backend links open in the background (a foreground service) so alerts keep arriving. */
+  backgroundDelivery: boolean;
 };
 
-export const DEFAULT_PREFERENCES: AppPreferences = { language: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT };
+export const DEFAULT_PREFERENCES: AppPreferences = {
+  language: 'system',
+  terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT,
+  notifications: false,
+  backgroundDelivery: true,
+};
 
 const PREFERENCES_KEY = 'preferences.v1';
+const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'terminalFontSize', 'notifications', 'backgroundDelivery'];
 
 function readLanguage(value: unknown): LanguagePreference {
   return SUPPORTED_LOCALES.find((locale) => locale === value) ?? 'system';
@@ -32,7 +42,7 @@ export function clampTerminalFontSize(value: unknown): number {
 
 /**
  * Per-device app preferences, never synced: the language (applied with
- * `setLocale`) and the terminal font size. Saved on every change; a value
+ * `setLocale`), the terminal font size and the notification switches. Saved on every change; a value
  * changed before the saved ones loaded wins over them.
  */
 export class PreferenceStore {
@@ -50,10 +60,17 @@ export class PreferenceStore {
     const value = await this.kv.getJson(PREFERENCES_KEY).catch(() => null);
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       const saved = Object.fromEntries(Object.entries(value));
-      const loaded: AppPreferences = { language: readLanguage(saved.language), terminalFontSize: clampTerminalFontSize(saved.terminalFontSize) };
+      const loaded: AppPreferences = {
+        language: readLanguage(saved.language),
+        terminalFontSize: clampTerminalFontSize(saved.terminalFontSize),
+        notifications: saved.notifications === true,
+        backgroundDelivery: saved.backgroundDelivery !== false,
+      };
       this.state.set((current) => ({
         language: this.changed.has('language') ? current.language : loaded.language,
         terminalFontSize: this.changed.has('terminalFontSize') ? current.terminalFontSize : loaded.terminalFontSize,
+        notifications: this.changed.has('notifications') ? current.notifications : loaded.notifications,
+        backgroundDelivery: this.changed.has('backgroundDelivery') ? current.backgroundDelivery : loaded.backgroundDelivery,
       }));
     }
     this.applyLanguage();
@@ -68,6 +85,15 @@ export class PreferenceStore {
     this.update({ terminalFontSize: clampTerminalFontSize(size) });
   }
 
+  /** Turns conversation alerts on or off; the caller asks the system first (`NotificationService.setEnabled`). */
+  setNotifications(enabled: boolean): void {
+    this.update({ notifications: enabled });
+  }
+
+  setBackgroundDelivery(enabled: boolean): void {
+    this.update({ backgroundDelivery: enabled });
+  }
+
   /** The locale the app shows: the picked one, else the system's. */
   resolvedLocale(): Locale {
     const { language } = this.state.get();
@@ -79,9 +105,7 @@ export class PreferenceStore {
   }
 
   private update(patch: Partial<AppPreferences>): void {
-    for (const key of Object.keys(patch)) {
-      if (key === 'language' || key === 'terminalFontSize') this.changed.add(key);
-    }
+    for (const key of PREFERENCE_KEYS) if (key in patch) this.changed.add(key);
     const next = { ...this.state.get(), ...patch };
     this.state.set(next);
     void this.kv.setJson(PREFERENCES_KEY, next).catch(() => undefined);
@@ -97,4 +121,11 @@ export function useLanguagePreference(): LanguagePreference {
 /** The terminal font size picked in Settings (points). */
 export function useTerminalFontSize(): number {
   return useStore(preferences.state, (state) => state.terminalFontSize);
+}
+
+/** The notification switches from Settings. */
+export function useNotificationPreferences(): { notifications: boolean; backgroundDelivery: boolean } {
+  const notifications = useStore(preferences.state, (state) => state.notifications);
+  const backgroundDelivery = useStore(preferences.state, (state) => state.backgroundDelivery);
+  return { notifications, backgroundDelivery };
 }

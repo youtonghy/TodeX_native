@@ -87,6 +87,9 @@ function commandMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The chat sessions open now, for observers outside the screen that owns them (device notifications). */
+export const openChatSessions: Store<readonly ChatSession[]> = createStore<readonly ChatSession[]>([]);
+
 /**
  * One open conversation (the desktop's `ConversationRecovery` reduced to
  * what a phone needs): it opens from the journal tail (seeding the floor
@@ -138,6 +141,7 @@ export class ChatSession {
 
   open(): void {
     this.closed = false;
+    openChatSessions.set((sessions) => (sessions.includes(this) ? sessions : [...sessions, this]));
     const stopLinks = this.deps.links.listen({
       onOpen: (link) => {
         if (link.id !== this.backendId || !this.conversationId) return;
@@ -196,6 +200,7 @@ export class ChatSession {
 
   close(): void {
     this.closed = true;
+    openChatSessions.set((sessions) => sessions.filter((session) => session !== this));
     this.stopListening();
     const id = this.conversationId;
     if (id) void this.link?.request('conversation.unsubscribe', { conversationId: id }).catch(() => undefined);

@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Icon } from '../../components/icon';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
+import { NotificationSettings } from '../../components/notifications/notification-settings';
 import { SettingsSection } from '../../components/settings/section';
 import { SelectMenu } from '../../components/settings/select-menu';
 import { Text } from '../../components/ui/text';
@@ -94,6 +95,8 @@ export default function SettingsScreen() {
             />
           </ListGroup>
         </SettingsSection>
+
+        <NotificationSettings />
 
         <SettingsSection title={t('settings.groupConnections')}>
           <ListGroup>

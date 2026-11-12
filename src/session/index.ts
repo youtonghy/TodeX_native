@@ -1,6 +1,10 @@
 import { AgentBrowserWatches } from './agentBrowser';
+import { BackgroundLink } from '../../modules/background-link';
 import { t } from '../i18n';
-import { backends } from './backends';
+import { configureNotifications, devicePresenter } from '../platform/notifications';
+import { BackgroundLinkController } from './backgroundLink';
+import { backends, isPaired } from './backends';
+import { openChatSessions } from './chat';
 import { CommandCatalog } from './composerSuggestions';
 import { ConversationActions } from './conversationActions';
 import { ConversationList } from './conversations';
@@ -8,6 +12,9 @@ import { HistoryKeys } from './historyKeys';
 import { KanbanTasks } from './kanbanTasks';
 import { links } from './links';
 import { ModelCatalog } from './models';
+import { NotificationService } from './notifications';
+import { preferences } from './preferences';
+import { pushChannel } from './pushChannel';
 import { ReferenceSources } from './referenceSources';
 import { SshHosts, SshTerminalList } from './sshHosts';
 import { SshLogins } from './sshLogin';
@@ -58,6 +65,37 @@ export const sshTerminalList = new SshTerminalList();
 /** Token usage of the conversations opened on this device, for the home page. */
 export const usageLog = new UsageLog();
 
+const pairedBackends = () => backends.state.get().profiles.filter(isPaired);
+
+/** Device alerts for conversation events (local notifications; `pushChannel` once the backend pushes). */
+export const notifications = new NotificationService({
+  presenter: devicePresenter,
+  preferences,
+  conversations: conversationList,
+  chats: openChatSessions,
+  backendIds: () => pairedBackends().map((profile) => profile.id),
+  pushChannel,
+  report: (error) => console.warn('Notification failed', error),
+});
+
+/** Android: keeps the links open in the background while alerts want them. */
+export const backgroundLink = new BackgroundLinkController({
+  service: {
+    isSupported: BackgroundLink.isSupported,
+    isRunning: BackgroundLink.isRunning,
+    start: BackgroundLink.start,
+    stop: BackgroundLink.stop,
+    onStopped: (listener) => {
+      const subscription = BackgroundLink.addStopListener(listener);
+      return () => subscription?.remove();
+    },
+  },
+  preferences,
+  hasBackends: { get: () => pairedBackends().length > 0, subscribe: (listener) => backends.state.subscribe(listener) },
+  links,
+  texts: () => ({ title: t('notify.backgroundTitle'), text: t('notify.backgroundBody'), stop: t('notify.backgroundStop') }),
+});
+
 let started = false;
 
 /** Connects the paired backends and starts the per-backend services; once, after the profiles loaded. */
@@ -70,5 +108,8 @@ export function startSession(): void {
   kanbanTasks.attach();
   terminals.attach();
   agentBrowser.attach();
+  configureNotifications();
+  notifications.attach();
+  backgroundLink.attach();
   links.attach();
 }
