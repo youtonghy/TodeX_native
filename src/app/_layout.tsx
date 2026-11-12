@@ -22,9 +22,10 @@ import { SidebarToggle, SplitLayout, useSidebarVisible } from '../components/lay
 import { useT } from '../i18n';
 import { backends } from '../session/backends';
 import { preferences } from '../session/preferences';
-import { startSession } from '../session';
+import { startSession, usageLog } from '../session';
 import { sidebar, sidebarTree } from '../session/sidebar';
 import { workbenchLayout } from '../session/workbenchLayout';
+import { homeLayout } from '../session/homeLayout';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 
@@ -84,6 +85,8 @@ export default function RootLayout() {
     void sidebar.hydrate();
     void sidebarTree.hydrate();
     void workbenchLayout.hydrate();
+    void homeLayout.hydrate();
+    void usageLog.hydrate();
     void preferences.hydrate();
   }, []);
   const [fontsLoaded] = useFonts({

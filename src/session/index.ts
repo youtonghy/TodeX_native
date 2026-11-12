@@ -12,6 +12,7 @@ import { ReferenceSources } from './referenceSources';
 import { SshHosts, SshTerminalList } from './sshHosts';
 import { SshLogins } from './sshLogin';
 import { Terminals } from './terminals';
+import { UsageLog } from './usageLog';
 
 /** The app's history keys, following the app's links. */
 export const historyKeys = new HistoryKeys(links);
@@ -53,6 +54,9 @@ export const sshLogins = new SshLogins({
 export const sshHosts = new SshHosts((backendId) => links.link(backendId)?.api() ?? null);
 /** This client's SSH terminals per backend. */
 export const sshTerminalList = new SshTerminalList();
+
+/** Token usage of the conversations opened on this device, for the home page. */
+export const usageLog = new UsageLog();
 
 let started = false;
 

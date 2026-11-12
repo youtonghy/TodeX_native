@@ -1671,4 +1671,7 @@ export const zhCN: Messages = {
   'schedule.pickTime': '时间',
   'schedule.tooFar': '请选择 366 天以内的时间',
   'sidebar.scheduledHint': '发送的消息会暂存在后端，到点后发出',
+  'home.editHintPhone': '用箭头移动卡片、调整宽度或移除；移除的卡片可以再添加回来',
+  'home.tokensHint': 'Token 只统计在本设备上打开过的对话，后端不保存用量汇总',
+  'common.done': '完成',
 };

@@ -1674,4 +1674,7 @@ export const en = {
   'schedule.pickTime': 'Time',
   'schedule.tooFar': 'Pick a time within 366 days',
   'sidebar.scheduledHint': 'Messages you send wait on the backend until this time',
+  'home.editHintPhone': 'Move cards with the arrows, change their width, or remove them; removed cards can be added back',
+  'home.tokensHint': 'Tokens count the conversations opened on this device; the backend keeps no usage totals',
+  'common.done': 'Done',
 } as const;

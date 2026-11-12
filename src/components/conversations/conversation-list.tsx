@@ -24,6 +24,7 @@ import { Button, ButtonText } from '../ui/button';
 import { Heading } from '../ui/heading';
 import { Spinner } from '../ui/spinner';
 import { Text } from '../ui/text';
+import { AppSections } from '../layout/app-sections';
 import { ConversationActionsSheet } from './conversation-actions';
 import { TreeBranch, foldKey, type TreeContext } from './workspace-tree';
 
@@ -161,8 +162,11 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} />}
       >
-        <View className="flex-row items-center gap-2">
-          <SearchInput value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} className="flex-1" />
+        {/* The desktop sidebar's order: search, the primary entries, then the workspaces. */}
+        <SearchInput value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} />
+        {!query ? <AppSections /> : null}
+        <View className="flex-row items-center gap-2 px-2">
+          <Text size="xs" className="flex-1 font-medium uppercase text-muted-foreground">{t('sidebar.workspaces')}</Text>
           <Button
             size="icon"
             variant={tagView ? 'secondary' : 'ghost'}
@@ -170,7 +174,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
             accessibilityState={{ selected: tagView }}
             onPress={() => sidebarTree.toggleTagView()}
           >
-            <Icon name="pricetags-outline" size={18} className={tagView ? 'text-foreground' : 'text-muted-foreground'} />
+            <Icon name="pricetags-outline" size={16} className={tagView ? 'text-foreground' : 'text-muted-foreground'} />
           </Button>
         </View>
         <GrantNotices profiles={profiles} />

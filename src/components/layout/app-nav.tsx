@@ -7,10 +7,8 @@ import { Button } from '../ui/button';
 
 type NavItem = { href: Href; icon: ComponentProps<typeof Icon>['name']; label: MessageKey };
 
-/** App-level pages beside the conversations, in header order. */
+/** App-level pages in the header; home, new, scheduled, terminal and plan are entries of the list itself (`app-sections.tsx`). */
 const NAV_ITEMS: readonly NavItem[] = [
-  { href: '/kanban', icon: 'list-outline', label: 'sidebar.kanban' },
-  { href: '/terminal', icon: 'terminal-outline', label: 'sidebar.terminal' },
   { href: '/settings', icon: 'settings-outline', label: 'app.settings' },
 ];
 

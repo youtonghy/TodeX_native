@@ -24,7 +24,7 @@ import { useWideLayout } from '../../../components/layout/use-wide-layout';
 import { WorkbenchColumn, WorkbenchSheet, useWorkbenchOpen } from '../../../components/workbench/workbench-column';
 import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/workbench/workbench-panel';
 import { useT } from '../../../i18n';
-import { conversationList, historyKeys, kanbanTasks, modelCatalog, sshLogins } from '../../../session';
+import { conversationList, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
 import { ChatSession, type ChatTarget } from '../../../session/chat';
 import { buildChatItems } from '../../../session/chatItems';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
@@ -132,6 +132,13 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     )));
   }, [backendId, state.conversationId, sshExecs]);
   const loginWaiting = useStore(sshLogins.prompts, (all) => all.some((prompt) => prompt.backendId === backendId && prompt.conversationId === state.conversationId));
+
+  // Token usage feeds the home page's counts (private conversations are not recorded).
+  const usageRecords = runtime?.usageRecords;
+  const privateConversation = useStore(conversationList.byBackend, (all) => listItem(all)?.ephemeral === true);
+  useEffect(() => {
+    if (state.conversationId && usageRecords) usageLog.record(backendId, state.conversationId, usageRecords, privateConversation);
+  }, [backendId, state.conversationId, usageRecords, privateConversation]);
 
   const items = useMemo(() => (runtime ? buildChatItems(runtime, { hasEarlier: state.hasEarlier }) : []), [runtime, state.hasEarlier]);
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
