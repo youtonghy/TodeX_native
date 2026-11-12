@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Merged into the app at build time. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <!-- Android 14+: the typed permission of the service's `remoteMessaging` type (see BackgroundLinkService). -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+  <!-- Android 13+: the service's notification and the conversation alerts. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+  <application>
+    <!-- stopWithTask: closing TodeX from Recents ends background delivery too. -->
+    <service
+      android:name="expo.modules.backgroundlink.BackgroundLinkService"
+      android:exported="false"
+      android:stopWithTask="true"
+      android:foregroundServiceType="remoteMessaging" />
+  </application>
+</manifest>

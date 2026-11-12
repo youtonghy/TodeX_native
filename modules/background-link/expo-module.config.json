@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["BackgroundLinkModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.backgroundlink.BackgroundLinkModule"]
+  }
+}
