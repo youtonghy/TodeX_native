@@ -1596,7 +1596,6 @@ export const en = {
   'settingsPage.confirmSaveBody': 'This writes {path} on the backend host. The file can define hooks and shell commands that the CLI runs, so check the changes first.',
   'settingsPage.confirmSaveTitle': 'Save {name} settings?',
   'settingsPage.languageHint': 'Saved on this device. Follow system uses the system language; unsupported languages fall back to English.',
-  'settingsPage.liveMismatch': 'The live config differs from the stored provider. Import it on the desktop to keep it recoverable.',
   'settingsPage.modelIdsHint': 'One model ID per line. Models already configured keep their details.',
   'settingsPage.moreOnDesktop': "Other keys in the file are kept as they are; edit them in the desktop app's raw editor.",
   'settingsPage.noBackend': 'Pair a backend first; these settings live on a backend.',

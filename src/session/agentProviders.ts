@@ -1,10 +1,14 @@
-import type {
-  AgentProviderBucket,
-  AgentProviderInput,
-  AgentProviderProfile,
-  AgentProvidersResponse,
-  ManagedProviderAgent,
-  V2ApiClient,
+import { isConflictError } from '@todex/protocol/connectionError';
+import {
+  AGENT_PROVIDER_TRANSFER_FORMAT,
+  MANAGED_PROVIDER_AGENTS,
+  providerDisplayName,
+  type AgentProviderBucket,
+  type AgentProviderInput,
+  type AgentProvidersResponse,
+  type AgentProviderTransfer,
+  type ManagedProviderAgent,
+  type V2ApiClient,
 } from '@todex/protocol/v2';
 import { t } from '../i18n';
 import { createStore, type Store } from './store';
@@ -29,6 +33,36 @@ export const OPENCODE_THINKING_LEVELS = ['minimal', 'low', 'medium', 'high', 'xh
 /// and the wire protocols its OpenAI/Anthropic-compatible routes speak.
 export const DSH_DEEPSEEK_ROUTE = 'deepseek-official';
 export const DSH_API_KINDS = ['openai-completions', 'openai-responses', 'anthropic-messages'] as const;
+
+/// Claude Code `env` switches that pick a cloud platform; a provider profile
+/// owns them along with every `ANTHROPIC_*` variable.
+const CLAUDE_MANAGED_ENV_SWITCHES = new Set(['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY']);
+/// Top-level Claude Code settings keys a provider profile owns (besides the
+/// managed `env` entries).
+const CLAUDE_MANAGED_TOP_LEVEL_KEYS = new Set(['model', 'apiKeyHelper']);
+
+/** Whether a Claude Code settings key is owned by the active provider
+ * profile, so switching profiles rewrites (or removes) it. `scope` is `env`
+ * for variables inside `env`, `top` for top-level settings keys. Follows
+ * the managed-key list in the backend's `src/agent_providers/claude.rs`. */
+export function isClaudeManagedKey(scope: 'env' | 'top', name: string): boolean {
+  return scope === 'env'
+    ? name.startsWith('ANTHROPIC_') || CLAUDE_MANAGED_ENV_SWITCHES.has(name)
+    : CLAUDE_MANAGED_TOP_LEVEL_KEYS.has(name);
+}
+
+/** Keys of a Claude Code profile's settingsConfig that the backend no longer
+ * writes when switching to it: unmanaged top-level keys as is, unmanaged
+ * `env` variables as `env.NAME`. */
+export function claudeUnmanagedKeys(settingsConfig: unknown): string[] {
+  const settings = asRecord(settingsConfig);
+  return Object.entries(settings).flatMap(([key, value]) => {
+    if (key === 'env') {
+      return Object.keys(asRecord(value)).filter((name) => !isClaudeManagedKey('env', name)).map((name) => `env.${name}`);
+    }
+    return isClaudeManagedKey('top', key) ? [] : [key];
+  });
+}
 
 /** Agents whose providers live side by side, one of them the default. */
 export function isAdditiveAgent(agent: ManagedProviderAgent): boolean {
@@ -855,26 +889,111 @@ export function typedSecret(typed: string, stored: boolean): string {
   return typed ? typed : stored ? MASKED_SECRET : '';
 }
 
+/**
+ * What a provider editor starts from: a stored profile, or an unmanaged
+ * provider in the live config being adopted (its node as the config).
+ */
+export type ProviderSource = ProviderConfigSource & Partial<Pick<AgentProviderInput, 'websiteUrl' | 'category' | 'notes' | 'icon' | 'iconColor' | 'sortIndex'>>;
+
 /** The form for a new provider (no source) or a stored one. A new dsh route starts as a custom one, which needs a protocol. */
-export function initialFormValues(agent: ManagedProviderAgent, profile?: AgentProviderProfile): ProviderFormValues {
-  const values = extractFormValues(agent, profile);
-  return agent === 'deepseek-harness' && !profile ? { ...values, apiKind: DSH_API_KINDS[0] } : values;
+export function initialFormValues(agent: ManagedProviderAgent, source?: ProviderSource): ProviderFormValues {
+  const values = extractFormValues(agent, source);
+  return agent === 'deepseek-harness' && !source ? { ...values, apiKind: DSH_API_KINDS[0] } : values;
 }
 
 /**
  * What saving the form writes: the edited name and config, with the profile's
  * other fields (website, notes, icon…) kept. Masked secrets pass through.
  */
-export function providerInput(agent: ManagedProviderAgent, form: ProviderFormValues, profile?: AgentProviderProfile): AgentProviderInput {
-  const kept: Partial<AgentProviderInput> = profile ? {
-    websiteUrl: profile.websiteUrl, category: profile.category, notes: profile.notes,
-    icon: profile.icon, iconColor: profile.iconColor, sortIndex: profile.sortIndex,
+export function providerInput(agent: ManagedProviderAgent, form: ProviderFormValues, source?: ProviderSource): AgentProviderInput {
+  const kept: Partial<AgentProviderInput> = source ? {
+    websiteUrl: source.websiteUrl, category: source.category, notes: source.notes,
+    icon: source.icon, iconColor: source.iconColor, sortIndex: source.sortIndex,
   } : {};
   const defined = Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined));
-  return { ...defined, name: form.name.trim(), settingsConfig: buildSettingsConfig(agent, form, profile) };
+  return { ...defined, name: form.name.trim(), settingsConfig: buildSettingsConfig(agent, form, source) };
 }
 
-export type AgentProvidersApi = Pick<V2ApiClient, 'listAgentProviders' | 'activateAgentProvider' | 'deleteAgentProvider' | 'upsertAgentProvider'>;
+/** The JSON mode's text as a settingsConfig: a JSON object, else null. */
+export function parseSettingsConfig(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? asRecord(value) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The adopt editor's source: the live node, named by its own `name` when it has one. */
+export function adoptSource(nodeId: string, node: unknown): ProviderSource {
+  const settingsConfig = asRecord(node);
+  const name = typeof settingsConfig.name === 'string' && settingsConfig.name.trim() ? settingsConfig.name.trim() : nodeId;
+  return { name, settingsConfig };
+}
+
+export type TransferParse = { ok: true; transfer: AgentProviderTransfer } | { ok: false; error: string };
+
+const managedAgent = (value: unknown) => MANAGED_PROVIDER_AGENTS.find((agent) => agent === value);
+
+/**
+ * Reads an export file for `agent` (the desktop's import checks): the
+ * TodeX format with a providers list, for the same agent.
+ */
+export function parseProviderTransfer(text: string, agent: ManagedProviderAgent): TransferParse {
+  let parsed: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, error: t('ap.importInvalid') };
+    parsed = asRecord(value);
+  } catch {
+    return { ok: false, error: t('ap.importInvalid') };
+  }
+  const providers = parsed.providers;
+  if (parsed.format !== AGENT_PROVIDER_TRANSFER_FORMAT || !Array.isArray(providers)) return { ok: false, error: t('ap.importInvalid') };
+  const fileAgent = managedAgent(parsed.agent);
+  if (fileAgent !== agent) {
+    return { ok: false, error: t('ap.importWrongAgent', { agent: fileAgent ? providerDisplayName(fileAgent) : String(parsed.agent) }) };
+  }
+  const items = providers.flatMap((item: unknown) => {
+    const record = asRecord(item);
+    const { id, name } = record;
+    if (typeof id !== 'string' || typeof name !== 'string') return [];
+    return [{ ...record, id, name, settingsConfig: asRecord(record.settingsConfig) }];
+  });
+  if (items.length !== providers.length) return { ok: false, error: t('ap.importInvalid') };
+  return {
+    ok: true,
+    transfer: {
+      format: AGENT_PROVIDER_TRANSFER_FORMAT,
+      version: typeof parsed.version === 'number' ? parsed.version : 1,
+      agent,
+      exportedAt: typeof parsed.exportedAt === 'number' ? parsed.exportedAt : 0,
+      providers: items,
+    },
+  };
+}
+
+/** An export as the desktop writes its file. */
+export const transferJson = (transfer: AgentProviderTransfer) => `${JSON.stringify(transfer, null, 2)}\n`;
+
+/** The desktop's export file name, `todex-<agent>-providers-<yyyymmdd-hhmmss>.json`. */
+export function transferFileName(agent: ManagedProviderAgent, now: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `todex-${agent}-providers-${stamp}.json`;
+}
+
+export type AgentProvidersApi = Pick<
+  V2ApiClient,
+  | 'listAgentProviders'
+  | 'activateAgentProvider'
+  | 'deleteAgentProvider'
+  | 'upsertAgentProvider'
+  | 'importLiveAgentProvider'
+  | 'exportAgentProviders'
+  | 'importAgentProviders'
+  | 'previewAgentProviderModels'
+>;
 
 export type AccountsNotice = { status: 'success' | 'danger'; title: string };
 
@@ -882,7 +1001,7 @@ export type AccountsState = {
   agents: AgentProvidersResponse['agents'];
   loading: boolean;
   error?: string;
-  /** The action running: `activate:<id>`, `delete:<id>` or `save`. */
+  /** The action running: `activate:<id>`, `delete:<id>`, `save`, `import-live`, `export` or `import`. */
   busy?: string;
 };
 
@@ -935,8 +1054,50 @@ export class AgentProviderAccounts {
     }, 'ap.deleted');
   }
 
-  save(agent: ManagedProviderAgent, id: string, input: AgentProviderInput): Promise<boolean> {
-    return this.run('save', (api) => api.upsertAgentProvider(agent, id, input), 'ap.saved');
+  /**
+   * Saves a provider. Adopting an unmanaged provider imports it from the
+   * live config first (an existing profile of that id is fine), then writes
+   * the reviewed form over it.
+   */
+  save(agent: ManagedProviderAgent, id: string, input: AgentProviderInput, adopt = false): Promise<boolean> {
+    return this.run('save', async (api) => {
+      if (adopt) {
+        try {
+          await api.importLiveAgentProvider(agent, id, input.name);
+        } catch (error) {
+          if (!isConflictError(error)) throw error;
+        }
+      }
+      return api.upsertAgentProvider(agent, id, input);
+    }, 'ap.saved');
+  }
+
+  /** Stores the live config, which differs from the current provider, as a provider. */
+  importLive(agent: ManagedProviderAgent): Promise<boolean> {
+    return this.run('import-live', (api) => api.importLiveAgentProvider(agent, 'imported', t('ap.importedName')), 'ap.imported');
+  }
+
+  /** The agent's providers with their secrets in clear; null when the read failed (already reported). */
+  async exportProviders(agent: ManagedProviderAgent): Promise<AgentProviderTransfer | null> {
+    let transfer: AgentProviderTransfer | null = null;
+    await this.run('export', async (api) => { transfer = await api.exportAgentProviders(agent); });
+    return transfer;
+  }
+
+  /** Upserts every provider in the file by id; others stay, the current one is kept. */
+  importProviders(agent: ManagedProviderAgent, transfer: AgentProviderTransfer): Promise<boolean> {
+    return this.run('import', (api) => api.importAgentProviders(agent, transfer), undefined, t('ap.importedCount', { count: transfer.providers.length }));
+  }
+
+  /**
+   * The models the provider's endpoint lists, for a config not saved yet.
+   * The backend resolves masked secrets against the stored profile or live
+   * node of the same id. Throws on failure.
+   */
+  async previewModels(agent: ManagedProviderAgent, id: string, settingsConfig: Record<string, unknown>): Promise<{ id: string; name: string }[]> {
+    const api = this.api();
+    if (!api) throw new Error(t('history.notConnected'));
+    return (await api.previewAgentProviderModels(agent, id || 'preview', settingsConfig)).models;
   }
 
   /** Stops answers still in flight from landing (the screen left or switched backend). */
@@ -944,14 +1105,20 @@ export class AgentProviderAccounts {
     this.generation += 1;
   }
 
-  private async run(key: string, action: (api: AgentProvidersApi) => Promise<AgentProviderBucket | void>, success: 'ap.activated' | 'ap.deleted' | 'ap.saved'): Promise<boolean> {
+  private async run(
+    key: string,
+    action: (api: AgentProvidersApi) => Promise<AgentProviderBucket | void>,
+    success?: 'ap.activated' | 'ap.deleted' | 'ap.saved' | 'ap.imported',
+    successText?: string,
+  ): Promise<boolean> {
     const api = this.api();
     if (!api || this.state.get().busy) return false;
     this.patch({ busy: key });
     try {
       const next = await action(api);
       if (next) this.state.set((state) => ({ ...state, agents: { ...state.agents, [next.agent]: next } }));
-      this.notify({ status: 'success', title: t(success) });
+      const title = successText ?? (success ? t(success) : undefined);
+      if (title) this.notify({ status: 'success', title });
       return true;
     } catch (error) {
       this.notify({ status: 'danger', title: error instanceof Error ? error.message : t('ap.failed') });

@@ -1593,7 +1593,6 @@ export const zhCN: Messages = {
   'settingsPage.confirmSaveBody': '这会写入后端主机上的 {path}。该文件可以定义 CLI 会执行的 hook 和 shell 命令，请先确认改动。',
   'settingsPage.confirmSaveTitle': '保存 {name} 设置？',
   'settingsPage.languageHint': '保存在本设备。跟随系统时使用系统语言，不支持的语言回退为英文。',
-  'settingsPage.liveMismatch': '当前生效的配置与已保存的服务商不一致。请在桌面端导入，以便日后恢复。',
   'settingsPage.modelIdsHint': '每行一个模型 ID。已配置的模型保留其详细设置。',
   'settingsPage.moreOnDesktop': '文件中的其他键保持不变；如需修改，请在桌面端的原始编辑器中进行。',
   'settingsPage.noBackend': '请先配对一个后端；这些设置保存在后端上。',

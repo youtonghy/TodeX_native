@@ -1,8 +1,16 @@
-import type { AgentProviderBucket, AgentProviderProfile } from '@todex/protocol/v2';
+import { ConnectionError, ConnectionErrorType } from '@todex/protocol/connectionError';
+import { AGENT_PROVIDER_TRANSFER_FORMAT, type AgentProviderBucket, type AgentProviderProfile, type AgentProviderTransfer } from '@todex/protocol/v2';
 import {
   AgentProviderAccounts,
   MASKED_SECRET,
+  adoptSource,
   apiKindOptions,
+  claudeUnmanagedKeys,
+  isClaudeManagedKey,
+  parseProviderTransfer,
+  parseSettingsConfig,
+  transferFileName,
+  transferJson,
   initialFormValues,
   providerBaseUrl,
   providerInput,
@@ -63,12 +71,20 @@ const bucket = (patch: Partial<AgentProviderBucket> = {}): AgentProviderBucket =
   agent: 'claude-code', mode: 'exclusive', currentProviderId: null, providers: [profile({})], live: { kind: 'exclusive', configured: false, config: null, matchesCurrent: false }, ...patch,
 });
 
+const unused: Pick<AgentProvidersApi, 'importLiveAgentProvider' | 'exportAgentProviders' | 'importAgentProviders' | 'previewAgentProviderModels'> = {
+  importLiveAgentProvider: jest.fn(async () => bucket()),
+  exportAgentProviders: jest.fn(async () => { throw new Error('unused'); }),
+  importAgentProviders: jest.fn(async () => bucket()),
+  previewAgentProviderModels: jest.fn(async () => ({ models: [] })),
+};
+
 test('accounts load, activate, save and delete, reporting each outcome', async () => {
   const api: AgentProvidersApi = {
     listAgentProviders: jest.fn(async () => ({ agents: { 'claude-code': bucket() }, updatedAt: 0 })),
     activateAgentProvider: jest.fn(async () => bucket({ currentProviderId: 'p1' })),
     upsertAgentProvider: jest.fn(async () => bucket({ providers: [profile({}), profile({}, { id: 'p2' })] })),
     deleteAgentProvider: jest.fn(async () => { throw new Error('busy'); }),
+    ...unused,
   };
   const notices: AccountsNotice[] = [];
   const accounts = new AgentProviderAccounts(() => api, (notice) => notices.push(notice));
@@ -88,4 +104,111 @@ test('a backend that cannot be reached reports it without a request', async () =
   const accounts = new AgentProviderAccounts(() => null, () => undefined);
   await accounts.refresh();
   expect(accounts.state.get()).toMatchObject({ loading: false, error: expect.any(String) });
+});
+
+const transfer = (patch: Partial<AgentProviderTransfer> = {}): AgentProviderTransfer => ({
+  format: AGENT_PROVIDER_TRANSFER_FORMAT,
+  version: 1,
+  agent: 'claude-code',
+  exportedAt: 1700000000000,
+  providers: [{ id: 'relay', name: 'Relay', settingsConfig: { env: { ANTHROPIC_AUTH_TOKEN: 'sk-clear' } }, notes: 'team' }],
+  ...patch,
+});
+
+test('an export round-trips through the file the desktop writes, and the import checks format and agent', () => {
+  const file = transferJson(transfer());
+  expect(file.endsWith('\n')).toBe(true);
+  const parsed = parseProviderTransfer(file, 'claude-code');
+  expect(parsed).toEqual({ ok: true, transfer: transfer() });
+  expect(parseProviderTransfer(file, 'codex')).toEqual({ ok: false, error: expect.stringContaining('Claude Code') });
+  expect(parseProviderTransfer('{"format":"other","providers":[]}', 'claude-code')).toMatchObject({ ok: false });
+  expect(parseProviderTransfer('not json', 'claude-code')).toMatchObject({ ok: false });
+  // A provider without an id or name makes the whole file invalid.
+  expect(parseProviderTransfer(JSON.stringify({ ...transfer(), providers: [{ name: 'No id', settingsConfig: {} }] }), 'claude-code')).toMatchObject({ ok: false });
+  expect(transferFileName('pi', new Date(2026, 0, 2, 3, 4, 5))).toBe('todex-pi-providers-20260102-030405.json');
+});
+
+test('export reads the providers for the share sheet; import upserts the parsed file and reports the count', async () => {
+  const api: AgentProvidersApi = {
+    ...unused,
+    listAgentProviders: jest.fn(async () => ({ agents: { 'claude-code': bucket() }, updatedAt: 0 })),
+    activateAgentProvider: jest.fn(async () => bucket()),
+    upsertAgentProvider: jest.fn(async () => bucket()),
+    deleteAgentProvider: jest.fn(async () => undefined),
+    exportAgentProviders: jest.fn(async () => transfer()),
+    importAgentProviders: jest.fn(async () => bucket({ providers: [profile({}), profile({}, { id: 'relay' })] })),
+  };
+  const notices: AccountsNotice[] = [];
+  const accounts = new AgentProviderAccounts(() => api, (notice) => notices.push(notice));
+  await expect(accounts.exportProviders('claude-code')).resolves.toEqual(transfer());
+  // Exporting itself says nothing; the screen reports once the file was shared.
+  expect(notices).toEqual([]);
+  await expect(accounts.importProviders('claude-code', transfer())).resolves.toBe(true);
+  expect(api.importAgentProviders).toHaveBeenCalledWith('claude-code', transfer());
+  expect(accounts.bucket('claude-code')?.providers).toHaveLength(2);
+  expect(notices).toEqual([{ status: 'success', title: 'Imported 1 provider' }]);
+  // A failed export reports the backend's message and hands nothing on.
+  api.exportAgentProviders = jest.fn(async () => { throw new Error('denied'); });
+  await expect(accounts.exportProviders('claude-code')).resolves.toBeNull();
+  expect(notices.at(-1)).toEqual({ status: 'danger', title: 'denied' });
+});
+
+test('adopting imports the live provider first, a 409 meaning it is already stored', async () => {
+  const conflict = new ConnectionError(ConnectionErrorType.SERVER_ERROR, 'exists', 'HTTP 409');
+  conflict.httpStatus = 409;
+  const calls: string[] = [];
+  const api: AgentProvidersApi = {
+    ...unused,
+    listAgentProviders: jest.fn(async () => ({ agents: {}, updatedAt: 0 })),
+    activateAgentProvider: jest.fn(async () => bucket()),
+    deleteAgentProvider: jest.fn(async () => undefined),
+    importLiveAgentProvider: jest.fn(async () => { calls.push('import'); throw conflict; }),
+    upsertAgentProvider: jest.fn(async () => { calls.push('upsert'); return bucket({ agent: 'pi', mode: 'additive' }); }),
+  };
+  const accounts = new AgentProviderAccounts(() => api, () => undefined);
+  await expect(accounts.save('pi', 'relay', { name: 'Relay', settingsConfig: {} }, true)).resolves.toBe(true);
+  expect(calls).toEqual(['import', 'upsert']);
+  // Other import failures stop the save.
+  api.importLiveAgentProvider = jest.fn(async () => { throw new Error('bad'); });
+  await expect(accounts.save('pi', 'relay', { name: 'Relay', settingsConfig: {} }, true)).resolves.toBe(false);
+  expect(calls).toEqual(['import', 'upsert']);
+  // A live config that differs from the current provider is stored as "imported".
+  api.importLiveAgentProvider = jest.fn(async () => bucket());
+  await accounts.importLive('claude-code');
+  expect(api.importLiveAgentProvider).toHaveBeenCalledWith('claude-code', 'imported', 'Imported');
+});
+
+test('the adopt source and the JSON mode keep masked secrets as they came', () => {
+  const node = { name: ' Relay ', baseUrl: 'https://a', apiKey: MASKED_SECRET, models: [{ id: 'm1' }] };
+  const source = adoptSource('relay', node);
+  expect(source).toEqual({ name: 'Relay', settingsConfig: node });
+  expect(adoptSource('bare', null)).toEqual({ name: 'bare', settingsConfig: {} });
+  const form = initialFormValues('pi', source);
+  expect(providerInput('pi', form, source).settingsConfig).toMatchObject({ apiKey: MASKED_SECRET, baseUrl: 'https://a' });
+  // JSON mode sends the text as written: the mask stays a mask.
+  const text = JSON.stringify(providerInput('pi', form, source).settingsConfig, null, 2);
+  expect(parseSettingsConfig(text)).toMatchObject({ apiKey: MASKED_SECRET });
+  expect(parseSettingsConfig('[1]')).toBeNull();
+  expect(parseSettingsConfig('{')).toBeNull();
+});
+
+test('Claude Code keys a provider profile owns', () => {
+  expect(isClaudeManagedKey('env', 'ANTHROPIC_BASE_URL')).toBe(true);
+  expect(isClaudeManagedKey('env', 'CLAUDE_CODE_USE_BEDROCK')).toBe(true);
+  expect(isClaudeManagedKey('env', 'HTTP_PROXY')).toBe(false);
+  expect(claudeUnmanagedKeys({ model: 'opus', permissions: {}, env: { ANTHROPIC_MODEL: 'x', DEBUG: '1' } })).toEqual(['permissions', 'env.DEBUG']);
+});
+
+test('model previews go out under the editor\'s id, or "preview" before it has one', async () => {
+  const api: AgentProvidersApi = {
+    ...unused,
+    listAgentProviders: jest.fn(async () => ({ agents: {}, updatedAt: 0 })),
+    activateAgentProvider: jest.fn(async () => bucket()),
+    upsertAgentProvider: jest.fn(async () => bucket()),
+    deleteAgentProvider: jest.fn(async () => undefined),
+    previewAgentProviderModels: jest.fn(async () => ({ models: [{ id: 'm1', name: 'M1' }] })),
+  };
+  const accounts = new AgentProviderAccounts(() => api, () => undefined);
+  await expect(accounts.previewModels('pi', '', { apiKey: MASKED_SECRET })).resolves.toEqual([{ id: 'm1', name: 'M1' }]);
+  expect(api.previewAgentProviderModels).toHaveBeenCalledWith('pi', 'preview', { apiKey: MASKED_SECRET });
 });
