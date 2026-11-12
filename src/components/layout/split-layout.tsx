@@ -1,4 +1,4 @@
-import { router, useSegments } from 'expo-router';
+import { useSegments } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -11,6 +11,7 @@ import { Icon } from '../icon';
 import { SafeAreaView } from '../safe-area-view';
 import { Button } from '../ui/button';
 import { Heading } from '../ui/heading';
+import { AppNavButtons } from './app-nav';
 import { useWideLayout } from './use-wide-layout';
 
 const SLIDE = { duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1) };
@@ -45,9 +46,7 @@ function Sidebar({ width }: { width: number }) {
     <SafeAreaView edges={['top', 'left', 'bottom']} className="flex-1 bg-background" style={{ width }}>
       <View className="h-12 flex-row items-center gap-1 pl-4 pr-2">
         <Heading size="md" className="flex-1" numberOfLines={1}>{t('app.name')}</Heading>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('settings.backendConnections')} onPress={() => router.push('/backends')}>
-          <Icon name="server-outline" size={20} className="text-foreground" />
-        </Button>
+        <AppNavButtons />
         <SidebarToggle />
       </View>
       <ConversationList inSidebar />

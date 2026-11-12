@@ -1,9 +1,9 @@
-import { Redirect, Stack, router } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
 import { View } from 'react-native';
 import { ConversationList } from '../components/conversations/conversation-list';
 import { Icon } from '../components/icon';
+import { AppNavButtons } from '../components/layout/app-nav';
 import { useWideLayout } from '../components/layout/use-wide-layout';
-import { Button } from '../components/ui/button';
 import { Text } from '../components/ui/text';
 import { useT } from '../i18n';
 import { useBackends } from '../session/useBackends';
@@ -33,11 +33,7 @@ export default function HomeScreen() {
       <Stack.Screen
         options={{
           title: t('app.name'),
-          headerRight: () => (
-            <Button size="icon" variant="ghost" accessibilityLabel={t('settings.backendConnections')} onPress={() => router.push('/backends')}>
-              <Icon name="server-outline" size={20} className="text-foreground" />
-            </Button>
-          ),
+          headerRight: () => <AppNavButtons />,
         }}
       />
       <ConversationList />
