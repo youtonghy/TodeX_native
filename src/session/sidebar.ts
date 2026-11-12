@@ -30,13 +30,15 @@ export class SidebarPreference {
 
 export const sidebar = new SidebarPreference();
 
-const TREE_KEY = 'layout.sidebarTree.v1';
+const TREE_KEY = 'layout.sidebarTree.v2';
+/** The first layout stored folded workspaces; its group folds and view carry over. */
+const LEGACY_TREE_KEY = 'layout.sidebarTree.v1';
 
 export type SidebarTreeState = {
   /** Folded groups and tag sections, as `backendId:foldId`. */
   folded: string[];
-  /** Workspaces folded away from their conversations, as `backendId:workspaceId`. */
-  foldedWorkspaces: string[];
+  /** Workspaces opened onto their conversations, as `backendId:workspaceId`; the others are folded. */
+  expandedWorkspaces: string[];
   /** Workspaces grouped by tag instead of by group. */
   tagView: boolean;
 };
@@ -46,20 +48,26 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? [...new Se
 /**
  * The conversation list's folds and view, per device and never synced (the
  * desktop's `useSidebarGroupCollapse`, `useSidebarWorkspaceExpansion` and
- * workspace view). Workspaces start unfolded, so the list still shows
- * conversations until one is folded.
+ * workspace view). As on the desktop, workspaces start folded and the ones
+ * the user opens are remembered; groups and tag sections start open.
  */
 export class SidebarTreePreference {
-  readonly state: Store<SidebarTreeState> = createStore<SidebarTreeState>({ folded: [], foldedWorkspaces: [], tagView: false });
+  readonly state: Store<SidebarTreeState> = createStore<SidebarTreeState>({ folded: [], expandedWorkspaces: [], tagView: false });
   private changed = false;
 
   constructor(private readonly kv: KeyValueStore = keyValueStore) {}
 
   async hydrate(): Promise<void> {
-    const value = await this.kv.getJson(TREE_KEY).catch(() => null);
-    if (this.changed || !value || typeof value !== 'object' || Array.isArray(value)) return;
-    const saved = Object.fromEntries(Object.entries(value));
-    this.state.set({ folded: strings(saved.folded), foldedWorkspaces: strings(saved.foldedWorkspaces), tagView: saved.tagView === true });
+    const read = async (key: string) => {
+      const value = await this.kv.getJson(key).catch(() => null);
+      return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
+    };
+    // The old layout kept folded workspaces, not opened ones: those cannot carry over, so every workspace starts folded.
+    const saved = await read(TREE_KEY);
+    const legacy = saved ? null : await read(LEGACY_TREE_KEY);
+    const value = saved ?? legacy;
+    if (this.changed || !value) return;
+    this.state.set({ folded: strings(value.folded), expandedWorkspaces: saved ? strings(value.expandedWorkspaces) : [], tagView: value.tagView === true });
   }
 
   toggleFolded(key: string): void {
@@ -68,15 +76,22 @@ export class SidebarTreePreference {
   }
 
   toggleWorkspace(key: string): void {
-    const { foldedWorkspaces } = this.state.get();
-    this.update({ foldedWorkspaces: foldedWorkspaces.includes(key) ? foldedWorkspaces.filter((item) => item !== key) : [...foldedWorkspaces, key] });
+    const { expandedWorkspaces } = this.state.get();
+    this.update({ expandedWorkspaces: expandedWorkspaces.includes(key) ? expandedWorkspaces.filter((item) => item !== key) : [...expandedWorkspaces, key] });
   }
 
-  /** Opens the workspace (and the group or tags it sits in) of the conversation just picked. */
+  /**
+   * Opens the workspace (and the group or tags it sits in) of the conversation
+   * just picked, as the desktop expands the active workspace's row; folding it
+   * again afterwards is kept.
+   */
   reveal(workspaceKey: string, folderKeys: string[]): void {
-    const { folded, foldedWorkspaces } = this.state.get();
-    if (!foldedWorkspaces.includes(workspaceKey) && !folderKeys.some((key) => folded.includes(key))) return;
-    this.update({ folded: folded.filter((key) => !folderKeys.includes(key)), foldedWorkspaces: foldedWorkspaces.filter((key) => key !== workspaceKey) });
+    const { folded, expandedWorkspaces } = this.state.get();
+    if (expandedWorkspaces.includes(workspaceKey) && !folderKeys.some((key) => folded.includes(key))) return;
+    this.update({
+      folded: folded.filter((key) => !folderKeys.includes(key)),
+      expandedWorkspaces: expandedWorkspaces.includes(workspaceKey) ? expandedWorkspaces : [...expandedWorkspaces, workspaceKey],
+    });
   }
 
   toggleTagView(): void {

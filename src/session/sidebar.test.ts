@@ -28,19 +28,27 @@ test('a toggle before the stored value arrives is kept, and junk reads as expand
   expect(junk.collapsed.get()).toBe(false);
 });
 
-test('the tree folds and view survive a restart, and picking a conversation reveals it', async () => {
+test('workspaces start folded; opened ones, group folds and the view survive a restart; picking a conversation reveals it', async () => {
   const { kv } = memoryKv();
   const first = new SidebarTreePreference(kv);
+  expect(first.state.get()).toEqual({ folded: [], expandedWorkspaces: [], tagView: false });
   first.toggleFolded('b1:g1');
   first.toggleWorkspace('b1:ws');
   first.toggleTagView();
   const second = new SidebarTreePreference(kv);
   await second.hydrate();
-  expect(second.state.get()).toEqual({ folded: ['b1:g1'], foldedWorkspaces: ['b1:ws'], tagView: true });
-  second.reveal('b1:ws', ['b1:g1']);
-  expect(second.state.get()).toEqual({ folded: [], foldedWorkspaces: [], tagView: true });
+  expect(second.state.get()).toEqual({ folded: ['b1:g1'], expandedWorkspaces: ['b1:ws'], tagView: true });
+  second.toggleWorkspace('b1:ws');
+  second.reveal('b1:other', ['b1:g1']);
+  expect(second.state.get()).toEqual({ folded: [], expandedWorkspaces: ['b1:other'], tagView: true });
 
-  const junk = new SidebarTreePreference(memoryKv({ 'layout.sidebarTree.v1': { folded: 'x', tagView: 'yes' } }).kv);
+  const junk = new SidebarTreePreference(memoryKv({ 'layout.sidebarTree.v2': { folded: 'x', tagView: 'yes' } }).kv);
   await junk.hydrate();
-  expect(junk.state.get()).toEqual({ folded: [], foldedWorkspaces: [], tagView: false });
+  expect(junk.state.get()).toEqual({ folded: [], expandedWorkspaces: [], tagView: false });
+});
+
+test('the first layout keeps its group folds and view, but every workspace starts folded', async () => {
+  const legacy = new SidebarTreePreference(memoryKv({ 'layout.sidebarTree.v1': { folded: ['b1:g1'], foldedWorkspaces: ['b1:ws'], tagView: true } }).kv);
+  await legacy.hydrate();
+  expect(legacy.state.get()).toEqual({ folded: ['b1:g1'], expandedWorkspaces: [], tagView: true });
 });

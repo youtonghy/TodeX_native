@@ -53,8 +53,8 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
   const [shown, setShown] = useState(PAGE);
   const { workspace, conversations, status } = node;
   const key = foldKey(ctx.backendId, workspace.id);
-  const folded = useStore(sidebarTree.state, (state) => state.foldedWorkspaces.includes(key));
-  const open = ctx.searching || !folded;
+  const expanded = useStore(sidebarTree.state, (state) => state.expandedWorkspaces.includes(key));
+  const open = ctx.searching || expanded;
   const name = workspace.id === NONE_WORKSPACE_ID ? t('sidebar.noWorkspace') : workspace.name;
   const selected = !open && holdsSelected([node], ctx);
   const iconColor = workspace.record?.iconColor ?? (selected ? foreground : muted);
