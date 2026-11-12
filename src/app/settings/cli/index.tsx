@@ -1,4 +1,4 @@
-import { MANAGED_PROVIDER_AGENTS, type CliVersionInfo, type CliVersionStatus } from '@todex/protocol/v2';
+import type { CliVersionInfo, CliVersionStatus, ProviderDescriptor } from '@todex/protocol/v2';
 import { Stack, router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -15,7 +15,9 @@ import { Spinner } from '../../../components/ui/spinner';
 import { Text } from '../../../components/ui/text';
 import { useThemeColors } from '../../../components/use-theme-colors';
 import { useT, type MessageKey } from '../../../i18n';
-import { CliManager, canInstall, canUpgrade, hasCliSettings, isImageManaged } from '../../../session/cliSettings';
+import { CLI_SECTION_ROUTES } from '../../../components/settings/cli-section-routes';
+import { cliSections } from '../../../session/cliSections';
+import { CliManager, canInstall, canUpgrade, isImageManaged } from '../../../session/cliSettings';
 import { useStore } from '../../../session/store';
 
 const STATUS: Record<CliVersionStatus, { key: MessageKey; tone: TagTone }> = {
@@ -34,15 +36,15 @@ function clockTime(timestamp: number): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-/** A CLI with settings, instructions or accounts has its own page. */
-function hasPage(cli: CliVersionInfo): boolean {
-  return cli.kind === 'managed' && (hasCliSettings(cli.id) || MANAGED_PROVIDER_AGENTS.some((agent) => agent === cli.id));
+/** A CLI has a page when one of its sections (the desktop's tabs) has a screen here. */
+function hasPage(cli: CliVersionInfo, providers: readonly ProviderDescriptor[]): boolean {
+  if (cli.kind !== 'managed') return false;
+  const available = providers.some((item) => item.id === cli.id && item.available);
+  return cliSections(cli.id, available).some((id) => CLI_SECTION_ROUTES[id] !== undefined);
 }
 
-/** A CLI with a settings file opens its page; one with only accounts opens those. */
 function openPage(cli: CliVersionInfo): void {
-  if (hasCliSettings(cli.id)) router.push({ pathname: '/settings/cli/[provider]', params: { provider: cli.id, name: cli.name } });
-  else router.push({ pathname: '/settings/accounts/[agent]', params: { agent: cli.id } });
+  router.push({ pathname: '/settings/cli/[provider]', params: { provider: cli.id, name: cli.name } });
 }
 
 /** One backend's CLIs, kept while the page shows that backend. */
@@ -66,6 +68,7 @@ export default function CliManagerScreen() {
   const t = useT();
   const backend = usePanelBackend();
   const manager = useCliManager(backend);
+  const { providers } = backend.status;
   const state = useStore(manager.state);
   const [iconColor] = useThemeColors(['foreground']);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -104,7 +107,7 @@ export default function CliManagerScreen() {
             ) : null}
           </View>
         )}
-        onPress={hasPage(cli) ? () => openPage(cli) : undefined}
+        onPress={hasPage(cli, providers) ? () => openPage(cli) : undefined}
         accessibilityLabel={cli.name}
         suffix={(
           <View className="flex-row items-center gap-1.5">
@@ -114,7 +117,7 @@ export default function CliManagerScreen() {
                 <ButtonText>{running(cli.id) ? t('cli.upgradingNow') : target ? t('cli.upgradeTo', { version: target }) : t('cli.upgradeToLatest')}</ButtonText>
               </Button>
             ) : <Tag tone={status.tone}>{t(status.key)}</Tag>}
-            {hasPage(cli) ? <Icon name="chevron-forward" size={16} className="text-muted-foreground" /> : null}
+            {hasPage(cli, providers) ? <Icon name="chevron-forward" size={16} className="text-muted-foreground" /> : null}
           </View>
         )}
       />
