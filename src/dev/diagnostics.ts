@@ -21,6 +21,8 @@ import { highlightLines, type HighlightLanguage } from '../components/code/highl
 import { maskedSshOutput } from '../components/workbench/format';
 import historyVectors from '@todex/protocol-fixtures/history-crypto-v1.json';
 import transportVectors from '@todex/protocol-fixtures/transport-v2.json';
+import meshVectors from '@todex/protocol-fixtures/mesh-v1.json';
+import { meshJoinCodeKey, meshNodeJoinClientProof, verifyMeshChain, type MeshSignedDoc } from '@todex/protocol/mesh';
 
 export type DiagnosticResult = {
   name: string;
@@ -116,6 +118,16 @@ const checks: Check[] = [
     run: () => {
       const text = JSON.stringify(Array.from({ length: 50 }, (_, index) => ({ index, text: 'frame' })));
       expectEqual(strFromU8(inflateSync(deflateSync(strToU8(text)))), text, 'round trip');
+    },
+  },
+  {
+    // Ed25519 (strict), SHA-256 and HMAC-SHA256 on this engine: device groups.
+    name: 'device group roster vector',
+    run: () => {
+      const chain = verifyMeshChain(meshVectors.chain as MeshSignedDoc[]);
+      expectEqual(chain.groupId, meshVectors.groupId, 'group id');
+      const code = meshVectors.joinCode;
+      expectEqual(meshNodeJoinClientProof(meshJoinCodeKey(code.code), hexToBytes(code.transcriptHash)), code.clientProof, 'join code proof');
     },
   },
   {

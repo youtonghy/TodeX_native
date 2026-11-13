@@ -101,6 +101,7 @@ export default function SettingsScreen() {
         <SettingsSection title={t('settings.groupConnections')}>
           <ListGroup>
             <EntryRow icon="server-outline" title={t('settings.backendConnections')} description={t('settings.backendListHint')} href="/backends" />
+            <EntryRow icon="people-outline" title={t('mesh.title')} description={t('mesh.emptyHint')} href="/settings/mesh" />
           </ListGroup>
         </SettingsSection>
 

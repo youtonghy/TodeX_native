@@ -11,6 +11,10 @@ import { ConversationList } from './conversations';
 import { HistoryKeys } from './historyKeys';
 import { KanbanTasks } from './kanbanTasks';
 import { links } from './links';
+import { MeshGroups, defaultMeshStorage } from './meshGroups';
+import { beginDevicePairing } from '@todex/protocol/devicePairing';
+import { defaultDeviceName } from '../platform/device';
+import { nativeFetch } from '../platform/fetch';
 import { ModelCatalog } from './models';
 import { NotificationService } from './notifications';
 import { preferences } from './preferences';
@@ -62,6 +66,20 @@ export const sshHosts = new SshHosts((backendId) => links.link(backendId)?.api()
 /** This client's SSH terminals per backend. */
 export const sshTerminalList = new SshTerminalList();
 
+/** Device groups (TodeX_backend docs/mesh-v1.md): their nodes become backend profiles. */
+export const meshGroups = new MeshGroups({
+  backends,
+  links,
+  history: historyKeys,
+  storage: defaultMeshStorage,
+  begin: beginDevicePairing,
+  deviceName: defaultDeviceName,
+  fetchImpl: nativeFetch,
+  now: () => Date.now(),
+  setInterval: (callback, ms) => setInterval(callback, ms),
+  clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+});
+
 /** Token usage of the conversations opened on this device, for the home page. */
 export const usageLog = new UsageLog();
 
@@ -103,6 +121,7 @@ export function startSession(): void {
   if (started) return;
   started = true;
   historyKeys.attach(backends);
+  meshGroups.attach();
   conversationList.attach();
   modelCatalog.attach();
   kanbanTasks.attach();

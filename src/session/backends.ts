@@ -3,8 +3,19 @@ import { createRequestId, normalizeServerUrl, type BackendConnectionProfile } fr
 import { keyValueStore, secretStore, type KeyValueStore, type SecretStore } from '../platform/storage';
 import { createStore, type Store } from './store';
 
+/** A backend reached as a node of a device group (TodeX_backend
+ * docs/mesh-v1.md), as on the desktop: `via` names the node relaying it. */
+export type BackendMeshNode = { groupId: string; nodeId: string; via?: string };
+
 /** A backend this device knows, as on the desktop (`session/backendColors.ts`). */
-export type BackendProfile = BackendConnectionProfile & { labelColor?: string };
+export type BackendProfile = BackendConnectionProfile & { labelColor?: string; mesh?: BackendMeshNode };
+
+export function normalizeBackendMeshNode(value: unknown): BackendMeshNode | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const raw = value as { groupId?: unknown; nodeId?: unknown; via?: unknown };
+  if (typeof raw.groupId !== 'string' || typeof raw.nodeId !== 'string') return undefined;
+  return { groupId: raw.groupId, nodeId: raw.nodeId, ...(typeof raw.via === 'string' ? { via: raw.via } : {}) };
+}
 
 /** What device pairing pins, written in one update (`transportVerified` set). */
 export type PairingCredentials = Pick<BackendProfile, 'deviceSecret' | 'encryptionProtocol' | 'encryptionPublicKey' | 'transportVerified'>;
@@ -105,14 +116,16 @@ export class BackendStore {
     const rawItems = Array.isArray(raw) ? raw : [];
     const profiles: BackendProfile[] = [];
     for (const profile of normalizeBackendConnectionProfiles(rawItems, this.now())) {
-      const item = rawItems.find((entry) => (entry as { id?: unknown } | null)?.id === profile.id) as { labelColor?: unknown } | undefined;
+      const item = rawItems.find((entry) => (entry as { id?: unknown } | null)?.id === profile.id) as { labelColor?: unknown; mesh?: unknown } | undefined;
       const deviceSecret = (await this.storage.secrets.get(deviceSecretKey(profile.id))) ?? '';
       this.savedSecrets.set(profile.id, deviceSecret);
       const labelColor = normalizeBackendLabelColor(item?.labelColor);
+      const mesh = normalizeBackendMeshNode(item?.mesh);
+      const extra = { ...(labelColor ? { labelColor } : {}), ...(mesh ? { mesh } : {}) };
       // A pin without its device key cannot connect; keep the profile, unpaired.
       profiles.push(deviceSecret
-        ? { ...profile, deviceSecret, ...(labelColor ? { labelColor } : {}) }
-        : { ...profile, ...UNPAIRED_TRANSPORT, ...(labelColor ? { labelColor } : {}) });
+        ? { ...profile, deviceSecret, ...extra }
+        : { ...profile, ...UNPAIRED_TRANSPORT, ...extra });
     }
     this.state.set({ hydrated: true, profiles });
   }
@@ -136,6 +149,40 @@ export class BackendStore {
     this.setProfiles((profiles) => [...profiles, profile]);
     await this.persist();
     return profile;
+  }
+
+  /**
+   * Adds a node of a device group with the credentials the group gives it
+   * (its member key and the node's verified transport key). The caller picks
+   * the id, so the node's history key can be stored under it first.
+   */
+  async addMeshNode(input: { id: string; name: string; serverUrl: string; mesh: BackendMeshNode; credentials: PairingCredentials }): Promise<BackendProfile> {
+    const { loadError } = this.state.get();
+    if (loadError) throw new Error(loadError);
+    const now = this.now();
+    const serverUrl = normalizeServerUrl(input.serverUrl);
+    const profile: BackendProfile = {
+      id: input.id,
+      name: input.name.trim() || hostOf(serverUrl),
+      serverUrl,
+      authToken: '',
+      tenantId: 'local',
+      ...input.credentials,
+      mesh: input.mesh,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.setProfiles((profiles) => [...profiles.filter((item) => item.id !== profile.id), profile]);
+    await this.persist();
+    return profile;
+  }
+
+  /** Removes a group node's profile even when it is the last one (leaving a group). */
+  async removeMeshNode(id: string): Promise<void> {
+    if (!this.profiles.some((profile) => profile.id === id && profile.mesh)) return;
+    this.setProfiles((profiles) => profiles.filter((profile) => profile.id !== id));
+    await this.persist();
+    await Promise.all([...this.removedListeners].map((listener) => listener(id)));
   }
 
   async update(id: string, patch: Partial<BackendProfile>): Promise<void> {

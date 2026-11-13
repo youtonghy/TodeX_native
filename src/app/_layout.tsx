@@ -20,6 +20,7 @@ import '../../global.css';
 import { GluestackUIProvider } from '../components/ui/gluestack-ui-provider';
 import { SidebarToggle, SplitLayout, useSidebarVisible } from '../components/layout/split-layout';
 import { NotificationBridge } from '../components/notifications/notification-bridge';
+import { MeshNoticeBridge } from '../components/mesh/mesh-notice-bridge';
 import { useT } from '../i18n';
 import { backends } from '../session/backends';
 import { preferences } from '../session/preferences';
@@ -108,6 +109,7 @@ export default function RootLayout() {
             <SplitLayout>
               <Screens />
               <NotificationBridge />
+              <MeshNoticeBridge />
             </SplitLayout>
           </NavigationTheme>
         </GluestackUIProvider>

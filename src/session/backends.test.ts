@@ -116,3 +116,21 @@ test('a failed load blocks every save until a retry loads the saved backends', a
   expect(reloaded.profiles.map((item) => item.id)).toEqual([profile.id]);
   expect(reloaded.state.get().loadError).toBeUndefined();
 });
+
+test('a device group node keeps its group and node across a reload', async () => {
+  const storage = memoryStorage();
+  const store = new BackendStore(storage);
+  await store.hydrate();
+  await store.add({ name: 'p2p', serverUrl: '192.168.1.20:7345' });
+  await store.addMeshNode({
+    id: 'backend-mesh', name: 'nas', serverUrl: 'http://10.0.0.9:7345',
+    mesh: { groupId: 'grp_AAAAAAAAAAAAAAAAAAAAAA', nodeId: 'node_AAAAAAAAAAAAAAAA', via: 'node_BBBBBBBBBBBBBBBB' }, credentials: PAIRED,
+  });
+  const reloaded = new BackendStore(storage);
+  await reloaded.hydrate();
+  expect(reloaded.profile('backend-mesh')?.mesh).toEqual({ groupId: 'grp_AAAAAAAAAAAAAAAAAAAAAA', nodeId: 'node_AAAAAAAAAAAAAAAA', via: 'node_BBBBBBBBBBBBBBBB' });
+  expect(isPaired(reloaded.profile('backend-mesh') ?? reloaded.profiles[0])).toBe(true);
+  // Leaving a group may remove its last profile.
+  await reloaded.removeMeshNode('backend-mesh');
+  expect(reloaded.profiles).toHaveLength(1);
+});

@@ -118,6 +118,8 @@ export class HistoryKeys {
   private readonly unlockListeners = new Set<UnlockListener>();
   /** Backends removed while a registration ran: nothing may be saved for them. */
   private readonly removed = new Set<string>();
+  /** Devices whose grants are fulfilled without asking (a device group's members). */
+  private autoGrantDevices: (backendId: string) => ReadonlySet<string> = () => new Set();
 
   constructor(
     private readonly links: HistoryLinks,
@@ -400,11 +402,48 @@ export class HistoryKeys {
     }
     if (this.removed.has(backendId)) return;
     this.views.set((views) => ({ ...views, [backendId]: { status: 'ready', state, localRid, keyError, accessRevoked: revoked } }));
+    if (!revoked && !keyError && localRid) this.autoAuthorize(backendId, state, localRid);
     // A grant this device waited for was fulfilled while no update reached it
     // (the phone was in the background): the wraps are there now.
     const waited = grantPending(before);
     const fulfilled = localRid && state.grants.some((grant) => grant.rid === localRid && grant.status === 'fulfilled');
     if (waited && fulfilled) this.unlock(backendId);
+  }
+
+  /**
+   * Who joined a device group was approved there, history included
+   * (docs/mesh-v1.md "History"): `devices(backendId)` names the backend's
+   * group members, whose pending grants are then fulfilled without asking,
+   * as on the desktop.
+   */
+  setAutoGrantDevices(devices: (backendId: string) => ReadonlySet<string>): void {
+    this.autoGrantDevices = devices;
+  }
+
+  /** Fulfills `deviceId`'s pending grant with this device's key (adding a paired backend to a group). */
+  async authorizeDevice(backendId: string, deviceId: string): Promise<void> {
+    const state = parseHistoryEncryptionState(await this.send(backendId, historyCommands.get()));
+    const grant = state.grants.find((item) => item.deviceId === deviceId && item.status === 'pending' && item.publicKey);
+    if (grant) await this.authorizeGrant(backendId, grant);
+  }
+
+  /** Stores `seed` as `backendId`'s history key before its first connect registers it (a group node's profile). */
+  async installSeed(backendId: string, seed: Uint8Array): Promise<void> {
+    this.removed.delete(backendId);
+    await this.saveSeed(backendId, seed);
+    this.decryptors.get(backendId)?.setSeeds([seed]);
+  }
+
+  private autoAuthorize(backendId: string, state: HistoryEncryptionState, localRid: string): void {
+    const devices = this.autoGrantDevices(backendId);
+    if (!devices.size) return;
+    for (const grant of state.grants) {
+      if (grant.status !== 'pending' || !grant.publicKey || grant.rid === localRid || !devices.has(grant.deviceId)) continue;
+      const key = grantRunKey(backendId, grant.grantId);
+      // A failed run waits for the user (or the next pushed update) instead of looping.
+      if (this.grantControllers.has(key) || this.grantRuns.get()[key]?.error) continue;
+      void this.authorizeGrant(backendId, grant).catch(() => undefined);
+    }
   }
 
   private receiveUpdate(backendId: string, payload: unknown): void {
