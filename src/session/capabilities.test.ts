@@ -149,3 +149,19 @@ test('a failed read keeps the error and is read again; no scratch root means no 
   await expect(none.loadPreview('codex', 'r')).rejects.toThrow();
   expect(api.listSkillCatalog).toHaveBeenCalledTimes(2);
 });
+
+test('a skill installed as a symlink is read-only even where the catalog is editable', () => {
+  const linked: CapabilitiesState['catalogs'] = {
+    codex: {
+      status: 'ready',
+      skills: {
+        provider: 'codex',
+        editable: true,
+        creatableSources: ['provider-user'],
+        skills: [skill({ resourceId: 'own', name: 'own' }), skill({ resourceId: 'plan', name: 'plan-gate', linked: true })],
+      },
+    },
+  };
+  const entries = skillEntries('codex', linked, ['codex']);
+  expect(entries.map((entry) => [entry.skill.name, entry.editable])).toEqual([['own', true], ['plan-gate', false]]);
+});

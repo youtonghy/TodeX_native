@@ -27,6 +27,7 @@ import { useNotify } from '../notify';
 import { Button, ButtonText } from '../ui/button';
 import { Spinner } from '../ui/spinner';
 import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
+import { Tag } from '../tag';
 import { Text } from '../ui/text';
 import type { PanelBackend } from './backend-scope';
 
@@ -193,9 +194,11 @@ function CatalogView({ caps, backend, page, choice }: { caps: BackendCapabilitie
 }
 
 /** An expandable row: name, status and source; expanded, its content and actions. */
-function CapabilityRow({ icon, name, status, meta, description, error, expanded, onToggle, children }: {
+function CapabilityRow({ icon, name, tag, status, meta, description, error, expanded, onToggle, children }: {
   icon: 'flash-outline' | 'server-outline';
   name: string;
+  /** A short label after the name (a linked skill). */
+  tag?: string;
   status: string;
   meta: string;
   description?: string;
@@ -218,7 +221,9 @@ function CapabilityRow({ icon, name, status, meta, description, error, expanded,
         </View>
         <View className="min-w-0 flex-1 gap-1">
           <View className="flex-row items-center gap-2">
-            <Text numberOfLines={1} className="min-w-0 flex-1 font-medium">{name}</Text>
+            <Text numberOfLines={1} className="min-w-0 shrink font-medium">{name}</Text>
+            {tag ? <Tag>{tag}</Tag> : null}
+            <View className="flex-1" />
             <Text size="sm" className="text-muted-foreground">{status}</Text>
             <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} className="text-muted-foreground" />
           </View>
@@ -272,6 +277,7 @@ function SkillRow({ caps, entry, onEdit, onDelete }: { caps: BackendCapabilities
     <CapabilityRow
       icon="flash-outline"
       name={skill.name}
+      tag={skill.linked ? t('cap.linked') : undefined}
       status={t(skillStatus(skill))}
       meta={`${skill.scope} · ${skill.source}`}
       description={skill.description || undefined}

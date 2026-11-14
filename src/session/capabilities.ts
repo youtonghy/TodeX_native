@@ -82,7 +82,9 @@ export function skillEntries(choice: ProviderChoice, catalogs: CapabilitiesState
   const items = selected(choice, catalogs, available).flatMap((catalog) => {
     const skills = catalog.skills;
     if (!skills) return [];
-    return skills.skills.map((skill) => ({ skill, provider: skills.provider, editable: Boolean(skills.editable) }));
+    // A skill installed as a symlink is read-only (the desktop's rule): edits
+    // would land in the copy the link points at.
+    return skills.skills.map((skill) => ({ skill, provider: skills.provider, editable: Boolean(skills.editable) && !skill.linked }));
   });
   const keyOf = (item: SkillEntry) => (choice === 'common' ? `${item.skill.name}:${item.skill.source}` : `${item.skill.resourceId}:${item.skill.name}`);
   const seen = new Set<string>();
