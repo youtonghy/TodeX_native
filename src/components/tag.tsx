@@ -1,22 +1,33 @@
 import type { ReactNode } from 'react';
-import { Badge, BadgeText } from './ui/badge';
+import { cx } from '../utils/cx';
+import { Chip, type ChipTone } from './ui/badge';
+import { Text } from './ui/text';
 
 export type TagTone = 'default' | 'accent' | 'success' | 'warning' | 'danger';
 
-const TONES: Record<TagTone, { variant: 'default' | 'secondary' | 'destructive' | 'outline'; frame?: string; text?: string }> = {
-  default: { variant: 'secondary' },
-  accent: { variant: 'default' },
-  success: { variant: 'outline', frame: 'border-success/50', text: 'text-success' },
-  warning: { variant: 'outline', frame: 'border-warning/50', text: 'text-warning' },
-  danger: { variant: 'destructive' },
+const TONE_MAP: Record<TagTone, ChipTone> = {
+  default: 'neutral',
+  accent: 'accent',
+  success: 'success',
+  warning: 'warning',
+  danger: 'danger',
 };
 
-/** A small status or count label on gluestack's Badge. */
+const TEXT_COLOR: Record<TagTone, string> = {
+  default: 'text-text-secondary',
+  accent: 'text-badge-new-text',
+  success: 'text-status-lime-text',
+  warning: 'text-status-yellow-text',
+  danger: 'text-status-rose-text',
+};
+
+/** A compact BoardUI status or count chip. */
 export function Tag({ tone = 'default', children, className }: { tone?: TagTone; children: ReactNode; className?: string }) {
-  const { variant, frame, text } = TONES[tone];
   return (
-    <Badge variant={variant} className={`self-center ${frame ?? ''} ${className ?? ''}`}>
-      <BadgeText className={`normal-case ${text ?? ''}`} numberOfLines={1}>{children}</BadgeText>
-    </Badge>
+    <Chip tone={TONE_MAP[tone]} className={cx('rounded-md px-2 py-0.5', className)}>
+      <Text maxFontSizeMultiplier={2} numberOfLines={1} className={cx('text-caption-1-medium', TEXT_COLOR[tone])}>
+        {children}
+      </Text>
+    </Chip>
   );
 }

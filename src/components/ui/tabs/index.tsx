@@ -1,72 +1,43 @@
-'use client';
-import { tva } from '@gluestack-ui/utils/nativewind-utils';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { Pressable, ScrollView, Text, View, type PressableProps, type ScrollViewInstance, type TextProps } from 'react-native';
+import { cx } from '../../../utils/cx';
 
-// TodeX: a tab bar in the generated Tabs' styles. The generated component (alpha)
-// called hooks conditionally and wrote into its context; the app only needs the
-// bar (no panels), so this keeps its look with a small controlled API.
-
-type Variant = 'filled' | 'underlined';
+type TabsVariant = 'filled' | 'pill' | 'underlined';
 
 type TabsContextValue = {
   value: string;
   onValueChange: (value: string) => void;
-  variant: Variant;
-  /** Remembers a trigger's offset so a scrolling bar can bring the selection into view. */
+  variant: TabsVariant;
   onTriggerLayout: (value: string, x: number, width: number) => void;
 };
 
 const TabsContext = createContext<TabsContextValue | null>(null);
-const TriggerContext = createContext<{ selected: boolean }>({ selected: false });
-
-const tabsListStyle = tva({
-  base: 'flex-row',
-  variants: {
-    variant: {
-      filled: 'bg-muted p-1 rounded-lg',
-      underlined: 'border-b border-border',
-    },
-  },
+const TriggerContext = createContext<{ selected: boolean; variant: TabsVariant }>({
+  selected: false,
+  variant: 'filled',
 });
 
-const tabsTriggerStyle = tva({
-  base: 'justify-center items-center flex-row gap-1 px-3 py-1.5 web:outline-none data-[disabled=true]:opacity-40',
-  variants: {
-    variant: {
-      filled: 'rounded-md',
-      underlined: '-mb-px border-b-2 border-transparent',
-    },
-    selected: {
-      true: '',
-    },
-  },
-  compoundVariants: [
-    { variant: 'filled', selected: true, class: 'bg-background shadow-xs' },
-    { variant: 'underlined', selected: true, class: 'border-primary' },
-  ],
-});
+function isPillVariant(variant: TabsVariant): boolean {
+  return variant === 'filled' || variant === 'pill';
+}
 
-const tabsTriggerTextStyle = tva({
-  base: 'text-foreground/70 font-medium text-sm',
-  variants: {
-    selected: {
-      true: 'text-foreground',
-    },
-  },
-});
-
-type ITabsProps = {
+export type TabsProps = {
   value: string;
   onValueChange: (value: string) => void;
-  variant?: Variant;
-  /** Scroll horizontally when the triggers outgrow the bar (the selected one is kept in view). */
+  variant?: TabsVariant;
   scrollable?: boolean;
   className?: string;
   children?: React.ReactNode;
 };
 
-function Tabs({ value, onValueChange, variant = 'filled', scrollable = false, className, children }: ITabsProps) {
+function Tabs({
+  value,
+  onValueChange,
+  variant = 'filled',
+  scrollable = false,
+  className,
+  children,
+}: TabsProps) {
   const scroll = useRef<ScrollViewInstance>(null);
   const layouts = useRef(new Map<string, { x: number; width: number }>());
   const width = useRef(0);
@@ -74,7 +45,10 @@ function Tabs({ value, onValueChange, variant = 'filled', scrollable = false, cl
   const bringIntoView = useCallback((key: string) => {
     const layout = layouts.current.get(key);
     if (!layout || !scroll.current) return;
-    scroll.current.scrollTo({ x: Math.max(0, layout.x + layout.width / 2 - width.current / 2), animated: true });
+    scroll.current.scrollTo({
+      x: Math.max(0, layout.x + layout.width / 2 - width.current / 2),
+      animated: true,
+    });
   }, []);
 
   useEffect(() => {
@@ -91,7 +65,15 @@ function Tabs({ value, onValueChange, variant = 'filled', scrollable = false, cl
         if (scrollable && key === value) bringIntoView(key);
       },
     }),
-    [value, onValueChange, variant, scrollable, bringIntoView],
+    [value, onValueChange, variant, scrollable, bringIntoView]
+  );
+
+  const barClass = cx(
+    'flex-row',
+    isPillVariant(variant)
+      ? 'rounded-2lg bg-segmented-control-background p-0.5'
+      : 'border-b border-separator-border',
+    className
   );
 
   return (
@@ -101,31 +83,39 @@ function Tabs({ value, onValueChange, variant = 'filled', scrollable = false, cl
           ref={scroll}
           horizontal
           showsHorizontalScrollIndicator={false}
-          onLayout={(event) => { width.current = event.nativeEvent.layout.width; }}
-          className={tabsListStyle({ variant, class: className })}
-          contentContainerClassName={variant === 'filled' ? 'gap-1' : undefined}
+          onLayout={(event) => {
+            width.current = event.nativeEvent.layout.width;
+          }}
+          className={barClass}
+          contentContainerClassName={isPillVariant(variant) ? 'gap-0.5' : undefined}
           accessibilityRole="tablist"
         >
           {children}
         </ScrollView>
       ) : (
-        <View role="tablist" className={tabsListStyle({ variant, class: className })}>{children}</View>
+        <View role="tablist" className={barClass}>
+          {children}
+        </View>
       )}
     </TabsContext.Provider>
   );
 }
 
-type ITabsTriggerProps = Omit<PressableProps, 'children'> & {
+export type TabsTriggerProps = Omit<PressableProps, 'children'> & {
   value: string;
   className?: string;
   children?: React.ReactNode;
 };
 
-function TabsTrigger({ value, className, children, onLayout, disabled, ...props }: ITabsTriggerProps) {
+function TabsTrigger({ value, className, children, onLayout, disabled, ...props }: TabsTriggerProps) {
   const context = useContext(TabsContext);
-  const selected = context?.value === value;
-  const trigger = useMemo(() => ({ selected }), [selected]);
   if (!context) throw new Error('TabsTrigger must be rendered inside Tabs');
+  const selected = context.value === value;
+  const trigger = useMemo(
+    () => ({ selected, variant: context.variant }),
+    [selected, context.variant]
+  );
+
   return (
     <Pressable
       {...props}
@@ -137,7 +127,18 @@ function TabsTrigger({ value, className, children, onLayout, disabled, ...props 
         context.onTriggerLayout(value, event.nativeEvent.layout.x, event.nativeEvent.layout.width);
         onLayout?.(event);
       }}
-      className={tabsTriggerStyle({ variant: context.variant, selected, class: className })}
+      className={cx(
+        'flex-row items-center justify-center gap-1.5 px-3 py-1.5 web:outline-none',
+        isPillVariant(context.variant)
+          ? selected
+            ? 'rounded-lg bg-segmented-control-selected-background shadow-2xs'
+            : 'rounded-lg'
+          : selected
+            ? '-mb-px border-b-2 border-accent-600'
+            : '-mb-px border-b-2 border-transparent',
+        disabled && 'opacity-40',
+        className
+      )}
     >
       <TriggerContext.Provider value={trigger}>{children}</TriggerContext.Provider>
     </Pressable>
@@ -146,7 +147,18 @@ function TabsTrigger({ value, className, children, onLayout, disabled, ...props 
 
 function TabsTriggerText({ className, ...props }: TextProps & { className?: string }) {
   const { selected } = useContext(TriggerContext);
-  return <Text {...props} className={tabsTriggerTextStyle({ selected, class: className })} />;
+  return (
+    <Text
+      maxFontSizeMultiplier={2}
+      {...props}
+      className={cx(
+        selected ? 'text-body-2-semibold text-text-primary' : 'text-body-2-medium text-text-secondary',
+        className
+      )}
+    />
+  );
 }
 
-export { Tabs, TabsTrigger, TabsTriggerText };
+const SegmentedControl = Tabs;
+
+export { SegmentedControl, Tabs, TabsTrigger, TabsTriggerText };

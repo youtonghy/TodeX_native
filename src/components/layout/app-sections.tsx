@@ -34,9 +34,9 @@ export function AppSections() {
         return (
           <TreeRow key={entry.key} depth={0} selected={selected} onPress={() => router.push(entry.href)} accessibilityLabel={t(entry.label)}>
             <View className="size-5 items-center justify-center">
-              <Icon name={entry.icon} size={18} className={selected ? 'text-foreground' : 'text-muted-foreground'} />
+              <Icon name={entry.icon} size={18} className={selected ? 'text-text-primary' : 'text-text-secondary'} />
             </View>
-            <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>{t(entry.label)}</Text>
+            <Text variant="body-2" weight="medium" numberOfLines={1} className={`flex-1 ${selected ? 'text-text-primary' : 'text-text-secondary'}`}>{t(entry.label)}</Text>
           </TreeRow>
         );
       })}

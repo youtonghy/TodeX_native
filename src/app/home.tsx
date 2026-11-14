@@ -38,20 +38,20 @@ function formatTokens(count: number): string {
 }
 
 function Stat({ value }: { value: string }) {
-  return <Text className="text-3xl font-semibold">{value}</Text>;
+  return <Text className="text-3xl font-semibold tabular-nums text-text-primary">{value}</Text>;
 }
 
 /** One conversation of a list card: its agent, title, where it runs, and a trailing status. */
 function ConversationLine({ item, subtitle, trailing, onOpen }: { item: ConversationItem; subtitle: string; trailing?: ReactNode; onOpen: () => void }) {
   const t = useT();
-  const [iconColor] = useThemeColors(['muted-foreground']);
+  const [iconColor] = useThemeColors(['text-secondary']);
   const title = item.title === null ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
   return (
-    <Pressable accessibilityRole="button" onPress={onOpen} className="min-h-11 flex-row items-center gap-2.5 rounded-lg px-1 py-1.5 active:bg-accent">
+    <Pressable accessibilityRole="button" onPress={onOpen} className="min-h-11 flex-row items-center gap-2.5 rounded-lg px-1 py-1.5 active:bg-background-primary-hover">
       <ProviderIcon provider={item.provider} color={iconColor} size={18} />
       <View className="min-w-0 flex-1">
-        <Text size="sm" numberOfLines={1} className="font-medium">{title}</Text>
-        {subtitle ? <Text size="xs" numberOfLines={1} className="text-muted-foreground">{subtitle}</Text> : null}
+        <Text variant="body-2" weight="medium" numberOfLines={1} className="text-text-primary">{title}</Text>
+        {subtitle ? <Text variant="caption-1" tone="secondary" numberOfLines={1}>{subtitle}</Text> : null}
       </View>
       {trailing}
     </Pressable>
@@ -73,19 +73,19 @@ function WidgetFrame({ title, editing, canUp, canDown, span, onUp, onDown, onWid
 }) {
   const t = useT();
   return (
-    <Card size="sm" className={`gap-2 ${editing ? 'border-dashed border-primary/60' : ''}`}>
+    <Card size="sm" className={`gap-2 rounded-xl border-separator-border bg-background-primary-default shadow-card ${editing ? 'border-dashed border-accent-500/60' : ''}`}>
       <View className="flex-row items-center gap-1">
-        <Text size="sm" numberOfLines={1} className="flex-1 font-medium text-muted-foreground">{title}</Text>
+        <Text variant="body-2" weight="medium" tone="secondary" numberOfLines={1} className="flex-1">{title}</Text>
         {editing ? (
           <>
             <Button size="icon" variant="ghost" isDisabled={!canUp} accessibilityLabel={t('home.move', { name: title })} onPress={onUp}>
-              <Icon name="arrow-up" size={15} className="text-foreground" />
+              <Icon name="arrow-up" size={15} className="text-text-primary" />
             </Button>
             <Button size="icon" variant="ghost" isDisabled={!canDown} accessibilityLabel={t('home.move', { name: title })} onPress={onDown}>
-              <Icon name="arrow-down" size={15} className="text-foreground" />
+              <Icon name="arrow-down" size={15} className="text-text-primary" />
             </Button>
             <Button size="icon" variant="ghost" accessibilityLabel={t('home.resize', { name: title })} onPress={onWidth}>
-              <Text size="xs" className="font-semibold">{`${span}/${HOME_COLUMNS}`}</Text>
+              <Text variant="caption-1" weight="semibold">{`${span}/${HOME_COLUMNS}`}</Text>
             </Button>
             <Button size="icon" variant="ghost" accessibilityLabel={t('home.remove', { name: title })} onPress={onRemove}>
               <Icon name="close" size={16} className="text-destructive" />

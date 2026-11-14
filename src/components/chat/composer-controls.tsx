@@ -52,15 +52,15 @@ export function OptionMenu<T extends string>({ icon, title, label, options, valu
         </ComposerControl>
       )}
     >
-      <MenuItem key="title" textValue={title} disabled className="min-w-0 px-3 pb-1 pt-2 data-[disabled=true]:opacity-100">
-        <Text size="xs" className="font-medium text-muted-foreground">{title}</Text>
+      <MenuItem key="title" textValue={title} disabled className="min-w-0 px-3 pb-1 pt-2 opacity-100">
+        <Text variant="caption-1" weight="medium" tone="secondary">{title}</Text>
       </MenuItem>
       {options.map((option) => (
         <MenuItem key={option.id} textValue={option.label} className="min-w-0 gap-2 px-3 py-2.5">
           <View className="size-4 items-center justify-center">
-            {option.id === value ? <Icon name="checkmark" size={16} className="text-foreground" /> : null}
+            {option.id === value ? <Icon name="checkmark" size={16} className="text-accent-600" /> : null}
           </View>
-          <MenuItemLabel className="flex-1 text-sm">{option.label}</MenuItemLabel>
+          <MenuItemLabel className="flex-1 text-body-2-regular text-text-primary">{option.label}</MenuItemLabel>
         </MenuItem>
       ))}
     </Menu>
@@ -122,7 +122,7 @@ export function AttachMenu({ onPick, onPaste, isDisabled }: {
       {systemPasteAvailable ? <MenuSeparator key="separator" className="my-1" /> : null}
       {systemPasteAvailable ? (
         // The system Paste control takes its own taps; the row only holds it, and the menu closes once it pastes.
-        <MenuItem key="paste" textValue={t('chat.attachClipboard')} closeOnSelect={false} className="min-w-0 px-2 py-1.5 data-[active=true]:bg-transparent data-[hover=true]:bg-transparent">
+        <MenuItem key="paste" textValue={t('chat.attachClipboard')} closeOnSelect={false} className="min-w-0 px-2 py-1.5 active:bg-transparent">
           <ClipboardPasteButton
             style={{ height: 40, width: 188 }}
             backgroundColor={surface}

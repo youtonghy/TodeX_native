@@ -39,17 +39,17 @@ const holdsSelected = (nodes: WorkspaceNode[], ctx: TreeContext) =>
   ctx.selected !== null && nodes.some((node) => node.conversations.some((item) => conversationKey(item.backendId, item.id) === ctx.selected));
 
 function Count({ value }: { value: number }) {
-  return <Text size="xs" className="min-w-4 text-center tabular-nums text-muted-foreground">{value}</Text>;
+  return <Text variant="caption-1" tone="tertiary" className="min-w-4 text-center tabular-nums">{value}</Text>;
 }
 
 function Chevron({ open }: { open: boolean }) {
-  return <Icon name="chevron-down" size={14} className="text-muted-foreground" style={open ? undefined : { transform: [{ rotate: '-90deg' }] }} />;
+  return <Icon name="chevron-down" size={14} className="text-text-tertiary" style={open ? undefined : { transform: [{ rotate: '-90deg' }] }} />;
 }
 
 /** A workspace: its icon in the status ring, its name and count; it unfolds into its conversations, five at a time. */
 const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { node: WorkspaceNode; depth: number; ctx: TreeContext }) {
   const t = useT();
-  const [foreground, muted] = useThemeColors(['foreground', 'muted-foreground']);
+  const [foreground, secondary] = useThemeColors(['text-primary', 'text-secondary']);
   const [shown, setShown] = useState(PAGE);
   const { workspace, conversations, status } = node;
   const key = foldKey(ctx.backendId, workspace.id);
@@ -57,7 +57,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
   const open = ctx.searching || expanded;
   const name = workspace.id === NONE_WORKSPACE_ID ? t('sidebar.noWorkspace') : workspace.name;
   const selected = !open && holdsSelected([node], ctx);
-  const iconColor = workspace.record?.iconColor ?? (selected ? foreground : muted);
+  const iconColor = workspace.record?.iconColor ?? (selected ? foreground : secondary);
   const statusLabel = status === 'working' ? t('sidebar.statusWorking') : status === 'issue' ? t('sidebar.statusIssue') : status === 'unread' ? t('sidebar.statusUnread') : '';
   return (
     <View>
@@ -72,7 +72,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
           {status ? <WorkspaceStatusRing status={status} ringStyle={workspace.record?.ringStyle} /> : null}
           <WorkspaceGlyph icon={workspace.record?.icon} color={iconColor} size={14} />
         </View>
-        <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>
+        <Text variant="body-2" weight="medium" numberOfLines={1} className={`flex-1 ${selected ? 'text-text-primary' : 'text-text-secondary'}`}>
           {name}
         </Text>
         <Button
@@ -82,7 +82,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
           accessibilityLabel={t('sidebar.newConversationIn', { name })}
           onPress={() => ctx.onNew(workspace.id)}
         >
-          <Icon name="add" size={16} className="text-muted-foreground" />
+          <Icon name="add" size={16} className="text-text-secondary" />
         </Button>
         <Count value={conversations.length} />
         <Chevron open={open} />
@@ -142,12 +142,13 @@ const FolderBranch = memo(function FolderBranch({ node, depth, ctx }: { node: Gr
         onPress={() => sidebarTree.toggleFolded(key)}
       >
         <View className="size-6 items-center justify-center">
-          <Icon name={icon} size={15} className={selected ? 'text-foreground' : 'text-muted-foreground'} />
+          <Icon name={icon} size={15} className={selected ? 'text-text-primary' : 'text-text-secondary'} />
         </View>
         <Text
-          size="sm"
+          variant="body-2"
+          weight="semibold"
           numberOfLines={1}
-          className={`flex-1 font-semibold ${selected || (node.kind === 'group' || node.tag !== null) ? 'text-foreground' : 'text-muted-foreground'}`}
+          className={`flex-1 ${selected || (node.kind === 'group' || node.tag !== null) ? 'text-text-primary' : 'text-text-secondary'}`}
         >
           {name}
         </Text>

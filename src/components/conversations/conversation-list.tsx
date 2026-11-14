@@ -157,7 +157,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
       <ScrollView
         // The sidebar sits below its own bar, not under the transparent native header.
         contentInsetAdjustmentBehavior={inSidebar ? 'never' : 'automatic'}
-        className="flex-1 bg-background"
+        className={inSidebar ? 'flex-1 bg-background-secondary-default' : 'flex-1 bg-background-full'}
         contentContainerClassName={inSidebar ? 'gap-4 px-2 pb-6 pt-1' : 'gap-4 px-3 pb-10 pt-2'}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} />}
@@ -166,7 +166,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} />
         {!query ? <AppSections /> : null}
         <View className="flex-row items-center gap-2 px-2">
-          <Text size="xs" className="flex-1 font-medium uppercase text-muted-foreground">{t('sidebar.workspaces')}</Text>
+          <Text variant="caption-1" weight="medium" className="flex-1 uppercase text-text-tertiary">{t('sidebar.workspaces')}</Text>
           <Button
             size="icon"
             variant={tagView ? 'secondary' : 'ghost'}
@@ -174,7 +174,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
             accessibilityState={{ selected: tagView }}
             onPress={() => sidebarTree.toggleTagView()}
           >
-            <Icon name="pricetags-outline" size={16} className={tagView ? 'text-foreground' : 'text-muted-foreground'} />
+            <Icon name="pricetags-outline" size={16} className={tagView ? 'text-text-primary' : 'text-text-secondary'} />
           </Button>
         </View>
         <GrantNotices profiles={profiles} />

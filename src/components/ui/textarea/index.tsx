@@ -1,94 +1,121 @@
-'use client';
-import React from 'react';
-import { createTextarea } from '@gluestack-ui/core/textarea/creator';
-import { View, TextInput } from 'react-native';
-import { tva ,
-  withStyleContext,
-  useStyleContext,
-} from '@gluestack-ui/utils/nativewind-utils';
-import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
+import React, { createContext, useContext, useMemo, useState } from 'react';
+import { TextInput, View } from 'react-native';
+import { cx } from '../../../utils/cx';
+import { useFormControlContext } from '../form-control';
 
-const SCOPE = 'TEXTAREA';
-const UITextarea = createTextarea({
-  Root: withStyleContext(View, SCOPE),
-  Input: TextInput,
+type TextareaSize = 'sm' | 'md' | 'lg' | 'xl';
+
+type TextareaContextValue = {
+  size: TextareaSize;
+  isDisabled: boolean;
+  isInvalid: boolean;
+  isReadOnly: boolean;
+  setFocused: (focused: boolean) => void;
+};
+
+const TextareaContext = createContext<TextareaContextValue>({
+  size: 'md',
+  isDisabled: false,
+  isInvalid: false,
+  isReadOnly: false,
+  setFocused: () => undefined,
 });
 
-const textareaStyle = tva({
-  base: 'w-full h-[100px] border border-border  dark:bg-input/30 rounded data-[hover=true]:border-border/80 data-[focus=true]:border-primary/80 data-[focus=true]:data-[hover=true]:border-primary/80 data-[disabled=true]:opacity-40 data-[disabled=true]:bg-background/90 data-[disabled=true]:data-[hover=true]:border-border/80',
+const TEXTAREA_INPUT_SIZE: Record<TextareaSize, string> = {
+  sm: 'text-body-2-regular',
+  md: 'text-body-regular',
+  lg: 'text-headline-regular',
+  xl: 'text-title-3-regular',
+};
 
-  variants: {
-    variant: {
-      default:
-        'data-[focus=true]:border-primary/80 data-[focus=true]:web:ring-1 data-[focus=true]:web:ring-inset data-[focus=true]:web:ring-indicator-primary data-[invalid=true]:border-destructive data-[invalid=true]:web:ring-1 data-[invalid=true]:web:ring-inset data-[invalid=true]:web:ring-indicator-error data-[invalid=true]:data-[hover=true]:border-destructive data-[invalid=true]:data-[focus=true]:data-[hover=true]:border-primary/80 data-[invalid=true]:data-[focus=true]:data-[hover=true]:web:ring-1 data-[invalid=true]:data-[focus=true]:data-[hover=true]:web:ring-inset data-[invalid=true]:data-[focus=true]:data-[hover=true]:web:ring-indicator-primary data-[invalid=true]:data-[disabled=true]:data-[hover=true]:border-destructive data-[invalid=true]:data-[disabled=true]:data-[hover=true]:web:ring-1 data-[invalid=true]:data-[disabled=true]:data-[hover=true]:web:ring-inset data-[invalid=true]:data-[disabled=true]:data-[hover=true]:web:ring-indicator-error ',
-    },
-    size: {
-      sm: '',
-      md: '',
-      lg: '',
-      xl: '',
-    },
-  },
-});
+export type TextareaProps = React.ComponentPropsWithoutRef<typeof View> & {
+  className?: string;
+  variant?: 'default';
+  size?: TextareaSize;
+  isDisabled?: boolean;
+  isInvalid?: boolean;
+  isReadOnly?: boolean;
+};
 
-const textareaInputStyle = tva({
-  base: 'p-2 web:outline-0 web:outline-none flex-1 text-foreground font-normal web:cursor-text web:data-[disabled=true]:cursor-not-allowed',
-  parentVariants: {
-    size: {
-      sm: 'text-sm',
-      md: 'text-base',
-      lg: 'text-lg',
-      xl: 'text-xl',
-    },
-  },
-});
+const Textarea = React.forwardRef<React.ComponentRef<typeof View>, TextareaProps>(
+  function Textarea(
+    { className, size = 'md', isDisabled, isInvalid, isReadOnly, ...props },
+    ref
+  ) {
+    const form = useFormControlContext();
+    const [isFocused, setFocused] = useState(false);
 
-type ITextareaProps = React.ComponentProps<typeof UITextarea> &
-  VariantProps<typeof textareaStyle>;
+    const disabled = isDisabled ?? form.isDisabled;
+    const invalid = isInvalid ?? form.isInvalid;
+    const readOnly = isReadOnly ?? form.isReadOnly;
 
-const Textarea = React.forwardRef<
-  React.ComponentRef<typeof UITextarea>,
-  ITextareaProps
->(function Textarea(
-  { className, variant = 'default', size = 'md', ...props },
-  ref
-) {
-  return (
-    <UITextarea
-      ref={ref}
-      {...props}
-      className={textareaStyle({ variant, class: className })}
-      context={{ size }}
-    />
-  );
-});
+    const ctxValue = useMemo<TextareaContextValue>(
+      () => ({
+        size,
+        isDisabled: disabled,
+        isInvalid: invalid,
+        isReadOnly: readOnly,
+        setFocused,
+      }),
+      [size, disabled, invalid, readOnly]
+    );
 
-type ITextareaInputProps = React.ComponentProps<typeof UITextarea.Input> &
-  VariantProps<typeof textareaInputStyle>;
+    return (
+      <TextareaContext.Provider value={ctxValue}>
+        <View
+          ref={ref}
+          className={cx(
+            'h-[100px] w-full rounded-lg border bg-background-primary-default shadow-2xs',
+            invalid
+              ? 'border-border-error-default'
+              : isFocused
+                ? 'border-border-focus-ring'
+                : 'border-border-button-default',
+            disabled && 'bg-input-disabled-background opacity-50',
+            className
+          )}
+          {...props}
+        />
+      </TextareaContext.Provider>
+    );
+  }
+);
+
+export type TextareaInputProps = React.ComponentPropsWithoutRef<typeof TextInput> & {
+  className?: string;
+};
 
 const TextareaInput = React.forwardRef<
-  React.ComponentRef<typeof UITextarea.Input>,
-  ITextareaInputProps
->(function TextareaInput({ className, accessibilityLabel, ...props }, ref) {
-  const { size: parentSize } = useStyleContext(SCOPE);
+  React.ComponentRef<typeof TextInput>,
+  TextareaInputProps
+>(function TextareaInput({ className, accessibilityLabel, editable, onFocus, onBlur, ...props }, ref) {
+  const parent = useContext(TextareaContext);
+  const canEdit = editable ?? (!parent.isDisabled && !parent.isReadOnly);
 
   return (
-    <UITextarea.Input
+    <TextInput
       ref={ref}
-      // TodeX: the creator labels every field "Input Field" through aria-label,
-      // which wins over accessibilityLabel; name the field instead.
+      multiline
       aria-label={props['aria-label'] ?? accessibilityLabel ?? props.placeholder}
-      // TodeX: Uniwind colours placeholders through this prop, not a `placeholder:` class.
-      placeholderTextColorClassName="accent-muted-foreground"
+      placeholderTextColorClassName="accent-text-placeholder"
       maxFontSizeMultiplier={2}
-      {...props}
       textAlignVertical="top"
-      className={textareaInputStyle({
-        parentVariants: {
-          size: parentSize,
-        },
-        class: className,
-      })}
+      editable={canEdit}
+      onFocus={(event) => {
+        parent.setFocused(true);
+        onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        parent.setFocused(false);
+        onBlur?.(event);
+      }}
+      className={cx(
+        'flex-1 p-2.5 text-text-primary web:outline-none',
+        TEXTAREA_INPUT_SIZE[parent.size],
+        parent.isDisabled && 'text-input-disabled-text',
+        className
+      )}
+      {...props}
     />
   );
 });

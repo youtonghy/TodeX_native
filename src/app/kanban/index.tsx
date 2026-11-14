@@ -122,7 +122,7 @@ export default function KanbanScreen() {
       />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        className="flex-1 bg-background"
+        className="flex-1 bg-background-full"
         contentContainerClassName="gap-3 p-4 pb-10"
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       >
@@ -152,42 +152,42 @@ export default function KanbanScreen() {
             onChange={setSort}
             active={sort !== 'manual'}
           />
-          <Button
-            size="sm"
-            variant={showDone ? 'secondary' : 'outline'}
-            accessibilityState={{ selected: showDone }}
-            onPress={() => setShowDone((value) => !value)}
-          >
-            <Icon name={showDone ? 'checkbox-outline' : 'square-outline'} size={14} className="text-foreground" />
-            <ButtonText>{t('kanban.showDone')}</ButtonText>
-          </Button>
-          <Text size="xs" className="ml-auto text-muted-foreground">{t('kanban.taskCount', { count: total })}</Text>
-        </View>
-
-        {!sync.supported ? <Notice description={t('kanban.localOnly')} /> : null}
-        {sync.error ? <Notice status="danger" description={sync.error} /> : null}
-
-        {!workspaces.length ? (
-          <View className="items-center gap-3 py-16">
-            <Icon name="folder-open-outline" size={40} className="text-muted-foreground" />
-            <Heading size="sm">{t('kanban.noWorkspaces')}</Heading>
-            <Text size="sm" className="text-center text-muted-foreground">{t('kanban.noWorkspacesHint')}</Text>
+            <Button
+              size="sm"
+              variant={showDone ? 'secondary' : 'outline'}
+              accessibilityState={{ selected: showDone }}
+              onPress={() => setShowDone((value) => !value)}
+            >
+              <Icon name={showDone ? 'checkbox-outline' : 'square-outline'} size={14} className="text-text-primary" />
+              <ButtonText>{t('kanban.showDone')}</ButtonText>
+            </Button>
+            <Text variant="caption-1" tone="tertiary" className="ml-auto">{t('kanban.taskCount', { count: total })}</Text>
           </View>
-        ) : side ? (
-          <View className="flex-row items-start gap-3">
-            {columns.map((column) => (
-              <View key={column.id} className="flex-1 gap-2 rounded-xl bg-muted/40 p-2" accessibilityLabel={t('kanban.columnRegion', { status: t(STATUS_LABEL[column.id]) })}>
-                <View className="flex-row items-center gap-2 px-1">
-                  <Text size="sm" className="font-semibold text-foreground">{t(STATUS_LABEL[column.id])}</Text>
-                  <Text size="xs" className="flex-1 tabular-nums text-muted-foreground">{column.tasks.length}</Text>
-                  <Button size="icon" variant="ghost" className="-my-1" accessibilityLabel={t('kanban.newTask')} onPress={() => create(column.id)}>
-                    <Icon name="add" size={18} className="text-muted-foreground" />
-                  </Button>
+
+          {!sync.supported ? <Notice description={t('kanban.localOnly')} /> : null}
+          {sync.error ? <Notice status="danger" description={sync.error} /> : null}
+
+          {!workspaces.length ? (
+            <View className="items-center gap-3 py-16">
+              <Icon name="folder-open-outline" size={40} className="text-text-tertiary" />
+              <Heading size="sm">{t('kanban.noWorkspaces')}</Heading>
+              <Text variant="body-2" tone="secondary" className="text-center">{t('kanban.noWorkspacesHint')}</Text>
+            </View>
+          ) : side ? (
+            <View className="flex-row items-start gap-3">
+              {columns.map((column) => (
+                <View key={column.id} className="flex-1 gap-2 rounded-2-5xl border border-separator-border bg-background-secondary-default p-2.5" accessibilityLabel={t('kanban.columnRegion', { status: t(STATUS_LABEL[column.id]) })}>
+                  <View className="flex-row items-center gap-2 px-1">
+                    <Text variant="body-2" weight="semibold" className="text-text-primary">{t(STATUS_LABEL[column.id])}</Text>
+                    <Text variant="caption-1" tone="tertiary" className="flex-1 tabular-nums">{column.tasks.length}</Text>
+                    <Button size="icon" variant="ghost" className="-my-1" accessibilityLabel={t('kanban.newTask')} onPress={() => create(column.id)}>
+                      <Icon name="add" size={18} className="text-text-secondary" />
+                    </Button>
+                  </View>
+                  <Column column={column} {...columnProps} />
                 </View>
-                <Column column={column} {...columnProps} />
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
         ) : current ? (
           <>
             <Tabs value={current.id} onValueChange={(value) => setPage(columns.find((column) => column.id === value)?.id ?? 'planned')}>

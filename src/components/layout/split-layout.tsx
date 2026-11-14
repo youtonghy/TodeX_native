@@ -43,9 +43,9 @@ export function useSidebarVisible(): boolean {
 function Sidebar({ width }: { width: number }) {
   const t = useT();
   return (
-    <SafeAreaView edges={['top', 'left', 'bottom']} className="flex-1 bg-background" style={{ width }}>
+    <SafeAreaView edges={['top', 'left', 'bottom']} className="flex-1 bg-background-secondary-default" style={{ width }}>
       <View className="h-12 flex-row items-center gap-1 pl-4 pr-2">
-        <Heading size="md" className="flex-1" numberOfLines={1}>{t('app.name')}</Heading>
+        <Heading size="md" className="flex-1 text-text-primary" numberOfLines={1}>{t('app.name')}</Heading>
         <AppNavButtons />
         <SidebarToggle />
       </View>
@@ -70,12 +70,12 @@ export function SplitLayout({ children }: { children: ReactNode }) {
   const column = useAnimatedStyle(() => ({ width: shown.value * sidebarWidth }));
 
   return (
-    <View className="flex-1 flex-row bg-background">
+    <View className="flex-1 flex-row bg-background-full">
       {visible ? (
         // Kept mounted while collapsed so the search and scroll position survive.
         <Animated.View
           style={column}
-          className={open ? 'overflow-hidden border-r border-border' : 'overflow-hidden'}
+          className={open ? 'overflow-hidden border-r border-separator-border bg-background-secondary-default' : 'overflow-hidden'}
           pointerEvents={open ? 'auto' : 'none'}
           accessibilityElementsHidden={!open}
           importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
@@ -83,7 +83,7 @@ export function SplitLayout({ children }: { children: ReactNode }) {
           <Sidebar width={sidebarWidth} />
         </Animated.View>
       ) : null}
-      <View className="flex-1">{children}</View>
+      <View className="flex-1 bg-background-full">{children}</View>
     </View>
   );
 }

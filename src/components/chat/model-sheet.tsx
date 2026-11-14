@@ -89,17 +89,17 @@ function ModelTrigger({ name, effort, open, onPress }: { name: string; effort: s
         accessibilityRole="button"
         accessibilityLabel={t('chat.selectModel')}
         accessibilityState={{ expanded: open }}
-        className="max-w-full flex-row items-center gap-1 rounded-2xl bg-secondary py-1.5 pl-3 pr-2 active:opacity-70"
+        className="max-w-full flex-row items-center gap-1 rounded-2xl bg-background-secondary-default py-1.5 pl-3 pr-2 active:opacity-70"
       >
         <View className="min-w-0 shrink flex-row items-baseline gap-1.5">
-          <Text size="lg" numberOfLines={1} className="shrink font-semibold">{name}</Text>
+          <Text variant="title-3" weight="semibold" numberOfLines={1} className="shrink text-text-primary">{name}</Text>
           {label ? (
             <Animated.View key={label} entering={FadeIn.duration(250)}>
-              <Text size="lg" className={`font-semibold ${effortColors(effort).text}`}>{label}</Text>
+              <Text variant="title-3" weight="semibold" className={effortColors(effort).text}>{label}</Text>
             </Animated.View>
           ) : null}
         </View>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} className="text-muted-foreground" />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} className="text-text-secondary" />
       </Pressable>
     </View>
   );
@@ -118,10 +118,10 @@ function PickerRow({ selected, highlighted, trailing, onPress, children }: {
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      className={`min-h-11 flex-row items-center gap-2 rounded-xl px-2.5 py-2 active:bg-accent ${highlighted || selected ? 'bg-accent' : ''}`}
+      className={`min-h-11 flex-row items-center gap-2 rounded-xl px-2.5 py-2 active:bg-background-primary-hover ${highlighted || selected ? 'bg-background-primary-hover' : ''}`}
     >
       <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">{children}</View>
-      <Icon name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} className={selected ? 'text-foreground' : 'text-muted-foreground'} />
+      <Icon name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} className={selected ? 'text-accent-600' : 'text-text-tertiary'} />
       {trailing}
     </Pressable>
   );
@@ -151,7 +151,7 @@ function ModelPicker({ models, current, onPick }: {
   );
 
   return (
-    <View className="gap-2 rounded-3xl border border-border p-2">
+    <View className="gap-2 rounded-2-5xl border border-separator-border bg-background-secondary-default p-2">
       {/* The sheet's own input, so the sheet moves above the keyboard while it is focused. */}
       <View className="justify-center">
         <BottomSheetTextInput
@@ -163,10 +163,10 @@ function ModelPicker({ models, current, onPick }: {
           autoCorrect={false}
           className="rounded-lg pl-8 pr-8"
         />
-        <Icon name="search" size={16} className="absolute left-2.5 text-muted-foreground" pointerEvents="none" />
+        <Icon name="search" size={16} className="absolute left-2.5 text-text-tertiary" pointerEvents="none" />
         {query ? (
           <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel={t('sidebar.clearSearch')} hitSlop={8} className="absolute right-2.5">
-            <Icon name="close-circle" size={16} className="text-muted-foreground" />
+            <Icon name="close-circle" size={16} className="text-text-tertiary" />
           </Pressable>
         ) : null}
       </View>
@@ -176,11 +176,11 @@ function ModelPicker({ models, current, onPick }: {
           flat.length ? (
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-0.5">{flat.map(row)}</ScrollView>
           ) : (
-            <Text size="sm" className="py-6 text-center text-muted-foreground">{t('chat.noMatchingModels')}</Text>
+            <Text variant="body-2" tone="secondary" className="py-6 text-center">{t('chat.noMatchingModels')}</Text>
           )
         ) : (
           <View className="flex-1 flex-row">
-            <ScrollView className="mr-1 w-36 grow-0 border-r border-border pr-1" contentContainerClassName="gap-0.5">
+            <ScrollView className="mr-1 w-36 grow-0 border-r border-separator-border pr-1" contentContainerClassName="gap-0.5">
               {ungrouped.map(row)}
               {families.map((group) => (
                 <PickerRow
@@ -219,13 +219,13 @@ function ModelPicker({ models, current, onPick }: {
 }
 
 /**
- * Stepped effort slider after the desktop's (BoardUI EffortSlider), on
- * gluestack's Slider: the fill takes the effort's colour, dots mark the stops.
+ * Stepped effort slider after the desktop's (`EffortSlider`), on BoardUI's
+ * native `Slider`: the fill takes the effort's colour, dots mark the stops.
  */
 function EffortSlider({ efforts, effort, onChange }: { efforts: readonly string[]; effort: string | null; onChange: (effort: string) => void }) {
   const t = useT();
   const [width, setWidth] = useState(0);
-  if (!efforts.length) return <Text size="sm" className="py-1.5 text-center text-muted-foreground">{t('chat.effortUnsupported')}</Text>;
+  if (!efforts.length) return <Text variant="body-2" tone="secondary" className="py-1.5 text-center">{t('chat.effortUnsupported')}</Text>;
   // A single stop has nothing to slide between; the trigger already shows it.
   if (efforts.length < 2) return null;
   const index = Math.max(0, efforts.indexOf(effort ?? ''));
@@ -242,7 +242,7 @@ function EffortSlider({ efforts, effort, onChange }: { efforts: readonly string[
           if (next && next !== effort) onChange(next);
         }}
       >
-        <SliderTrack className="h-2 bg-secondary">
+        <SliderTrack className="h-2 bg-background-tertiary-default">
           <SliderFilledTrack className={effortColors(efforts[index]).bg} />
         </SliderTrack>
         {/* Stops: filled up to the thumb, faded past it. */}
@@ -257,7 +257,7 @@ function EffortSlider({ efforts, effort, onChange }: { efforts: readonly string[
             ))
             : null}
         </View>
-        <SliderThumb className="size-6 border-border bg-background" />
+        <SliderThumb className="size-6 border-border-button-default bg-background-primary-default shadow-sm" />
       </Slider>
     </View>
   );

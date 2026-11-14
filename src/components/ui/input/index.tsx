@@ -1,116 +1,199 @@
-'use client';
-import React from 'react';
-import { createInput } from '@gluestack-ui/core/input/creator';
-import { View, Pressable, TextInput } from 'react-native';
-import { tva , withStyleContext } from '@gluestack-ui/utils/nativewind-utils';
-import { withUniwind } from 'uniwind';
-import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
-import { UIIcon } from '@gluestack-ui/core/icon/creator';
+import React, { createContext, useContext, useMemo, useState } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
+import { cx } from '../../../utils/cx';
+import { useFormControlContext } from '../form-control';
 
-const SCOPE = 'INPUT';
+type InputSize = 'sm' | 'md' | 'lg' | 'xl';
 
-const StyledUIIcon = withUniwind(UIIcon);
+type InputContextValue = {
+  size: InputSize;
+  isDisabled: boolean;
+  isInvalid: boolean;
+  isReadOnly: boolean;
+  isFocused: boolean;
+  setFocused: (focused: boolean) => void;
+};
 
-const UIInput = createInput({
-  Root: withStyleContext(View, SCOPE),
-  Icon: StyledUIIcon,
-  Slot: Pressable,
-  Input: TextInput,
+const InputContext = createContext<InputContextValue>({
+  size: 'md',
+  isDisabled: false,
+  isInvalid: false,
+  isReadOnly: false,
+  isFocused: false,
+  setFocused: () => undefined,
 });
 
+const INPUT_SIZE: Record<InputSize, string> = {
+  sm: 'min-h-8 px-2.5',
+  md: 'min-h-9 px-3',
+  lg: 'min-h-10 px-3.5',
+  xl: 'min-h-11 px-4',
+};
 
-const inputStyle = tva({
-  base: 'min-h-9 w-full flex-row items-center rounded-md border border-border  dark:bg-input/30 bg-transparent shadow-xs transition-[color,box-shadow] overflow-hidden data-[focus=true]:outline-none data-[focus=true]:border-ring dark:data-[focus=true]:border-ring data-[focus=true]:web:ring-[3px] data-[focus=true]:web:ring-ring/50 data-[invalid=true]:border-destructive/40 dark:data-[invalid=true]:border-destructive/40 data-[invalid=true]:web:ring-destructive/20 dark:data-[invalid=true]:web:ring-destructive/40 data-[disabled=true]:pointer-events-none data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50 px-3 gap-2',
-});
+const INPUT_TEXT_SIZE: Record<InputSize, string> = {
+  sm: 'text-caption-1-regular',
+  md: 'text-body-regular',
+  lg: 'text-body-regular',
+  xl: 'text-headline-regular',
+};
 
-const inputIconStyle = tva({
-  base: 'justify-center items-center text-muted-foreground fill-none h-4 w-4',
-});
+export type InputProps = React.ComponentPropsWithoutRef<typeof View> & {
+  className?: string;
+  size?: InputSize;
+  variant?: 'outline' | 'underlined' | 'rounded';
+  isDisabled?: boolean;
+  isInvalid?: boolean;
+  isReadOnly?: boolean;
+};
 
-const inputSlotStyle = tva({
-  base: 'justify-center items-center web:disabled:cursor-not-allowed',
-});
+const Input = React.forwardRef<React.ComponentRef<typeof View>, InputProps>(
+  function Input(
+    {
+      className,
+      size = 'md',
+      variant = 'outline',
+      isDisabled,
+      isInvalid,
+      isReadOnly,
+      ...props
+    },
+    ref
+  ) {
+    const form = useFormControlContext();
+    const [isFocused, setFocused] = useState(false);
 
-const inputFieldStyle = tva({
-  base: 'flex-1 text-foreground text-sm md:text-sm py-1 h-full font-normal web:outline-none ios:leading-[0px] web:cursor-text web:data-[disabled=true]:cursor-not-allowed',
-});
+    const disabled = isDisabled ?? form.isDisabled;
+    const invalid = isInvalid ?? form.isInvalid;
+    const readOnly = isReadOnly ?? form.isReadOnly;
 
-type IInputProps = React.ComponentProps<typeof UIInput> &
-  VariantProps<typeof inputStyle> & { className?: string };
-const Input = React.forwardRef<React.ComponentRef<typeof UIInput>, IInputProps>(
-  function Input({ className, ...props }, ref) {
+    const ctxValue = useMemo<InputContextValue>(
+      () => ({
+        size,
+        isDisabled: disabled,
+        isInvalid: invalid,
+        isReadOnly: readOnly,
+        isFocused,
+        setFocused,
+      }),
+      [size, disabled, invalid, readOnly, isFocused]
+    );
+
     return (
-      <UIInput
+      <InputContext.Provider value={ctxValue}>
+        <View
+          ref={ref}
+          className={cx(
+            'w-full flex-row items-center gap-2 overflow-hidden bg-background-primary-default shadow-2xs',
+            variant === 'rounded'
+              ? 'rounded-full border'
+              : variant === 'underlined'
+                ? 'rounded-none border-b bg-transparent shadow-none'
+                : 'rounded-lg border',
+            INPUT_SIZE[size],
+            invalid
+              ? 'border-border-error-default'
+              : isFocused
+                ? 'border-border-focus-ring'
+                : 'border-border-button-default',
+            disabled && 'bg-input-disabled-background opacity-50',
+            className
+          )}
+          {...props}
+        />
+      </InputContext.Provider>
+    );
+  }
+);
+
+export type InputIconProps = {
+  as?: React.ComponentType<{ size?: number; className?: string }>;
+  className?: string;
+  size?: number;
+  children?: React.ReactNode;
+};
+
+const InputIcon = React.forwardRef<React.ComponentRef<typeof View>, InputIconProps>(
+  function InputIcon({ as: IconComponent, className, size = 16, children }, ref) {
+    return (
+      <View ref={ref} className={cx('items-center justify-center', className)}>
+        {IconComponent ? (
+          <IconComponent size={size} className="text-foreground-icon-secondary" />
+        ) : (
+          children
+        )}
+      </View>
+    );
+  }
+);
+
+export type InputSlotProps = Omit<React.ComponentPropsWithoutRef<typeof Pressable>, 'children'> & {
+  className?: string;
+  children?: React.ReactNode;
+};
+
+const InputSlot = React.forwardRef<React.ComponentRef<typeof Pressable>, InputSlotProps>(
+  function InputSlot({ className, onPress, disabled, ...props }, ref) {
+    const parent = useContext(InputContext);
+    const off = Boolean(disabled ?? parent.isDisabled);
+    if (!onPress) {
+      return (
+        <View className={cx('items-center justify-center', className)}>
+          {props.children}
+        </View>
+      );
+    }
+    return (
+      <Pressable
         ref={ref}
+        onPress={onPress}
+        disabled={off}
+        className={cx('items-center justify-center', off && 'opacity-40', className)}
         {...props}
-        className={inputStyle({ class: className })}
-        context={{}}
       />
     );
   }
 );
 
-type IInputIconProps = React.ComponentProps<typeof UIInput.Icon> &
-  VariantProps<typeof inputIconStyle> & {
-    className?: string;
-    height?: number;
-    width?: number;
-  };
+export type InputFieldProps = React.ComponentPropsWithoutRef<typeof TextInput> & {
+  className?: string;
+  type?: 'text' | 'password';
+};
 
-const InputIcon = React.forwardRef<
-  React.ComponentRef<typeof UIInput.Icon>,
-  IInputIconProps
->(function InputIcon({ className, ...props }, ref) {
-  return (
-    <UIInput.Icon
-      ref={ref}
-      {...props}
-      className={inputIconStyle({ class: className })}
-    />
-  );
-});
+const InputField = React.forwardRef<React.ComponentRef<typeof TextInput>, InputFieldProps>(
+  function InputField(
+    { className, accessibilityLabel, editable, secureTextEntry, type, onFocus, onBlur, ...props },
+    ref
+  ) {
+    const parent = useContext(InputContext);
+    const canEdit = editable ?? (!parent.isDisabled && !parent.isReadOnly);
 
-type IInputSlotProps = React.ComponentProps<typeof UIInput.Slot> &
-  VariantProps<typeof inputSlotStyle> & { className?: string };
-
-const InputSlot = React.forwardRef<
-  React.ComponentRef<typeof UIInput.Slot>,
-  IInputSlotProps
->(function InputSlot({ className, ...props }, ref) {
-  return (
-    <UIInput.Slot
-      ref={ref}
-      {...props}
-      className={inputSlotStyle({
-        class: className,
-      })}
-    />
-  );
-});
-
-type IInputFieldProps = React.ComponentProps<typeof UIInput.Input> &
-  VariantProps<typeof inputFieldStyle> & { className?: string };
-
-const InputField = React.forwardRef<
-  React.ComponentRef<typeof UIInput.Input>,
-  IInputFieldProps
->(function InputField({ className, accessibilityLabel, ...props }, ref) {
-  return (
-    <UIInput.Input
-      ref={ref}
-      // TodeX: the creator labels every field "Input Field" through aria-label,
-      // which wins over accessibilityLabel; name the field instead.
-      aria-label={props['aria-label'] ?? accessibilityLabel ?? props.placeholder}
-      // TodeX: Uniwind colours placeholders through this prop, not a `placeholder:` class.
-      placeholderTextColorClassName="accent-muted-foreground"
-      maxFontSizeMultiplier={2}
-      {...props}
-      className={inputFieldStyle({
-        class: className,
-      })}
-    />
-  );
-});
+    return (
+      <TextInput
+        ref={ref}
+        aria-label={props['aria-label'] ?? accessibilityLabel ?? props.placeholder}
+        placeholderTextColorClassName="accent-text-placeholder"
+        maxFontSizeMultiplier={2}
+        editable={canEdit}
+        secureTextEntry={secureTextEntry ?? type === 'password'}
+        onFocus={(event) => {
+          parent.setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          parent.setFocused(false);
+          onBlur?.(event);
+        }}
+        className={cx(
+          'h-full flex-1 py-1 text-text-primary ios:leading-[0px] web:outline-none',
+          INPUT_TEXT_SIZE[parent.size],
+          parent.isDisabled && 'text-input-disabled-text',
+          className
+        )}
+        {...props}
+      />
+    );
+  }
+);
 
 Input.displayName = 'Input';
 InputIcon.displayName = 'InputIcon';

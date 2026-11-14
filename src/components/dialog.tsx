@@ -12,9 +12,8 @@ import { Heading } from './ui/heading';
 import { Text } from './ui/text';
 
 /**
- * A centred dialog on gluestack's AlertDialog: title, description, optional
- * body (an input, an error), and the actions in its footer. The backdrop and
- * Escape close it through `onClose`.
+ * A centred BoardUI dialog: title, description, optional body (input, error),
+ * and actions in the footer. Backdrop tap and Escape/Back dismiss via `onClose`.
  */
 export function Dialog({ isOpen, onClose, title, description, children, actions }: {
   isOpen: boolean;
@@ -29,12 +28,18 @@ export function Dialog({ isOpen, onClose, title, description, children, actions 
       <AlertDialogBackdrop />
       <AlertDialogContent className="gap-4">
         <AlertDialogHeader>
-          <Heading size="md" className="flex-1">{title}</Heading>
+          <Heading size="md" className="flex-1 text-title-3-semibold text-text-primary">
+            {title}
+          </Heading>
         </AlertDialogHeader>
         {description || children ? (
           <AlertDialogBody scrollEnabled={false}>
             <View className="gap-3">
-              {description ? <Text size="sm" className="text-muted-foreground">{description}</Text> : null}
+              {description ? (
+                <Text variant="body" tone="secondary">
+                  {description}
+                </Text>
+              ) : null}
               {children}
             </View>
           </AlertDialogBody>

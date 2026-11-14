@@ -1,83 +1,321 @@
 @import 'tailwindcss';
 @import 'uniwind';
+@import './src/styles/typography.css';
 
 /*
- * gluestack-ui's default neutral theme (components/ui), in Uniwind's theme
- * variants. Values follow gluestack's default tokens; TodeX adds card-foreground
- * (the generated Alert uses it), success and warning for status marks, and the
- * desktop's reasoning effort ramp. `Uniwind.setTheme` (GluestackUIProvider)
- * picks the variant; `useCSSVariable('--color-…')` reads a colour in code.
+ * BoardUI design tokens for TodeX native, in Uniwind's light/dark theme
+ * variants. Preserves existing semantic names (--color-background,
+ * --color-foreground, --color-primary, --color-card, --color-muted, etc.)
+ * mapped onto BoardUI surfaces and the blue accent ramp so both BoardUI-styled
+ * primitives and existing screens share one coherent palette.
  */
+
+@theme {
+  /* ----- BoardUI palette primitive overrides ----- */
+  --color-slate-200:   #ebeff5;
+  --color-neutral-100: #f7f7f7;
+  --color-neutral-200: #ebebeb;
+  --color-neutral-925: #121212;
+  --color-blue-400:    #3392ff;
+
+  /* ----- BoardUI accent ramp (default blue) ----- */
+  --color-accent-50:  var(--color-blue-50);
+  --color-accent-100: var(--color-blue-100);
+  --color-accent-200: var(--color-blue-200);
+  --color-accent-300: var(--color-blue-300);
+  --color-accent-400: var(--color-blue-400);
+  --color-accent-500: var(--color-blue-500);
+  --color-accent-600: var(--color-blue-600);
+  --color-accent-700: var(--color-blue-700);
+  --color-accent-800: var(--color-blue-800);
+  --color-accent-900: var(--color-blue-900);
+  --color-accent-950: var(--color-blue-950);
+
+  /* ----- Inter font faces loaded in app/_layout.tsx ----- */
+  --font-sans: 'Inter_400Regular';
+  --font-normal: 'Inter_400Regular';
+  --font-medium: 'Inter_500Medium';
+  --font-semibold: 'Inter_600SemiBold';
+  --font-bold: 'Inter_700Bold';
+
+  /* ----- Radii & Shadows (hex alphas for Uniwind boxShadow parser) ----- */
+  --radius-2lg: 10px;
+  --radius-2-5xl: 20px;
+  --radius-notification-card: 10px;
+
+  --shadow-2xs: 0 1px 0 0 #0000000d;
+  --shadow-xs: 0 1px 2px 0 #0000000d;
+  --shadow-sm: 0 1px 2px 0 #0000000f, 0 1px 3px 0 #0000001a;
+  --shadow-md: 0 2px 4px -1px #0000000f, 0 4px 6px -1px #0000001a;
+  --shadow-lg: 0 4px 6px -2px #0000000d, 0 10px 15px -3px #0000001a;
+  --shadow-card: 0 1px 1px 0 #0000000d;
+  --shadow-dropdown: 0 1px 1px 0 #0000000a, 0 4px 12px 0 #00000014;
+}
+
 @layer theme {
   :root {
     @variant light {
-      --font-normal: 'Inter-Regular';
-      --font-medium: 'Inter-Medium';
-      --font-semibold: 'Inter-SemiBold';
-      --font-bold: 'Inter-Bold';
+      --font-normal: 'Inter_400Regular';
+      --font-medium: 'Inter_500Medium';
+      --font-semibold: 'Inter_600SemiBold';
+      --font-bold: 'Inter_700Bold';
 
-      --primary: rgb(23 23 23);
-      --primary-foreground: rgb(250 250 250);
-      --card: rgb(255 255 255);
-      --card-foreground: rgb(10 10 10);
-      --secondary: rgb(245 245 245);
-      --secondary-foreground: rgb(23 23 23);
-      --background: rgb(255 255 255);
-      --popover: rgb(255 255 255);
-      --popover-foreground: rgb(10 10 10);
-      --muted: rgb(245 245 245);
-      --muted-foreground: rgb(115 115 115);
-      --destructive: rgb(231 0 11);
-      --foreground: rgb(10 10 10);
-      --border: rgb(229 229 229);
-      --input: rgb(229 229 229);
-      --ring: rgb(212 212 212);
-      --accent: rgb(247 247 247);
-      --accent-foreground: rgb(52 52 52);
-      --success: rgb(22 163 74);
-      --warning: rgb(217 119 6);
-      /* Code highlighting's keywords (components/code). */
-      --syntax-keyword: rgb(124 58 237);
+      /* BoardUI Foreground & Text */
+      --foreground-full: #ffffff;
+      --foreground-icon-primary: #0a0a0a;
+      --foreground-icon-hover: #000000;
+      --foreground-icon-secondary: #737373;
+      --foreground-icon-tertiary: #a3a3a3;
+      --foreground-icon-quaternary: #d4d4d4;
+      --foreground-icon-error: #dc2626;
+      --foreground-icon-disabled: #d4d4d4;
+      --foreground-disabled: #a3a3a3;
+      --foreground-disabled-danger: #fca5a5;
+      --button-primary-disabled-foreground: #a3a3a3;
 
-      /* Reasoning effort ramp (the desktop's --color-effort-*); medium is the primary. */
+      --text-primary: #0a0a0a;
+      --text-secondary: #737373;
+      --text-tertiary: #a3a3a3;
+      --text-disabled: #d4d4d4;
+      --text-disabled-danger: #fca5a5;
+      --text-placeholder: #a3a3a3;
+      --text-error-primary: #ef4444;
+      --text-destructive: #b91c1c;
+      --text-accent: #2563eb;
+      --text-white: #ffffff;
+
+      /* BoardUI Surfaces */
+      --background-full: #ffffff;
+      --background-primary-default: #ffffff;
+      --background-inner-default: #ffffff;
+      --background-primary-hover: #f7f7f7;
+      --background-primary-active: #ebebeb;
+      --background-primary-disabled: #f7f7f7;
+      --background-secondary-default: #f7f7f7;
+      --background-secondary-hover: #ebebeb;
+      --background-tertiary-default: #ebebeb;
+      --background-tertiary-hover: #d4d4d4;
+      --background-tertiary-error: #fee2e2;
+      --background-quaternary-default: #d4d4d4;
+      --background-quaternary-hover: #a3a3a3;
+      --input-disabled-background: #f7f7f7;
+      --input-disabled-text: #d4d4d4;
+
+      /* BoardUI Borders */
+      --border-button-default: #ebebeb;
+      --border-button-hover: #d4d4d4;
+      --border-button-active: #a3a3a3;
+      --border-error-default: #ef4444;
+      --border-checkbox-default: #d4d4d4;
+      --border-checkbox-hover: #a3a3a3;
+      --border-focus-ring: #3b82f6;
+      --separator-border: #ebebeb;
+      --separator-border-strong: #ebebeb;
+
+      /* BoardUI Controls & Ghost Buttons */
+      --control-indicator-background: #ffffff;
+      --segmented-control-background: #f7f7f7;
+      --segmented-control-selected-background: #ffffff;
+      --switch-off-chip-start: #ffffff;
+      --switch-off-chip-end: #f7f7f7;
+      --switch-on-chip-start: #2473fe;
+      --switch-on-chip-end: #0450e2;
+      --composer-panel-tab-background: #ebebeb;
+      --composer-panel-add-background: #ebebeb;
+      --composer-panel-tile-border: #ebebeb;
+      --composer-panel-rail-background: #f7f7f7;
+      --questionnaire-key-background: #f7f7f7;
+      --agent-progress-ring: #404040;
+      --button-ghost-background: #dbeafe;
+      --button-ghost-hover: #bfdbfe;
+      --button-ghost-active: #93c5fd;
+      --button-ghost-disabled: #eff6ff;
+      --button-ghost-foreground: #1d4ed8;
+      --button-ghost-disabled-foreground: #93c5fd;
+      --dropdown-item-hover-background: #f7f7f7;
+      --kbd-background: #d4d4d4;
+      --kbd-foreground: #737373;
+
+      /* BoardUI Badges & Status */
+      --badge-neutral-background: #ebebeb;
+      --badge-new-background: #dbeafe;
+      --badge-new-text: #2563eb;
+      --notification-information-background: #dbeafe;
+      --notification-information-foreground: #2563eb;
+      --notification-success-background: #ecfccb;
+      --notification-success-foreground: #65a30d;
+      --notification-error-background: #ffe4e6;
+      --notification-error-foreground: #e11d48;
+      --status-lime-background: #d9f99d;
+      --status-lime-text: #3f6212;
+      --status-yellow-background: #fef08a;
+      --status-yellow-text: #854d0e;
+      --status-rose-background: #fecdd3;
+      --status-rose-text: #9f1239;
+      --status-blue-background: #bfdbfe;
+      --status-blue-text: #1e40af;
+
+      /* Semantic Compatibility Aliases backed by BoardUI palette */
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --card: #ffffff;
+      --card-foreground: #0a0a0a;
+      --secondary: #f7f7f7;
+      --secondary-foreground: #0a0a0a;
+      --background: #ffffff;
+      --popover: #ffffff;
+      --popover-foreground: #0a0a0a;
+      --muted: #f7f7f7;
+      --muted-foreground: #737373;
+      --destructive: #dc2626;
+      --foreground: #0a0a0a;
+      --border: #ebebeb;
+      --input: #ebebeb;
+      --ring: #3b82f6;
+      --accent: #f7f7f7;
+      --accent-foreground: #0a0a0a;
+      --success: #16a34a;
+      --warning: #d97706;
+      --syntax-keyword: #7c3aed;
+
+      /* Reasoning effort ramp */
       --effort-none: #a3a3a3;
       --effort-minimal: #14b8a6;
       --effort-low: #22c55e;
+      --effort-medium: #3b82f6;
       --effort-high: #f59e0b;
       --effort-xhigh: #8b5cf6;
     }
 
     @variant dark {
-      --font-normal: 'Inter-Regular';
-      --font-medium: 'Inter-Medium';
-      --font-semibold: 'Inter-SemiBold';
-      --font-bold: 'Inter-Bold';
+      --font-normal: 'Inter_400Regular';
+      --font-medium: 'Inter_500Medium';
+      --font-semibold: 'Inter_600SemiBold';
+      --font-bold: 'Inter_700Bold';
 
-      --primary: rgb(255 245 245);
-      --primary-foreground: rgb(23 23 23);
-      --card: rgb(23 23 23);
-      --card-foreground: rgb(250 250 250);
-      --secondary: rgb(38 38 38);
-      --secondary-foreground: rgb(250 250 250);
-      --background: rgb(10 10 10);
-      --popover: rgb(23 23 23);
-      --popover-foreground: rgb(250 250 250);
-      --muted: rgb(38 38 38);
-      --muted-foreground: rgb(161 161 161);
-      --destructive: rgb(255 100 103);
-      --foreground: rgb(250 250 250);
-      --border: rgb(46 46 46);
-      --input: rgb(46 46 46);
-      --ring: rgb(115 115 115);
-      --accent: rgb(38 38 38);
-      --accent-foreground: rgb(250 250 250);
-      --success: rgb(74 222 128);
-      --warning: rgb(251 191 36);
-      --syntax-keyword: rgb(167 139 250);
+      /* BoardUI Foreground & Text */
+      --foreground-full: #404040;
+      --foreground-icon-primary: #fafafa;
+      --foreground-icon-hover: #ffffff;
+      --foreground-icon-secondary: #a3a3a3;
+      --foreground-icon-tertiary: #525252;
+      --foreground-icon-quaternary: #404040;
+      --foreground-icon-error: #f87171;
+      --foreground-icon-disabled: #262626;
+      --foreground-disabled: #404040;
+      --foreground-disabled-danger: #f87171;
+      --button-primary-disabled-foreground: #737373;
 
+      --text-primary: #fafafa;
+      --text-secondary: #a3a3a3;
+      --text-tertiary: #525252;
+      --text-disabled: #262626;
+      --text-disabled-danger: #f87171;
+      --text-placeholder: #525252;
+      --text-error-primary: #f87171;
+      --text-destructive: #d84747;
+      --text-accent: #3392ff;
+      --text-white: #ffffff;
+
+      /* BoardUI Surfaces */
+      --background-full: #121212;
+      --background-primary-default: #262626;
+      --background-inner-default: rgba(38, 38, 38, 0.6);
+      --background-primary-hover: rgba(64, 64, 64, 0.6);
+      --background-primary-active: #262626;
+      --background-primary-disabled: #262626;
+      --background-secondary-default: #171717;
+      --background-secondary-hover: #262626;
+      --background-tertiary-default: #262626;
+      --background-tertiary-hover: #404040;
+      --background-tertiary-error: rgba(69, 10, 10, 0.6);
+      --background-quaternary-default: #404040;
+      --background-quaternary-hover: #525252;
+      --input-disabled-background: rgba(38, 38, 38, 0.3);
+      --input-disabled-text: rgba(115, 115, 115, 0.4);
+
+      /* BoardUI Borders */
+      --border-button-default: #404040;
+      --border-button-hover: #737373;
+      --border-button-active: #525252;
+      --border-error-default: #f87171;
+      --border-checkbox-default: #404040;
+      --border-checkbox-hover: #737373;
+      --border-focus-ring: #3392ff;
+      --separator-border: #262626;
+      --separator-border-strong: rgba(64, 64, 64, 0.6);
+
+      /* BoardUI Controls & Ghost Buttons */
+      --control-indicator-background: #ffffff;
+      --segmented-control-background: #121212;
+      --segmented-control-selected-background: #262626;
+      --switch-off-chip-start: #262626;
+      --switch-off-chip-end: #262626;
+      --switch-on-chip-start: #2473fe;
+      --switch-on-chip-end: #0450e2;
+      --composer-panel-tab-background: rgba(64, 64, 64, 0.5);
+      --composer-panel-add-background: #404040;
+      --composer-panel-tile-border: rgba(255, 255, 255, 0.14);
+      --composer-panel-rail-background: rgba(23, 23, 23, 0.5);
+      --questionnaire-key-background: #404040;
+      --agent-progress-ring: rgba(255, 255, 255, 0.5);
+      --button-ghost-background: #1e3a8a;
+      --button-ghost-hover: #1e40af;
+      --button-ghost-active: #1d4ed8;
+      --button-ghost-disabled: #262626;
+      --button-ghost-foreground: #93c5fd;
+      --button-ghost-disabled-foreground: #525252;
+      --dropdown-item-hover-background: rgba(64, 64, 64, 0.6);
+      --kbd-background: #404040;
+      --kbd-foreground: #a3a3a3;
+
+      /* BoardUI Badges & Status */
+      --badge-neutral-background: #262626;
+      --badge-new-background: #172554;
+      --badge-new-text: #3392ff;
+      --notification-information-background: rgba(30, 64, 175, 0.5);
+      --notification-information-foreground: #93c5fd;
+      --notification-success-background: rgba(63, 98, 18, 0.5);
+      --notification-success-foreground: #bef264;
+      --notification-error-background: rgba(159, 18, 57, 0.5);
+      --notification-error-foreground: #fda4af;
+      --status-lime-background: rgba(26, 46, 5, 0.6);
+      --status-lime-text: #84cc16;
+      --status-yellow-background: rgba(66, 32, 6, 0.6);
+      --status-yellow-text: #eab308;
+      --status-rose-background: rgba(76, 5, 25, 0.6);
+      --status-rose-text: #f43f5e;
+      --status-blue-background: rgba(23, 37, 84, 0.6);
+      --status-blue-text: #93c5fd;
+
+      /* Semantic Compatibility Aliases backed by BoardUI palette */
+      --primary: #3392ff;
+      --primary-foreground: #ffffff;
+      --card: #262626;
+      --card-foreground: #fafafa;
+      --secondary: #262626;
+      --secondary-foreground: #fafafa;
+      --background: #121212;
+      --popover: #262626;
+      --popover-foreground: #fafafa;
+      --muted: #171717;
+      --muted-foreground: #a3a3a3;
+      --destructive: #f87171;
+      --foreground: #fafafa;
+      --border: #262626;
+      --input: #404040;
+      --ring: #3392ff;
+      --accent: #262626;
+      --accent-foreground: #fafafa;
+      --success: #4ade80;
+      --warning: #fbbf24;
+      --syntax-keyword: #a78bfa;
+
+      /* Reasoning effort ramp */
       --effort-none: #737373;
       --effort-minimal: #2dd4bf;
       --effort-low: #4ade80;
+      --effort-medium: #3392ff;
       --effort-high: #fbbf24;
       --effort-xhigh: #a78bfa;
     }
@@ -85,6 +323,7 @@
 }
 
 @theme inline static {
+  /* Compatibility semantic aliases */
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-card: var(--card);
@@ -109,6 +348,102 @@
   --color-effort-none: var(--effort-none);
   --color-effort-minimal: var(--effort-minimal);
   --color-effort-low: var(--effort-low);
+  --color-effort-medium: var(--effort-medium);
   --color-effort-high: var(--effort-high);
   --color-effort-xhigh: var(--effort-xhigh);
+
+  /* BoardUI Foreground & Text */
+  --color-foreground-full: var(--foreground-full);
+  --color-foreground-icon-primary: var(--foreground-icon-primary);
+  --color-foreground-icon-hover: var(--foreground-icon-hover);
+  --color-foreground-icon-secondary: var(--foreground-icon-secondary);
+  --color-foreground-icon-tertiary: var(--foreground-icon-tertiary);
+  --color-foreground-icon-quaternary: var(--foreground-icon-quaternary);
+  --color-foreground-icon-error: var(--foreground-icon-error);
+  --color-foreground-icon-disabled: var(--foreground-icon-disabled);
+  --color-foreground-disabled: var(--foreground-disabled);
+  --color-foreground-disabled-danger: var(--foreground-disabled-danger);
+  --color-button-primary-disabled-foreground: var(--button-primary-disabled-foreground);
+
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-tertiary);
+  --color-text-disabled: var(--text-disabled);
+  --color-text-disabled-danger: var(--text-disabled-danger);
+  --color-text-placeholder: var(--text-placeholder);
+  --color-text-error-primary: var(--text-error-primary);
+  --color-text-destructive: var(--text-destructive);
+  --color-text-accent: var(--text-accent);
+  --color-text-white: var(--text-white);
+
+  /* BoardUI Surfaces */
+  --color-background-full: var(--background-full);
+  --color-background-primary-default: var(--background-primary-default);
+  --color-background-inner-default: var(--background-inner-default);
+  --color-background-primary-hover: var(--background-primary-hover);
+  --color-background-primary-active: var(--background-primary-active);
+  --color-background-primary-disabled: var(--background-primary-disabled);
+  --color-background-secondary-default: var(--background-secondary-default);
+  --color-background-secondary-hover: var(--background-secondary-hover);
+  --color-background-tertiary-default: var(--background-tertiary-default);
+  --color-background-tertiary-hover: var(--background-tertiary-hover);
+  --color-background-tertiary-error: var(--background-tertiary-error);
+  --color-background-quaternary-default: var(--background-quaternary-default);
+  --color-background-quaternary-hover: var(--background-quaternary-hover);
+  --color-input-disabled-background: var(--input-disabled-background);
+  --color-input-disabled-text: var(--input-disabled-text);
+
+  /* BoardUI Borders */
+  --color-border-button-default: var(--border-button-default);
+  --color-border-button-hover: var(--border-button-hover);
+  --color-border-button-active: var(--border-button-active);
+  --color-border-error-default: var(--border-error-default);
+  --color-border-checkbox-default: var(--border-checkbox-default);
+  --color-border-checkbox-hover: var(--border-checkbox-hover);
+  --color-border-focus-ring: var(--border-focus-ring);
+  --color-separator-border: var(--separator-border);
+  --color-separator-border-strong: var(--separator-border-strong);
+
+  /* BoardUI Controls & Ghost Buttons */
+  --color-control-indicator-background: var(--control-indicator-background);
+  --color-segmented-control-background: var(--segmented-control-background);
+  --color-segmented-control-selected-background: var(--segmented-control-selected-background);
+  --color-switch-off-chip-start: var(--switch-off-chip-start);
+  --color-switch-off-chip-end: var(--switch-off-chip-end);
+  --color-switch-on-chip-start: var(--switch-on-chip-start);
+  --color-switch-on-chip-end: var(--switch-on-chip-end);
+  --color-composer-panel-tab-background: var(--composer-panel-tab-background);
+  --color-composer-panel-add-background: var(--composer-panel-add-background);
+  --color-composer-panel-tile-border: var(--composer-panel-tile-border);
+  --color-composer-panel-rail-background: var(--composer-panel-rail-background);
+  --color-questionnaire-key-background: var(--questionnaire-key-background);
+  --color-agent-progress-ring: var(--agent-progress-ring);
+  --color-button-ghost-background: var(--button-ghost-background);
+  --color-button-ghost-hover: var(--button-ghost-hover);
+  --color-button-ghost-active: var(--button-ghost-active);
+  --color-button-ghost-disabled: var(--button-ghost-disabled);
+  --color-button-ghost-foreground: var(--button-ghost-foreground);
+  --color-button-ghost-disabled-foreground: var(--button-ghost-disabled-foreground);
+  --color-dropdown-item-hover-background: var(--dropdown-item-hover-background);
+  --color-kbd-background: var(--kbd-background);
+  --color-kbd-foreground: var(--kbd-foreground);
+
+  /* BoardUI Badges & Status */
+  --color-badge-neutral-background: var(--badge-neutral-background);
+  --color-badge-new-background: var(--badge-new-background);
+  --color-badge-new-text: var(--badge-new-text);
+  --color-notification-information-background: var(--notification-information-background);
+  --color-notification-information-foreground: var(--notification-information-foreground);
+  --color-notification-success-background: var(--notification-success-background);
+  --color-notification-success-foreground: var(--notification-success-foreground);
+  --color-notification-error-background: var(--notification-error-background);
+  --color-notification-error-foreground: var(--notification-error-foreground);
+  --color-status-lime-background: var(--status-lime-background);
+  --color-status-lime-text: var(--status-lime-text);
+  --color-status-yellow-background: var(--status-yellow-background);
+  --color-status-yellow-text: var(--status-yellow-text);
+  --color-status-rose-background: var(--status-rose-background);
+  --color-status-rose-text: var(--status-rose-text);
+  --color-status-blue-background: var(--status-blue-background);
+  --color-status-blue-text: var(--status-blue-text);
 }

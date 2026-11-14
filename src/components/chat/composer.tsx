@@ -68,9 +68,9 @@ export function Composer({
     if (!running && !disabled && !sending && canSend) onSend();
   };
   const input = (
-    <Textarea className="h-auto max-h-48 min-h-10 rounded-none border-0 bg-transparent dark:bg-transparent data-[focus=true]:border-0 data-[disabled=true]:bg-transparent data-[disabled=true]:opacity-100">
+    <Textarea className="h-auto max-h-48 min-h-10 rounded-none border-0 bg-transparent dark:bg-transparent">
       <TextareaInput
-        className="p-0 text-base"
+        className="p-0 text-body-regular"
         scrollEnabled
         value={value}
         onChangeText={onChange}
@@ -88,10 +88,10 @@ export function Composer({
     </Textarea>
   );
   return (
-    <View className="gap-2 bg-background px-3 pb-3 pt-1">
+    <View className="gap-2 bg-background-full px-3 pb-3 pt-1">
       {suggestions}
       {/* The desktop's composer card: the prompt on top, the controls under it. */}
-      <View className="gap-3 rounded-3xl border border-border bg-card p-2.5">
+      <View className="gap-3 rounded-2-5xl border border-separator-border bg-background-primary-default p-2.5 shadow-card">
         <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
         {skills}
         <View className="px-1.5 pt-1.5">
@@ -115,11 +115,11 @@ export function Composer({
           </View>
           <View className="shrink-0 flex-row items-center gap-2">
             {running ? (
-              <Button size="icon" variant="outline" className="rounded-full" accessibilityLabel={t('chat.stop')} onPress={onStop}>
-                <Icon name="stop" size={16} className="text-foreground" />
+              <Button size="icon" variant="secondary" className="rounded-full" accessibilityLabel={t('chat.stop')} onPress={onStop}>
+                <Icon name="stop" size={16} className="text-text-primary" />
               </Button>
             ) : null}
-            <Button size="icon" className="rounded-full" accessibilityLabel={t('chat.send')} isDisabled={running || disabled || sending || !canSend} onPress={onSend}>
+            <Button size="icon" variant="primary" className="rounded-full" accessibilityLabel={t('chat.send')} isDisabled={running || disabled || sending || !canSend} onPress={onSend}>
               <Icon name="arrow-up" size={20} className="text-primary-foreground" />
             </Button>
           </View>

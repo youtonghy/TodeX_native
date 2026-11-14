@@ -16,7 +16,7 @@ export function ChoiceChips<T extends string>({ value, options, onChange, label 
         <Button
           key={option.id}
           size="sm"
-          variant={option.id === value ? 'default' : 'outline'}
+          variant={option.id === value ? 'primary' : 'secondary'}
           accessibilityRole="radio"
           accessibilityState={{ checked: option.id === value }}
           onPress={() => onChange(option.id)}

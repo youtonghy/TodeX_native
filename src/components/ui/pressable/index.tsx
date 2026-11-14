@@ -1,38 +1,32 @@
-'use client';
 import React from 'react';
-import { createPressable } from '@gluestack-ui/core/pressable/creator';
 import { Pressable as RNPressable } from 'react-native';
+import { cx } from '../../../utils/cx';
 
-import { tva , withStyleContext } from '@gluestack-ui/utils/nativewind-utils';
-import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
+type IPressableProps = React.ComponentPropsWithoutRef<typeof RNPressable> & {
+  className?: string;
+  isDisabled?: boolean;
+};
 
-const UIPressable = createPressable({
-  Root: withStyleContext(RNPressable),
-});
-
-const pressableStyle = tva({
-  base: 'data-[focus-visible=true]:outline-none data-[focus-visible=true]:ring-ring data-[focus-visible=true]:ring-2 data-[disabled=true]:opacity-40',
-});
-
-type IPressableProps = Omit<
-  React.ComponentProps<typeof UIPressable>,
-  'context'
-> &
-  VariantProps<typeof pressableStyle>;
-const Pressable = React.forwardRef<
-  React.ComponentRef<typeof UIPressable>,
-  IPressableProps
->(function Pressable({ className, ...props }, ref) {
-  return (
-    <UIPressable
-      {...props}
-      ref={ref}
-      className={pressableStyle({
-        class: className,
-      })}
-    />
-  );
-});
+const Pressable = React.forwardRef<React.ComponentRef<typeof RNPressable>, IPressableProps>(
+  function Pressable({ className, isDisabled, disabled, ...props }, ref) {
+    const off = Boolean(disabled ?? isDisabled);
+    return (
+      <RNPressable
+        ref={ref}
+        disabled={off}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: off }}
+        className={cx(
+          'web:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          off && 'opacity-40',
+          className
+        )}
+        {...props}
+      />
+    );
+  }
+);
 
 Pressable.displayName = 'Pressable';
+
 export { Pressable };
