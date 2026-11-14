@@ -98,6 +98,9 @@ export type DeviceNotification = {
 
 export type NotificationPermission = 'granted' | 'denied' | 'unsupported';
 
+/** What turning alerts on came to: a permission, or `failed` when the system call itself threw. */
+export type NotificationToggleResult = NotificationPermission | 'failed';
+
 /** The system's notifications (`platform/notifications.ts`; a fake in tests). */
 export type NotificationPresenter = {
   supported: () => boolean;
@@ -196,16 +199,24 @@ export class NotificationService {
 
   /**
    * Turns alerts on (asking the system first, like the desktop's
-   * `setCompletionNotifications`) or off. Returns why they stayed off.
+   * `setCompletionNotifications`) or off. Returns why they stayed off; a
+   * system call that throws (Android's channel setup can) is reported and
+   * comes back as `failed` instead of rejecting.
    */
-  async setEnabled(enabled: boolean): Promise<NotificationPermission> {
+  async setEnabled(enabled: boolean): Promise<NotificationToggleResult> {
     if (!enabled) {
       this.deps.preferences.setNotifications(false);
       await this.syncPush(false);
       return 'granted';
     }
     if (!this.deps.presenter.supported()) return 'unsupported';
-    const permission = await this.deps.presenter.requestPermission();
+    let permission: NotificationPermission;
+    try {
+      permission = await this.deps.presenter.requestPermission();
+    } catch (error) {
+      this.deps.report?.(error);
+      return 'failed';
+    }
     if (permission !== 'granted') return permission;
     this.deps.preferences.setNotifications(true);
     await this.syncPush(true);

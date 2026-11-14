@@ -1694,6 +1694,7 @@ export const en = {
   'notify.backgroundBody': 'Keeps your backends connected so conversation alerts arrive in the background.',
   'notify.backgroundStop': 'Stop',
   'settingsPage.notifyUnsupported': 'This device cannot show system notifications here.',
+  'settingsPage.notifyFailed': 'Notifications could not be turned on. Try again.',
   'settingsPage.notifyForegroundOnly': 'Alerts arrive while TodeX is open or was just left: the backend cannot push them yet.',
   'settingsPage.notifyBackground': 'Deliver in the background',
   'settingsPage.notifyBackgroundHint': 'Keeps the backend connections open after you leave TodeX, with an ongoing notification you can stop. Uses more battery.',

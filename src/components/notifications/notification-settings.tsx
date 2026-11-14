@@ -1,12 +1,18 @@
 import { useState } from 'react';
 import { useT } from '../../i18n';
 import { backgroundLink, notifications } from '../../session';
-import type { NotificationPermission } from '../../session/notifications';
+import type { NotificationToggleResult } from '../../session/notifications';
 import { preferences, useNotificationPreferences } from '../../session/preferences';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { SettingsSection } from '../settings/section';
 import { Switch } from '../ui/switch';
+
+const REFUSED_TEXT = {
+  denied: 'settings.notifyDenied',
+  unsupported: 'settingsPage.notifyUnsupported',
+  failed: 'settingsPage.notifyFailed',
+} as const;
 
 /**
  * Settings' Notifications section (the desktop's task and request alerts):
@@ -18,7 +24,7 @@ export function NotificationSettings() {
   const t = useT();
   const { notifications: enabled, backgroundDelivery } = useNotificationPreferences();
   const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<Exclude<NotificationPermission, 'granted'> | null>(null);
+  const [refused, setRefused] = useState<Exclude<NotificationToggleResult, 'granted'> | null>(null);
   const background = backgroundLink.supported();
 
   const toggle = () => {
@@ -52,7 +58,7 @@ export function NotificationSettings() {
           />
         ) : null}
       </ListGroup>
-      {refused ? <Notice status="danger" description={t(refused === 'denied' ? 'settings.notifyDenied' : 'settingsPage.notifyUnsupported')} /> : null}
+      {refused ? <Notice status="danger" description={t(REFUSED_TEXT[refused])} /> : null}
     </SettingsSection>
   );
 }

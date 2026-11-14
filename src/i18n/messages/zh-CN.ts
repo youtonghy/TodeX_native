@@ -1691,6 +1691,7 @@ export const zhCN: Messages = {
   'notify.backgroundBody': '保持与后端的连接，以便在后台收到对话提醒。',
   'notify.backgroundStop': '停止',
   'settingsPage.notifyUnsupported': '此设备无法在这里显示系统通知。',
+  'settingsPage.notifyFailed': '无法开启通知，请重试。',
   'settingsPage.notifyForegroundOnly': '提醒只在 TodeX 打开或刚切到后台时送达：后端暂不支持推送。',
   'settingsPage.notifyBackground': '后台送达',
   'settingsPage.notifyBackgroundHint': '离开 TodeX 后仍保持与后端的连接，并显示一条可停止的常驻通知。耗电会增加。',

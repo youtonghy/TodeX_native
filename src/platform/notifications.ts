@@ -11,13 +11,28 @@ const supported = () => Platform.OS === 'ios' || Platform.OS === 'android';
 
 let channelReady: Promise<void> | null = null;
 
+/**
+ * Creates the channel. Some Android builds reject the call with a
+ * NullPointerException (`getClass()` on null) while describing the channel
+ * they return, after the channel itself was made; a channel that exists
+ * afterwards counts as created, anything else keeps the original error.
+ */
+async function createChannel(): Promise<void> {
+  try {
+    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+      name: t('settings.notifications'),
+      importance: AndroidImportance.HIGH,
+    });
+  } catch (error) {
+    const created = await Notifications.getNotificationChannelAsync(CHANNEL_ID).catch(() => null);
+    if (!created) throw error;
+  }
+}
+
 /** Creates the Android channel once; its name follows the language at creation. */
 function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android') return Promise.resolve();
-  channelReady ??= Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-    name: t('settings.notifications'),
-    importance: AndroidImportance.HIGH,
-  }).then(() => undefined, (error: unknown) => {
+  channelReady ??= createChannel().catch((error: unknown) => {
     channelReady = null;
     throw error;
   });
