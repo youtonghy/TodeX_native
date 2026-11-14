@@ -14,7 +14,7 @@ export default function SharedCapabilitiesScreen() {
     <CliSectionScreen title={t('cliPage.shared')}>
       {(backend) => (
         <>
-          <Text variant="body-2" className="text-text-secondary">{t('cliPage.sharedHint')}</Text>
+          <Text size="sm" className="text-muted-foreground">{t('cliPage.sharedHint')}</Text>
           <CapabilitiesPanel key={backend.profile?.id} backend={backend} page="common" choice="common" />
         </>
       )}

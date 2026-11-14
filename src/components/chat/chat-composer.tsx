@@ -56,7 +56,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
 }) {
   const t = useT();
   const notify = useNotify();
-  const [mutedColor] = useThemeColors(['text-secondary']);
+  const [mutedColor] = useThemeColors(['muted-foreground']);
   const state = useStore(session.state);
   const link = useLinkStatus(backendId);
   // Text another screen left for this conversation or draft (a plan task's prompt), taken once.
@@ -230,11 +230,11 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 accessibilityRole="button"
                 accessibilityLabel={t('chat.removeAttachment', { name: skill.name })}
                 onPress={() => setSkills((current) => current.filter((item) => item !== skill))}
-                className="flex-row items-center gap-1 rounded-md bg-background-secondary-default px-2 py-1 active:opacity-70"
+                className="flex-row items-center gap-1 rounded-md bg-secondary px-2 py-1 active:opacity-70"
               >
-                <Icon name="sparkles-outline" size={12} className="text-foreground-icon-secondary" />
-                <Text variant="caption-1" weight="medium">{skill.name}</Text>
-                <Icon name="close" size={12} className="text-foreground-icon-secondary" />
+                <Icon name="sparkles-outline" size={12} className="text-muted-foreground" />
+                <Text size="xs" className="font-medium text-secondary-foreground">{skill.name}</Text>
+                <Icon name="close" size={12} className="text-muted-foreground" />
               </Pressable>
             ))}
           </View>
@@ -242,7 +242,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         controls={(
           <>
             <OptionMenu
-              icon={<ProviderIcon provider={provider} color={mutedColor} size={15} />}
+              icon={<ProviderIcon provider={provider} color={mutedColor} size={18} />}
               title={t('chat.selectAgent')}
               label={agentName}
               options={agents.map((item) => ({ id: item.id, label: item.displayName || item.id }))}
@@ -256,14 +256,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 onPress={() => setPickingModel(true)}
               >
                 {/* The desktop's CPU mark takes the effort's colour. */}
-                <Icon name="hardware-chip-outline" size={15} className={effort ? effortColors(effort).text : 'text-foreground-icon-secondary'} />
-                <Text variant="caption-1" weight="medium" tone="secondary" numberOfLines={1} className="max-w-28">{modelLabel}</Text>
-                <Icon name="chevron-down" size={12} className="text-foreground-icon-tertiary" />
+                <Icon name="hardware-chip-outline" size={18} className={effort ? effortColors(effort).text : 'text-muted-foreground'} />
               </ComposerControl>
             ) : null}
             {modes.length ? (
               <OptionMenu
-                icon={<Icon name="shield-outline" size={15} className="text-foreground-icon-secondary" />}
+                icon={<Icon name="shield-outline" size={18} className="text-muted-foreground" />}
                 title={t('chat.selectPermission')}
                 label={runModes.permissionMode ? t(PERMISSION_LABELS[runModes.permissionMode]) : t('chat.permissionUnavailable')}
                 options={modes.map((mode) => ({ id: mode, label: t(PERMISSION_LABELS[mode]) }))}
@@ -274,7 +272,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
             ) : null}
             {config?.supportsPlan ? (
               <OptionMenu
-                icon={<Icon name="list-outline" size={15} className="text-foreground-icon-secondary" />}
+                icon={<Icon name="list-outline" size={18} className="text-muted-foreground" />}
                 title={t('chat.selectWorkMode')}
                 label={t(WORK_MODE_LABELS[runModes.workMode])}
                 options={(['implement', 'plan'] as const).map((mode) => ({ id: mode, label: t(WORK_MODE_LABELS[mode]) }))}

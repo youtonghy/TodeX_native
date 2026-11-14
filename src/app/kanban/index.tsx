@@ -23,12 +23,6 @@ const COLUMNS_MIN_WIDTH = 600;
 const ALL = 'all';
 const NO_SUBTASKS: KanbanTask[] = [];
 
-const STATUS_DOT: Record<KanbanTaskStatus, string> = {
-  planned: 'bg-text-tertiary',
-  'in-progress': 'bg-accent-500',
-  done: 'bg-success',
-};
-
 /** One status column: its cards in board order, or a hint when it is empty. */
 function Column({ column, backendId, subtasks, workspaceNames, canShift, onOpen, onDelete }: {
   column: BoardColumn;
@@ -41,7 +35,7 @@ function Column({ column, backendId, subtasks, workspaceNames, canShift, onOpen,
 }) {
   const t = useT();
   if (!column.tasks.length) {
-    return <Text variant="body-2" tone="secondary" className="px-1 py-6 text-center">{t('kanban.noTasksYet')}</Text>;
+    return <Text size="sm" className="px-1 py-6 text-center text-muted-foreground">{t('kanban.noTasksYet')}</Text>;
   }
   return (
     <View className="gap-2">
@@ -121,14 +115,14 @@ export default function KanbanScreen() {
           title: t('sidebar.kanban'),
           headerRight: workspaces.length ? () => (
             <Button size="icon" variant="ghost" accessibilityLabel={t('kanban.newTask')} onPress={() => create(side ? undefined : current?.id)}>
-              <Icon name="add" size={20} className="text-foreground-icon-primary" />
+              <Icon name="add" size={22} className="text-foreground" />
             </Button>
           ) : undefined,
         }}
       />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        className="flex-1 bg-background-full"
+        className="flex-1 bg-background"
         contentContainerClassName="gap-3 p-4 pb-10"
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       >
@@ -158,60 +152,53 @@ export default function KanbanScreen() {
             onChange={setSort}
             active={sort !== 'manual'}
           />
-            <Button
-              size="sm"
-              variant={showDone ? 'secondary' : 'outline'}
-              accessibilityState={{ selected: showDone }}
-              onPress={() => setShowDone((value) => !value)}
-            >
-              <Icon name={showDone ? 'checkbox-outline' : 'square-outline'} size={14} className="text-foreground-icon-primary" />
-              <ButtonText>{t('kanban.showDone')}</ButtonText>
-            </Button>
-            <Text variant="caption-1" tone="tertiary" className="ml-auto">{t('kanban.taskCount', { count: total })}</Text>
+          <Button
+            size="sm"
+            variant={showDone ? 'secondary' : 'outline'}
+            accessibilityState={{ selected: showDone }}
+            onPress={() => setShowDone((value) => !value)}
+          >
+            <Icon name={showDone ? 'checkbox-outline' : 'square-outline'} size={14} className="text-foreground" />
+            <ButtonText>{t('kanban.showDone')}</ButtonText>
+          </Button>
+          <Text size="xs" className="ml-auto text-muted-foreground">{t('kanban.taskCount', { count: total })}</Text>
+        </View>
+
+        {!sync.supported ? <Notice description={t('kanban.localOnly')} /> : null}
+        {sync.error ? <Notice status="danger" description={sync.error} /> : null}
+
+        {!workspaces.length ? (
+          <View className="items-center gap-3 py-16">
+            <Icon name="folder-open-outline" size={40} className="text-muted-foreground" />
+            <Heading size="sm">{t('kanban.noWorkspaces')}</Heading>
+            <Text size="sm" className="text-center text-muted-foreground">{t('kanban.noWorkspacesHint')}</Text>
           </View>
-
-          {!sync.supported ? <Notice description={t('kanban.localOnly')} /> : null}
-          {sync.error ? <Notice status="danger" description={sync.error} /> : null}
-
-          {!workspaces.length ? (
-            <View className="items-center gap-3 py-16">
-              <Icon name="folder-open-outline" size={40} className="text-foreground-icon-tertiary" />
-              <Heading size="sm">{t('kanban.noWorkspaces')}</Heading>
-              <Text variant="body-2" tone="secondary" className="text-center">{t('kanban.noWorkspacesHint')}</Text>
-            </View>
-          ) : side ? (
-            <View className="flex-row items-start gap-3">
-              {columns.map((column) => (
-                <View key={column.id} className="flex-1 gap-2.5 rounded-2-5xl bg-background-secondary-default p-3" accessibilityLabel={t('kanban.columnRegion', { status: t(STATUS_LABEL[column.id]) })}>
-                  <View className="flex-row items-center gap-2 px-1">
-                    <View className={`size-2 rounded-full ${STATUS_DOT[column.id]}`} />
-                    <Text variant="body" weight="medium" className="text-text-primary">{t(STATUS_LABEL[column.id])}</Text>
-                    <View className="rounded-md bg-background-tertiary-default px-1.5 py-0.5">
-                      <Text variant="caption-1" weight="medium" tone="secondary" className="tabular-nums">{column.tasks.length}</Text>
-                    </View>
-                    <View className="flex-1" />
-                    <Button size="icon" variant="ghost" className="size-7 min-h-7 min-w-7 rounded-lg" accessibilityLabel={t('kanban.newTask')} onPress={() => create(column.id)}>
-                      <Icon name="add" size={17} className="text-foreground-icon-secondary" />
-                    </Button>
-                  </View>
-                  <Column column={column} {...columnProps} />
+        ) : side ? (
+          <View className="flex-row items-start gap-3">
+            {columns.map((column) => (
+              <View key={column.id} className="flex-1 gap-2 rounded-xl bg-muted/40 p-2" accessibilityLabel={t('kanban.columnRegion', { status: t(STATUS_LABEL[column.id]) })}>
+                <View className="flex-row items-center gap-2 px-1">
+                  <Text size="sm" className="font-semibold text-foreground">{t(STATUS_LABEL[column.id])}</Text>
+                  <Text size="xs" className="flex-1 tabular-nums text-muted-foreground">{column.tasks.length}</Text>
+                  <Button size="icon" variant="ghost" className="-my-1" accessibilityLabel={t('kanban.newTask')} onPress={() => create(column.id)}>
+                    <Icon name="add" size={18} className="text-muted-foreground" />
+                  </Button>
                 </View>
-              ))}
-            </View>
+                <Column column={column} {...columnProps} />
+              </View>
+            ))}
+          </View>
         ) : current ? (
           <>
-            <Tabs variant="pill" value={current.id} onValueChange={(value) => setPage(columns.find((column) => column.id === value)?.id ?? 'planned')}>
+            <Tabs value={current.id} onValueChange={(value) => setPage(columns.find((column) => column.id === value)?.id ?? 'planned')}>
               {columns.map((column) => (
                 <TabsTrigger key={column.id} value={column.id} className="flex-1">
-                  <View className={`size-1.5 rounded-full ${STATUS_DOT[column.id]}`} />
                   <TabsTriggerText numberOfLines={1}>{t(STATUS_LABEL[column.id])}</TabsTriggerText>
-                  <TabsTriggerText className="text-text-tertiary tabular-nums">{column.tasks.length}</TabsTriggerText>
+                  <TabsTriggerText className="tabular-nums text-muted-foreground">{column.tasks.length}</TabsTriggerText>
                 </TabsTrigger>
               ))}
             </Tabs>
-            <View className="rounded-2-5xl bg-background-secondary-default p-2.5">
-              <Column column={current} {...columnProps} />
-            </View>
+            <Column column={current} {...columnProps} />
           </>
         ) : null}
       </ScrollView>

@@ -82,17 +82,7 @@ function Screens() {
 export default function RootLayout() {
   const { hydrated } = useBackends();
   useEffect(() => {
-    const boot = async () => {
-      let seedDemo: (() => void) | undefined;
-      if (__DEV__ && typeof window !== 'undefined') {
-        const mod = await import('../dev/demoSeed');
-        seedDemo = mod.maybeSeedDemo;
-      }
-      await backends.hydrate();
-      seedDemo?.();
-      startSession();
-    };
-    void boot();
+    void backends.hydrate().then(startSession);
     void sidebar.hydrate();
     void sidebarTree.hydrate();
     void workbenchLayout.hydrate();

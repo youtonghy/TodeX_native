@@ -34,50 +34,44 @@ export const TaskCard = memo(function TaskCard({ backendId, task, subtasks, work
       onPress={() => onOpen(task)}
       accessibilityRole="button"
       accessibilityLabel={t('kanban.openTask', { title: task.title })}
-      className="gap-2 rounded-xl border border-border-button-default/60 bg-background-primary-default p-3 shadow-card active:bg-background-primary-hover web:hover:bg-background-primary-hover"
+      className="gap-2 rounded-xl border border-border bg-card p-3 active:bg-accent web:hover:bg-accent/60"
     >
       <View className="min-h-6 flex-row items-center gap-1.5">
         {task.priority ? <Tag tone={PRIORITY_TONE[task.priority]}>{t(PRIORITY_LABEL[task.priority])}</Tag> : null}
-        {workspaceName ? (
-          <View className="min-w-0 shrink flex-row items-center gap-1 rounded-md border border-border-button-default px-1.5 py-0.5">
-            <Icon name="folder-outline" size={11} className="text-foreground-icon-secondary" />
-            <Text variant="caption-1" weight="medium" tone="secondary" numberOfLines={1} className="shrink">{workspaceName}</Text>
-          </View>
-        ) : null}
-        <View className="flex-1" />
+        <View className="min-w-0 flex-1 flex-row items-center gap-1">
+          <Icon name="folder-outline" size={13} className="text-muted-foreground" />
+          <Text size="xs" numberOfLines={1} className="shrink text-muted-foreground">{workspaceName}</Text>
+        </View>
         <TaskActionsMenu backendId={backendId} task={task} canShift={canShift} onDelete={onDelete} />
       </View>
-      <Text variant="body" weight="medium" className={task.status === 'done' ? 'text-text-secondary line-through' : 'text-text-primary'}>{task.title}</Text>
-      {task.description ? (
-        <Text variant="body-2" tone="secondary" numberOfLines={2}>{task.description}</Text>
-      ) : null}
+      <Text size="sm" className={`font-medium ${task.status === 'done' ? 'text-muted-foreground' : 'text-foreground'}`}>{task.title}</Text>
       <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-        <Text variant="caption-1" weight="medium" tone="secondary" className="mr-auto">
+        <Text size="xs" className="mr-auto text-muted-foreground">
           {task.status === 'done' ? t('kanban.completedOn', { date: localDate(task.updatedAt) }) : t('kanban.since', { date: localDate(task.createdAt) })}
         </Text>
         {subtasks.length ? (
           <View className="flex-row items-center gap-1" accessibilityLabel={t('kanban.subtaskProgress', { done: doneSubtasks, total: subtasks.length })}>
             <ProgressRing value={doneSubtasks / subtasks.length} size={14} strokeWidth={2.5} />
-            <Text variant="caption-1" weight="medium" tone="secondary" className="tabular-nums">{doneSubtasks}/{subtasks.length}</Text>
+            <Text size="xs" className="tabular-nums text-muted-foreground">{doneSubtasks}/{subtasks.length}</Text>
           </View>
         ) : null}
         {task.dueDate ? (
           <View className="flex-row items-center gap-1">
-            <Icon name="calendar-outline" size={13} className={overdue ? 'text-text-error-primary' : 'text-foreground-icon-tertiary'} />
-            <Text variant="caption-1" weight="medium" className={overdue ? 'text-text-error-primary' : 'text-text-secondary'}>{task.dueDate}{overdue ? t('kanban.overdue') : ''}</Text>
+            <Icon name="calendar-outline" size={13} className={overdue ? 'text-destructive' : 'text-muted-foreground'} />
+            <Text size="xs" className={overdue ? 'text-destructive' : 'text-muted-foreground'}>{task.dueDate}{overdue ? t('kanban.overdue') : ''}</Text>
           </View>
         ) : null}
         {conversations ? (
           <View className="flex-row items-center gap-1" accessibilityLabel={t('kanban.conversationCount', { count: conversations })}>
-            <Icon name="chatbubble-outline" size={13} className="text-foreground-icon-tertiary" />
-            <Text variant="caption-1" weight="medium" tone="secondary" className="tabular-nums">{conversations}</Text>
+            <Icon name="chatbubble-outline" size={13} className="text-muted-foreground" />
+            <Text size="xs" className="tabular-nums text-muted-foreground">{conversations}</Text>
           </View>
         ) : null}
       </View>
       {task.schedule && schedule ? (
         <View className="flex-row items-center gap-1">
           <Icon name="timer-outline" size={14} className={scheduleTone(task.schedule)} />
-          <Text variant="caption-1" numberOfLines={1} className={`shrink ${scheduleTone(task.schedule)}`}>{schedule}</Text>
+          <Text size="xs" numberOfLines={1} className={`shrink ${scheduleTone(task.schedule)}`}>{schedule}</Text>
         </View>
       ) : null}
     </Pressable>

@@ -1,267 +1,246 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
-import { cx } from '../../../utils/cx';
+'use client';
+import { H3 } from '@expo/html-elements';
+import {
+  AccordionItemContext,
+  createAccordion,
+} from '@gluestack-ui/core/accordion/creator';
+import { UIIcon } from '@gluestack-ui/core/icon/creator';
+import { tva } from '@gluestack-ui/utils/nativewind-utils';
+import { withUniwind } from 'uniwind';
+import React from 'react';
+import { Platform, Pressable, Text, TextProps, View } from 'react-native';
 import { Icon } from '../../icon';
 import { AnimatedHeight } from './AccordionAnimatedHeight';
 import { AnimatedIcon } from './AccordionAnimatedIcon';
 import { accordionAnimationConfig } from './animation-config';
 
-type AccordionType = 'single' | 'multiple';
+/** Styles */
 
-type AccordionContextValue = {
-  type: AccordionType;
-  expandedValues: string[];
-  toggleValue: (itemValue: string) => void;
-  isDisabled: boolean;
-  variant: 'filled' | 'unfilled';
-  size: 'sm' | 'md' | 'lg';
-};
-
-const AccordionContext = createContext<AccordionContextValue>({
-  type: 'single',
-  expandedValues: [],
-  toggleValue: () => undefined,
-  isDisabled: false,
-  variant: 'filled',
-  size: 'md',
+const accordionStyle = tva({
+  base: 'w-full',
 });
 
-type AccordionItemContextValue = {
-  value: string;
-  isExpanded: boolean;
-  isDisabled: boolean;
-};
-
-const AccordionItemContext = createContext<AccordionItemContextValue>({
-  value: '',
-  isExpanded: false,
-  isDisabled: false,
+const accordionItemStyle = tva({
+  base: '',
 });
 
-function toArray(val: string | string[] | undefined): string[] {
-  if (val === undefined) return [];
-  return Array.isArray(val) ? val : [val];
-}
+const accordionTitleTextStyle = tva({
+  base: 'text-foreground font-medium flex-1 text-left text-sm',
+});
 
-export type AccordionProps = React.ComponentPropsWithoutRef<typeof View> & {
-  className?: string;
-  type?: AccordionType;
-  value?: string[];
-  defaultValue?: string[];
-  onValueChange?: (values: string[]) => void;
-  isCollapsible?: boolean;
-  isDisabled?: boolean;
-  variant?: 'filled' | 'unfilled';
-  size?: 'sm' | 'md' | 'lg';
+const accordionIconStyle = tva({
+  base: 'text-muted-foreground fill-none h-4 w-4',
+});
+
+const accordionContentTextStyle = tva({
+  base: 'text-foreground text-sm font-normal',
+});
+
+const accordionHeaderStyle = tva({
+  base: 'py-2.5 m-0',
+});
+
+const accordionContentStyle = tva({
+  base: 'pb-4',
+});
+
+const accordionTriggerStyle = tva({
+
+  base: 'w-full flex-row justify-between items-center web:outline-none focus:outline-none data-[disabled=true]:opacity-40 data-[disabled=true]:cursor-not-allowed data-[focus-visible=true]:bg-background/10 gap-3',
+});
+
+const Header = (
+  Platform.OS === 'web' ? H3 : View
+) as React.ComponentType<TextProps>;
+
+const StyledUIIcon = withUniwind(UIIcon);
+/** Creator */
+const UIAccordion = createAccordion({
+  Root: View,
+  Item: View,
+  Header: Header,
+  Trigger: Pressable,
+  Icon: StyledUIIcon,
+  TitleText: Text,
+  ContentText: Text,
+  Content: View,
+});
+
+
+type IAccordionProps = React.ComponentPropsWithoutRef<typeof UIAccordion>;
+
+type IAccordionItemProps = React.ComponentPropsWithoutRef<
+  typeof UIAccordion.Item
+>;
+
+type IAccordionContentProps = React.ComponentPropsWithoutRef<
+  typeof UIAccordion.Content
+>;
+
+type IAccordionContentTextProps = React.ComponentPropsWithoutRef<
+  typeof UIAccordion.ContentText
+>;
+
+type IAccordionIconProps = React.ComponentPropsWithoutRef<
+  typeof UIAccordion.Icon
+> & {
+  as?: React.ElementType;
+  height?: number;
+  width?: number;
 };
 
-const Accordion = React.forwardRef<React.ComponentRef<typeof View>, AccordionProps>(
-  function Accordion(
-    {
-      className,
-      type = 'single',
-      value,
-      defaultValue,
-      onValueChange,
-      isCollapsible = true,
-      isDisabled = false,
-      variant = 'filled',
-      size = 'md',
-      ...props
-    },
-    ref
-  ) {
-    const [internalValues, setInternalValues] = useState<string[]>(() => toArray(defaultValue));
-    const expandedValues = value ?? internalValues;
+type IAccordionHeaderProps = React.ComponentPropsWithoutRef<
+  typeof UIAccordion.Header
+>;
 
-    const toggleValue = useCallback(
-      (itemValue: string) => {
-        if (isDisabled) return;
-        const currentlyExpanded = expandedValues.includes(itemValue);
-        let next: string[];
-        if (type === 'multiple') {
-          next = currentlyExpanded
-            ? expandedValues.filter((entry) => entry !== itemValue)
-            : [...expandedValues, itemValue];
-        } else if (currentlyExpanded) {
-          next = isCollapsible ? [] : expandedValues;
-        } else {
-          next = [itemValue];
-        }
-        if (value === undefined) setInternalValues(next);
-        onValueChange?.(next);
-      },
-      [expandedValues, isCollapsible, isDisabled, onValueChange, type, value]
-    );
+type IAccordionTriggerProps = React.ComponentPropsWithoutRef<
+  typeof UIAccordion.Trigger
+>;
 
-    const ctxValue = useMemo<AccordionContextValue>(
-      () => ({ type, expandedValues, toggleValue, isDisabled, variant, size }),
-      [type, expandedValues, toggleValue, isDisabled, variant, size]
-    );
+type IAccordionTitleTextProps = React.ComponentPropsWithoutRef<
+  typeof UIAccordion.TitleText
+>;
 
-    return (
-      <AccordionContext.Provider value={ctxValue}>
-        <View ref={ref} className={cx('w-full', className)} {...props} />
-      </AccordionContext.Provider>
-    );
-  }
-);
+/** Components */
 
-export type AccordionItemProps = React.ComponentPropsWithoutRef<typeof View> & {
-  className?: string;
-  value: string;
-  isDisabled?: boolean;
-};
-
-const AccordionItem = React.forwardRef<React.ComponentRef<typeof View>, AccordionItemProps>(
-  function AccordionItem({ className, value, isDisabled, ...props }, ref) {
-    const parent = useContext(AccordionContext);
-    const isExpanded = parent.expandedValues.includes(value);
-    const off = Boolean(isDisabled ?? parent.isDisabled);
-    const ctxValue = useMemo<AccordionItemContextValue>(
-      () => ({ value, isExpanded, isDisabled: off }),
-      [value, isExpanded, off]
-    );
-
-    return (
-      <AccordionItemContext.Provider value={ctxValue}>
-        <View ref={ref} className={cx(className)} {...props} />
-      </AccordionItemContext.Provider>
-    );
-  }
-);
-
-const AccordionHeader = React.forwardRef<
-  React.ComponentRef<typeof View>,
-  React.ComponentPropsWithoutRef<typeof View> & { className?: string }
->(function AccordionHeader({ className, ...props }, ref) {
+const Accordion = React.forwardRef<
+  React.ComponentRef<typeof UIAccordion>,
+  IAccordionProps
+>(({ className, ...props }, ref) => {
   return (
-    <View
+    <UIAccordion
       ref={ref}
-      role={Platform.OS === 'web' ? 'heading' : undefined}
-      accessibilityRole={Platform.OS === 'web' ? 'header' : undefined}
-      className={cx('m-0 py-2.5', className)}
       {...props}
+      className={accordionStyle({ class: className })}
     />
   );
 });
 
-const AccordionTrigger = React.forwardRef<
-  React.ComponentRef<typeof Pressable>,
-  React.ComponentPropsWithoutRef<typeof Pressable> & { className?: string }
->(function AccordionTrigger({ className, disabled, onPress, ...props }, ref) {
-  const accordion = useContext(AccordionContext);
-  const item = useContext(AccordionItemContext);
-  const off = Boolean(disabled ?? item.isDisabled);
-
+const AccordionItem = React.forwardRef<
+  React.ComponentRef<typeof UIAccordion.Item>,
+  IAccordionItemProps
+>(({ className, ...props }, ref) => {
   return (
-    <Pressable
+    <UIAccordion.Item
       ref={ref}
-      disabled={off}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: item.isExpanded, disabled: off }}
-      onPress={(event) => {
-        accordion.toggleValue(item.value);
-        onPress?.(event);
-      }}
-      className={cx(
-        'w-full flex-row items-center justify-between gap-3 web:outline-none',
-        off && 'opacity-40',
-        className
-      )}
       {...props}
-    />
-  );
-});
-
-const AccordionTitleText = React.forwardRef<
-  React.ComponentRef<typeof Text>,
-  React.ComponentPropsWithoutRef<typeof Text> & { className?: string }
->(function AccordionTitleText({ className, ...props }, ref) {
-  return (
-    <Text
-      ref={ref}
-      maxFontSizeMultiplier={2}
-      className={cx('flex-1 text-left text-body-medium text-text-primary', className)}
-      {...props}
+      className={accordionItemStyle({ class: className })}
     />
   );
 });
 
 const AccordionContent = React.forwardRef<
-  React.ComponentRef<typeof View>,
-  React.ComponentPropsWithoutRef<typeof View> & { className?: string }
+  React.ComponentRef<typeof UIAccordion.Content>,
+  IAccordionContentProps
 >(function AccordionContent({ className, children, ...props }, ref) {
-  const { isExpanded } = useContext(AccordionItemContext);
+  const { isExpanded } = React.useContext(AccordionItemContext);
+
+  // TodeX: a collapsed item's content is not mounted (the generated version
+  // kept it mounted at zero height), so long lists of items stay cheap and
+  // screen readers skip what is folded away.
   return (
     <AnimatedHeight
       isExpanded={isExpanded}
       duration={accordionAnimationConfig.contentDuration}
     >
-      <View ref={ref} className={cx('pb-4', className)} {...props}>
+      <UIAccordion.Content
+        ref={ref}
+        {...props}
+        className={accordionContentStyle({ class: className })}
+      >
         {isExpanded ? children : null}
-      </View>
+      </UIAccordion.Content>
     </AnimatedHeight>
   );
 });
 
 const AccordionContentText = React.forwardRef<
-  React.ComponentRef<typeof Text>,
-  React.ComponentPropsWithoutRef<typeof Text> & { className?: string }
+  React.ComponentRef<typeof UIAccordion.ContentText>,
+  IAccordionContentTextProps
 >(function AccordionContentText({ className, ...props }, ref) {
   return (
-    <Text
+    <UIAccordion.ContentText
       ref={ref}
-      maxFontSizeMultiplier={2}
-      className={cx('text-body-regular text-text-primary', className)}
       {...props}
+      className={accordionContentTextStyle({ class: className })}
     />
   );
 });
 
 const AccordionIcon = React.forwardRef<
-  React.ComponentRef<typeof View>,
-  {
-    as?: React.ComponentType<{ size?: number; className?: string }>;
-    className?: string;
-    size?: number;
-    children?: React.ReactNode;
-  }
->(function AccordionIcon({ as: IconComponent, className, size = 16, children }, ref) {
-  const { isExpanded } = useContext(AccordionItemContext);
+  React.ComponentRef<typeof UIAccordion.Icon>,
+  IAccordionIconProps
+>(function AccordionIcon({ className, ...props }, ref) {
+  const { isExpanded } = React.useContext(AccordionItemContext);
+
   return (
     <AnimatedIcon
       isExpanded={isExpanded}
       duration={accordionAnimationConfig.iconDuration}
       rotation={accordionAnimationConfig.iconRotation}
     >
-      <View ref={ref} className="items-center justify-center">
-        {IconComponent ? (
-          <IconComponent size={size} className={cx('text-foreground-icon-secondary', className)} />
-        ) : (
-          children
-        )}
-      </View>
+      <UIAccordion.Icon
+        ref={ref}
+        {...props}
+        className={accordionIconStyle({ class: className })}
+      />
     </AnimatedIcon>
   );
 });
 
+// TodeX: the app's Ionicons chevron (AccordionIcon expects a gluestack SVG
+// icon), turned by the same animation.
 function AccordionChevron({ className }: { className?: string }) {
-  const { isExpanded } = useContext(AccordionItemContext);
+  const { isExpanded } = React.useContext(AccordionItemContext);
   return (
     <AnimatedIcon
       isExpanded={isExpanded}
       duration={accordionAnimationConfig.iconDuration}
       rotation={accordionAnimationConfig.iconRotation}
     >
-      <Icon
-        name="chevron-down"
-        size={16}
-        className={cx('text-foreground-icon-secondary', className)}
-      />
+      <Icon name="chevron-down" size={16} className={accordionIconStyle({ class: className })} />
     </AnimatedIcon>
   );
 }
+
+const AccordionHeader = React.forwardRef<
+  React.ComponentRef<typeof UIAccordion.Header>,
+  IAccordionHeaderProps
+>(function AccordionHeader({ className, ...props }, ref) {
+  return (
+    <UIAccordion.Header
+      ref={ref}
+      {...props}
+      className={accordionHeaderStyle({ class: className })}
+    />
+  );
+});
+
+const AccordionTrigger = React.forwardRef<
+  React.ComponentRef<typeof UIAccordion.Trigger>,
+  IAccordionTriggerProps
+>(function AccordionTrigger({ className, ...props }, ref) {
+  return (
+    <UIAccordion.Trigger
+      ref={ref}
+      {...props}
+      className={accordionTriggerStyle({ class: className })}
+    />
+  );
+});
+
+const AccordionTitleText = React.forwardRef<
+  React.ComponentRef<typeof UIAccordion.TitleText>,
+  IAccordionTitleTextProps
+>(function AccordionTitleText({ className, ...props }, ref) {
+  return (
+    <UIAccordion.TitleText
+      ref={ref}
+      {...props}
+      className={accordionTitleTextStyle({ class: className })}
+    />
+  );
+});
 
 Accordion.displayName = 'Accordion';
 AccordionItem.displayName = 'AccordionItem';
@@ -271,16 +250,7 @@ AccordionTitleText.displayName = 'AccordionTitleText';
 AccordionContentText.displayName = 'AccordionContentText';
 AccordionIcon.displayName = 'AccordionIcon';
 AccordionContent.displayName = 'AccordionContent';
-AccordionChevron.displayName = 'AccordionChevron';
 
 export {
-  Accordion,
-  AccordionChevron,
-  AccordionContent,
-  AccordionContentText,
-  AccordionHeader,
-  AccordionIcon,
-  AccordionItem,
-  AccordionTitleText,
-  AccordionTrigger,
+  Accordion, AccordionChevron, AccordionContent, AccordionContentText, AccordionHeader, AccordionIcon, AccordionItem, AccordionTitleText, AccordionTrigger
 };

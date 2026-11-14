@@ -1,9 +1,12 @@
-import React from 'react';
+'use client';
 import { ActivityIndicator } from 'react-native';
+import React from 'react';
+import { tva } from '@gluestack-ui/utils/nativewind-utils';
 import { withUniwind } from 'uniwind';
-import { cx } from '../../../utils/cx';
+
 
 const StyledActivityIndicator = withUniwind(ActivityIndicator);
+const spinnerStyle = tva({});
 
 const Spinner = React.forwardRef<
   React.ComponentRef<typeof ActivityIndicator>,
@@ -25,8 +28,9 @@ const Spinner = React.forwardRef<
       aria-label={ariaLabel}
       {...props}
       color={color}
-      colorClassName={color ? undefined : 'accent-text-secondary'}
-      className={cx(className)}
+      // TodeX: without a colour the spinner takes the theme's muted foreground.
+      colorClassName={color ? undefined : 'accent-muted-foreground'}
+      className={spinnerStyle({ class: className })}
     />
   );
 });

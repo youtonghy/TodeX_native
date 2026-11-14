@@ -180,32 +180,32 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
   const running = runtime?.subagents.filter((run) => run.status === 'running' || run.status === 'queued').length ?? 0;
 
   return (
-    <View className="flex-1 bg-background-full">
-      <View className="h-12 flex-row items-center gap-1 border-b border-separator-border bg-background-secondary-default pr-1 pl-2">
+    <View className="flex-1 bg-background">
+      <View className="h-12 flex-row items-center gap-1 border-b border-border pl-2 pr-1">
         <View className="flex-1">
           {items.length || system.length ? (
             <Tabs value={active} onValueChange={(value) => workbenchTabs.select(scope, value)} variant="underlined" scrollable className="h-12 border-b-0">
               {items.map((item) => (
                 <TabsTrigger key={item.id} value={item.id} className="h-12">
-                  <Icon name={TAB_META[item.type].icon} size={15} className={item.id === active ? 'text-foreground-icon-primary' : 'text-foreground-icon-secondary'} />
+                  <Icon name={TAB_META[item.type].icon} size={15} className={item.id === active ? 'text-foreground' : 'text-muted-foreground'} />
                   <TabsTriggerText numberOfLines={1}>{titleOf(item)}</TabsTriggerText>
                 </TabsTrigger>
               ))}
               {system.map((type) => (
                 <TabsTrigger key={type} value={type} className="h-12">
-                  <Icon name={TAB_META[type].icon} size={15} className={type === active ? 'text-foreground-icon-primary' : 'text-foreground-icon-secondary'} />
+                  <Icon name={TAB_META[type].icon} size={15} className={type === active ? 'text-foreground' : 'text-muted-foreground'} />
                   <TabsTriggerText numberOfLines={1}>{t(TAB_META[type].title)}</TabsTriggerText>
                   {type === 'subagents' && running ? <Tag tone="accent">{String(running)}</Tag> : null}
                 </TabsTrigger>
               ))}
             </Tabs>
           ) : (
-            <Text variant="body-2" tone="secondary" className="px-2">{t('workbench.noTabs')}</Text>
+            <Text size="sm" className="px-2 text-muted-foreground">{t('workbench.noTabs')}</Text>
           )}
         </View>
         {activeItem ? (
           <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.closeTab', { title: titleOf(activeItem) })} onPress={() => requestClose(activeItem)}>
-            <Icon name="close" size={18} className="text-foreground-icon-secondary" />
+            <Icon name="close" size={18} className="text-foreground" />
           </Button>
         ) : null}
         <Menu
@@ -213,27 +213,27 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
           className="w-52"
           trigger={(triggerProps) => (
             <Button {...triggerProps} size="icon" variant="ghost" accessibilityLabel={t('workbench.newTab')}>
-              <Icon name="add" size={20} className="text-foreground-icon-secondary" />
+              <Icon name="add" size={20} className="text-foreground" />
             </Button>
           )}
         >
           {OFFERED_TAB_TYPES.map((type) => (
-            <MenuItem key={type} textValue={t(TAB_META[type].title)} onPress={() => workbenchTabs.add(scope, type)} className="min-w-0 gap-2.5 px-3 py-2">
-              <Icon name={TAB_META[type].icon} size={17} className="text-foreground-icon-secondary" />
-              <MenuItemLabel className="text-body-2-regular">{t(TAB_META[type].title)}</MenuItemLabel>
+            <MenuItem key={type} textValue={t(TAB_META[type].title)} onPress={() => workbenchTabs.add(scope, type)} className="min-w-0 gap-2.5 px-3 py-2.5">
+              <Icon name={TAB_META[type].icon} size={18} className="text-foreground" />
+              <MenuItemLabel className="text-sm">{t(TAB_META[type].title)}</MenuItemLabel>
             </MenuItem>
           ))}
         </Menu>
         <Button size="icon" variant="ghost" accessibilityLabel={t('app.closeAside')} onPress={onClose}>
-          <Icon name={closeIcon} size={20} className="text-foreground-icon-secondary" />
+          <Icon name={closeIcon} size={20} className="text-foreground" />
         </Button>
       </View>
 
       {!items.length && !system.length ? (
         <View className="flex-1 items-center justify-center gap-2 p-6">
           {OFFERED_TAB_TYPES.map((type) => (
-            <Button key={type} variant="secondary" onPress={() => workbenchTabs.add(scope, type)}>
-              <Icon name={TAB_META[type].icon} size={18} className="text-foreground-icon-primary" />
+            <Button key={type} variant="outline" onPress={() => workbenchTabs.add(scope, type)}>
+              <Icon name={TAB_META[type].icon} size={18} className="text-foreground" />
               <ButtonText>{t(TAB_META[type].title)}</ButtonText>
             </Button>
           ))}

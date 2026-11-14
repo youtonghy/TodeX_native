@@ -11,10 +11,10 @@ import { useThemeColors } from '../use-theme-colors';
 import { ProviderIcon, STATUS_DOT_CLASS } from './sidebar-icons';
 
 /** Left inset per tree level, in points. */
-const INDENT = 16;
+const INDENT = 20;
 
-/** One row of the sidebar tree (the desktop's BoardUI TreeView rows): subtle press fill, clear tertiary selected fill, compact height. */
-export function TreeRow({ depth, selected = false, onPress, onLongPress, accessibilityLabel, expanded, actions, children }: {
+/** One row of the sidebar tree (the desktop's TreeView rows): a press fill, the selected fill, an indent per level. */
+export function TreeRow({ depth, selected = false, onPress, onLongPress, accessibilityLabel, expanded, children }: {
   depth: number;
   selected?: boolean;
   onPress: () => void;
@@ -22,34 +22,8 @@ export function TreeRow({ depth, selected = false, onPress, onLongPress, accessi
   accessibilityLabel?: string;
   /** Set on rows that fold. */
   expanded?: boolean;
-  /** Trailing action controls rendered beside the row button so buttons never nest on web. */
-  actions?: ReactNode;
   children: ReactNode;
 }) {
-  if (actions !== undefined) {
-    return (
-      <View
-        className={
-          selected
-            ? 'min-h-9 flex-row items-center gap-1.5 overflow-hidden rounded-xl bg-background-tertiary-default pr-2'
-            : 'min-h-9 flex-row items-center gap-1.5 overflow-hidden rounded-xl pr-2 web:hover:bg-background-secondary-hover'
-        }
-      >
-        <Pressable
-          onPress={onPress}
-          onLongPress={onLongPress}
-          accessibilityRole="button"
-          accessibilityLabel={accessibilityLabel}
-          accessibilityState={{ selected, ...(expanded === undefined ? {} : { expanded }) }}
-          className="min-w-0 flex-1 flex-row items-center gap-2 py-1 active:opacity-80"
-          style={{ paddingLeft: 8 + depth * INDENT }}
-        >
-          {children}
-        </Pressable>
-        {actions}
-      </View>
-    );
-  }
   return (
     <Pressable
       onPress={onPress}
@@ -57,11 +31,7 @@ export function TreeRow({ depth, selected = false, onPress, onLongPress, accessi
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected, ...(expanded === undefined ? {} : { expanded }) }}
-      className={
-        selected
-          ? 'min-h-9 flex-row items-center gap-2 overflow-hidden rounded-xl bg-background-tertiary-default py-1 pr-2'
-          : 'min-h-9 flex-row items-center gap-2 overflow-hidden rounded-xl py-1 pr-2 active:bg-background-secondary-hover web:hover:bg-background-secondary-hover'
-      }
+      className={selected ? 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg bg-accent pr-2' : 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg pr-2 active:bg-accent web:hover:bg-accent/60'}
       style={{ paddingLeft: 8 + depth * INDENT }}
     >
       {children}
@@ -85,7 +55,7 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
   onActions: (item: ConversationItem) => void;
 }) {
   const t = useT();
-  const [foreground, secondary] = useThemeColors(['text-primary', 'text-secondary']);
+  const [foreground, muted] = useThemeColors(['foreground', 'muted-foreground']);
   const badge = badgeAt(item, useSeenSequence(item.backendId, item.id));
   const locked = item.title === null;
   const title = locked ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
@@ -105,30 +75,29 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
       accessibilityLabel={[title, statusLabel, pinned ? t('sidebar.pinned') : '', tasks.count ? t('sidebar.taskCount', { count: tasks.count }) : ''].filter(Boolean).join(', ')}
     >
       <View className="size-5 items-center justify-center">
-        <ProviderIcon provider={item.provider} color={selected ? foreground : secondary} />
+        <ProviderIcon provider={item.provider} color={selected ? foreground : muted} />
         {badge ? (
-          <View className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 ${selected ? 'border-background-tertiary-default' : 'border-background-secondary-default'} ${STATUS_DOT_CLASS[badge]}`} />
+          <View className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 ${selected ? 'border-accent' : 'border-background'} ${STATUS_DOT_CLASS[badge]}`} />
         ) : null}
       </View>
       <View className="min-w-0 flex-1 flex-row items-center gap-1">
-        {item.legacyPlaintext ? <Icon name="lock-closed-outline" size={12} className="text-text-tertiary" accessibilityLabel={t('history.readOnlyBadge')} /> : null}
-        {item.ephemeral ? <Icon name="eye-off-outline" size={14} className="text-text-tertiary" accessibilityLabel={t('private.badge')} /> : null}
+        {item.legacyPlaintext ? <Icon name="lock-closed-outline" size={12} className="text-muted-foreground" accessibilityLabel={t('history.readOnlyBadge')} /> : null}
+        {item.ephemeral ? <Icon name="eye-off-outline" size={14} className="text-muted-foreground" accessibilityLabel={t('private.badge')} /> : null}
         <Text
-          variant="body-2"
-          weight={selected || badge ? 'medium' : 'regular'}
+          size="sm"
           numberOfLines={1}
-          className={`shrink ${selected ? 'text-text-primary' : 'text-text-secondary'} ${locked ? 'italic' : ''}`}
+          className={`shrink font-medium ${selected ? 'text-foreground' : 'text-muted-foreground'} ${locked ? 'italic' : ''}`}
         >
           {title}
         </Text>
-        {pinned ? <Icon name="pin" size={12} className="text-text-tertiary" /> : null}
+        {pinned ? <Icon name="pin" size={12} className="text-muted-foreground" /> : null}
         {tasks.count ? <Tag tone={tasksDone ? 'default' : 'accent'}>{tasksDone ? t('sidebar.tasksDone') : t('sidebar.tasksPlanning')}</Tag> : null}
       </View>
       {schedule ? (
         <Icon
           name="timer-outline"
           size={14}
-          className={schedule.interrupted ? 'text-destructive' : 'text-foreground-icon-secondary'}
+          className={schedule.interrupted ? 'text-destructive' : 'text-foreground'}
           accessibilityLabel={schedule.interrupted ? t('schedule.tooltipInterrupted') : t('schedule.create')}
         />
       ) : null}

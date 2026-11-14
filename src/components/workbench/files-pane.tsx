@@ -160,7 +160,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
   };
 
   if (!root) {
-    return <Text variant="body-2" className="p-4 text-text-secondary">{t('workbench.noWorkspace')}</Text>;
+    return <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.noWorkspace')}</Text>;
   }
 
   const dialogs = (
@@ -210,11 +210,11 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
     const tooLarge = canEdit && text.length > EDIT_LIMIT;
     return (
       <View className="flex-1">
-        <View className="h-11 flex-row items-center gap-1 border-b border-separator-border px-1">
+        <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
           <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => leaving(() => setFile(null))}>
-            <Icon name="chevron-back" size={20} className="text-text-primary" />
+            <Icon name="chevron-back" size={20} className="text-foreground" />
           </Button>
-          <Text variant="body-2" numberOfLines={1} className="flex-1">{dirty ? `${name} •` : name}</Text>
+          <Text size="sm" numberOfLines={1} className="flex-1">{dirty ? `${name} •` : name}</Text>
           {edit ? (
             <>
               <Button size="sm" variant="ghost" isDisabled={edit.saving} onPress={() => leaving(() => setEdit(null))}>
@@ -229,13 +229,13 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
             <>
               {markdown ? (
                 <Tabs value={markdownMode} onValueChange={(value) => setMarkdownMode(value === 'source' ? 'source' : 'preview')}>
-                  <TabsTrigger value="preview" className="px-1.5 py-0.5"><TabsTriggerText size="small">{t('aside.subagentPreview')}</TabsTriggerText></TabsTrigger>
-                  <TabsTrigger value="source" className="px-1.5 py-0.5"><TabsTriggerText size="small">{t('aside.subagentSource')}</TabsTriggerText></TabsTrigger>
+                  <TabsTrigger value="preview" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentPreview')}</TabsTriggerText></TabsTrigger>
+                  <TabsTrigger value="source" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentSource')}</TabsTriggerText></TabsTrigger>
                 </Tabs>
               ) : null}
               {onAddToChat && file.status === 'ready' ? (
                 <Button size="icon" variant="ghost" accessibilityLabel={t('filePreview.addToChat')} onPress={() => onAddToChat(file.path)}>
-                  <Icon name="chatbox-ellipses-outline" size={18} className="text-text-primary" />
+                  <Icon name="chatbox-ellipses-outline" size={18} className="text-foreground" />
                 </Button>
               ) : null}
               {canEdit ? (
@@ -246,13 +246,13 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
                   isDisabled={tooLarge || !open}
                   onPress={() => setEdit({ base: text, text, saving: false })}
                 >
-                  <Icon name="create-outline" size={18} className="text-text-primary" />
+                  <Icon name="create-outline" size={18} className="text-foreground" />
                 </Button>
               ) : null}
             </>
           )}
         </View>
-        {tooLarge && !edit ? <Text variant="caption-1" className="px-3 pt-2 text-text-secondary">{t('filePreview.tooLarge')}</Text> : null}
+        {tooLarge && !edit ? <Text size="xs" className="px-3 pt-2 text-muted-foreground">{t('filePreview.tooLarge')}</Text> : null}
         {edit ? (
           <StyledTextInput
             value={edit.text}
@@ -264,12 +264,12 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
             spellCheck={false}
             scrollEnabled
             accessibilityLabel={t('filePreview.editorLabel')}
-            className="flex-1 p-3 font-mono text-[13px] leading-[19px] text-text-primary"
+            className="flex-1 p-3 font-mono text-[13px] leading-[19px] text-foreground"
           />
         ) : file.status === 'loading' ? (
           <View className="flex-1 items-center justify-center gap-2">
             <Spinner />
-            <Text variant="body-2" className="text-text-secondary">{t('workbench.readingFile')}</Text>
+            <Text size="sm" className="text-muted-foreground">{t('workbench.readingFile')}</Text>
           </View>
         ) : file.status === 'error' ? (
           <View className="p-3">
@@ -284,7 +284,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
         ) : text !== null ? (
           <CodeView code={text} language={codeLanguage(file.path)} />
         ) : (
-          <Text variant="body-2" className="p-4 text-text-secondary">{t('workbench.binaryFile')}</Text>
+          <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.binaryFile')}</Text>
         )}
         {dialogs}
       </View>
@@ -294,25 +294,25 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
   const relative = directory === root ? '' : directory.slice(root.length);
   return (
     <View className="flex-1">
-      <View className="h-11 flex-row items-center gap-1 border-b border-separator-border px-1">
+      <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} isDisabled={directory === root} onPress={() => setDirectory(parentOf(directory, root))}>
-          <Icon name="chevron-back" size={20} className="text-text-primary" />
+          <Icon name="chevron-back" size={20} className="text-foreground" />
         </Button>
-        <Text variant="caption-1" numberOfLines={1} className="flex-1 text-text-secondary">
+        <Text size="xs" numberOfLines={1} className="flex-1 text-muted-foreground">
           {root.slice(root.lastIndexOf('/') + 1) || root}{relative}
         </Text>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.pathLabel')} onPress={() => setPathDraft(pathDraft === null ? directory : null)}>
-          <Icon name="navigate-outline" size={17} className={pathDraft !== null ? 'text-primary' : 'text-text-primary'} />
+          <Icon name="navigate-outline" size={17} className={pathDraft !== null ? 'text-primary' : 'text-foreground'} />
         </Button>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshDir')} isDisabled={!open} onPress={() => {
           setListing((current) => ({ ...current, status: 'loading' }));
           setReload((count) => count + 1);
         }}>
-          <Icon name="refresh" size={18} className="text-text-primary" />
+          <Icon name="refresh" size={18} className="text-foreground" />
         </Button>
       </View>
       {pathDraft !== null ? (
-        <View className="flex-row items-center gap-1 border-b border-separator-border px-2 py-1.5">
+        <View className="flex-row items-center gap-1 border-b border-border px-2 py-1.5">
           <Input className="h-9 flex-1">
             <InputField
               value={pathDraft}
@@ -334,7 +334,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
             />
           </Input>
           <Button size="icon" variant="ghost" accessibilityLabel={t('common.cancel')} onPress={() => setPathDraft(null)}>
-            <Icon name="close" size={17} className="text-text-primary" />
+            <Icon name="close" size={17} className="text-foreground" />
           </Button>
         </View>
       ) : null}
@@ -343,7 +343,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
           <Notice status="danger" description={shown.error} />
         </View>
       ) : !open && !shown.entries.length ? (
-        <Text variant="body-2" className="p-4 text-text-secondary">{t('workbench.disconnected')}</Text>
+        <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.disconnected')}</Text>
       ) : shown.status === 'loading' && !shown.entries.length ? (
         <View className="flex-1 items-center justify-center"><Spinner /></View>
       ) : (
@@ -355,13 +355,13 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
           renderItem={({ item }) => (
             <ListGroupItem
               onPress={() => (item.kind === 'directory' ? setDirectory(item.path) : void preview(item.path))}
-              prefix={<Icon name={item.kind === 'directory' ? 'folder-outline' : 'document-text-outline'} size={18} className="text-text-secondary" />}
+              prefix={<Icon name={item.kind === 'directory' ? 'folder-outline' : 'document-text-outline'} size={18} className="text-muted-foreground" />}
               title={item.name}
             />
           )}
-          ListEmptyComponent={<Text variant="body-2" className="p-2 text-text-secondary">{t('workbench.treeEmpty')}</Text>}
+          ListEmptyComponent={<Text size="sm" className="p-2 text-muted-foreground">{t('workbench.treeEmpty')}</Text>}
           ListFooterComponent={shown.entries.length >= WORKSPACE_LIST_LIMIT
-            ? <Text variant="caption-1" className="p-2 text-text-secondary">{t('workbench.treeTruncated', { count: WORKSPACE_LIST_LIMIT })}</Text>
+            ? <Text size="xs" className="p-2 text-muted-foreground">{t('workbench.treeTruncated', { count: WORKSPACE_LIST_LIMIT })}</Text>
             : undefined}
         />
       )}

@@ -1,12 +1,11 @@
 import type { ManagedHost, SshAuthMethod } from '@todex/protocol/ssh';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Field } from '../../components/field';
 import { Notice } from '../../components/notice';
 import { Button, ButtonSpinner, ButtonText } from '../../components/ui/button';
 import { Input, InputField } from '../../components/ui/input';
-import { SegmentedControl, TabsTrigger, TabsTriggerText } from '../../components/ui/tabs';
 import { Text } from '../../components/ui/text';
 import { useT } from '../../i18n';
 import { sshHosts } from '../../session';
@@ -98,19 +97,30 @@ export default function SshHostFormScreen() {
   return (
     <>
       <Stack.Screen options={{ title: editing ? t('ssh.hostForm.editTitle') : t('ssh.hostForm.addTitle') }} />
-      <ScrollView className="flex-1 bg-background-full" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-4 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-4 p-4" keyboardShouldPersistTaps="handled">
         {failure ? <Notice status="danger" title={t('ssh.hostForm.saveFailed')} description={failure} /> : null}
         <TextField label={t('ssh.hostForm.alias')} hint={t('ssh.hostForm.aliasHint')} value={alias} onChange={setAlias} error={errors.alias} />
         <TextField label={t('ssh.hostForm.hostName')} value={hostName} onChange={setHostName} error={errors.hostName} placeholder="192.168.1.10" />
         <TextField label={t('ssh.hostForm.user')} value={user} onChange={setUser} />
         <TextField label={t('ssh.hostForm.port')} hint={t('ssh.hostForm.portHint')} value={port} onChange={setPort} error={errors.port} keyboardType="number-pad" />
         <View className="gap-2">
-          <Text variant="body-2" weight="medium">{t('ssh.hostForm.authMethod')}</Text>
-          <SegmentedControl value={authMethod} onValueChange={(next) => setAuthMethod(next === 'password' ? 'password' : 'key')} className="self-start">
-            <TabsTrigger value="key"><TabsTriggerText>{t('ssh.hostForm.authKey')}</TabsTriggerText></TabsTrigger>
-            <TabsTrigger value="password"><TabsTriggerText>{t('ssh.hostForm.authPassword')}</TabsTriggerText></TabsTrigger>
-          </SegmentedControl>
-          {authMethod === 'password' ? <Text variant="caption-1" className="text-text-secondary">{t('ssh.hostForm.authPasswordHint')}</Text> : null}
+          <Text size="sm" className="font-medium">{t('ssh.hostForm.authMethod')}</Text>
+          <View className="flex-row gap-2">
+            {(['key', 'password'] as const).map((method) => (
+              <Pressable
+                key={method}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: authMethod === method }}
+                onPress={() => setAuthMethod(method)}
+                className={`rounded-full px-3 py-1.5 ${authMethod === method ? 'bg-primary' : 'bg-muted'}`}
+              >
+                <Text size="sm" className={authMethod === method ? 'text-primary-foreground' : 'text-foreground'}>
+                  {method === 'key' ? t('ssh.hostForm.authKey') : t('ssh.hostForm.authPassword')}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {authMethod === 'password' ? <Text size="xs" className="text-muted-foreground">{t('ssh.hostForm.authPasswordHint')}</Text> : null}
         </View>
         {authMethod === 'key' ? <TextField label={t('ssh.hostForm.identityFile')} value={identityFile} onChange={setIdentityFile} placeholder="~/.ssh/id_ed25519" /> : null}
         <TextField label={t('ssh.hostForm.proxyJump')} hint={t('ssh.hostForm.proxyJumpHint')} value={proxyJump} onChange={setProxyJump} />

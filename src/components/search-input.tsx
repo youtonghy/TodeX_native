@@ -1,9 +1,8 @@
 import { useT } from '../i18n';
-import { cx } from '../utils/cx';
 import { Icon } from './icon';
 import { Input, InputField, InputSlot } from './ui/input';
 
-/** A BoardUI quick-search field: magnifier, query input, and clear action while populated. */
+/** A search field on gluestack's Input: magnifier, the query, and a clear button while there is one. */
 export function SearchInput({ value, onChangeText, placeholder, className }: {
   value: string;
   onChangeText: (value: string) => void;
@@ -12,9 +11,9 @@ export function SearchInput({ value, onChangeText, placeholder, className }: {
 }) {
   const t = useT();
   return (
-    <Input size="sm" className={cx('h-9 min-h-9 rounded-2lg border-0 bg-background-tertiary-default px-2.5 shadow-none', className)}>
+    <Input className={`min-h-10 rounded-lg ${className ?? ''}`}>
       <InputSlot>
-        <Icon name="search" size={16} className="text-foreground-icon-tertiary" />
+        <Icon name="search" size={16} className="text-muted-foreground" />
       </InputSlot>
       <InputField
         value={value}
@@ -25,11 +24,10 @@ export function SearchInput({ value, onChangeText, placeholder, className }: {
         autoCorrect={false}
         returnKeyType="search"
         clearButtonMode="never"
-        className="text-body-2-regular"
       />
       {value ? (
         <InputSlot onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel={t('sidebar.clearSearch')} hitSlop={8}>
-          <Icon name="close-circle" size={16} className="text-foreground-icon-secondary" />
+          <Icon name="close-circle" size={16} className="text-muted-foreground" />
         </InputSlot>
       ) : null}
     </Input>

@@ -123,8 +123,8 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
   return (
     <>
       <Stack.Screen options={{ title: t('instructionPresets.title') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        <Text variant="body-2" className="text-text-secondary">{t('instructionPresets.description')}</Text>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+        <Text size="sm" className="text-muted-foreground">{t('instructionPresets.description')}</Text>
         <BackendScopeRow backend={backend} />
         <BackendGate backend={backend}>
           {loadError ? (
@@ -143,7 +143,7 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
                 </Input>
               </Field>
               {current ? (
-                <Text variant="body-2" className="text-text-secondary">
+                <Text size="sm" className="text-muted-foreground">
                   {current.usedBy.length > 0
                     ? t('instructionPresets.usedBy', { names: current.usedBy.map(cliDisplayName).join(', ') })
                     : t('instructionPresets.notUsed')}
@@ -174,13 +174,13 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
                       title={item.name}
                       description={item.usedBy.length > 0 ? item.usedBy.map(cliDisplayName).join(', ') : t('instructionPresets.unused')}
                       onPress={() => select(item.id)}
-                      suffix={<Icon name="chevron-forward" size={16} className="text-text-secondary" />}
+                      suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
                     />
                   ))}
                 </ListGroup>
               ) : <Notice title={t('instructionPresets.emptyTitle')} description={t('instructionPresets.emptyHint')} />}
               <Button variant="outline" onPress={() => select(NEW)}>
-                <Icon name="add" size={16} className="text-text-primary" />
+                <Icon name="add" size={16} className="text-foreground" />
                 <ButtonText>{t('instructionPresets.new')}</ButtonText>
               </Button>
             </>

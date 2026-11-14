@@ -31,8 +31,8 @@ export default function DiagnosticsScreen() {
   return (
     <>
       <Stack.Screen options={{ headerShown: true, title: t('diagnostics.title') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-4 p-4">
-        <Text className="text-text-secondary">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
+        <Text className="text-muted-foreground">
           {appliedPolyfills.length
             ? t('diagnostics.polyfills', { list: appliedPolyfills.join(', ') })
             : t('diagnostics.noPolyfills')}
@@ -48,12 +48,12 @@ export default function DiagnosticsScreen() {
         {results?.map((result) => (
           <Card key={result.name} size="sm" className="gap-1">
             <View className="flex-row items-center justify-between gap-2">
-              <Text weight="medium" className="flex-1">{result.name}</Text>
+              <Text className="flex-1 font-medium">{result.name}</Text>
               <Tag tone={result.ok ? 'success' : 'danger'}>
                 {result.durationMs !== undefined ? `${result.durationMs} ms` : result.ok ? 'OK' : 'FAIL'}
               </Tag>
             </View>
-            {result.detail ? <Text variant="body-2" className="text-text-secondary">{result.detail}</Text> : null}
+            {result.detail ? <Text size="sm" className="text-muted-foreground">{result.detail}</Text> : null}
           </Card>
         ))}
       </ScrollView>

@@ -19,7 +19,7 @@ export function CliSectionScreen({ title, scroll = true, children }: {
   const backend = usePanelBackend();
   const body = (
     <>
-      {backend.profile ? <Text variant="body-2" className="text-text-secondary">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
+      {backend.profile ? <Text size="sm" className="text-muted-foreground">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
       <BackendGate backend={backend}>{children(backend)}</BackendGate>
     </>
   );
@@ -27,7 +27,7 @@ export function CliSectionScreen({ title, scroll = true, children }: {
     <>
       <Stack.Screen options={{ title }} />
       {scroll ? (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+        <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
           {body}
         </ScrollView>
       ) : body}

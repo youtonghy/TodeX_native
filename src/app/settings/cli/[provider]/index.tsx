@@ -28,17 +28,17 @@ export default function CliPageScreen() {
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4">
-        {backend.profile ? <Text variant="body-2" className="text-text-secondary">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4">
+        {backend.profile ? <Text size="sm" className="text-muted-foreground">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
         <BackendGate backend={backend}>
           <ListGroup>
             {sections.map(({ id, route }) => (
               <ListGroupItem
                 key={id}
-                prefix={<Icon name={route.icon} size={20} className="text-text-secondary" />}
+                prefix={<Icon name={route.icon} size={20} className="text-muted-foreground" />}
                 title={route.title(t, provider)}
                 onPress={() => router.push(route.href(provider, title))}
-                suffix={<Icon name="chevron-forward" size={16} className="text-text-secondary" />}
+                suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
               />
             ))}
           </ListGroup>

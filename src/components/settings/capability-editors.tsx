@@ -254,7 +254,7 @@ function McpForm({ caps, create, edit, name: initialName, text: initialText }: {
 
   return (
     <View className="gap-4">
-      {edit ? <Text variant="body-2" className="font-mono text-text-secondary" numberOfLines={2} selectable>{edit.config.path}</Text> : null}
+      {edit ? <Text size="sm" className="font-mono text-muted-foreground" numberOfLines={2} selectable>{edit.config.path}</Text> : null}
       {create ? (
         <View className="flex-row items-center gap-3">
           <Text className="flex-1">{t('cap.location')}</Text>

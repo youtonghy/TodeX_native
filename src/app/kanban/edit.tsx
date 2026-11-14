@@ -81,14 +81,14 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus }: {
           title: task ? t('kanban.edit') : t('kanban.newTask'),
           headerRight: () => (
             <Button size="sm" variant="ghost" isDisabled={!title.trim() || !dueValid || !workspaceId} onPress={save}>
-              <ButtonText>{task ? t('common.save') : t('kanban.add')}</ButtonText>
+              <ButtonText className="font-semibold">{task ? t('common.save') : t('kanban.add')}</ButtonText>
             </Button>
           ),
         }}
       />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        className="flex-1 bg-background-full"
+        className="flex-1 bg-background"
         contentContainerClassName="gap-5 p-4 pb-10"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets

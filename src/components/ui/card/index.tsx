@@ -1,21 +1,19 @@
+'use client';
 import React from 'react';
 import { View } from 'react-native';
-import { cardStyle, type CardSize, type CardVariant } from './styles';
+import { cardStyle } from './styles';
+import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
 
-type ICardProps = React.ComponentPropsWithoutRef<typeof View> & {
-  className?: string;
-  size?: CardSize;
-  variant?: CardVariant;
-};
+type ICardProps = React.ComponentPropsWithoutRef<typeof View> & 
+  VariantProps<typeof cardStyle> & { 
+    className?: string;
+    size?: 'default' | 'sm';
+  };
 
 const Card = React.forwardRef<React.ComponentRef<typeof View>, ICardProps>(
-  function Card({ className, size = 'default', variant = 'elevated', ...props }, ref) {
+  function Card({ className, size = 'default', ...props }, ref) {
     return (
-      <View
-        className={cardStyle({ size, variant, class: className })}
-        {...props}
-        ref={ref}
-      />
+      <View className={cardStyle({ size, class: className })} {...props} ref={ref} />
     );
   }
 );

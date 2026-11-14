@@ -10,8 +10,8 @@ import {
 } from './ui/form-control';
 
 /**
- * A labelled form field: label, the control (an `Input`, `Textarea`, …), a
- * hint, and the error while there is one.
+ * A labelled form field on gluestack's FormControl: label, the control
+ * (an `Input`, `Textarea`, …), a hint, and the error while there is one.
  */
 export function Field({ label, hint, error, isRequired, isDisabled, className, children }: {
   label?: ReactNode;
@@ -27,7 +27,7 @@ export function Field({ label, hint, error, isRequired, isDisabled, className, c
     <FormControl isInvalid={Boolean(error)} isRequired={isRequired} isDisabled={isDisabled} className={className}>
       {label ? (
         <FormControlLabel>
-          <FormControlLabelText className="text-body-2-medium">{label}</FormControlLabelText>
+          <FormControlLabelText className="text-sm">{label}</FormControlLabelText>
         </FormControlLabel>
       ) : null}
       {children}

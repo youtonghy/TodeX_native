@@ -30,10 +30,10 @@ function EntryRow({ icon, title, description, href }: { icon: IconName; title: s
   return (
     <ListGroupItem
       onPress={() => router.push(href)}
-      prefix={<Icon name={icon} size={20} className="text-foreground-icon-secondary" />}
+      prefix={<Icon name={icon} size={20} className="text-muted-foreground" />}
       title={title}
       description={description}
-      suffix={<Icon name="chevron-forward" size={16} className="text-foreground-icon-secondary" />}
+      suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
     />
   );
 }
@@ -46,7 +46,7 @@ function BackendVersionRow({ profile }: { profile: BackendProfile }) {
       prefix={<View className="size-3 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />}
       title={profile.name}
       description={profile.serverUrl}
-      suffix={<Text variant="body-2" tone="secondary" selectable>{status.version?.version || t('about.notLoaded')}</Text>}
+      suffix={<Text size="sm" className="text-muted-foreground" selectable>{status.version?.version || t('about.notLoaded')}</Text>}
     />
   );
 }
@@ -74,7 +74,7 @@ export default function SettingsScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('app.settings') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-6 p-4">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-6 p-4">
         <SettingsSection title={t('settings.general')}>
           <ListGroup>
             <ListGroupItem
@@ -114,7 +114,7 @@ export default function SettingsScreen() {
 
         <SettingsSection title={t('app.about')}>
           <ListGroup>
-            <ListGroupItem title={t('settingsPage.appVersion')} suffix={<Text variant="body-2" tone="secondary" selectable>{appVersion() || t('about.notLoaded')}</Text>} />
+            <ListGroupItem title={t('settingsPage.appVersion')} suffix={<Text size="sm" className="text-muted-foreground" selectable>{appVersion() || t('about.notLoaded')}</Text>} />
           </ListGroup>
         </SettingsSection>
         {profiles.some(isPaired) ? (

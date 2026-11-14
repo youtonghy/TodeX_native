@@ -1,16 +1,17 @@
 import { providerDisplayName } from '@todex/protocol/v2';
 import { Stack } from 'expo-router';
-import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ProviderIcon } from '../components/conversations/sidebar-icons';
 import { PlanLimits, usePlanLimits } from '../components/home/plan-limits';
 import { Icon } from '../components/icon';
 import { useOpenDetail } from '../components/layout/use-open-detail';
 import { useWideLayout } from '../components/layout/use-wide-layout';
+import { Tag } from '../components/tag';
 import { Button, ButtonText } from '../components/ui/button';
+import { Card } from '../components/ui/card';
 import { Text } from '../components/ui/text';
 import { useThemeColors } from '../components/use-theme-colors';
-import { cx } from '../utils/cx';
 import { useT, type MessageKey } from '../i18n';
 import { conversationList, usageLog } from '../session';
 import { isPaired } from '../session/backends';
@@ -36,71 +37,30 @@ function formatTokens(count: number): string {
   return String(count);
 }
 
-type IconName = ComponentProps<typeof Icon>['name'];
-type StatTone = 'default' | 'success' | 'warning';
-
 function Stat({ value }: { value: string }) {
-  return <Text variant="title-1" weight="semibold" className="tabular-nums">{value}</Text>;
+  return <Text className="text-3xl font-semibold">{value}</Text>;
 }
 
-const DOT_CLASS: Record<StatTone | 'accent', string> = {
-  default: 'bg-text-tertiary',
-  success: 'bg-success',
-  warning: 'bg-warning',
-  accent: 'bg-accent-500',
-};
-
-/** One conversation of a list card: its agent, title, where it runs, and a trailing status indicator. */
-function ConversationLine({ item, subtitle, statusDot, statusLabel, trailing, onOpen }: {
-  item: ConversationItem;
-  subtitle: string;
-  statusDot?: StatTone | 'accent';
-  statusLabel?: string;
-  trailing?: ReactNode;
-  onOpen: () => void;
-}) {
+/** One conversation of a list card: its agent, title, where it runs, and a trailing status. */
+function ConversationLine({ item, subtitle, trailing, onOpen }: { item: ConversationItem; subtitle: string; trailing?: ReactNode; onOpen: () => void }) {
   const t = useT();
-  const [iconColor] = useThemeColors(['text-secondary']);
+  const [iconColor] = useThemeColors(['muted-foreground']);
   const title = item.title === null ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onOpen}
-      className="min-h-11 flex-row items-center gap-2.5 rounded-xl px-2.5 py-2 active:bg-background-secondary-hover web:hover:bg-background-secondary-hover"
-    >
+    <Pressable accessibilityRole="button" onPress={onOpen} className="min-h-11 flex-row items-center gap-2.5 rounded-lg px-1 py-1.5 active:bg-accent">
       <ProviderIcon provider={item.provider} color={iconColor} size={18} />
       <View className="min-w-0 flex-1">
-        <Text variant="body-2" weight="medium" numberOfLines={1} className="text-text-primary">{title}</Text>
-        {subtitle ? <Text variant="caption-1" tone="secondary" numberOfLines={1}>{subtitle}</Text> : null}
+        <Text size="sm" numberOfLines={1} className="font-medium">{title}</Text>
+        {subtitle ? <Text size="xs" numberOfLines={1} className="text-muted-foreground">{subtitle}</Text> : null}
       </View>
-      {statusLabel ? (
-        <View className="flex-row items-center gap-1.5">
-          {statusDot ? <View className={`size-2 rounded-full ${DOT_CLASS[statusDot]}`} /> : null}
-          <Text variant="body-2" tone="secondary" numberOfLines={1}>{statusLabel}</Text>
-        </View>
-      ) : trailing}
+      {trailing}
     </Pressable>
   );
 }
 
-const STAT_BADGE_CLASS: Record<StatTone, string> = {
-  default: 'bg-background-tertiary-default',
-  success: 'bg-success/15',
-  warning: 'bg-warning/15',
-};
-
-const STAT_ICON_CLASS: Record<StatTone, string> = {
-  default: 'text-foreground-icon-secondary',
-  success: 'text-success',
-  warning: 'text-warning',
-};
-
-/** A BoardUI borderless secondary-surface widget tile; while customizing it carries move, width and remove controls. */
-function WidgetFrame({ title, icon, iconTone = 'default', badge, editing, canUp, canDown, span, onUp, onDown, onWidth, onRemove, children }: {
+/** A card's frame; while customizing it carries move, width and remove controls. */
+function WidgetFrame({ title, editing, canUp, canDown, span, onUp, onDown, onWidth, onRemove, children }: {
   title: string;
-  icon?: IconName;
-  iconTone?: StatTone;
-  badge?: number;
   editing: boolean;
   canUp: boolean;
   canDown: boolean;
@@ -113,42 +73,19 @@ function WidgetFrame({ title, icon, iconTone = 'default', badge, editing, canUp,
 }) {
   const t = useT();
   return (
-    <View
-      className={cx(
-        'gap-2.5 rounded-2-5xl bg-background-secondary-default p-4',
-        editing && 'border border-dashed border-accent-500/60'
-      )}
-    >
-      <View className="flex-row items-center gap-2">
-        {icon ? (
-          <View className={cx('size-7 items-center justify-center rounded-lg', STAT_BADGE_CLASS[iconTone])}>
-            <Icon name={icon} size={15} className={STAT_ICON_CLASS[iconTone]} />
-          </View>
-        ) : null}
-        <Text
-          variant={icon ? 'body-2' : 'body'}
-          weight="medium"
-          tone="secondary"
-          numberOfLines={1}
-          className="flex-1"
-        >
-          {title}
-        </Text>
-        {!editing && badge !== undefined && badge > 0 ? (
-          <View className="rounded-full bg-background-tertiary-default px-2 py-0.5">
-            <Text variant="caption-1" weight="medium" tone="secondary" className="tabular-nums">{badge}</Text>
-          </View>
-        ) : null}
+    <Card size="sm" className={`gap-2 ${editing ? 'border-dashed border-primary/60' : ''}`}>
+      <View className="flex-row items-center gap-1">
+        <Text size="sm" numberOfLines={1} className="flex-1 font-medium text-muted-foreground">{title}</Text>
         {editing ? (
           <>
             <Button size="icon" variant="ghost" isDisabled={!canUp} accessibilityLabel={t('home.move', { name: title })} onPress={onUp}>
-              <Icon name="arrow-up" size={15} className="text-text-primary" />
+              <Icon name="arrow-up" size={15} className="text-foreground" />
             </Button>
             <Button size="icon" variant="ghost" isDisabled={!canDown} accessibilityLabel={t('home.move', { name: title })} onPress={onDown}>
-              <Icon name="arrow-down" size={15} className="text-text-primary" />
+              <Icon name="arrow-down" size={15} className="text-foreground" />
             </Button>
             <Button size="icon" variant="ghost" accessibilityLabel={t('home.resize', { name: title })} onPress={onWidth}>
-              <Text variant="caption-1" weight="semibold">{`${span}/${HOME_COLUMNS}`}</Text>
+              <Text size="xs" className="font-semibold">{`${span}/${HOME_COLUMNS}`}</Text>
             </Button>
             <Button size="icon" variant="ghost" accessibilityLabel={t('home.remove', { name: title })} onPress={onRemove}>
               <Icon name="close" size={16} className="text-destructive" />
@@ -157,7 +94,7 @@ function WidgetFrame({ title, icon, iconTone = 'default', badge, editing, canUp,
         ) : null}
       </View>
       {children}
-    </View>
+    </Card>
   );
 }
 
@@ -200,69 +137,36 @@ export default function HomeScreen() {
     paired.length > 1 ? paired.find((profile) => profile.id === item.backendId)?.name ?? '' : '',
   ].filter(Boolean).join(' · ');
   const open = (item: ConversationItem) => openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: item.backendId, conversationId: item.id } });
-  const empty = (key: MessageKey) => <Text variant="body-2" tone="secondary">{t(key)}</Text>;
+  const empty = (key: MessageKey) => <Text size="sm" className="text-muted-foreground">{t(key)}</Text>;
 
-  const widgets: Record<HomeWidgetId, { title: string; icon?: IconName; iconTone?: StatTone; badge?: number; body: ReactNode }> = {
-    'running-count': {
-      title: t('home.running'),
-      icon: 'play-circle-outline',
-      iconTone: summary.running.length > 0 ? 'success' : 'default',
-      body: <Stat value={String(summary.running.length)} />,
-    },
-    'waiting-count': {
-      title: t('home.waiting'),
-      icon: 'chatbubble-ellipses-outline',
-      iconTone: summary.waiting.length > 0 ? 'warning' : 'default',
-      body: <Stat value={String(summary.waiting.length)} />,
-    },
-    'today-count': {
-      title: t('home.todayConversations'),
-      icon: 'chatbubbles-outline',
-      iconTone: 'default',
-      body: <Stat value={String(summary.today.length)} />,
-    },
-    'today-tokens': {
-      title: t('home.todayTokens'),
-      icon: 'layers-outline',
-      iconTone: 'default',
-      body: <Stat value={formatTokens(summary.todayTokens)} />,
-    },
+  const widgets: Record<HomeWidgetId, { title: string; body: ReactNode }> = {
+    'running-count': { title: t('home.running'), body: <Stat value={String(summary.running.length)} /> },
+    'waiting-count': { title: t('home.waiting'), body: <Stat value={String(summary.waiting.length)} /> },
+    'today-count': { title: t('home.todayConversations'), body: <Stat value={String(summary.today.length)} /> },
+    'today-tokens': { title: t('home.todayTokens'), body: <Stat value={formatTokens(summary.todayTokens)} /> },
     running: {
       title: t('home.running'),
-      badge: summary.running.length,
       body: summary.running.length
-        ? summary.running.map((item) => (
-          <ConversationLine
-            key={`${item.backendId}:${item.id}`}
-            item={item}
-            subtitle={subtitle(item)}
-            statusDot="success"
-            statusLabel={t('sidebar.running')}
-            onOpen={() => open(item)}
-          />
-        ))
+        ? summary.running.map((item) => <ConversationLine key={`${item.backendId}:${item.id}`} item={item} subtitle={subtitle(item)} trailing={<Tag tone="accent">{t('sidebar.running')}</Tag>} onOpen={() => open(item)} />)
         : empty('home.runningEmpty'),
     },
     waiting: {
       title: t('home.waiting'),
-      badge: summary.waiting.length,
       body: summary.waiting.length
         ? summary.waiting.map(({ item, reason }) => (
           <ConversationLine
             key={`${item.backendId}:${item.id}`}
             item={item}
             subtitle={subtitle(item)}
-            statusDot={reason === 'unread' ? 'default' : 'warning'}
-            statusLabel={t(WAITING_KEYS[reason])}
+            trailing={<Tag tone={reason === 'unread' ? 'default' : 'warning'}>{t(WAITING_KEYS[reason])}</Tag>}
             onOpen={() => open(item)}
           />
         ))
         : empty('home.waitingEmpty'),
     },
-    limits: { title: t('home.limits'), badge: plans?.length, body: <PlanLimits plans={plans} showBackend={paired.length > 1} /> },
+    limits: { title: t('home.limits'), body: <PlanLimits plans={plans} showBackend={paired.length > 1} /> },
     today: {
       title: t('home.todayList'),
-      badge: summary.today.length,
       body: summary.today.length
         ? summary.today.map((row) => (
           <ConversationLine
@@ -271,8 +175,8 @@ export default function HomeScreen() {
             subtitle={subtitle(row.item)}
             trailing={(
               <View className="items-end">
-                <Text variant="caption-1" tone="secondary" className="tabular-nums">{t('home.turns', { count: row.turns })}</Text>
-                <Text variant="caption-1" tone="secondary" className="tabular-nums">{formatTokens(row.tokens)}</Text>
+                <Text size="xs" className="text-muted-foreground">{t('home.turns', { count: row.turns })}</Text>
+                <Text size="xs" className="text-muted-foreground">{formatTokens(row.tokens)}</Text>
               </View>
             )}
             onOpen={() => open(row.item)}
@@ -298,15 +202,15 @@ export default function HomeScreen() {
           ),
         }}
       />
-      <ScrollView className="flex-1 bg-background-full" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="p-3 pb-10">
+      <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="p-2.5 pb-10">
         {editing ? (
           <View className="gap-2 px-1.5 pb-2">
-            <Text variant="body-2" tone="secondary">{t('home.editHintPhone')}</Text>
+            <Text size="sm" className="text-muted-foreground">{t('home.editHintPhone')}</Text>
             <View className="flex-row flex-wrap gap-2">
-              {removed.length ? <Text variant="body-2" weight="medium" className="self-center">{t('home.addCards')}</Text> : null}
+              {removed.length ? <Text size="sm" className="self-center font-medium">{t('home.addCards')}</Text> : null}
               {removed.map((item) => (
                 <Button key={item.id} size="sm" variant="outline" onPress={() => homeLayout.show(item.id)}>
-                  <Icon name="add" size={14} className="text-foreground-icon-primary" />
+                  <Icon name="add" size={14} className="text-foreground" />
                   <ButtonText>{item.id.endsWith('-count') ? t('home.countCard', { name: widgets[item.id].title }) : widgets[item.id].title}</ButtonText>
                 </Button>
               ))}
@@ -316,22 +220,18 @@ export default function HomeScreen() {
         ) : null}
         {!shown.length ? (
           <View className="items-center gap-1 py-10">
-            <Text variant="body" weight="medium">{t('home.emptyTitle')}</Text>
-            <Text variant="body-2" tone="secondary">{t('home.emptyHint')}</Text>
+            <Text className="font-medium">{t('home.emptyTitle')}</Text>
+            <Text size="sm" className="text-muted-foreground">{t('home.emptyHint')}</Text>
           </View>
         ) : null}
         <View className="flex-row flex-wrap">
           {shown.map((item, index) => {
             const span = Math.min(item.span, columns);
             const next = item.span >= HOME_COLUMNS ? 1 : item.span * 2 > HOME_COLUMNS ? HOME_COLUMNS : item.span * 2;
-            const widget = widgets[item.id];
             return (
               <View key={item.id} className="p-1.5" style={{ width: `${(span / columns) * 100}%` }}>
                 <WidgetFrame
-                  title={widget.title}
-                  icon={widget.icon}
-                  iconTone={widget.iconTone}
-                  badge={widget.badge}
+                  title={widgets[item.id].title}
                   editing={editing}
                   canUp={index > 0}
                   canDown={index < shown.length - 1}
@@ -341,13 +241,13 @@ export default function HomeScreen() {
                   onWidth={() => homeLayout.setSpan(item.id, next)}
                   onRemove={() => homeLayout.hide(item.id)}
                 >
-                  {widget.body}
+                  {widgets[item.id].body}
                 </WidgetFrame>
               </View>
             );
           })}
         </View>
-        <Text variant="caption-1" tone="tertiary" className="px-1.5 pt-2">{t('home.tokensHint')}</Text>
+        <Text size="xs" className="px-1.5 pt-2 text-muted-foreground">{t('home.tokensHint')}</Text>
       </ScrollView>
     </>
   );

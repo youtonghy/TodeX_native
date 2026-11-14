@@ -1,31 +1,39 @@
+'use client';
 import React from 'react';
+import { tva } from '@gluestack-ui/utils/nativewind-utils';
 import { Platform, View } from 'react-native';
-import { cx } from '../../../utils/cx';
+import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
 
-type DividerOrientation = 'horizontal' | 'vertical';
+const dividerStyle = tva({
+  base: 'bg-border',
+  variants: {
+    orientation: {
+      vertical: 'w-px h-full',
+      horizontal: 'h-px w-auto',
+    },
+  },
+});
 
-type IDividerProps = React.ComponentPropsWithoutRef<typeof View> & {
-  className?: string;
-  orientation?: DividerOrientation;
-};
+type IUIDividerProps = React.ComponentPropsWithoutRef<typeof View> &
+  VariantProps<typeof dividerStyle>;
 
-const Divider = React.forwardRef<React.ComponentRef<typeof View>, IDividerProps>(
-  function Divider({ className, orientation = 'horizontal', ...props }, ref) {
-    return (
-      <View
-        ref={ref}
-        {...props}
-        aria-orientation={orientation}
-        role={Platform.OS === 'web' ? 'separator' : undefined}
-        className={cx(
-          'bg-separator-border',
-          orientation === 'vertical' ? 'h-full w-px' : 'h-px w-auto',
-          className
-        )}
-      />
-    );
-  }
-);
+const Divider = React.forwardRef<
+  React.ComponentRef<typeof View>,
+  IUIDividerProps
+>(function Divider({ className, orientation = 'horizontal', ...props }, ref) {
+  return (
+    <View
+      ref={ref}
+      {...props}
+      aria-orientation={orientation}
+      role={Platform.OS === 'web' ? 'separator' : undefined}
+      className={dividerStyle({
+        orientation,
+        class: className,
+      })}
+    />
+  );
+});
 
 Divider.displayName = 'Divider';
 

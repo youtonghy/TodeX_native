@@ -107,22 +107,22 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
 
   return (
     <View className="flex-1">
-      <View className="h-11 flex-row items-center gap-1 border-b border-separator-border pl-3 pr-1">
+      <View className="h-11 flex-row items-center gap-1 border-b border-border pl-3 pr-1">
         <Tag tone={phase.color}>{t(phase.key)}</Tag>
-        <Text variant="caption-1" numberOfLines={1} className="ml-1 flex-1 text-text-secondary">
+        <Text size="xs" numberOfLines={1} className="ml-1 flex-1 text-muted-foreground">
           {[sshHost, state.title || shellCwd].filter(Boolean).join(' · ')}
         </Text>
         <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.find')} accessibilityState={{ selected: bar === 'find' }} onPress={() => toggle('find')}>
-          <Icon name="search" size={17} className={bar === 'find' ? 'text-primary' : 'text-text-primary'} />
+          <Icon name="search" size={17} className={bar === 'find' ? 'text-primary' : 'text-foreground'} />
         </Button>
         {!sshHost ? (
           <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.terminalPath')} accessibilityState={{ selected: bar === 'cd' }} isDisabled={!running} onPress={() => toggle('cd')}>
-            <Icon name="folder-open-outline" size={17} className={bar === 'cd' ? 'text-primary' : 'text-text-primary'} />
+            <Icon name="folder-open-outline" size={17} className={bar === 'cd' ? 'text-primary' : 'text-foreground'} />
           </Button>
         ) : null}
         {running ? (
           <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.stopTerminal')} onPress={() => terminals.stop(backendId, terminalId)}>
-            <Icon name="stop-circle-outline" size={18} className="text-text-primary" />
+            <Icon name="stop-circle-outline" size={18} className="text-foreground" />
           </Button>
         ) : null}
         {ended ? (
@@ -132,15 +132,15 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
             accessibilityLabel={t('workbench.restartTerminal')}
             onPress={() => (onReconnect ? onReconnect() : terminals.restart(backendId, terminalId))}
           >
-            <Icon name="refresh" size={18} className="text-text-primary" />
+            <Icon name="refresh" size={18} className="text-foreground" />
           </Button>
         ) : null}
         <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.clear')} onPress={onClear}>
-          <Icon name="trash-bin-outline" size={18} className="text-text-primary" />
+          <Icon name="trash-bin-outline" size={18} className="text-foreground" />
         </Button>
       </View>
       {bar === 'find' ? (
-        <View className="flex-row items-center gap-1 border-b border-separator-border px-2 py-1.5">
+        <View className="flex-row items-center gap-1 border-b border-border px-2 py-1.5">
           <Input className="h-9 flex-1">
             <InputField
               value={query}
@@ -158,22 +158,22 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
               onSubmitEditing={() => search('next')}
             />
           </Input>
-          <Text variant="caption-1" className="min-w-12 text-center text-text-secondary">
+          <Text size="xs" className="min-w-12 text-center text-muted-foreground">
             {query && result ? (result.count ? `${result.index + 1}/${result.count}` : t('xterm.noMatches')) : ''}
           </Text>
           <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findPrevious')} isDisabled={!query} onPress={() => search('previous')}>
-            <Icon name="chevron-up" size={17} className="text-text-primary" />
+            <Icon name="chevron-up" size={17} className="text-foreground" />
           </Button>
           <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findNext')} isDisabled={!query} onPress={() => search('next')}>
-            <Icon name="chevron-down" size={17} className="text-text-primary" />
+            <Icon name="chevron-down" size={17} className="text-foreground" />
           </Button>
           <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.closeFind')} onPress={() => { closeFind(); setBar('none'); }}>
-            <Icon name="close" size={17} className="text-text-primary" />
+            <Icon name="close" size={17} className="text-foreground" />
           </Button>
         </View>
       ) : null}
       {bar === 'cd' ? (
-        <View className="flex-row items-center gap-1 border-b border-separator-border px-2 py-1.5">
+        <View className="flex-row items-center gap-1 border-b border-border px-2 py-1.5">
           <Input className="h-9 flex-1">
             <InputField
               value={path}
@@ -191,15 +191,15 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
             />
           </Input>
           <Button size="icon" variant="ghost" accessibilityLabel={t('common.cancel')} onPress={() => setBar('none')}>
-            <Icon name="close" size={17} className="text-text-primary" />
+            <Icon name="close" size={17} className="text-foreground" />
           </Button>
         </View>
       ) : null}
       {state.phase === 'exited' && state.exitCode !== null ? (
-        <Text variant="caption-1" className="px-3 pt-2 text-text-secondary">{t('workbench.terminalExited', { code: state.exitCode })}</Text>
+        <Text size="xs" className="px-3 pt-2 text-muted-foreground">{t('workbench.terminalExited', { code: state.exitCode })}</Text>
       ) : null}
-      {state.phase === 'error' && state.error ? <Text variant="caption-1" className="px-3 pt-2 text-destructive">{state.error}</Text> : null}
-      <View className="flex-1 bg-background-full">
+      {state.phase === 'error' && state.error ? <Text size="xs" className="px-3 pt-2 text-destructive">{state.error}</Text> : null}
+      <View className="flex-1 bg-background">
         <TerminalView
           stream={stream}
           onInput={onInput}
@@ -212,7 +212,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
           fontSize={fontSize ?? preferredFontSize}
         />
       </View>
-      <ScrollView horizontal keyboardShouldPersistTaps="always" className="max-h-12 border-t border-separator-border" contentContainerClassName="items-center gap-1.5 px-2 py-1.5">
+      <ScrollView horizontal keyboardShouldPersistTaps="always" className="max-h-12 border-t border-border" contentContainerClassName="items-center gap-1.5 px-2 py-1.5">
         <Button
           size="sm"
           variant={ctrl ? 'default' : 'secondary'}

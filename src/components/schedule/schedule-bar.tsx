@@ -6,6 +6,7 @@ import { formatScheduleTime, scheduleTimeLeft, scheduleTimeProblem } from '../..
 import { Dialog } from '../dialog';
 import { Icon } from '../icon';
 import { Button, ButtonSpinner, ButtonText } from '../ui/button';
+import { Card } from '../ui/card';
 import { Text } from '../ui/text';
 import { ScheduleTimePicker } from './schedule-time-picker';
 
@@ -53,7 +54,7 @@ export function RescheduleDialog({ open, initial, timeZoneName, onClose, onConfi
       )}
     >
       <ScheduleTimePicker value={at} onChange={setAt} timeZoneName={timeZoneName} />
-      {problem ? <Text variant="body-2" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
+      {problem ? <Text size="sm" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
     </Dialog>
   );
 }
@@ -83,15 +84,15 @@ export function ScheduleBar({ schedule, heldCount, timeZoneName, onSendNow, onRe
     void action().finally(() => setBusy(false));
   };
   return (
-    <View className={`gap-2 rounded-2xl bg-background-secondary-default p-3.5 ${schedule.interrupted ? 'border border-destructive/40' : ''}`}>
+    <Card size="sm" className={`gap-2 ${schedule.interrupted ? 'border-destructive/50' : ''}`}>
       <View className="flex-row items-start gap-2">
-        <Icon name="timer-outline" size={16} className={`mt-0.5 ${schedule.interrupted ? 'text-text-error-primary' : 'text-accent-600'}`} />
+        <Icon name="timer-outline" size={16} className={`mt-0.5 ${schedule.interrupted ? 'text-destructive' : 'text-primary'}`} />
         <View className="min-w-0 flex-1">
-          <Text variant="body-2" weight="medium" tone={schedule.interrupted ? 'danger' : 'primary'}>
+          <Text size="sm" className={`font-medium ${schedule.interrupted ? 'text-destructive' : ''}`}>
             {schedule.interrupted ? t('schedule.interrupted') : t('schedule.banner', { at: formatScheduleTime(at) })}
           </Text>
           {!schedule.interrupted ? (
-            <Text variant="caption-1" tone="secondary">{`${t(left.key, left.params)} · ${t('schedule.held', { count: heldCount })}`}</Text>
+            <Text size="xs" className="text-muted-foreground">{`${t(left.key, left.params)} · ${t('schedule.held', { count: heldCount })}`}</Text>
           ) : null}
         </View>
       </View>
@@ -117,6 +118,6 @@ export function ScheduleBar({ schedule, heldCount, timeZoneName, onSendNow, onRe
           onConfirm={onReschedule}
         />
       ) : null}
-    </View>
+    </Card>
   );
 }

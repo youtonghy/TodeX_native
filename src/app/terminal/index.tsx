@@ -52,14 +52,14 @@ function HostMenu({ actions, label }: { actions: HostAction[]; label: string }) 
       className="min-w-52"
       trigger={(triggerProps) => (
         <Button {...triggerProps} size="icon" variant="ghost" accessibilityLabel={label}>
-          <Icon name="ellipsis-horizontal" size={18} className="text-text-primary" />
+          <Icon name="ellipsis-horizontal" size={18} className="text-foreground" />
         </Button>
       )}
     >
       {actions.map((action) => (
         <MenuItem key={action.key} textValue={action.label} onPress={action.onPress} className="min-w-0 gap-2.5 px-3 py-2.5">
-          <Icon name={action.icon} size={17} className={action.destructive ? 'text-destructive' : 'text-text-primary'} />
-          <MenuItemLabel className={action.destructive ? 'text-destructive' : undefined}>{action.label}</MenuItemLabel>
+          <Icon name={action.icon} size={17} className={action.destructive ? 'text-destructive' : 'text-foreground'} />
+          <MenuItemLabel className={`text-sm ${action.destructive ? 'text-destructive' : ''}`}>{action.label}</MenuItemLabel>
         </MenuItem>
       ))}
     </Menu>
@@ -73,7 +73,7 @@ function OpenTerminalRow({ backendId, entry, onOpen }: { backendId: string; entr
   return (
     <ListGroupItem
       onPress={onOpen}
-      prefix={<Icon name="terminal-outline" size={18} className="text-foreground-icon-secondary" />}
+      prefix={<Icon name="terminal-outline" size={18} className="text-muted-foreground" />}
       title={label}
       description={new Date(entry.openedAt).toLocaleString()}
       suffix={(
@@ -88,7 +88,7 @@ function OpenTerminalRow({ backendId, entry, onOpen }: { backendId: string; entr
               sshTerminalList.remove(backendId, entry.id);
             }}
           >
-            <Icon name="close" size={17} className="text-foreground-icon-primary" />
+            <Icon name="close" size={17} className="text-foreground" />
           </Button>
         </View>
       )}
@@ -180,12 +180,12 @@ export default function TerminalScreen() {
           title: t('ssh.title'),
           headerRight: () => (
             <Button size="icon" variant="ghost" accessibilityLabel={t('ssh.hosts.add')} isDisabled={!open} onPress={() => router.push({ pathname: '/terminal/host', params: { backendId } })}>
-              <Icon name="add" size={22} className="text-foreground-icon-primary" />
+              <Icon name="add" size={22} className="text-foreground" />
             </Button>
           ),
         }}
       />
-      <ScrollView className="flex-1 bg-background-full" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-4 p-4">
+      <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-4 p-4">
         {paired.length > 1 ? (
           <View className="flex-row">
             <PickerMenu icon="server-outline" title={t('settings.backendConnections')} value={backendId} options={backendOptions} onChange={setPicked} />
@@ -197,7 +197,7 @@ export default function TerminalScreen() {
 
         {openTerminals?.length ? (
           <View className="gap-2">
-            <Text variant="body-2" weight="medium" tone="secondary" className="px-3">{t('ssh.connections.terminalsTitle')}</Text>
+            <Text size="sm" className="px-1 font-medium text-muted-foreground">{t('ssh.connections.terminalsTitle')}</Text>
             <ListGroup>
               {openTerminals.map((entry) => (
                 <OpenTerminalRow
@@ -212,23 +212,23 @@ export default function TerminalScreen() {
         ) : null}
 
         <View className="gap-2">
-          <Text variant="body-2" weight="medium" tone="secondary" className="px-3">{t('ssh.hosts.title')}</Text>
+          <Text size="sm" className="px-1 font-medium text-muted-foreground">{t('ssh.hosts.title')}</Text>
           {state?.status === 'loading' && !hosts.length ? <Spinner /> : null}
           <ListGroup>
             {state?.localTerminal ? (
               <ListGroupItem
                 onPress={() => connect(LOCAL_TERMINAL_HOST, false)}
-                prefix={<Icon name="desktop-outline" size={18} className="text-foreground-icon-secondary" />}
+                prefix={<Icon name="desktop-outline" size={18} className="text-muted-foreground" />}
                 title={t('ssh.hosts.localChip')}
                 description={t('ssh.hosts.localHint')}
-                suffix={<Icon name="chevron-forward" size={16} className="text-foreground-icon-secondary" />}
+                suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
               />
             ) : null}
             {hosts.map((host) => (
               <ListGroupItem
                 key={host.alias}
                 onPress={() => connect(host.alias, isPasswordHost(host))}
-                prefix={<Icon name="server-outline" size={18} className="text-text-secondary" />}
+                prefix={<Icon name="server-outline" size={18} className="text-muted-foreground" />}
                 title={host.alias}
                 description={[sshHostEndpoint(host), host.resolved?.proxyJump ? t('ssh.hosts.via', { jump: host.resolved.proxyJump }) : '', host.resolveError ?? '']
                   .filter(Boolean).join(' · ')}
@@ -244,10 +244,10 @@ export default function TerminalScreen() {
           </ListGroup>
           {state?.status === 'ready' && !hosts.length ? (
             <View className="items-center gap-1 py-4">
-              <Text weight="medium">{t('ssh.hosts.emptyTitle')}</Text>
-              <Text variant="body-2" className="text-center text-text-secondary">{t('ssh.hosts.emptyHint')}</Text>
+              <Text className="font-medium">{t('ssh.hosts.emptyTitle')}</Text>
+              <Text size="sm" className="text-center text-muted-foreground">{t('ssh.hosts.emptyHint')}</Text>
             </View>
-          ) : hosts.length ? <Text variant="caption-1" className="px-1 text-text-secondary">{t('ssh.hosts.listHint')}</Text> : null}
+          ) : hosts.length ? <Text size="xs" className="px-1 text-muted-foreground">{t('ssh.hosts.listHint')}</Text> : null}
         </View>
       </ScrollView>
       <SshPasswordDialog

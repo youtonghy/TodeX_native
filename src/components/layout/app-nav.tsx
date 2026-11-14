@@ -19,7 +19,7 @@ export function AppNavButtons() {
     <View className="flex-row items-center">
       {NAV_ITEMS.map((item) => (
         <Button key={item.label} size="icon" variant="ghost" accessibilityLabel={t(item.label)} onPress={() => router.push(item.href)}>
-          <Icon name={item.icon} size={18} className="text-foreground-icon-secondary" />
+          <Icon name={item.icon} size={20} className="text-foreground" />
         </Button>
       ))}
     </View>

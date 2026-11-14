@@ -42,7 +42,7 @@ export function LoadError({ title, error, onRetry }: { title: string; error: str
 
 /** A path the page edits, selectable for copying. */
 export function PathLine({ path }: { path: string }) {
-  return <Text variant="caption-1" className="font-mono text-text-secondary" numberOfLines={2} selectable>{path}</Text>;
+  return <Text size="xs" className="font-mono text-muted-foreground" numberOfLines={2} selectable>{path}</Text>;
 }
 
 /** A source / spec input with its install button. */
@@ -69,7 +69,7 @@ export function InstallRow({ label, placeholder, actionLabel, value, onChange, o
         />
       </Input>
       <Button size="sm" variant="secondary" isDisabled={isDisabled || !value.trim()} onPress={onInstall}>
-        <Icon name="add" size={16} className="text-text-primary" />
+        <Icon name="add" size={16} className="text-secondary-foreground" />
         <ButtonText>{actionLabel}</ButtonText>
       </Button>
     </View>

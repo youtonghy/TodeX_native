@@ -21,6 +21,7 @@ import { Icon } from '../icon';
 import { useNotify } from '../notify';
 import { SearchInput } from '../search-input';
 import { Button, ButtonText } from '../ui/button';
+import { Heading } from '../ui/heading';
 import { Spinner } from '../ui/spinner';
 import { Text } from '../ui/text';
 import { AppSections } from '../layout/app-sections';
@@ -96,7 +97,7 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
       {showHeader ? (
         <View className="mb-1 flex-row items-center gap-2 px-2">
           <View className="size-2.5 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />
-          <Text variant="body-2" weight="semibold" className="flex-1" numberOfLines={1}>{profile.name}</Text>
+          <Heading size="sm" className="flex-1">{profile.name}</Heading>
           <ConnectionChip profile={profile} />
         </View>
       ) : null}
@@ -108,7 +109,7 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
       {data.loading && !data.loadedAt ? <Spinner size="small" className="self-start px-2" /> : null}
       {data.loadedAt ? tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />) : null}
       {data.loadedAt && (query ? !tree.length : empty) ? (
-        <Text variant="body-2" tone="secondary" className="px-2">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
+        <Text size="sm" className="px-2 text-muted-foreground">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
       ) : null}
     </View>
   );
@@ -156,7 +157,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
       <ScrollView
         // The sidebar sits below its own bar, not under the transparent native header.
         contentInsetAdjustmentBehavior={inSidebar ? 'never' : 'automatic'}
-        className={inSidebar ? 'flex-1 bg-background-secondary-default' : 'flex-1 bg-background-full'}
+        className="flex-1 bg-background"
         contentContainerClassName={inSidebar ? 'gap-4 px-2 pb-6 pt-1' : 'gap-4 px-3 pb-10 pt-2'}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} />}
@@ -165,16 +166,15 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} />
         {!query ? <AppSections /> : null}
         <View className="flex-row items-center gap-2 px-2">
-          <Text variant="caption-1" weight="semibold" tone="tertiary" className="flex-1 tracking-wide uppercase">{t('sidebar.workspaces')}</Text>
+          <Text size="xs" className="flex-1 font-medium uppercase text-muted-foreground">{t('sidebar.workspaces')}</Text>
           <Button
             size="icon"
-            variant="ghost"
-            className={tagView ? 'size-8 min-h-8 min-w-8 rounded-lg bg-background-tertiary-default' : 'size-8 min-h-8 min-w-8 rounded-lg'}
+            variant={tagView ? 'secondary' : 'ghost'}
             accessibilityLabel={t('sidebar.groupByTags')}
             accessibilityState={{ selected: tagView }}
             onPress={() => sidebarTree.toggleTagView()}
           >
-            <Icon name="pricetags-outline" size={15} className={tagView ? 'text-text-primary' : 'text-foreground-icon-secondary'} />
+            <Icon name="pricetags-outline" size={16} className={tagView ? 'text-foreground' : 'text-muted-foreground'} />
           </Button>
         </View>
         <GrantNotices profiles={profiles} />

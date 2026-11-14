@@ -12,12 +12,10 @@ import { useBackends } from '../session/useBackends';
 function NoConversation() {
   const t = useT();
   return (
-    <View className="flex-1 items-center justify-center gap-4 bg-background-full p-6">
+    <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
       <Stack.Screen options={{ title: '', headerTransparent: false, headerShadowVisible: false }} />
-      <View className="size-12 items-center justify-center rounded-2xl bg-background-secondary-default">
-        <Icon name="chatbubbles-outline" size={24} className="text-foreground-icon-secondary" />
-      </View>
-      <Text variant="body" weight="medium" tone="secondary" className="text-center">{t('app.noConversationSelected')}</Text>
+      <Icon name="chatbubbles-outline" size={40} className="text-muted-foreground" />
+      <Text className="text-center text-muted-foreground">{t('app.noConversationSelected')}</Text>
     </View>
   );
 }

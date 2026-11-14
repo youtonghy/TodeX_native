@@ -1,8 +1,9 @@
 'use client';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import React, { useEffect, useLayoutEffect } from 'react';
+import { OverlayProvider } from '@gluestack-ui/core/overlay/creator';
+import { ToastProvider } from '@gluestack-ui/core/toast/creator';
 import { Uniwind } from 'uniwind';
-import { ToastHostProvider } from '../toast';
 import { script } from './script';
 
 export type ModeType = 'light' | 'dark' | 'system';
@@ -10,16 +11,21 @@ export type ModeType = 'light' | 'dark' | 'system';
 const useSafeLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-type ProviderProps = {
+export function GluestackUIProvider({
+  mode = 'system',
+  ...props
+}: {
   mode?: ModeType;
   children?: React.ReactNode;
-};
-
-export function BoardUIProvider({ mode = 'system', children }: ProviderProps) {
-  const handleMediaQuery = React.useCallback((e: MediaQueryListEvent) => {
-    const resolvedMode = e.matches ? 'dark' : 'light';
-    script(resolvedMode);
-  }, []);
+}) {
+  const handleMediaQuery = React.useCallback(
+    (e: MediaQueryListEvent) => {
+      const resolvedMode = e.matches ? 'dark' : 'light';
+      // Uniwind follows the system itself; the document class follows it here.
+      script(resolvedMode);
+    },
+    []
+  );
 
   useSafeLayoutEffect(() => {
     if (mode === 'system') return;
@@ -30,17 +36,20 @@ export function BoardUIProvider({ mode = 'system', children }: ProviderProps) {
   useSafeLayoutEffect(() => {
     if (mode !== 'system') return;
     const media = window.matchMedia('(prefers-color-scheme: dark)');
+    // The system mode starts from the current appearance, then follows it.
     script('system');
     Uniwind.setTheme('system');
     media.addEventListener('change', handleMediaQuery);
     return () => media.removeEventListener('change', handleMediaQuery);
   }, [handleMediaQuery, mode]);
 
+  // TodeX: no inline <script> (the generated provider's Next.js SSR guard);
+  // the layout effects above set the document's theme class.
   return (
-    <ToastHostProvider>
-      <BottomSheetModalProvider>{children}</BottomSheetModalProvider>
-    </ToastHostProvider>
+    <OverlayProvider>
+      <ToastProvider>
+        <BottomSheetModalProvider>{props.children}</BottomSheetModalProvider>
+      </ToastProvider>
+    </OverlayProvider>
   );
 }
-
-export const GluestackUIProvider = BoardUIProvider;

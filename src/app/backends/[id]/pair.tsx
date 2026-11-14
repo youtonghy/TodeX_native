@@ -54,10 +54,10 @@ export default function PairScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('pair.title') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <View className="gap-1">
           <Heading size="lg">{profile.name}</Heading>
-          <Text variant="body-2" className="text-text-secondary">{profile.serverUrl}</Text>
+          <Text size="sm" className="text-muted-foreground">{profile.serverUrl}</Text>
         </View>
 
         {!busy && state.phase !== 'approved' ? (
@@ -81,7 +81,7 @@ export default function PairScreen() {
           <Card className="gap-4">
             <View className="flex-row items-center justify-between gap-4">
               <View className="flex-1 gap-1">
-                <Text variant="body-2" className="text-text-secondary">{t('pair.code')}</Text>
+                <Text size="sm" className="text-muted-foreground">{t('pair.code')}</Text>
                 <Heading size="2xl" selectable className="tracking-widest">{state.verificationCode}</Heading>
               </View>
               <ProgressRing
@@ -91,28 +91,28 @@ export default function PairScreen() {
                 tone={state.remainingSeconds < 60 ? 'warning' : 'primary'}
                 accessibilityLabel={t('pair.remaining', { seconds: state.remainingSeconds })}
               >
-                <Text variant="body-2" weight="semibold">{String(state.remainingSeconds)}</Text>
+                <Text size="sm" className="font-semibold">{String(state.remainingSeconds)}</Text>
               </ProgressRing>
             </View>
             <View className="gap-1">
-              <Text variant="body-2" className="text-text-secondary">{t('pair.codeFingerprint')}</Text>
-              <Text variant="body-2" className="font-mono" selectable>{state.transportFingerprint}</Text>
+              <Text size="sm" className="text-muted-foreground">{t('pair.codeFingerprint')}</Text>
+              <Text size="sm" className="font-mono" selectable>{state.transportFingerprint}</Text>
             </View>
             <View className="flex-row items-center gap-2">
               <Spinner size="small" />
-              <Text variant="body-2">{t('pair.waiting')}</Text>
+              <Text size="sm">{t('pair.waiting')}</Text>
             </View>
             {state.deployment === 'container' ? (
               <View className="gap-2">
-                <Text weight="semibold">{t('pair.containerTitle')}</Text>
-                <Text variant="body-2" className="text-text-secondary">{t('pair.containerHint')}</Text>
+                <Text className="font-semibold">{t('pair.containerTitle')}</Text>
+                <Text size="sm" className="text-muted-foreground">{t('pair.containerHint')}</Text>
                 <ApprovalCommands commands={approvalCommands('container', state.verificationCode)} />
-                <Text variant="body-2" className="text-text-secondary">{t('pair.containerNameHint')}</Text>
+                <Text size="sm" className="text-muted-foreground">{t('pair.containerNameHint')}</Text>
               </View>
             ) : (
               <View className="gap-2">
-                <Text variant="body-2" className="text-text-secondary">{t('pair.hint')}</Text>
-                <Text variant="body-2" className="text-text-secondary">{t('pair.headlessHint')}</Text>
+                <Text size="sm" className="text-muted-foreground">{t('pair.hint')}</Text>
+                <Text size="sm" className="text-muted-foreground">{t('pair.headlessHint')}</Text>
                 <ApprovalCommands commands={approvalCommands('host', state.verificationCode)} />
               </View>
             )}

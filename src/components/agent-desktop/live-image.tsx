@@ -45,7 +45,7 @@ export function LiveImage({ uri, width, height, label }: { uri: string; width?: 
   const [loaded, setLoaded] = useState(16 / 10);
   const ratio = width && height ? width / height : loaded;
   return (
-    <View className="w-full overflow-hidden rounded-lg border border-separator-border bg-background-secondary-default" style={{ aspectRatio: ratio }}>
+    <View className="w-full overflow-hidden rounded-lg border border-border bg-muted" style={{ aspectRatio: ratio }}>
       <StyledImage
         source={{ uri }}
         contentFit="contain"

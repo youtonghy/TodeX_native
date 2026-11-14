@@ -1,84 +1,117 @@
-import React, { createContext, useContext } from 'react';
+'use client';
+import { createAlert } from '@gluestack-ui/core/alert/creator';
+import { UIIcon } from '@gluestack-ui/core/icon/creator';
+import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
+import { tva, useStyleContext, withStyleContext } from '@gluestack-ui/utils/nativewind-utils';
+import { withUniwind } from 'uniwind';
+import React from 'react';
 import { Text, View } from 'react-native';
-import { cx } from '../../../utils/cx';
 
-export type AlertVariant = 'default' | 'destructive';
+const SCOPE = 'ALERT';
 
-const AlertContext = createContext<{ variant: AlertVariant }>({ variant: 'default' });
+const alertStyle = tva({
+  base: 'rounded-lg border px-2.5 py-2 flex-row gap-2 items-start ',
+  variants: {
+    variant: {
+      default: 'bg-card border-border',
+      destructive: 'bg-card border-destructive',
+    },
+  },
+});
 
-const ALERT_SURFACE: Record<AlertVariant, string> = {
-  default: 'border-separator-border bg-background-primary-default',
-  destructive: 'border-border-error-default/40 bg-background-tertiary-error',
-};
+const alertTextStyle = tva({
+  base: 'font-medium tracking-tight text-sm flex-1',
+  parentVariants: {
+    variant: {
+      default: 'text-card-foreground',
+      destructive: 'text-destructive',
+    },
+  },
+});
 
-const ALERT_TEXT: Record<AlertVariant, string> = {
-  default: 'text-text-primary',
-  destructive: 'text-text-error-primary',
-};
+const alertIconStyle = tva({
+  base: 'fill-none w-4 h-4 mt-0.5',
+  parentVariants: {
+    variant: {
+      default: 'text-card-foreground',
+      destructive: 'text-destructive',
+    },
+  },
+});
 
-export type AlertProps = React.ComponentPropsWithoutRef<typeof View> & {
-  className?: string;
-  variant?: AlertVariant;
-};
+const StyledUIIcon = withUniwind(UIIcon);
 
-const Alert = React.forwardRef<React.ComponentRef<typeof View>, AlertProps>(
+export const UIAlert = createAlert({
+  Root: withStyleContext(View, SCOPE),
+  Text: Text,
+  Icon: StyledUIIcon,
+});
+
+type IAlertProps = Omit<
+  React.ComponentPropsWithoutRef<typeof UIAlert>,
+  'context'
+> &
+  VariantProps<typeof alertStyle>;
+
+const Alert = React.forwardRef<React.ComponentRef<typeof UIAlert>, IAlertProps>(
   function Alert({ className, variant = 'default', ...props }, ref) {
     return (
-      <AlertContext.Provider value={{ variant }}>
-        <View
-          ref={ref}
-          role="alert"
-          className={cx(
-            'flex-row items-start gap-2.5 rounded-xl border px-3.5 py-3 shadow-card',
-            ALERT_SURFACE[variant],
-            className
-          )}
-          {...props}
-        />
-      </AlertContext.Provider>
-    );
-  }
-);
-
-export type AlertTextProps = React.ComponentPropsWithoutRef<typeof Text> & {
-  className?: string;
-};
-
-const AlertText = React.forwardRef<React.ComponentRef<typeof Text>, AlertTextProps>(
-  function AlertText({ className, ...props }, ref) {
-    const { variant } = useContext(AlertContext);
-    return (
-      <Text
+      <UIAlert
+        className={alertStyle({ variant, class: className })}
+        context={{ variant }}
         ref={ref}
-        maxFontSizeMultiplier={2}
-        className={cx('shrink text-body-2-medium', ALERT_TEXT[variant], className)}
         {...props}
       />
     );
   }
 );
 
-export type AlertIconProps = {
-  as?: React.ComponentType<{ size?: number; className?: string }>;
-  className?: string;
-  size?: number;
-  children?: React.ReactNode;
-};
+type IAlertTextProps = React.ComponentPropsWithoutRef<typeof UIAlert.Text> &
+  VariantProps<typeof alertTextStyle>;
 
-const AlertIcon = React.forwardRef<React.ComponentRef<typeof View>, AlertIconProps>(
-  function AlertIcon({ as: IconComponent, className, size = 16, children }, ref) {
-    const { variant } = useContext(AlertContext);
-    return (
-      <View ref={ref} className="mt-0.5 shrink-0 items-center justify-center">
-        {IconComponent ? (
-          <IconComponent size={size} className={cx(ALERT_TEXT[variant], className)} />
-        ) : (
-          children
-        )}
-      </View>
-    );
-  }
-);
+const AlertText = React.forwardRef<
+  React.ComponentRef<typeof UIAlert.Text>,
+  IAlertTextProps
+>(function AlertText({ className, ...props }, ref) {
+  const { variant: parentVariant } = useStyleContext(SCOPE);
+  return (
+    <UIAlert.Text
+      className={alertTextStyle({
+        class: className,
+        parentVariants: {
+          variant: parentVariant,
+        },
+      })}
+      {...props}
+      ref={ref}
+    />
+  );
+});
+
+type IAlertIconProps = React.ComponentPropsWithoutRef<typeof UIAlert.Icon> &
+  VariantProps<typeof alertIconStyle> & {
+    height?: number;
+    width?: number;
+  };
+
+const AlertIcon = React.forwardRef<
+  React.ComponentRef<typeof UIAlert.Icon>,
+  IAlertIconProps
+>(function AlertIcon({ className, ...props }, ref) {
+  const { variant: parentVariant } = useStyleContext(SCOPE);
+  return (
+    <UIAlert.Icon
+      className={alertIconStyle({
+        parentVariants: {
+          variant: parentVariant,
+        },
+        class: className,
+      })}
+      {...props}
+      ref={ref}
+    />
+  );
+});
 
 Alert.displayName = 'Alert';
 AlertText.displayName = 'AlertText';

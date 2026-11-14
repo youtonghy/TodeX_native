@@ -156,7 +156,7 @@ function AgentSshSettings({ backend }: { backend: PanelBackend }) {
   return (
     <>
       <Stack.Screen options={{ title: t('settingsPage.agentSsh') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-6 p-4">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-6 p-4">
         <BackendScopeRow backend={backend} />
         <BackendGate backend={backend}>
           {local.value !== null ? (

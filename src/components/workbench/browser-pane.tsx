@@ -177,10 +177,10 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
   const hasPage = Boolean(source);
   return (
     <View className="flex-1">
-      <View className="h-11 flex-row items-center gap-1 border-b border-separator-border bg-background-secondary-default px-1">
+      <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
         {hasPage && canGoBack ? (
           <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => webView.current?.goBack()}>
-            <Icon name="chevron-back" size={20} className="text-foreground-icon-primary" />
+            <Icon name="chevron-back" size={20} className="text-foreground" />
           </Button>
         ) : null}
         <Input className="h-8 flex-1">
@@ -195,28 +195,28 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="go"
-            className="text-caption-1-regular"
+            className="text-xs"
           />
         </Input>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshPage')} isDisabled={!hasPage} onPress={() => webView.current?.reload()}>
-          <Icon name="refresh" size={18} className="text-foreground-icon-primary" />
+          <Icon name="refresh" size={18} className="text-foreground" />
         </Button>
         <Button size="icon" variant="ghost" accessibilityLabel={inspect ? t('workbench.exitInspect') : t('workbench.selectElement')} isDisabled={!hasPage} onPress={() => setInspect((current) => !current)}>
-          <Icon name="scan-outline" size={18} className={inspect ? 'text-accent-600' : 'text-foreground-icon-primary'} />
+          <Icon name="scan-outline" size={18} className={inspect ? 'text-primary' : 'text-foreground'} />
         </Button>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.extraPorts')} onPress={() => setShowPorts((current) => !current)}>
-          <Icon name="git-network-outline" size={18} className={showPorts || extraPorts.length ? 'text-accent-600' : 'text-foreground-icon-primary'} />
+          <Icon name="git-network-outline" size={18} className={showPorts || extraPorts.length ? 'text-primary' : 'text-foreground'} />
         </Button>
       </View>
 
       {showPorts ? (
-        <View className="gap-2 border-b border-separator-border px-3 py-2">
-          <Text variant="caption-1" tone="secondary">{t('workbench.extraPortsHint')}</Text>
+        <View className="gap-2 border-b border-border px-3 py-2">
+          <Text size="xs" className="text-muted-foreground">{t('workbench.extraPortsHint')}</Text>
           <View className="flex-row flex-wrap items-center gap-1.5">
             {extraPorts.map((port) => (
-              <Button key={port} size="sm" variant="secondary" accessibilityLabel={t('workbench.removePort', { port: String(port) })} onPress={() => previewServers.setExtraPorts(backendId, extraPorts.filter((other) => other !== port))}>
+              <Button key={port} size="sm" variant="outline" accessibilityLabel={t('workbench.removePort', { port: String(port) })} onPress={() => previewServers.setExtraPorts(backendId, extraPorts.filter((other) => other !== port))}>
                 <ButtonText>{String(port)}</ButtonText>
-                <Icon name="close" size={13} className="text-foreground-icon-secondary" />
+                <Icon name="close" size={13} className="text-muted-foreground" />
               </Button>
             ))}
             <Input className="h-8 w-24">
@@ -228,7 +228,7 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
                 accessibilityLabel={t('workbench.portPlaceholder')}
                 keyboardType="number-pad"
                 returnKeyType="done"
-                className="text-caption-1-regular"
+                className="text-xs"
               />
             </Input>
             <Button size="sm" variant="ghost" onPress={addPort}>
@@ -243,13 +243,13 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
       ) : listener?.moved && running ? (
         <Notice status="warning" className="m-2" description={t('workbench.portMoved', { target: String(listener.targetPort), local: String(listener.localPort) })} />
       ) : null}
-      {inspect ? <Text variant="caption-1" tone="secondary" className="px-3 py-1.5">{t('workbench.inspectHint')}</Text> : null}
+      {inspect ? <Text size="xs" className="px-3 py-1.5 text-muted-foreground">{t('workbench.inspectHint')}</Text> : null}
 
       {!url ? (
-        <View className="flex-1 items-center justify-center gap-2 bg-background-full p-6">
-          <Icon name="globe-outline" size={28} className="text-foreground-icon-secondary" />
-          <Text variant="body" weight="medium">{t('workbench.browserPreview')}</Text>
-          <Text variant="body-2" tone="secondary" className="text-center">
+        <View className="flex-1 items-center justify-center gap-2 p-6">
+          <Icon name="globe-outline" size={28} className="text-muted-foreground" />
+          <Text className="font-medium text-foreground">{t('workbench.browserPreview')}</Text>
+          <Text size="sm" className="text-center text-muted-foreground">
             {t('workbench.browserPreviewHint', { workspace: workspacePath || t('workbench.noWorkspace') })}
           </Text>
         </View>

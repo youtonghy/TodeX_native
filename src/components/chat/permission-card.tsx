@@ -13,8 +13,8 @@ import { PermissionButtons, PermissionFormView, QuestionDeck } from './permissio
 
 function Mono({ children }: { children: string }) {
   return (
-    <View className="rounded-2lg bg-background-secondary-default px-2.5 py-1.5">
-      <Text variant="body-2" className="font-mono text-text-primary" selectable>{children}</Text>
+    <View className="rounded-md bg-muted px-2 py-1.5">
+      <Text size="sm" className="font-mono" selectable>{children}</Text>
     </View>
   );
 }
@@ -55,12 +55,12 @@ export function PermissionCard({ conversationId, permission, deviceId, onRespond
   let answer;
   if (!gate.allowed) {
     answer = (
-      <Text variant="body-2" tone="secondary">
+      <Text size="sm" className="text-muted-foreground">
         {gate.deviceNames.length ? t('runStatus.answerOnDevice', { devices: gate.deviceNames.join(', ') }) : t('runStatus.answerOnOtherDevice')}
       </Text>
     );
   } else if (unreadable) {
-    answer = <Text variant="body-2" tone="secondary">{t('chat.permissionElsewhere')}</Text>;
+    answer = <Text size="sm" className="text-muted-foreground">{t('chat.permissionElsewhere')}</Text>;
   } else if (form?.mode === 'user_input' && !form.unsupported) {
     answer = <QuestionDeck key={request.requestId} request={request} form={form} onSelect={select} busy={busy} />;
   } else if (form) {
@@ -70,32 +70,32 @@ export function PermissionCard({ conversationId, permission, deviceId, onRespond
   }
 
   return (
-    <Card size="sm" className="gap-3 rounded-2xl border-border-button-default bg-background-primary-default shadow-card">
+    <Card size="sm" className="gap-3">
       <View className="gap-2">
         <View className="flex-row items-start gap-2">
-          {summary.command ? <Icon name="terminal-outline" size={16} className="mt-0.5 text-foreground-icon-secondary" /> : null}
+          {summary.command ? <Icon name="terminal-outline" size={16} className="mt-0.5 text-muted-foreground" /> : null}
           <View className="min-w-0 flex-1">
-            <Text variant="body" weight="semibold" className="text-text-primary">{heading}</Text>
-            {summary.description ? <Text variant="body-2" tone="secondary">{summary.description}</Text> : null}
+            <Text className="font-semibold">{heading}</Text>
+            {summary.description ? <Text size="sm" className="text-muted-foreground">{summary.description}</Text> : null}
           </View>
-          {summary.tool && summary.command ? <Text variant="caption-1" tone="secondary" className="rounded-md bg-background-secondary-default px-1.5 py-0.5 font-mono">{summary.tool}</Text> : null}
+          {summary.tool && summary.command ? <Text size="xs" className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{summary.tool}</Text> : null}
         </View>
         {summary.reason ? (
-          <View className="flex-row items-start gap-1.5 rounded-2lg bg-warning/10 px-2.5 py-1.5">
+          <View className="flex-row items-start gap-1.5 rounded-md bg-warning/10 px-2 py-1.5">
             <Icon name="shield-outline" size={14} className="mt-0.5 text-warning" />
-            <Text variant="body-2" className="min-w-0 flex-1 text-text-primary">
-              {summary.safetyCheck ? <Text variant="body-2" weight="semibold" className="text-warning">{`${t('runStatus.safetyCheck')} · `}</Text> : null}
+            <Text size="sm" className="min-w-0 flex-1">
+              {summary.safetyCheck ? <Text size="sm" className="font-semibold text-warning">{`${t('runStatus.safetyCheck')} · `}</Text> : null}
               {summary.reason}
-              {summary.safetyCheck ? <Text variant="body-2" tone="secondary">{` ${t('runStatus.safetyCheckHint')}`}</Text> : null}
+              {summary.safetyCheck ? <Text size="sm" className="text-muted-foreground">{` ${t('runStatus.safetyCheckHint')}`}</Text> : null}
             </Text>
           </View>
         ) : null}
-        {summary.host ? <Text variant="caption-1" tone="secondary" className="font-mono">{`${t('runStatus.host')}: ${summary.host}`}</Text> : null}
+        {summary.host ? <Text size="xs" className="font-mono text-muted-foreground">{`${t('runStatus.host')}: ${summary.host}`}</Text> : null}
         {summary.command ? <Mono>{summary.command}</Mono> : null}
-        {summary.cwd ? <Text variant="caption-1" tone="secondary" className="font-mono">{`${t('runStatus.cwd')}: ${summary.cwd}`}</Text> : null}
+        {summary.cwd ? <Text size="xs" className="font-mono text-muted-foreground">{`${t('runStatus.cwd')}: ${summary.cwd}`}</Text> : null}
         {summary.stdin ? (
           <>
-            <Text variant="caption-1" tone="secondary">{t('runStatus.stdin')}</Text>
+            <Text size="xs" className="text-muted-foreground">{t('runStatus.stdin')}</Text>
             <Mono>{summary.stdin}</Mono>
           </>
         ) : null}

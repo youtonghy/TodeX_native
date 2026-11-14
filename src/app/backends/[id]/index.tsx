@@ -43,7 +43,7 @@ export default function BackendDetailScreen() {
   return (
     <>
       <Stack.Screen options={{ title: profile.name }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <Field label={t('settings.name')}>
           <Input>
             <InputField
@@ -57,7 +57,7 @@ export default function BackendDetailScreen() {
         </Field>
 
         <View className="gap-2">
-          <Text variant="body-2" weight="medium">{t('backends.labelColor')}</Text>
+          <Text size="sm" className="font-medium">{t('backends.labelColor')}</Text>
           <View className="flex-row flex-wrap gap-3">
             {BACKEND_LABEL_COLORS.map((value) => (
               <Pressable
@@ -87,16 +87,16 @@ export default function BackendDetailScreen() {
           <Card className="gap-3">
             <View className="gap-2">
               <View className="flex-row items-center justify-between gap-2">
-                <Text weight="semibold">{t('settings.connection')}</Text>
+                <Text className="font-semibold">{t('settings.connection')}</Text>
                 <ConnectionChip profile={profile} />
               </View>
               {link.version ? (
                 <View className="flex-row flex-wrap items-center gap-2">
-                  <Text variant="body-2" className="text-text-secondary">{t('backends.version', { version: link.version.version })}</Text>
+                  <Text size="sm" className="text-muted-foreground">{t('backends.version', { version: link.version.version })}</Text>
                   {isVersionMismatch(todexBuildVersion(), link.version.version) ? <Tag tone="warning">{t('conn.versionMismatchShort')}</Tag> : null}
                 </View>
               ) : null}
-              {link.error ? <Text variant="body-2" className="text-destructive">{link.error}</Text> : null}
+              {link.error ? <Text size="sm" className="text-destructive">{link.error}</Text> : null}
             </View>
             <View className="flex-row flex-wrap gap-2">
               {/* The desktop's Connect / Disconnect: a disconnected backend stays closed until connected again. */}
@@ -121,14 +121,14 @@ export default function BackendDetailScreen() {
 
         <Card className="gap-3">
           <View className="gap-2">
-            <Text weight="semibold">{t('pair.transportStatus')}</Text>
-            <Text variant="body-2" className="text-text-secondary">
+            <Text className="font-semibold">{t('pair.transportStatus')}</Text>
+            <Text size="sm" className="text-muted-foreground">
               {paired ? t('backends.transportVerifiedBy', { protocol: profile.encryptionProtocol }) : t('settings.backendUnpaired')}
             </Text>
             {paired ? (
               <View className="gap-1">
-                <Text variant="body-2" className="text-text-secondary">{t('pair.transportFingerprint')}</Text>
-                <Text variant="body-2" className="font-mono" selectable>{transportFingerprint(profile.encryptionProtocol, profile.encryptionPublicKey)}</Text>
+                <Text size="sm" className="text-muted-foreground">{t('pair.transportFingerprint')}</Text>
+                <Text size="sm" className="font-mono" selectable>{transportFingerprint(profile.encryptionProtocol, profile.encryptionPublicKey)}</Text>
               </View>
             ) : null}
           </View>
@@ -140,13 +140,13 @@ export default function BackendDetailScreen() {
           </Button>
         </Card>
 
-        {error ? <Text variant="body-2" className="text-destructive">{error}</Text> : null}
+        {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
 
         <View className="gap-2">
           <Button variant="outline" className="border-destructive/40" isDisabled={!backends.canRemove(profile.id)} onPress={() => setConfirmRemove(true)}>
             <ButtonText className="text-destructive">{t('settings.removeBackend')}</ButtonText>
           </Button>
-          {!backends.canRemove(profile.id) ? <Text variant="body-2" className="text-text-secondary">{t('settings.removeBackendLast')}</Text> : null}
+          {!backends.canRemove(profile.id) ? <Text size="sm" className="text-muted-foreground">{t('settings.removeBackendLast')}</Text> : null}
         </View>
       </ScrollView>
 

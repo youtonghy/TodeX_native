@@ -36,7 +36,7 @@ export default function AccountsScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('cliPage.tabAccounts') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4">
         <BackendScopeRow backend={backend} />
         <BackendGate backend={backend}>
           {state.loading ? (
@@ -65,14 +65,14 @@ export default function AccountsScreen() {
                     suffix={(
                       <View className="flex-row items-center gap-1.5">
                         {bucket?.providers.length ? <Tag>{bucket.providers.length}</Tag> : null}
-                        <Icon name="chevron-forward" size={16} className="text-text-secondary" />
+                        <Icon name="chevron-forward" size={16} className="text-muted-foreground" />
                       </View>
                     )}
                   />
                 );
               })}
             </ListGroup>
-          ) : <Text variant="body-2" className="text-text-secondary">{t('ap.unsupported')}</Text>}
+          ) : <Text size="sm" className="text-muted-foreground">{t('ap.unsupported')}</Text>}
         </BackendGate>
       </ScrollView>
     </>

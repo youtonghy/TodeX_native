@@ -99,8 +99,8 @@ export default function NewConversationScreen() {
   return (
     <>
       <Stack.Screen options={{ title: scheduled ? t('schedule.createTitle') : t('sidebar.newConversation') }} />
-      <ScrollView className="flex-1 bg-background-full" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        {scheduled ? <Text variant="body-2" tone="secondary" className="px-3">{t('schedule.hint')}</Text> : null}
+      <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+        {scheduled ? <Text size="sm" className="text-muted-foreground">{t('schedule.hint')}</Text> : null}
         {!paired.length ? <Notice status="warning" description={t('conversations.notConnected')} /> : null}
         {paired.length > 1 ? (
           <SelectMenu
@@ -111,41 +111,36 @@ export default function NewConversationScreen() {
           />
         ) : null}
         <View className="gap-2">
-          <Text variant="body-2" weight="medium" tone="secondary" className="px-3">{t('sidebar.workspaces')}</Text>
+          <Text size="sm" className="font-medium text-muted-foreground">{t('sidebar.workspaces')}</Text>
           <ListGroup>
             {workspaces.map((workspace) => (
               <ListGroupItem
                 key={workspace.id}
                 onPress={() => setPicked({ backendId, workspaceId: workspace.id })}
-                prefix={<Icon name={workspace.id === NONE_WORKSPACE_ID ? 'chatbubbles-outline' : 'folder-outline'} size={18} className="text-foreground-icon-secondary" />}
+                prefix={<Icon name={workspace.id === NONE_WORKSPACE_ID ? 'chatbubbles-outline' : 'folder-outline'} size={18} className="text-muted-foreground" />}
                 title={workspace.id === NONE_WORKSPACE_ID ? t('sidebar.noWorkspace') : workspace.name}
                 description={workspace.id === NONE_WORKSPACE_ID ? undefined : workspace.path}
-                suffix={workspace.id === workspaceId ? <Icon name="checkmark" size={18} className="text-accent-600" /> : undefined}
+                suffix={workspace.id === workspaceId ? <Icon name="checkmark" size={18} className="text-primary" /> : undefined}
               />
             ))}
           </ListGroup>
         </View>
         <View className="gap-2">
-          <Text variant="body-2" weight="medium" tone="secondary" className="px-3">{t('schedule.agent')}</Text>
+          <Text size="sm" className="font-medium text-muted-foreground">{t('schedule.agent')}</Text>
           {usable.length ? (
             <View className="flex-row flex-wrap gap-2">
-              {usable.map((item) => {
-                const active = item.id === provider;
-                return (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: active }}
-                    onPress={() => setAgent(item.id)}
-                    className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${active ? 'border-accent-500 bg-accent-500/10' : 'border-border-button-default bg-background-primary-default'}`}
-                  >
-                    <ProviderIcon provider={item.id} color={iconColor} size={14} />
-                    <Text variant="body-2" weight={active ? 'medium' : 'regular'} className={active ? 'text-accent-600' : 'text-text-primary'}>
-                      {item.displayName || providerDisplayName(item.id)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              {usable.map((item) => (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: item.id === provider }}
+                  onPress={() => setAgent(item.id)}
+                  className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${item.id === provider ? 'border-primary bg-accent' : 'border-border'}`}
+                >
+                  <ProviderIcon provider={item.id} color={iconColor} size={14} />
+                  <Text size="sm">{item.displayName || providerDisplayName(item.id)}</Text>
+                </Pressable>
+              ))}
             </View>
           ) : (
             <Notice status="warning" description={scheduled ? t('sess.scheduleNeedsUpgrade') : t('alert.noAgentHint')} />
@@ -153,12 +148,12 @@ export default function NewConversationScreen() {
         </View>
         {scheduled ? (
           <View className="gap-2">
-            <Text variant="body-2" weight="medium" className="text-text-secondary">{t('schedule.at')}</Text>
+            <Text size="sm" className="font-medium text-muted-foreground">{t('schedule.at')}</Text>
             <ScheduleTimePicker value={at} onChange={setAt} timeZoneName={timeZone?.name} />
-            <Text variant="caption-1" className="text-text-secondary">
+            <Text size="xs" className="text-muted-foreground">
               {timeZone ? t('kanban.scheduleZone', { zone: timeZone.name ?? `UTC${timeZone.offsetMinutes >= 0 ? '+' : ''}${timeZone.offsetMinutes / 60}` }) : t('kanban.scheduleZoneUnknown')}
             </Text>
-            {problem ? <Text variant="body-2" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
+            {problem ? <Text size="sm" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
           </View>
         ) : null}
         {error ? <Notice status="danger" description={error} /> : null}

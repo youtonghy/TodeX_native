@@ -24,11 +24,9 @@ function Inline({ text }: { text: string }) {
         const key = `${index}-${part.type}`;
         if (part.type === 'bold') return <NativeText key={key} className="font-semibold">{part.text}</NativeText>;
         if (part.type === 'italic') return <NativeText key={key} className="italic">{part.text}</NativeText>;
-        if (part.type === 'code') {
-          return <NativeText key={key} className="rounded-md bg-background-tertiary-default px-1.5 py-0.5 font-mono text-[13px] text-text-primary">{` ${part.text} `}</NativeText>;
-        }
+        if (part.type === 'code') return <NativeText key={key} className="rounded bg-muted font-mono text-[13px]">{` ${part.text} `}</NativeText>;
         if (part.type === 'link' && part.href) {
-          return <NativeText key={key} className="text-text-accent underline" accessibilityRole="link" onPress={() => openLink(part.href ?? '')}>{part.text}</NativeText>;
+          return <NativeText key={key} className="text-foreground underline" accessibilityRole="link" onPress={() => openLink(part.href ?? '')}>{part.text}</NativeText>;
         }
         return <NativeText key={key}>{part.text}</NativeText>;
       })}
@@ -39,14 +37,14 @@ function Inline({ text }: { text: string }) {
 function CodeBlock({ code, language }: { code: string; language?: string }) {
   const t = useT();
   return (
-    <View className="my-1 overflow-hidden rounded-2xl border border-separator-border bg-background-secondary-default">
-      <View className="flex-row items-center justify-between border-b border-separator-border bg-background-tertiary-default/50 px-3 py-1.5">
-        <Text variant="caption-1" weight="medium" tone="secondary">{language || 'text'}</Text>
-        <Button size="icon" variant="ghost" className="size-7 min-h-7 min-w-7 rounded-md" accessibilityLabel={t('common.copyCode')} onPress={() => { void Clipboard.setStringAsync(code); }}>
-          <Icon name="copy-outline" size={14} className="text-foreground-icon-secondary" />
+    <View className="overflow-hidden rounded-lg border border-border bg-muted">
+      <View className="flex-row items-center justify-between px-3 pt-1.5">
+        <Text size="xs" className="text-muted-foreground">{language || ' '}</Text>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('common.copyCode')} onPress={() => { void Clipboard.setStringAsync(code); }}>
+          <Icon name="copy-outline" size={14} className="text-muted-foreground" />
         </Button>
       </View>
-      <ScrollView horizontal contentContainerClassName="p-3">
+      <ScrollView horizontal contentContainerClassName="px-3 pb-3">
         <CodeSnippet code={code} language={fenceLanguage(language)} />
       </ScrollView>
     </View>
@@ -62,14 +60,14 @@ function Block({ block }: { block: MarkdownBlock }) {
     case 'ordered':
       return (
         <View className="flex-row gap-2 pl-1">
-          <Text variant="body" tone="secondary">{block.type === 'ordered' ? `${block.ordinal}.` : '•'}</Text>
-          <Text variant="body" className="flex-1" selectable><Inline text={block.text} /></Text>
+          <Text className="text-muted-foreground">{block.type === 'ordered' ? `${block.ordinal}.` : '•'}</Text>
+          <Text className="flex-1" selectable><Inline text={block.text} /></Text>
         </View>
       );
     case 'quote':
       return (
-        <View className="border-l-2 border-accent-500 pl-3">
-          <Text variant="body" tone="secondary" selectable><Inline text={block.text} /></Text>
+        <View className="border-l-2 border-border pl-3">
+          <Text className="text-muted-foreground" selectable><Inline text={block.text} /></Text>
         </View>
       );
     case 'codeblock': return <CodeBlock code={block.code} language={block.language} />;
@@ -77,12 +75,12 @@ function Block({ block }: { block: MarkdownBlock }) {
     case 'table':
       return (
         <ScrollView horizontal>
-          <View className="overflow-hidden rounded-xl border border-separator-border bg-background-primary-default">
+          <View className="rounded-lg border border-border">
             {[block.header, ...block.rows].map((row, rowIndex) => (
-              <View key={rowIndex} className={rowIndex ? 'flex-row border-t border-separator-border' : 'flex-row bg-background-secondary-default'}>
+              <View key={rowIndex} className={rowIndex ? 'flex-row border-t border-border' : 'flex-row bg-muted'}>
                 {row.map((cell, cellIndex) => (
-                  <View key={cellIndex} className="w-36 px-3 py-2">
-                    <Text variant="body-2" weight={rowIndex ? 'regular' : 'semibold'} selectable><Inline text={cell} /></Text>
+                  <View key={cellIndex} className="w-36 px-2 py-1.5">
+                    <Text size="sm" className={rowIndex ? undefined : 'font-semibold'} selectable><Inline text={cell} /></Text>
                   </View>
                 ))}
               </View>
@@ -91,7 +89,7 @@ function Block({ block }: { block: MarkdownBlock }) {
         </ScrollView>
       );
     default:
-      return <Text variant="body" selectable><Inline text={block.text} /></Text>;
+      return <Text selectable><Inline text={block.text} /></Text>;
   }
 }
 

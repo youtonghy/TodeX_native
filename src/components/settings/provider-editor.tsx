@@ -1,6 +1,6 @@
 import type { AgentProviderInput, ManagedProviderAgent } from '@todex/protocol/v2';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import {
   DSH_DEEPSEEK_ROUTE,
@@ -24,8 +24,7 @@ import { Icon } from '../icon';
 import { Notice } from '../notice';
 import { Button, ButtonSpinner, ButtonText } from '../ui/button';
 import { Input, InputField } from '../ui/input';
-import { SegmentedControl, TabsTrigger, TabsTriggerText } from '../ui/tabs';
-import { SelectableTag } from '../tag';
+import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
 import { Text } from '../ui/text';
 import { Textarea, TextareaInput } from '../ui/textarea';
 import { SecretInput } from './secret-input';
@@ -152,10 +151,10 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
     <View className="gap-2">
       <View className="flex-row items-center gap-2">
         <Button size="sm" variant="secondary" isDisabled={fetching || !canFetch} onPress={() => { void runFetch(); }}>
-          {fetching ? <ButtonSpinner /> : <Icon name="refresh" size={16} className="text-text-primary" />}
+          {fetching ? <ButtonSpinner /> : <Icon name="refresh" size={16} className="text-foreground" />}
           <ButtonText>{t('ap.fetchModels')}</ButtonText>
         </Button>
-        <Text variant="body-2" className="flex-1 text-text-secondary">
+        <Text size="sm" className="flex-1 text-muted-foreground">
           {!canFetch ? t('ap.modelFetchNeedsBaseUrl') : fetched ? (fetched.length ? t('ap.modelsFetched', { count: fetched.length }) : t('ap.noModels')) : ''}
         </Text>
       </View>
@@ -164,14 +163,16 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
           {fetched.map((model) => {
             const chosen = chosenModels.includes(model.id);
             return (
-              <SelectableTag
+              <Pressable
                 key={model.id}
-                size="small"
-                label={model.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: chosen }}
                 accessibilityLabel={model.name || model.id}
-                selected={chosen}
                 onPress={() => pickModel(model.id)}
-              />
+                className={`rounded-full border px-2.5 py-1 ${chosen ? 'border-primary bg-primary' : 'border-border bg-card'}`}
+              >
+                <Text size="xs" numberOfLines={1} className={chosen ? 'text-primary-foreground' : 'text-foreground'}>{model.id}</Text>
+              </Pressable>
             );
           })}
         </View>
@@ -182,13 +183,13 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
   return (
     <View className="gap-4">
       <View className="flex-row items-center gap-3">
-        <Text weight="semibold" className="flex-1">{kind === 'new' ? t('ap.add') : kind === 'adopt' ? t('ap.adopt') : t('ap.edit')}</Text>
-        <SegmentedControl value={jsonMode ? 'json' : 'form'} onValueChange={switchMode}>
+        <Text className="flex-1 font-semibold">{kind === 'new' ? t('ap.add') : kind === 'adopt' ? t('ap.adopt') : t('ap.edit')}</Text>
+        <Tabs value={jsonMode ? 'json' : 'form'} onValueChange={switchMode}>
           <TabsTrigger value="form"><TabsTriggerText>{t('ap.formMode')}</TabsTriggerText></TabsTrigger>
           <TabsTrigger value="json"><TabsTriggerText>{t('ap.jsonMode')}</TabsTriggerText></TabsTrigger>
-        </SegmentedControl>
+        </Tabs>
       </View>
-      {kind === 'adopt' ? <Text variant="body-2" className="text-text-secondary">{t('ap.adoptParsed')}</Text> : null}
+      {kind === 'adopt' ? <Text size="sm" className="text-muted-foreground">{t('ap.adoptParsed')}</Text> : null}
       <Field label={t('ap.name')}>
         <Input>
           <InputField value={form.name} onChangeText={(name) => update({ name })} accessibilityLabel={t('ap.name')} />
@@ -232,7 +233,7 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
         </View>
       ) : null}
 
-      {grokSubscription ? <Text variant="body-2" className="text-text-secondary">{t('ap.grokSubscriptionHint')}</Text> : (
+      {grokSubscription ? <Text size="sm" className="text-muted-foreground">{t('ap.grokSubscriptionHint')}</Text> : (
         <>
           <Field label={t('ap.baseUrl')} hint={isGrok ? t('ap.grokBaseUrlHint') : dshDeepseek ? t('ap.dshDeepseekBaseUrlHint') : undefined}>
             <Input>

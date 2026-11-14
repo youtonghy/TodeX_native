@@ -56,18 +56,18 @@ function Transcript({ backend, provider, id }: { backend: PanelBackend; provider
   return (
     <View className="gap-3">
       <Stack.Screen options={{ title: transcript.title || t('cleanup.untitledSession') }} />
-      {transcript.cwd ? <Text variant="body-2" numberOfLines={2} selectable className="font-mono text-text-secondary">{transcript.cwd}</Text> : null}
-      {transcript.truncated ? <Text variant="body-2" className="text-text-secondary">{t('cleanup.transcriptTruncated', { shown: transcript.messages.length, total: transcript.totalMessages })}</Text> : null}
-      {transcript.messages.length === 0 ? <Text className="text-text-secondary">{t('cleanup.transcriptEmpty')}</Text> : null}
+      {transcript.cwd ? <Text size="sm" numberOfLines={2} selectable className="font-mono text-muted-foreground">{transcript.cwd}</Text> : null}
+      {transcript.truncated ? <Text size="sm" className="text-muted-foreground">{t('cleanup.transcriptTruncated', { shown: transcript.messages.length, total: transcript.totalMessages })}</Text> : null}
+      {transcript.messages.length === 0 ? <Text className="text-muted-foreground">{t('cleanup.transcriptEmpty')}</Text> : null}
       {transcript.messages.map((message, index) => (
         <View
           key={index}
-          className={`gap-1 rounded-2xl px-3 py-2 ${message.role === 'user' ? 'bg-background-secondary-default' : message.role === 'tool' ? 'border border-separator-border' : ''}`}
+          className={`gap-1 rounded-2xl px-3 py-2 ${message.role === 'user' ? 'bg-muted' : message.role === 'tool' ? 'border border-border' : ''}`}
         >
-          <Text variant="caption-1" weight="semibold" className="text-text-secondary">
+          <Text size="xs" className="font-semibold text-muted-foreground">
             {`${roleLabel[message.role]}${message.at ? ` · ${formatDateTime(message.at)}` : ''}`}
           </Text>
-          <Text variant={message.role === 'tool' ? 'caption-1' : 'body'} selectable className={message.role === 'tool' ? 'font-mono' : undefined}>{message.text}</Text>
+          <Text size={message.role === 'tool' ? 'xs' : 'md'} selectable className={message.role === 'tool' ? 'font-mono' : undefined}>{message.text}</Text>
         </View>
       ))}
     </View>

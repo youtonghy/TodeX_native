@@ -52,10 +52,10 @@ function FieldFrame({ label, hint, id, control, children }: { label: string; hin
     <View className="gap-2 px-4 py-3">
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text variant="body" weight="regular">{label}</Text>
-          <Text variant="body-2" tone="secondary">
+          <Text size="md">{label}</Text>
+          <Text size="sm" className="text-muted-foreground">
             {hint ? `${hint} ` : ''}
-            <Text variant="caption-1" tone="tertiary" className="font-mono">{id}</Text>
+            <Text size="xs" className="font-mono text-muted-foreground">{id}</Text>
           </Text>
         </View>
         {control}
@@ -206,7 +206,7 @@ function IntegerField({ frame, min, max, value, onChange, placeholder, bare = fa
           inputMode="numeric"
         />
       </Input>
-      {invalid ? <Text variant="body-2" className="text-destructive">{t('cliSettings.integerRange', { min, max })}</Text> : null}
+      {invalid ? <Text size="sm" className="text-destructive">{t('cliSettings.integerRange', { min, max })}</Text> : null}
     </>
   );
   return bare ? input : <FieldFrame {...frame}>{input}</FieldFrame>;
@@ -316,7 +316,7 @@ function RulesField({ frame, field, actionLabel, value, onChange }: {
         const reason = ruleReason(row.action);
         const selected = ruleAction(row.action);
         return (
-          <View key={row.key} className="gap-1.5 rounded-xl border border-border-button-default bg-background-primary-default p-2.5">
+          <View key={row.key} className="gap-1.5 rounded-lg border border-border p-2">
             <Input isInvalid={duplicate}>
               <InputField
                 value={row.pattern}
@@ -328,7 +328,7 @@ function RulesField({ frame, field, actionLabel, value, onChange }: {
                 className="font-mono"
               />
             </Input>
-            {duplicate ? <Text variant="body-2" tone="danger">{t('cliSettings.ruleDuplicate')}</Text> : null}
+            {duplicate ? <Text size="sm" className="text-destructive">{t('cliSettings.ruleDuplicate')}</Text> : null}
             <View className="flex-row items-center gap-1">
               <SelectMenu
                 label={t('cliSettings.ruleAction')}
@@ -338,25 +338,25 @@ function RulesField({ frame, field, actionLabel, value, onChange }: {
               />
               <View className="flex-1" />
               <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveUp')} isDisabled={index === 0} onPress={() => commit(moveRule(rows, index, -1))}>
-                <Icon name="arrow-up" size={18} className="text-foreground-icon-secondary" />
+                <Icon name="arrow-up" size={18} className="text-muted-foreground" />
               </Button>
               <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveDown')} isDisabled={index === rows.length - 1} onPress={() => commit(moveRule(rows, index, 1))}>
-                <Icon name="arrow-down" size={18} className="text-foreground-icon-secondary" />
+                <Icon name="arrow-down" size={18} className="text-muted-foreground" />
               </Button>
               <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleRemove')} onPress={() => commit(rows.filter((item) => item.key !== row.key))}>
-                <Icon name="trash-outline" size={18} className="text-foreground-icon-secondary" />
+                <Icon name="trash-outline" size={18} className="text-muted-foreground" />
               </Button>
             </View>
-            {reason ? <Text variant="caption-1" tone="secondary">{t('cliSettings.ruleReason', { reason })}</Text> : null}
+            {reason ? <Text size="xs" className="text-muted-foreground">{t('cliSettings.ruleReason', { reason })}</Text> : null}
           </View>
         );
       })}
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <Button size="sm" variant="ghost" onPress={() => commit([...rows, { key: newRuleKey(), pattern: '', action: field.actions[0] ?? '' }])}>
-          <Icon name="add" size={16} className="text-foreground-icon-primary" />
+          <Icon name="add" size={16} className="text-foreground" />
           <ButtonText>{t('cliSettings.ruleAdd')}</ButtonText>
         </Button>
-        {rows.length > 1 ? <Text variant="caption-1" tone="secondary" className="flex-1 text-right">{t('cliSettings.ruleOrderHint')}</Text> : null}
+        {rows.length > 1 ? <Text size="xs" className="flex-1 text-right text-muted-foreground">{t('cliSettings.ruleOrderHint')}</Text> : null}
       </View>
     </FieldFrame>
   );

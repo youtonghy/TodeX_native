@@ -95,14 +95,14 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
         }}
       >
         <BottomSheetTitle className="mb-1" numberOfLines={1}>{item.title || t('conversations.actions')}</BottomSheetTitle>
-        {error ? <Text variant="body-2" className="text-destructive">{error}</Text> : null}
+        {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
         <ListGroup>
           {rows.map((row) => (
             <ListGroupItem
               key={row.action}
               onPress={() => choose(row.action)}
               disabled={busy}
-              prefix={<Icon name={row.icon} size={18} className={row.danger ? 'text-destructive' : 'text-text-primary'} />}
+              prefix={<Icon name={row.icon} size={18} className={row.danger ? 'text-destructive' : 'text-foreground'} />}
               title={t(row.label)}
               titleClassName={row.danger ? 'text-destructive' : undefined}
             />
@@ -154,7 +154,7 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
           </>
         }
       >
-        {error ? <Text variant="body-2" className="text-destructive">{error}</Text> : null}
+        {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
       </Dialog>
     </>
   );
