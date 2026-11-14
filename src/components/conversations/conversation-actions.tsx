@@ -102,7 +102,7 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
               key={row.action}
               onPress={() => choose(row.action)}
               disabled={busy}
-              prefix={<Icon name={row.icon} size={18} className={row.danger ? 'text-destructive' : 'text-foreground'} />}
+              prefix={<Icon name={row.icon} size={18} className={row.danger ? 'text-destructive' : 'text-text-primary'} />}
               title={t(row.label)}
               titleClassName={row.danger ? 'text-destructive' : undefined}
             />

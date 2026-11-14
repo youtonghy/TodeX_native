@@ -89,7 +89,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
 
   const refreshButton = (
     <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.refreshAria')} isDisabled={loading} onPress={() => { void model.refresh(); }}>
-      <Icon name="refresh" size={18} className="text-foreground" />
+      <Icon name="refresh" size={18} className="text-text-primary" />
     </Button>
   );
 
@@ -114,10 +114,10 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
           <Stat label={t('cleanup.storage')} value={formatStorageBytes(totalBytes)} />
         </View>
         {capacity ? <CapacityBar used={totalBytes} capacity={capacity} /> : null}
-        {info?.root ? <Text size="xs" numberOfLines={2} selectable className="px-1 font-mono text-muted-foreground">{info.root}</Text> : null}
-        {provider === 'grok-build' ? <Text size="sm" className="px-1 text-muted-foreground">{t('cleanup.grokNote')}</Text> : null}
-        {provider === 'devin' ? <Text size="sm" className="px-1 text-muted-foreground">{t('cleanup.devinNote')}</Text> : null}
-        {measuredAt ? <Text size="xs" className="px-1 text-muted-foreground">{t('cleanup.measuredAt', { time: formatDateTime(measuredAt) })}</Text> : null}
+        {info?.root ? <Text size="xs" numberOfLines={2} selectable className="px-1 font-mono text-text-secondary">{info.root}</Text> : null}
+        {provider === 'grok-build' ? <Text size="sm" className="px-1 text-text-secondary">{t('cleanup.grokNote')}</Text> : null}
+        {provider === 'devin' ? <Text size="sm" className="px-1 text-text-secondary">{t('cleanup.devinNote')}</Text> : null}
+        {measuredAt ? <Text size="xs" className="px-1 text-text-secondary">{t('cleanup.measuredAt', { time: formatDateTime(measuredAt) })}</Text> : null}
       </SettingsSection>
 
       <SettingsSection title={t('cleanup.autoTitle')} hint={t('cleanup.agentAutoHint')}>
@@ -182,14 +182,14 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
         </ListGroup>
         <View className="flex-row flex-wrap items-center gap-3 px-1">
           <View className="min-w-0 flex-1 gap-0.5">
-            <Text size="sm" className="text-muted-foreground">
+            <Text size="sm" className="text-text-secondary">
               {lastRun
                 ? lastRun.error
                   ? t('cleanup.lastRunFailed', { time: formatDateTime(lastRun.at), error: lastRun.error })
                   : t('cleanup.lastRun', { time: formatDateTime(lastRun.at), count: lastRun.deleted, size: formatStorageBytes(lastRun.freedBytes) })
                 : t('cleanup.neverRun')}
             </Text>
-            {policy?.enabled && policyState?.nextRunAt ? <Text size="sm" className="text-muted-foreground">{t('cleanup.nextRun', { time: formatDateTime(policyState.nextRunAt) })}</Text> : null}
+            {policy?.enabled && policyState?.nextRunAt ? <Text size="sm" className="text-text-secondary">{t('cleanup.nextRun', { time: formatDateTime(policyState.nextRunAt) })}</Text> : null}
           </View>
           <Button size="sm" variant="secondary" isDisabled={!hasThreshold(policy) || Boolean(busy)} onPress={() => setConfirm('run')}>
             <ButtonText>{t('cleanup.runNow')}</ButtonText>
@@ -222,7 +222,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
             <CheckboxIndicator><CheckboxIcon /></CheckboxIndicator>
             <CheckboxLabel>{t('cleanup.selectAll')}</CheckboxLabel>
           </Checkbox>
-          <Text size="sm" className="flex-1 tabular-nums text-muted-foreground">
+          <Text size="sm" className="flex-1 tabular-nums text-text-secondary">
             {chosen.length ? (sizes ? t('cleanup.selectedSummary', { count: chosen.length, size: formatStorageBytes(chosenBytes) }) : t('cleanup.selectedCount', { count: chosen.length })) : ''}
           </Text>
           <Button size="sm" variant="destructive" isDisabled={!chosen.length || Boolean(busy)} onPress={() => setConfirm('clean')}>
@@ -242,7 +242,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
                 />
               ))}
             </ListGroup>
-          ) : <Text size="sm" className="py-6 text-center text-muted-foreground">{query ? t('cleanup.noMatches') : t('cleanup.noSessions')}</Text>}
+          ) : <Text size="sm" className="py-6 text-center text-text-secondary">{query ? t('cleanup.noMatches') : t('cleanup.noSessions')}</Text>}
       </SettingsSection>
 
       <Dialog
@@ -274,8 +274,8 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <View className="flex-1 gap-1 rounded-xl border border-border bg-card px-4 py-3">
-      <Text size="sm" className="text-muted-foreground">{label}</Text>
+    <View className="flex-1 gap-1 rounded-xl border border-separator-border bg-background-primary-default px-4 py-3">
+      <Text size="sm" className="text-text-secondary">{label}</Text>
       <Text size="xl" className="font-semibold tabular-nums">{value}</Text>
     </View>
   );
@@ -288,14 +288,14 @@ function CapacityBar({ used, capacity }: { used: number; capacity: number }) {
   return (
     <View className="gap-1.5 px-1">
       <View className="flex-row items-center">
-        <Text size="sm" className="flex-1 text-muted-foreground">{t('cleanup.capacityLabel')}</Text>
-        <Text size="sm" className="tabular-nums text-muted-foreground">{`${formatStorageBytes(used)} / ${formatStorageBytes(capacity)}`}</Text>
+        <Text size="sm" className="flex-1 text-text-secondary">{t('cleanup.capacityLabel')}</Text>
+        <Text size="sm" className="tabular-nums text-text-secondary">{`${formatStorageBytes(used)} / ${formatStorageBytes(capacity)}`}</Text>
       </View>
       <View
         accessibilityRole="progressbar"
         accessibilityLabel={t('cleanup.capacityLabel')}
         accessibilityValue={{ min: 0, max: 100, now: Math.round(ratio * 100) }}
-        className="h-2 overflow-hidden rounded-full bg-muted"
+        className="h-2 overflow-hidden rounded-full bg-background-secondary-default"
       >
         <View className={`h-full rounded-full ${ratio >= 0.9 ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${ratio * 100}%` }} />
       </View>
@@ -319,16 +319,16 @@ function SessionRow({ entry, checked, onToggle, onView }: {
         <CheckboxIndicator><CheckboxIcon /></CheckboxIndicator>
         <View className="min-w-0 flex-1 gap-0.5">
           <Text numberOfLines={1} className="font-medium">{title}</Text>
-          <Text size="xs" numberOfLines={1} className="text-muted-foreground">{`${where} · ${formatDateTime(entry.updatedAt)}`}</Text>
+          <Text size="xs" numberOfLines={1} className="text-text-secondary">{`${where} · ${formatDateTime(entry.updatedAt)}`}</Text>
           <View className="flex-row items-center gap-1.5">
             {entry.running ? <Tag tone="warning">{t('cleanup.active')}</Tag> : entry.referencedBy.length ? <Tag tone="accent">{t('cleanup.inUseByTodex')}</Tag> : null}
-            <Text size="xs" className="tabular-nums text-muted-foreground">{entry.bytes == null ? '—' : formatStorageBytes(entry.bytes)}</Text>
+            <Text size="xs" className="tabular-nums text-text-secondary">{entry.bytes == null ? '—' : formatStorageBytes(entry.bytes)}</Text>
           </View>
         </View>
       </Checkbox>
       {onView ? (
         <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.view')} onPress={onView}>
-          <Icon name="eye-outline" size={18} className="text-muted-foreground" />
+          <Icon name="eye-outline" size={18} className="text-text-secondary" />
         </Button>
       ) : null}
     </View>

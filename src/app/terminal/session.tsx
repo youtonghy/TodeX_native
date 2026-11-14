@@ -55,7 +55,7 @@ export default function TerminalSessionScreen() {
   };
 
   return (
-    <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
+    <SafeAreaView edges={['bottom']} className="flex-1 bg-background-full">
       <Stack.Screen options={{ title: host === LOCAL_TERMINAL_HOST ? t('ssh.hosts.localChip') : host, headerTransparent: false, headerShadowVisible: false }} />
       <View className="flex-1">
         <TerminalPane

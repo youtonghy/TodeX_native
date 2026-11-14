@@ -23,9 +23,9 @@ const SCOPE_CLASSES: Record<string, string> = {
   built_in: 'text-destructive',
   deletion: 'text-destructive',
   'selector-class': 'text-destructive',
-  comment: 'text-muted-foreground italic',
-  quote: 'text-muted-foreground italic',
-  meta: 'text-muted-foreground',
+  comment: 'text-text-secondary italic',
+  quote: 'text-text-secondary italic',
+  meta: 'text-text-secondary',
   title: 'font-semibold',
   section: 'font-semibold',
   name: 'font-semibold',
@@ -38,7 +38,7 @@ function scopeClass(scope: string | undefined): string | undefined {
   return SCOPE_CLASSES[scope] ?? SCOPE_CLASSES[scope.split('.')[0]];
 }
 
-const CODE_TEXT = 'font-mono text-[12px] leading-[18px] text-foreground';
+const CODE_TEXT = 'font-mono text-[12px] leading-[18px] text-text-primary';
 
 /** One line of highlighted code (an empty line keeps its height). */
 export function CodeLine({ tokens }: { tokens: readonly CodeToken[] }) {
@@ -84,7 +84,7 @@ export const CodeView = memo(function CodeView({ code, language }: { code: strin
         windowSize={15}
         renderItem={({ item, index }) => (
           <View className="flex-row">
-            <Text className="pl-2 pr-3 text-right font-mono text-[12px] leading-[18px] text-muted-foreground" style={{ minWidth: gutter * 8 + 20 }}>
+            <Text className="pl-2 pr-3 text-right font-mono text-[12px] leading-[18px] text-text-secondary" style={{ minWidth: gutter * 8 + 20 }}>
               {index + 1}
             </Text>
             <CodeLine tokens={item} />

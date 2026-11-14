@@ -43,7 +43,7 @@ export default function BackendDetailScreen() {
   return (
     <>
       <Stack.Screen options={{ title: profile.name }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <Field label={t('settings.name')}>
           <Input>
             <InputField
@@ -92,7 +92,7 @@ export default function BackendDetailScreen() {
               </View>
               {link.version ? (
                 <View className="flex-row flex-wrap items-center gap-2">
-                  <Text size="sm" className="text-muted-foreground">{t('backends.version', { version: link.version.version })}</Text>
+                  <Text size="sm" className="text-text-secondary">{t('backends.version', { version: link.version.version })}</Text>
                   {isVersionMismatch(todexBuildVersion(), link.version.version) ? <Tag tone="warning">{t('conn.versionMismatchShort')}</Tag> : null}
                 </View>
               ) : null}
@@ -122,12 +122,12 @@ export default function BackendDetailScreen() {
         <Card className="gap-3">
           <View className="gap-2">
             <Text className="font-semibold">{t('pair.transportStatus')}</Text>
-            <Text size="sm" className="text-muted-foreground">
+            <Text size="sm" className="text-text-secondary">
               {paired ? t('backends.transportVerifiedBy', { protocol: profile.encryptionProtocol }) : t('settings.backendUnpaired')}
             </Text>
             {paired ? (
               <View className="gap-1">
-                <Text size="sm" className="text-muted-foreground">{t('pair.transportFingerprint')}</Text>
+                <Text size="sm" className="text-text-secondary">{t('pair.transportFingerprint')}</Text>
                 <Text size="sm" className="font-mono" selectable>{transportFingerprint(profile.encryptionProtocol, profile.encryptionPublicKey)}</Text>
               </View>
             ) : null}
@@ -146,7 +146,7 @@ export default function BackendDetailScreen() {
           <Button variant="outline" className="border-destructive/40" isDisabled={!backends.canRemove(profile.id)} onPress={() => setConfirmRemove(true)}>
             <ButtonText className="text-destructive">{t('settings.removeBackend')}</ButtonText>
           </Button>
-          {!backends.canRemove(profile.id) ? <Text size="sm" className="text-muted-foreground">{t('settings.removeBackendLast')}</Text> : null}
+          {!backends.canRemove(profile.id) ? <Text size="sm" className="text-text-secondary">{t('settings.removeBackendLast')}</Text> : null}
         </View>
       </ScrollView>
 

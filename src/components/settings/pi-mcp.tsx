@@ -64,7 +64,7 @@ export function PiMcpView({ api, provider }: { api: () => V2ApiClient | null; pr
 
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-muted-foreground">{t('piMcp.intro')}</Text>
+      <Text size="sm" className="text-text-secondary">{t('piMcp.intro')}</Text>
       <PathLine path={doc.path} />
       {!doc.builtinEnabled ? (
         <Notice status="warning" title={t('piMcp.builtinOff')} description={t('piMcp.builtinOffHint')}>
@@ -83,14 +83,14 @@ export function PiMcpView({ api, provider }: { api: () => V2ApiClient | null; pr
             title={t('piMcp.servers')}
             action={(
               <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => openServer(provider)}>
-                <Icon name="add" size={16} className="text-secondary-foreground" />
+                <Icon name="add" size={16} className="text-text-primary" />
                 <ButtonText>{t('piMcp.add')}</ButtonText>
               </Button>
             )}
           >
             <ListGroup>
               {servers.length === 0 ? (
-                <ListGroupItem title={t(doc.exists ? 'piMcp.empty' : 'piMcp.missing')} titleClassName="text-muted-foreground" />
+                <ListGroupItem title={t(doc.exists ? 'piMcp.empty' : 'piMcp.missing')} titleClassName="text-text-secondary" />
               ) : servers.map(([name, entry]) => (
                 <ServerRow
                   key={name}
@@ -120,7 +120,7 @@ export function PiMcpView({ api, provider }: { api: () => V2ApiClient | null; pr
               />
             </ListGroup>
           </SettingsSection>
-          <Text size="sm" className="text-muted-foreground">{t('piMcp.applies')}</Text>
+          <Text size="sm" className="text-text-secondary">{t('piMcp.applies')}</Text>
         </>
       ) : null}
       <ConfirmDialog
@@ -160,17 +160,17 @@ function ServerRow({ name, entry, busy, onEdit, onRemove, onToggle }: {
         <Text size="sm" className="min-w-0 flex-1 font-mono font-medium" numberOfLines={1}>{name}</Text>
         <Switch value={entry.enabled !== false} disabled={busy} accessibilityLabel={t('piMcp.enable', { name })} onValueChange={onToggle} />
       </View>
-      {entry.description ? <Text size="sm" className="text-muted-foreground" numberOfLines={2}>{entry.description}</Text> : null}
-      {target ? <Text size="xs" className="font-mono text-muted-foreground" numberOfLines={2}>{target}</Text> : null}
+      {entry.description ? <Text size="sm" className="text-text-secondary" numberOfLines={2}>{entry.description}</Text> : null}
+      {target ? <Text size="xs" className="font-mono text-text-secondary" numberOfLines={2}>{target}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-1.5">
         <Tag>{piMcpTransport(entry) === 'http' ? 'HTTP' : 'stdio'}</Tag>
         {exposure && exposure !== 'codemode' ? <Tag tone="accent">{t(key(`piMcp.exposure.${exposure}`))}</Tag> : null}
         <View className="flex-1" />
         <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.editOf', { name })} isDisabled={busy} onPress={onEdit}>
-          <Icon name="create-outline" size={18} className="text-muted-foreground" />
+          <Icon name="create-outline" size={18} className="text-text-secondary" />
         </Button>
         <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.removeOf', { name })} isDisabled={busy} onPress={onRemove}>
-          <Icon name="trash-outline" size={18} className="text-muted-foreground" />
+          <Icon name="trash-outline" size={18} className="text-text-secondary" />
         </Button>
       </View>
     </View>
@@ -270,8 +270,8 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
   // env and headers may hold tokens (the backend serves them as stored): hidden until asked, like the raw file.
   const [revealed, setRevealed] = useState(false);
   const hidden = (value: string) => (!revealed && value.trim() !== '' ? (
-    <View className="flex-row items-center gap-2 rounded-md border border-border px-3 py-2">
-      <Text size="sm" className="flex-1 text-muted-foreground">{t('cliSettings.rawHiddenTitle')}</Text>
+    <View className="flex-row items-center gap-2 rounded-md border border-separator-border px-3 py-2">
+      <Text size="sm" className="flex-1 text-text-secondary">{t('cliSettings.rawHiddenTitle')}</Text>
       <Button size="sm" variant="outline" onPress={() => setRevealed(true)}><ButtonText>{t('cliSettings.reveal')}</ButtonText></Button>
     </View>
   ) : null);
@@ -371,7 +371,7 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
               <InputField value={form.timeout} onChangeText={(timeout) => update({ timeout })} accessibilityLabel={t('piMcp.timeout')} placeholder="60" keyboardType="numeric" inputMode="decimal" />
             </Input>
           </Field>
-          <Text size="sm" className="text-muted-foreground">{t('piMcp.advancedHint')}</Text>
+          <Text size="sm" className="text-text-secondary">{t('piMcp.advancedHint')}</Text>
         </>
       )}
       <Button isDisabled={!canSave} onPress={() => { void save(); }}>

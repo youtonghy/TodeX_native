@@ -40,10 +40,10 @@ export function OmpPluginsView({ api }: { api: () => V2ApiClient | null }) {
   const busy = running || Boolean(toggling);
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-muted-foreground">{t('ompPlugins.intro', { count: list.plugins.length })}</Text>
+      <Text size="sm" className="text-text-secondary">{t('ompPlugins.intro', { count: list.plugins.length })}</Text>
       {list.error ? <Notice status="warning" title={t('ompPlugins.listError')} description={list.error} /> : null}
       {running && operation ? <Notice status="accent" title={t(OMP_RUNNING[operation.action], { name: operation.spec })} /> : null}
-      {list.plugins.length === 0 && !list.error ? <Text size="sm" className="text-muted-foreground">{t('ompPlugins.empty')}</Text> : null}
+      {list.plugins.length === 0 && !list.error ? <Text size="sm" className="text-text-secondary">{t('ompPlugins.empty')}</Text> : null}
       {list.plugins.length > 0 ? (
         <SettingsSection title={t('ompPlugins.installedGroup')}>
           <ListGroup>
@@ -52,7 +52,7 @@ export function OmpPluginsView({ api }: { api: () => V2ApiClient | null }) {
                 <View className="flex-row items-center gap-3">
                   <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
                     <Text size="sm" className="shrink font-mono font-medium" numberOfLines={1}>{plugin.name}</Text>
-                    {plugin.version ? <Text size="xs" className="text-muted-foreground">{plugin.version}</Text> : null}
+                    {plugin.version ? <Text size="xs" className="text-text-secondary">{plugin.version}</Text> : null}
                   </View>
                   <Switch
                     value={plugin.enabled}
@@ -61,7 +61,7 @@ export function OmpPluginsView({ api }: { api: () => V2ApiClient | null }) {
                     onValueChange={(enabled) => { void plugins.toggle(plugin, enabled); }}
                   />
                 </View>
-                {plugin.description ? <Text size="sm" className="text-muted-foreground">{plugin.description}</Text> : null}
+                {plugin.description ? <Text size="sm" className="text-text-secondary">{plugin.description}</Text> : null}
                 <View className="flex-row flex-wrap items-center gap-1.5">
                   {plugin.features.length > 0 ? (
                     <Tag>{t('ompPlugins.features', { count: (plugin.enabledFeatures ?? plugin.features).length, total: plugin.features.length })}</Tag>
@@ -69,11 +69,11 @@ export function OmpPluginsView({ api }: { api: () => V2ApiClient | null }) {
                   <View className="flex-1" />
                   <Button size="icon" variant="ghost" accessibilityLabel={t('ompPlugins.upgradeOf', { name: plugin.name })} isDisabled={busy}
                     onPress={() => { void plugins.start('upgrade', plugin.name); }}>
-                    <Icon name="arrow-up-circle-outline" size={18} className="text-muted-foreground" />
+                    <Icon name="arrow-up-circle-outline" size={18} className="text-text-secondary" />
                   </Button>
                   <Button size="icon" variant="ghost" accessibilityLabel={t('ompPlugins.uninstallOf', { name: plugin.name })} isDisabled={busy}
                     onPress={() => setConfirm({ action: 'uninstall', spec: plugin.name })}>
-                    <Icon name="trash-outline" size={18} className="text-muted-foreground" />
+                    <Icon name="trash-outline" size={18} className="text-text-secondary" />
                   </Button>
                 </View>
               </View>

@@ -188,7 +188,7 @@ function ModelPicker({ models, current, onPick }: {
                   selected={group.family === currentFamily}
                   highlighted={group.family === active?.family}
                   onPress={() => setActiveFamily(group.family)}
-                  trailing={<Icon name="chevron-forward" size={14} className="text-muted-foreground" />}
+                  trailing={<Icon name="chevron-forward" size={14} className="text-text-secondary" />}
                 >
                   <Text numberOfLines={1} className="shrink">{familyLabel(group.family)}</Text>
                 </PickerRow>
@@ -202,7 +202,7 @@ function ModelPicker({ models, current, onPick }: {
                     {model.id === active.family ? (
                       <>
                         <Text className="font-semibold">{t('chat.modelLatest')}</Text>
-                        {model.description ? <Text size="sm" numberOfLines={1} className="shrink text-muted-foreground">{model.description}</Text> : null}
+                        {model.description ? <Text size="sm" numberOfLines={1} className="shrink text-text-secondary">{model.description}</Text> : null}
                       </>
                     ) : (
                       <Text numberOfLines={1} className="shrink">{model.displayName || model.id}</Text>
@@ -251,7 +251,7 @@ function EffortSlider({ efforts, effort, onChange }: { efforts: readonly string[
             ? efforts.map((stop, stopIndex) => (
               <View
                 key={stop}
-                className={`absolute top-0.5 size-1 rounded-full ${stopIndex <= index ? 'bg-white/70' : 'bg-muted-foreground/40'}`}
+                className={`absolute top-0.5 size-1 rounded-full ${stopIndex <= index ? 'bg-white/70' : 'bg-text-secondary/40'}`}
                 style={{ left: (width * stopIndex) / (efforts.length - 1) - 2 }}
               />
             ))

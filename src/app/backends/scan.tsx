@@ -14,10 +14,10 @@ export default function ScanScreen() {
   const [error, setError] = useState('');
   const handled = useRef(false);
 
-  if (!permission) return <View className="flex-1 bg-background" />;
+  if (!permission) return <View className="flex-1 bg-background-full" />;
   if (!permission.granted) {
     return (
-      <View className="flex-1 justify-center gap-4 bg-background p-6">
+      <View className="flex-1 justify-center gap-4 bg-background-full p-6">
         <Text>{t('scan.permission')}</Text>
         <Button onPress={() => { void requestPermission(); }}><ButtonText>{t('scan.grant')}</ButtonText></Button>
       </View>
@@ -44,7 +44,7 @@ export default function ScanScreen() {
         }}
       />
       {error ? (
-        <View className="absolute inset-x-4 bottom-10 rounded-xl bg-background/90 p-4">
+        <View className="absolute inset-x-4 bottom-10 rounded-xl bg-background-full/90 p-4">
           <Text>{error}</Text>
         </View>
       ) : null}

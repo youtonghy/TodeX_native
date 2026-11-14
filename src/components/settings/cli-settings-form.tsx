@@ -143,7 +143,7 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
 
   return (
     <View className="gap-5">
-      <Text size="sm" className="font-mono text-muted-foreground" numberOfLines={2} selectable>{doc.path}</Text>
+      <Text size="sm" className="font-mono text-text-secondary" numberOfLines={2} selectable>{doc.path}</Text>
       {/* A file that does not parse is edited as text in Raw file. */}
       {!saved ? (
         <Notice status="warning" title={t('cliSettings.parseError', { file: doc.path.split(/[\\/]/).pop() ?? doc.path })} description={doc.parseError}>
@@ -157,7 +157,7 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
 
       {saved && view === 'form' ? (
         <>
-          <Text size="sm" className="text-muted-foreground">{doc.exists ? t(schema.hints.scope) : t('cliSettings.missingHint')}</Text>
+          <Text size="sm" className="text-text-secondary">{doc.exists ? t(schema.hints.scope) : t('cliSettings.missingHint')}</Text>
           {schema.groups.map((group) => (
             <SettingsSection key={group.id} title={t(key(`${schema.keyPrefix}.group.${group.id}`))}>
               <ListGroup>
@@ -173,7 +173,7 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
               </ListGroup>
             </SettingsSection>
           ))}
-          <Text size="sm" className="text-muted-foreground">{t(schema.hints.moreInRaw)}</Text>
+          <Text size="sm" className="text-text-secondary">{t(schema.hints.moreInRaw)}</Text>
         </>
       ) : null}
 
@@ -198,18 +198,18 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
                         />
                       </Input>
                       <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.removeEnv', { name: row.name })} onPress={() => setEnv((rows) => rows.filter((item) => item.key !== row.key))}>
-                        <Icon name="trash-outline" size={18} className="text-muted-foreground" />
+                        <Icon name="trash-outline" size={18} className="text-text-secondary" />
                       </Button>
                     </View>
                     {invalid ? <Text size="sm" className="text-destructive">{t('cliSettings.envNameInvalid')}</Text>
-                      : profileActive && isClaudeManagedKey('env', row.name.trim()) ? <Text size="sm" className="text-muted-foreground">{t('cliSettings.envManagedByProfile')}</Text> : null}
+                      : profileActive && isClaudeManagedKey('env', row.name.trim()) ? <Text size="sm" className="text-text-secondary">{t('cliSettings.envManagedByProfile')}</Text> : null}
                     <SecretInput value={row.value} onChangeText={(value) => updateRow(row.key, { value })} label={t('cliSettings.envValue', { name: row.name })} />
                   </View>
                 );
               }),
               <View key="add" className="px-2 py-1.5">
                 <Button size="sm" variant="ghost" className="self-start" onPress={() => setEnv((rows) => [...rows, { key: nextKey.current++, name: '', value: '' }])}>
-                  <Icon name="add" size={16} className="text-foreground" />
+                  <Icon name="add" size={16} className="text-text-primary" />
                   <ButtonText>{t('cliSettings.addEnv')}</ButtonText>
                 </Button>
               </View>,
@@ -314,7 +314,7 @@ export function CliRawEditor({ schema, api }: { schema: CliSettingsSchema; api: 
 
   return (
     <View className="gap-4">
-      <Text size="sm" className="font-mono text-muted-foreground" numberOfLines={2} selectable>{doc.path}</Text>
+      <Text size="sm" className="font-mono text-text-secondary" numberOfLines={2} selectable>{doc.path}</Text>
       {doc.parseError ? <Notice status="warning" title={t('cliSettings.parseError', { file })} description={doc.parseError} /> : null}
       {revealed || !doc.exists ? (
         <Field label={file} hint={error ? undefined : t(rawHint(doc.format))} error={error ?? undefined}>
@@ -334,7 +334,7 @@ export function CliRawEditor({ schema, api }: { schema: CliSettingsSchema; api: 
         <Notice title={t('cliSettings.rawHiddenTitle')} description={t(RAW_HIDDEN_HINT[provider])}>
           <View className="flex-row">
             <Button size="sm" variant="secondary" onPress={() => setRevealed(true)}>
-              <Icon name="eye-outline" size={16} className="text-foreground" />
+              <Icon name="eye-outline" size={16} className="text-text-primary" />
               <ButtonText>{t('cliSettings.reveal')}</ButtonText>
             </Button>
           </View>

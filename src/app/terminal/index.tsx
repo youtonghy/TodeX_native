@@ -52,13 +52,13 @@ function HostMenu({ actions, label }: { actions: HostAction[]; label: string }) 
       className="min-w-52"
       trigger={(triggerProps) => (
         <Button {...triggerProps} size="icon" variant="ghost" accessibilityLabel={label}>
-          <Icon name="ellipsis-horizontal" size={18} className="text-foreground" />
+          <Icon name="ellipsis-horizontal" size={18} className="text-text-primary" />
         </Button>
       )}
     >
       {actions.map((action) => (
         <MenuItem key={action.key} textValue={action.label} onPress={action.onPress} className="min-w-0 gap-2.5 px-3 py-2.5">
-          <Icon name={action.icon} size={17} className={action.destructive ? 'text-destructive' : 'text-foreground'} />
+          <Icon name={action.icon} size={17} className={action.destructive ? 'text-destructive' : 'text-text-primary'} />
           <MenuItemLabel className={`text-sm ${action.destructive ? 'text-destructive' : ''}`}>{action.label}</MenuItemLabel>
         </MenuItem>
       ))}
@@ -228,7 +228,7 @@ export default function TerminalScreen() {
               <ListGroupItem
                 key={host.alias}
                 onPress={() => connect(host.alias, isPasswordHost(host))}
-                prefix={<Icon name="server-outline" size={18} className="text-muted-foreground" />}
+                prefix={<Icon name="server-outline" size={18} className="text-text-secondary" />}
                 title={host.alias}
                 description={[sshHostEndpoint(host), host.resolved?.proxyJump ? t('ssh.hosts.via', { jump: host.resolved.proxyJump }) : '', host.resolveError ?? '']
                   .filter(Boolean).join(' · ')}
@@ -245,9 +245,9 @@ export default function TerminalScreen() {
           {state?.status === 'ready' && !hosts.length ? (
             <View className="items-center gap-1 py-4">
               <Text className="font-medium">{t('ssh.hosts.emptyTitle')}</Text>
-              <Text size="sm" className="text-center text-muted-foreground">{t('ssh.hosts.emptyHint')}</Text>
+              <Text size="sm" className="text-center text-text-secondary">{t('ssh.hosts.emptyHint')}</Text>
             </View>
-          ) : hosts.length ? <Text size="xs" className="px-1 text-muted-foreground">{t('ssh.hosts.listHint')}</Text> : null}
+          ) : hosts.length ? <Text size="xs" className="px-1 text-text-secondary">{t('ssh.hosts.listHint')}</Text> : null}
         </View>
       </ScrollView>
       <SshPasswordDialog

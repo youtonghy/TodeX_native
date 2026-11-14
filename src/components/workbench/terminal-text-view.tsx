@@ -26,16 +26,16 @@ export function TerminalTextView({ stream, onInput }: TerminalViewProps) {
 
   return (
     <View className="flex-1">
-      <Text size="xs" className="px-3 pt-2 text-muted-foreground">{t('workbench.terminalTextMode')}</Text>
+      <Text size="xs" className="px-3 pt-2 text-text-secondary">{t('workbench.terminalTextMode')}</Text>
       <ScrollView
         ref={scroll}
         className="flex-1"
         contentContainerClassName="px-3 py-2"
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
       >
-        <NativeText selectable className="font-mono text-[12px] leading-[17px] text-foreground">{output}</NativeText>
+        <NativeText selectable className="font-mono text-[12px] leading-[17px] text-text-primary">{output}</NativeText>
       </ScrollView>
-      <View className="border-t border-border px-2 py-1.5">
+      <View className="border-t border-separator-border px-2 py-1.5">
         <Input>
           <InputField
             value={line}

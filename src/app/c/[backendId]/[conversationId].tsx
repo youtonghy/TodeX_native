@@ -156,16 +156,16 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
             accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')}
             onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))}
           >
-            <Icon name="albums-outline" size={20} className="text-foreground" />
+            <Icon name="albums-outline" size={20} className="text-text-primary" />
           </Button>
         ) : null}
         {workspacePath ? (
           <Button size="icon" variant="ghost" accessibilityLabel={t('app.githubActions')} onPress={() => setGitOpen(true)}>
-            <Icon name="git-branch-outline" size={20} className="text-foreground" />
+            <Icon name="git-branch-outline" size={20} className="text-text-primary" />
           </Button>
         ) : null}
         <Button size="icon" variant="ghost" accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
-          <Icon name="ellipsis-horizontal" size={20} className="text-foreground" />
+          <Icon name="ellipsis-horizontal" size={20} className="text-text-primary" />
         </Button>
       </View>
     ) : undefined,
@@ -176,14 +176,14 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     : undefined;
 
   return (
-    <View className="flex-1 flex-row bg-background" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
-      <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
+    <View className="flex-1 flex-row bg-background-full" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
+      <SafeAreaView edges={['bottom']} className="flex-1 bg-background-full">
         <Stack.Screen options={screenOptions} />
         <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={90}>
           {state.opening && !items.length ? (
             <View className="flex-1 items-center justify-center gap-3">
               <Spinner />
-              {link.phase !== 'open' ? <Text className="text-muted-foreground">{t('conversations.notConnected')}</Text> : null}
+              {link.phase !== 'open' ? <Text className="text-text-secondary">{t('conversations.notConnected')}</Text> : null}
             </View>
           ) : (
             <FlatList
@@ -197,7 +197,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               )}
               ListEmptyComponent={(
                 <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
-                  <Text className="text-muted-foreground">{t('chat.emptyHint')}</Text>
+                  <Text className="text-text-secondary">{t('chat.emptyHint')}</Text>
                 </View>
               )}
               keyboardShouldPersistTaps="handled"
@@ -312,7 +312,7 @@ export default function ConversationScreen() {
 
   if (!target) {
     return (
-      <View className="flex-1 items-center justify-center bg-background">
+      <View className="flex-1 items-center justify-center bg-background-full">
         {/* Without a title the header falls back to the route name. */}
         <Stack.Screen options={{ ...OPAQUE_HEADER, title: '' }} />
         <Spinner />

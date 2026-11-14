@@ -74,7 +74,7 @@ function Changes({ status, files, filesTruncated }: { status: GitStatusSummary; 
     return (
       <View className="flex-row flex-wrap items-baseline gap-2">
         <Text className="font-semibold">{t('git.cleanTree')}</Text>
-        <Text size="xs" className="text-muted-foreground">{t('git.cleanTreeHint')}</Text>
+        <Text size="xs" className="text-text-secondary">{t('git.cleanTreeHint')}</Text>
       </View>
     );
   }
@@ -111,7 +111,7 @@ function Changes({ status, files, filesTruncated }: { status: GitStatusSummary; 
         );
       })}
       {hidden > 0 || filesTruncated ? (
-        <Text size="xs" className="text-muted-foreground">{t('git.moreFiles', { count: hidden })}{filesTruncated ? t('git.partialStats') : ''}</Text>
+        <Text size="xs" className="text-text-secondary">{t('git.moreFiles', { count: hidden })}{filesTruncated ? t('git.partialStats') : ''}</Text>
       ) : null}
     </View>
   );
@@ -135,7 +135,7 @@ function RemoteTags({ status }: { status: GitStatusSummary }) {
   if (!tags.length) return null;
   return (
     <View className="flex-row flex-wrap items-center gap-1.5">
-      <Text size="xs" className="text-muted-foreground">{t('git.remoteLabel')}</Text>
+      <Text size="xs" className="text-text-secondary">{t('git.remoteLabel')}</Text>
       {tags}
     </View>
   );
@@ -146,12 +146,12 @@ function CommitRow({ commit, head }: { commit: GitLogCommit; head: boolean }) {
   const unpushed = commit.pushed === false;
   return (
     <View className="flex-row items-start gap-2.5 py-1">
-      <View className={`mt-1 size-3 rounded-full border-2 ${unpushed ? 'border-warning bg-warning/20' : 'border-muted-foreground bg-background'}`} />
+      <View className={`mt-1 size-3 rounded-full border-2 ${unpushed ? 'border-warning bg-warning/20' : 'border-text-secondary bg-background-full'}`} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text size="sm" numberOfLines={2} selectable>{commit.subject}</Text>
         <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <Text size="xs" className="font-mono text-syntax-keyword" selectable>{commit.sha.slice(0, 7)}</Text>
-          <Text size="xs" numberOfLines={1} className="shrink text-muted-foreground">{commit.authorName} · {relativeTime(commit.authoredAt * 1000)}</Text>
+          <Text size="xs" numberOfLines={1} className="shrink text-text-secondary">{commit.authorName} · {relativeTime(commit.authoredAt * 1000)}</Text>
           {unpushed ? <Tag tone="warning">{t('git.unpushed')}</Tag> : null}
           {head ? <Tag>HEAD</Tag> : null}
         </View>
@@ -171,10 +171,10 @@ function CommitHistory({ commits, onMore }: { commits: GitPanelState['commits'];
     if (prefetch) void onMore();
   }, [prefetch, onMore]);
   if (!commits.items.length) {
-    if (commits.unsupported) return <Text size="xs" className="text-muted-foreground">{t('git.commitsUnsupported')}</Text>;
+    if (commits.unsupported) return <Text size="xs" className="text-text-secondary">{t('git.commitsUnsupported')}</Text>;
     if (commits.loading) return <Spinner size="small" className="self-start" />;
     if (commits.error) return <SectionError error={commits.error} />;
-    return <Text size="xs" className="text-muted-foreground">{t('git.noCommits')}</Text>;
+    return <Text size="xs" className="text-text-secondary">{t('git.noCommits')}</Text>;
   }
   const more = async () => {
     if (!reveal) return;
@@ -234,9 +234,9 @@ export function PullRequestCard({ pr }: { pr: GitPullRequest }) {
         <Icon name="git-pull-request-outline" size={16} className={pr.state === 'closed' ? 'text-destructive' : pr.state === 'merged' ? 'text-syntax-keyword' : 'text-success'} />
         <Text size="sm" className="font-mono font-medium">#{pr.number}</Text>
         <Text size="sm" numberOfLines={1} className="min-w-0 flex-1 font-medium">{pr.title}</Text>
-        {url ? <Icon name="open-outline" size={14} className="text-muted-foreground" /> : null}
+        {url ? <Icon name="open-outline" size={14} className="text-text-secondary" /> : null}
       </View>
-      <Text size="xs" numberOfLines={1} className="font-mono text-muted-foreground">{pr.headRef} → {pr.baseRef}</Text>
+      <Text size="xs" numberOfLines={1} className="font-mono text-text-secondary">{pr.headRef} → {pr.baseRef}</Text>
       <View className="flex-row flex-wrap gap-1.5">
         <Tag tone="accent">{prStateLabel(pr, t)}</Tag>
         {merge}
@@ -261,9 +261,9 @@ export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: 
   if (!status.initialized) {
     return (
       <View className="items-center gap-2 px-6 py-12">
-        <Icon name="folder-open-outline" size={32} className="text-muted-foreground" />
+        <Icon name="folder-open-outline" size={32} className="text-text-secondary" />
         <Text className="font-semibold">{t('git.notRepoTitle')}</Text>
-        <Text size="sm" className="text-center text-muted-foreground">{t('git.notRepoHint')}</Text>
+        <Text size="sm" className="text-center text-text-secondary">{t('git.notRepoHint')}</Text>
       </View>
     );
   }
@@ -283,7 +283,7 @@ export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: 
       <Section icon="git-pull-request-outline" title={t('git.sectionPullRequest')} action={<JumpButton label={pr ? t('git.jumpPrActions') : t('git.createPrTitle')} onPress={() => onJump('pull-requests')} />}>
         {pr ? <PullRequestCard pr={pr} />
           : state.pullRequest.error ? <SectionError error={state.pullRequest.error} />
-            : prSnapshot ? <Text size="xs" className="text-muted-foreground">{prSnapshot.branch ? t('git.noPrOnBranch', { branch: prSnapshot.branch }) : t('git.noPrDetached')}</Text>
+            : prSnapshot ? <Text size="xs" className="text-text-secondary">{prSnapshot.branch ? t('git.noPrOnBranch', { branch: prSnapshot.branch }) : t('git.noPrDetached')}</Text>
               : <Spinner size="small" className="self-start" />}
       </Section>
       <Section icon="git-branch-outline" title={t('git.sectionBranches')} action={<JumpButton label={t('git.jumpBranchActions')} onPress={() => onJump('branches')} />}>
@@ -291,7 +291,7 @@ export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: 
           <Text className="font-mono font-semibold">{status.branch || t('git.noCommitDetached')}</Text>
           {status.worktreeKind ? <Tag tone={status.worktreeKind === 'linked' ? 'accent' : 'default'}>{status.worktreeKind === 'linked' ? t('git.linkedWorktree') : t('git.mainWorktree')}</Tag> : null}
           {snapshot ? (
-            <Text size="xs" className="text-muted-foreground">
+            <Text size="xs" className="text-text-secondary">
               {t('git.branchCounts', { local: snapshot.branches.filter((branch) => !branch.remote).length, remote: snapshot.branches.filter((branch) => branch.remote).length, worktrees: worktrees.length })}
             </Text>
           ) : null}

@@ -43,8 +43,8 @@ function duration(startedAt?: string, finishedAt?: string): string {
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <View className="gap-1 rounded-xl bg-muted px-3 py-2">
-      <Text size="xs" className="text-muted-foreground">{label}</Text>
+    <View className="gap-1 rounded-xl bg-background-secondary-default px-3 py-2">
+      <Text size="xs" className="text-text-secondary">{label}</Text>
       {children}
     </View>
   );
@@ -54,7 +54,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   if (!value) return null;
   return (
     <View className="flex-row items-center justify-between gap-3 py-1">
-      <Text size="xs" className="text-muted-foreground">{label}</Text>
+      <Text size="xs" className="text-text-secondary">{label}</Text>
       <Text size="xs" selectable numberOfLines={1} className="flex-1 text-right">{value}</Text>
     </View>
   );
@@ -65,10 +65,10 @@ function RunHeader({ title, meta, chip, footer }: { title: string; meta: string;
     <View className="flex-1 gap-1">
       <View className="flex-row items-center gap-2">
         <Text size="sm" numberOfLines={2} className="flex-1 text-left">{title}</Text>
-        {meta ? <Text size="xs" className="text-muted-foreground">{meta}</Text> : null}
+        {meta ? <Text size="xs" className="text-text-secondary">{meta}</Text> : null}
         <Tag tone={chip.color}>{chip.label}</Tag>
       </View>
-      {footer ? <Text size="xs" numberOfLines={1} className="text-muted-foreground">{footer}</Text> : null}
+      {footer ? <Text size="xs" numberOfLines={1} className="text-text-secondary">{footer}</Text> : null}
     </View>
   );
 }
@@ -79,7 +79,7 @@ function RunList({ empty, children, count }: { empty: string; children: ReactNod
       {count ? (
         <Accordion type="multiple" className="gap-2">{children}</Accordion>
       ) : (
-        <Text size="sm" className="text-muted-foreground">{empty}</Text>
+        <Text size="sm" className="text-text-secondary">{empty}</Text>
       )}
     </ScrollView>
   );
@@ -97,7 +97,7 @@ export function SubagentsPane({ runs }: { runs: readonly SubagentRun[] }) {
         const activity = run.status === 'running' && typeof run.metadata?.activity === 'string' ? run.metadata.activity.trim() : '';
         const stats = usageStats(run.usage, t);
         return (
-          <AccordionItem className="rounded-xl border border-border bg-card px-3" key={run.id} value={run.id}>
+          <AccordionItem className="rounded-xl border border-separator-border bg-background-primary-default px-3" key={run.id} value={run.id}>
             <AccordionHeader>
               <AccordionTrigger>
               <RunHeader title={run.title || run.agentKind || run.id} meta={duration(run.startedAt, run.finishedAt)} chip={{ label: t(status.key), color: status.color }} footer={activity} />
@@ -138,7 +138,7 @@ export function AgentCallsPane({ calls }: { calls: readonly AgentCallSession[] }
       {calls.map((call) => {
         const status = AGENT_CALL_STATUS[call.status];
         return (
-          <AccordionItem className="rounded-xl border border-border bg-card px-3" key={call.childConversationId} value={call.childConversationId}>
+          <AccordionItem className="rounded-xl border border-separator-border bg-background-primary-default px-3" key={call.childConversationId} value={call.childConversationId}>
             <AccordionHeader>
               <AccordionTrigger>
               <RunHeader

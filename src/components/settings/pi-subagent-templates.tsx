@@ -51,7 +51,7 @@ export function PiSubagentTemplatesSection({ api, provider }: { api: () => V2Api
   if (unsupported) return null;
   const action = (
     <Button size="sm" variant="secondary" isDisabled={!list} onPress={() => openEditor(provider)}>
-      <Icon name="add" size={16} className="text-secondary-foreground" />
+      <Icon name="add" size={16} className="text-text-primary" />
       <ButtonText>{t('piSubagentTemplates.create')}</ButtonText>
     </Button>
   );
@@ -75,7 +75,7 @@ export function PiSubagentTemplatesSection({ api, provider }: { api: () => V2Api
                   onValueChange={(enabled) => { void templates.setBuiltIn(builtIn.name, enabled); }}
                 />
               </View>
-              <Text size="sm" className="text-muted-foreground">
+              <Text size="sm" className="text-text-secondary">
                 {builtIn.state === 'overridden'
                   ? t('piSubagentTemplates.overriddenBy', { file: `${builtIn.file ?? builtIn.name}.md` })
                   : t(key(`piSubagentTemplates.builtInSummary.${builtIn.name}`))}
@@ -93,7 +93,7 @@ export function PiSubagentTemplatesSection({ api, provider }: { api: () => V2Api
             />
           ))}
         </ListGroup>
-        {list.templates.length === 0 ? <Text size="sm" className="text-muted-foreground">{t('piSubagentTemplates.empty')}</Text> : null}
+        {list.templates.length === 0 ? <Text size="sm" className="text-text-secondary">{t('piSubagentTemplates.empty')}</Text> : null}
       </>
     );
   };
@@ -131,7 +131,7 @@ function TemplateRow({ template, busy, onEdit, onDelete, onToggle }: {
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1 gap-0.5">
           <Text size="sm" className="font-medium" numberOfLines={1}>{label}</Text>
-          <Text size="xs" className="font-mono text-muted-foreground" numberOfLines={1}>{template.file}.md</Text>
+          <Text size="xs" className="font-mono text-text-secondary" numberOfLines={1}>{template.file}.md</Text>
         </View>
         <Switch
           value={template.enabled}
@@ -140,17 +140,17 @@ function TemplateRow({ template, busy, onEdit, onDelete, onToggle }: {
           onValueChange={onToggle}
         />
       </View>
-      {description ? <Text size="sm" className="text-muted-foreground" numberOfLines={3}>{description}</Text> : null}
+      {description ? <Text size="sm" className="text-text-secondary" numberOfLines={3}>{description}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-1.5">
         {template.parseError ? <Tag tone="warning">{t('piSubagentTemplates.parseError')}</Tag> : null}
         {template.overridesBuiltIn ? <Tag tone="accent">{t('piSubagentTemplates.overridesBuiltIn')}</Tag> : null}
         {template.model ? <Tag>{template.model}</Tag> : null}
         <View className="flex-1" />
         <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.editOf', { name: template.file })} onPress={onEdit}>
-          <Icon name="create-outline" size={18} className="text-muted-foreground" />
+          <Icon name="create-outline" size={18} className="text-text-secondary" />
         </Button>
         <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.deleteOf', { name: template.file })} isDisabled={busy} onPress={onDelete}>
-          <Icon name="trash-outline" size={18} className="text-muted-foreground" />
+          <Icon name="trash-outline" size={18} className="text-text-secondary" />
         </Button>
       </View>
     </View>
@@ -178,7 +178,7 @@ export function PiSubagentTemplateEditorView({ api, file }: { api: () => V2ApiCl
 
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-muted-foreground">{t('piSubagentTemplates.editorHint')}</Text>
+      <Text size="sm" className="text-text-secondary">{t('piSubagentTemplates.editorHint')}</Text>
       {state.doc ? <PathLine path={state.doc.path} /> : null}
       {creating ? (
         <Field label={t('piSubagentTemplates.fileName')} hint={t('piSubagentTemplates.fileNameHint')} error={fileInvalid ? t('piSubagentTemplates.fileNameHint') : undefined}>
@@ -225,7 +225,7 @@ export function PiSubagentTemplateEditorView({ api, file }: { api: () => V2ApiCl
               />
             </Textarea>
           </SettingsSection>
-          <Text size="sm" className="text-muted-foreground">{t('piSubagentTemplates.formHint')}</Text>
+          <Text size="sm" className="text-text-secondary">{t('piSubagentTemplates.formHint')}</Text>
         </>
       ) : (
         <Field hint={t('piSubagentTemplates.sourceHint')}>

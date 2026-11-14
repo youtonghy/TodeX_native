@@ -41,10 +41,10 @@ function LoginCard({ prompt, conversationTitle }: { prompt: SshLoginPrompt; conv
   return (
     <Card size="sm" className="gap-3">
       <View className="flex-row items-start gap-2">
-        <Icon name="key-outline" size={16} className="mt-0.5 text-muted-foreground" />
+        <Icon name="key-outline" size={16} className="mt-0.5 text-text-secondary" />
         <View className="min-w-0 flex-1">
           <Text className="font-semibold">{t('ssh.remote.passwordTitle', { label: prompt.host })}</Text>
-          <Text size="sm" className="text-muted-foreground">{t('sshLogin.description', { conversation: conversationTitle })}</Text>
+          <Text size="sm" className="text-text-secondary">{t('sshLogin.description', { conversation: conversationTitle })}</Text>
         </View>
       </View>
       {prompt.error ? <Text size="sm" className="text-destructive">{errorText(prompt.error, t)}</Text> : null}

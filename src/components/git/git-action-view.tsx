@@ -23,10 +23,10 @@ const METHODS: readonly GitPullRequestMethod[] = ['merge', 'squash', 'rebase'];
 const METHOD_KEYS = { merge: 'git.methodMerge', squash: 'git.methodSquash', rebase: 'git.methodRebase' } as const;
 const isMethod = (value: string | undefined): value is GitPullRequestMethod => value === 'merge' || value === 'squash' || value === 'rebase';
 
-const CARD = 'gap-2 rounded-xl bg-muted p-3';
+const CARD = 'gap-2 rounded-xl bg-background-secondary-default p-3';
 
 function Line({ children }: { children: ReactNode }) {
-  return <Text size="xs" className="text-muted-foreground" selectable>{children}</Text>;
+  return <Text size="xs" className="text-text-secondary" selectable>{children}</Text>;
 }
 
 export function GitActionView({ view, panel, state, writingBlocked, unavailable, onChoose, onHandToAgent }: {
@@ -68,7 +68,7 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
         <Text size="sm">{options.hint}</Text>
         {options.methodPicker ? (
           <View className="gap-1.5">
-            <Text size="xs" className="text-muted-foreground">{t('git.mergeMethod')}</Text>
+            <Text size="xs" className="text-text-secondary">{t('git.mergeMethod')}</Text>
             <Tabs value={method} onValueChange={(next) => { if (isMethod(next)) setMethod(next); }} className="self-start">
               {METHODS.map((item) => <TabsTrigger key={item} value={item}><TabsTriggerText>{t(METHOD_KEYS[item])}</TabsTriggerText></TabsTrigger>)}
             </Tabs>
@@ -115,11 +115,11 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
       {busy ? (
         <View accessibilityRole="progressbar" className="flex-row items-center gap-2">
           <Spinner size="small" />
-          <Text size="sm" className="text-muted-foreground">{t('git.processing')}</Text>
+          <Text size="sm" className="text-text-secondary">{t('git.processing')}</Text>
         </View>
       ) : null}
       {state.output ? (
-        <View className="rounded-xl bg-muted p-3" accessibilityLiveRegion="polite">
+        <View className="rounded-xl bg-background-secondary-default p-3" accessibilityLiveRegion="polite">
           <Text size="xs" className="font-mono" selectable>{state.output}</Text>
         </View>
       ) : null}
@@ -175,7 +175,7 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
 
       {view === 'create-pr' ? (
         <View className="gap-3">
-          <Text size="sm" className="text-muted-foreground">{t('git.createPrHint')}</Text>
+          <Text size="sm" className="text-text-secondary">{t('git.createPrHint')}</Text>
           <Field label={t('git.repoLabel')} isRequired>
             <Input><InputField value={prRepository} onChangeText={setPrRepository} placeholder={t('git.repoPlaceholder')} accessibilityLabel={t('git.repoLabel')} autoCapitalize="none" autoCorrect={false} /></Input>
           </Field>
@@ -246,7 +246,7 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
 
       {(view === 'list-branches' || view === 'switch-branch') && snapshot ? (
         <View className="gap-2">
-          {snapshot.branches.length === 0 ? <Text size="sm" className="text-muted-foreground">{t('git.noBranches')}</Text> : snapshot.branches.map((branch) => (
+          {snapshot.branches.length === 0 ? <Text size="sm" className="text-text-secondary">{t('git.noBranches')}</Text> : snapshot.branches.map((branch) => (
             <View key={branch.name} className={`${CARD} flex-row items-center justify-between gap-3`}>
               <View className="min-w-0 flex-1 gap-0.5">
                 <Text size="sm" selectable>{branch.name}{branch.current ? ` · ${t('git.currentBranch')}` : ''}{branch.remote ? ` · ${t('git.remoteBranch')}` : ''}</Text>

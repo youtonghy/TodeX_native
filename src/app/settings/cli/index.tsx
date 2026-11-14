@@ -101,7 +101,7 @@ export default function CliManagerScreen() {
   const updatable = manager.updatable();
   const checked = state.checkedAt ? Date.parse(state.checkedAt) : Number.NaN;
   const icon = (cli: CliVersionInfo) => (
-    <View className="size-9 items-center justify-center rounded-lg bg-muted">
+    <View className="size-9 items-center justify-center rounded-lg bg-background-secondary-default">
       <ProviderIcon provider={cli.id} color={iconColor ?? 'transparent'} size={20} />
     </View>
   );
@@ -120,7 +120,7 @@ export default function CliManagerScreen() {
         title={cli.name}
         description={(
           <View className="gap-0.5">
-            {version ? <Text size="sm" numberOfLines={1} className="text-muted-foreground">{version}</Text> : null}
+            {version ? <Text size="sm" numberOfLines={1} className="text-text-secondary">{version}</Text> : null}
             {cli.error && cli.error !== operationError ? (
               <Text size="sm" numberOfLines={3} className="text-destructive">{t('cli.namedError', { name: cli.name, error: cli.error })}</Text>
             ) : null}
@@ -144,10 +144,10 @@ export default function CliManagerScreen() {
                 isDisabled={removingIntegration}
                 onPress={() => { void removeAntigravityIntegration(); }}
               >
-                {removingIntegration ? <ButtonSpinner /> : <Icon name="trash-outline" size={18} className="text-muted-foreground" />}
+                {removingIntegration ? <ButtonSpinner /> : <Icon name="trash-outline" size={18} className="text-text-secondary" />}
               </Button>
             ) : null}
-            {hasPage(cli, providers) ? <Icon name="chevron-forward" size={16} className="text-muted-foreground" /> : null}
+            {hasPage(cli, providers) ? <Icon name="chevron-forward" size={16} className="text-text-secondary" /> : null}
           </View>
         )}
       />
@@ -157,24 +157,24 @@ export default function CliManagerScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('app.cliManager') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4">
         <BackendScopeRow backend={backend} />
         <BackendGate backend={backend}>
           <ListGroup>
             <ListGroupItem
-              prefix={<Icon name="document-text-outline" size={20} className="text-muted-foreground" />}
+              prefix={<Icon name="document-text-outline" size={20} className="text-text-secondary" />}
               title={t('instructionPresets.open')}
               description={t('instructionPresets.description')}
               onPress={() => router.push('/settings/cli/presets')}
-              suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+              suffix={<Icon name="chevron-forward" size={16} className="text-text-secondary" />}
             />
             {sharedAvailable ? (
               <ListGroupItem
-                prefix={<Icon name="extension-puzzle-outline" size={20} className="text-muted-foreground" />}
+                prefix={<Icon name="extension-puzzle-outline" size={20} className="text-text-secondary" />}
                 title={t('cliPage.shared')}
                 description={t('cliPage.sharedHint')}
                 onPress={() => router.push('/settings/cli/shared')}
-                suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+                suffix={<Icon name="chevron-forward" size={16} className="text-text-secondary" />}
               />
             ) : null}
           </ListGroup>
@@ -184,7 +184,7 @@ export default function CliManagerScreen() {
             hint={Number.isNaN(checked) ? undefined : t('cli.checkedAt', { time: clockTime(checked) })}
             action={(
               <Button size="icon" variant="ghost" accessibilityLabel={t('cli.refreshAria')} isDisabled={state.loading} onPress={() => { void manager.refresh({ force: true }); }}>
-                <Icon name="refresh" size={18} className="text-foreground" />
+                <Icon name="refresh" size={18} className="text-text-primary" />
               </Button>
             )}
           >
@@ -206,7 +206,7 @@ export default function CliManagerScreen() {
                   </View>
                 ) : null}
                 {installed.length ? <ListGroup>{installed.map(installedRow)}</ListGroup>
-                  : state.clis.length ? <Text size="sm" className="px-1 text-muted-foreground">{t('cli.noneInstalled')}</Text> : null}
+                  : state.clis.length ? <Text size="sm" className="px-1 text-text-secondary">{t('cli.noneInstalled')}</Text> : null}
               </>
             )}
           </SettingsSection>
@@ -221,8 +221,8 @@ export default function CliManagerScreen() {
               >
                 <Text className="font-semibold">{t('cli.installMore')}</Text>
                 <Tag>{available.length}</Tag>
-                <Text size="sm" numberOfLines={1} className="flex-1 text-muted-foreground">{t('cli.installMoreHint')}</Text>
-                <Icon name={showAvailable ? 'chevron-up' : 'chevron-down'} size={18} className="text-muted-foreground" />
+                <Text size="sm" numberOfLines={1} className="flex-1 text-text-secondary">{t('cli.installMoreHint')}</Text>
+                <Icon name={showAvailable ? 'chevron-up' : 'chevron-down'} size={18} className="text-text-secondary" />
               </Pressable>
               {showAvailable ? (
                 <ListGroup>

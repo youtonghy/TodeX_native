@@ -134,7 +134,7 @@ export default function AgentAccountsScreen() {
         </Notice>
       );
     }
-    if (!bucket) return <Text size="sm" className="text-muted-foreground">{t('ap.unsupported')}</Text>;
+    if (!bucket) return <Text size="sm" className="text-text-secondary">{t('ap.unsupported')}</Text>;
     if (editor?.kind === 'import') {
       return <ImportPanel agent={agent} busy={busy} onCancel={() => setEditor(null)} onImport={(transfer) => setConfirm({ action: 'import', transfer })} />;
     }
@@ -157,9 +157,9 @@ export default function AgentAccountsScreen() {
     return (
       <>
         <View className="flex-row items-start gap-2">
-          <Text size="sm" className="flex-1 text-muted-foreground">{t(isAdditiveAgent(agent) ? 'ap.globalNoteAdditive' : 'ap.globalNote')}</Text>
+          <Text size="sm" className="flex-1 text-text-secondary">{t(isAdditiveAgent(agent) ? 'ap.globalNoteAdditive' : 'ap.globalNote')}</Text>
           <Button size="icon" variant="ghost" accessibilityLabel={t('ap.refresh')} isDisabled={state.loading} onPress={() => { void accounts.refresh(); }}>
-            <Icon name="refresh" size={18} className="text-foreground" />
+            <Icon name="refresh" size={18} className="text-text-primary" />
           </Button>
         </View>
         {liveMismatch ? (
@@ -187,7 +187,7 @@ export default function AgentAccountsScreen() {
                         {isCurrent ? <Tag tone="success">{t('ap.active')}</Tag> : null}
                         {isDefault ? <Tag tone="success">{t('ap.default')}</Tag> : null}
                       </View>
-                      <Text size="sm" numberOfLines={1} className="text-muted-foreground">{providerBaseUrl(agent, profile.settingsConfig) || profile.id}</Text>
+                      <Text size="sm" numberOfLines={1} className="text-text-secondary">{providerBaseUrl(agent, profile.settingsConfig) || profile.id}</Text>
                     </View>
                     {working ? <Spinner size="small" /> : null}
                   </View>
@@ -234,7 +234,7 @@ export default function AgentAccountsScreen() {
                         <Tag>{t('ap.unmanaged')}</Tag>
                         {isDefault ? <Tag tone="success">{t('ap.default')}</Tag> : null}
                       </View>
-                      {baseUrl ? <Text size="sm" numberOfLines={1} className="text-muted-foreground">{baseUrl}</Text> : null}
+                      {baseUrl ? <Text size="sm" numberOfLines={1} className="text-text-secondary">{baseUrl}</Text> : null}
                     </View>
                     <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => setEditor({ kind: 'adopt', nodeId })}>
                       <ButtonText>{t('ap.adopt')}</ButtonText>
@@ -253,15 +253,15 @@ export default function AgentAccountsScreen() {
         {!bucket.providers.length && !unmanaged.length ? <Notice description={t('ap.noProviders')} /> : null}
         <View className="flex-row flex-wrap gap-2">
           <Button variant="outline" onPress={() => setEditor({ kind: 'new' })}>
-            <Icon name="add" size={16} className="text-foreground" />
+            <Icon name="add" size={16} className="text-text-primary" />
             <ButtonText>{t('ap.add')}</ButtonText>
           </Button>
           <Button variant="outline" isDisabled={busy || !bucket.providers.length} onPress={() => setConfirm({ action: 'export' })}>
-            <Icon name="share-outline" size={16} className="text-foreground" />
+            <Icon name="share-outline" size={16} className="text-text-primary" />
             <ButtonText>{t('ap.export')}</ButtonText>
           </Button>
           <Button variant="outline" isDisabled={busy} onPress={() => setEditor({ kind: 'import' })}>
-            <Icon name="download-outline" size={16} className="text-foreground" />
+            <Icon name="download-outline" size={16} className="text-text-primary" />
             <ButtonText>{t('ap.import')}</ButtonText>
           </Button>
         </View>
@@ -272,7 +272,7 @@ export default function AgentAccountsScreen() {
   return (
     <>
       <Stack.Screen options={{ title: name }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <BackendScopeRow backend={backend} />
         <BackendGate backend={backend}>
           <View className="gap-4">{content()}</View>
@@ -345,7 +345,7 @@ function ImportPanel({ agent, busy, onCancel, onImport }: {
   return (
     <View className="gap-4">
       <Text className="font-semibold">{t('ap.import')}</Text>
-      <Text size="sm" className="text-muted-foreground">{t('ap.importHint')}</Text>
+      <Text size="sm" className="text-text-secondary">{t('ap.importHint')}</Text>
       {file ? (
         <Notice description={file.name}>
           <View className="flex-row">
@@ -368,7 +368,7 @@ function ImportPanel({ agent, busy, onCancel, onImport }: {
         </Field>
       )}
       <Button size="sm" variant="secondary" className="self-start" onPress={() => { void pick(); }}>
-        <Icon name="document-outline" size={16} className="text-foreground" />
+        <Icon name="document-outline" size={16} className="text-text-primary" />
         <ButtonText>{t('ap.importChooseFile')}</ButtonText>
       </Button>
       {error ? <Notice status="danger" description={error} /> : null}

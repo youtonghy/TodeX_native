@@ -98,7 +98,7 @@ export function WorkbenchColumn({ target, runtime, available }: {
       {open ? (
         <GestureDetector gesture={pan}>
           <View
-            className="w-3 items-center justify-center border-l border-border bg-background"
+            className="w-3 items-center justify-center border-l border-separator-border bg-background-full"
             accessibilityRole="adjustable"
             accessibilityLabel={t('workbench.resize')}
             accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
@@ -107,7 +107,7 @@ export function WorkbenchColumn({ target, runtime, available }: {
               workbenchLayout.setWidth(fitWorkbenchWidth(fitted + step, available) || fitted);
             }}
           >
-            <View className="h-10 w-1 rounded-full bg-border" />
+            <View className="h-10 w-1 rounded-full bg-separator-border" />
           </View>
         </GestureDetector>
       ) : null}
@@ -120,7 +120,7 @@ export function WorkbenchColumn({ target, runtime, available }: {
         importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
       >
         <Animated.View style={content} className="flex-1">
-          <SafeAreaView edges={['bottom', 'right']} className="flex-1 bg-background">
+          <SafeAreaView edges={['bottom', 'right']} className="flex-1 bg-background-full">
             <WorkbenchPanel target={target} runtime={runtime} onClose={() => workbenchLayout.setCollapsed(true)} />
           </SafeAreaView>
         </Animated.View>
@@ -143,7 +143,7 @@ export function WorkbenchSheet({ target, runtime, visible, onClose }: {
       presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
       onRequestClose={onClose}
     >
-      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background-full">
         <WorkbenchPanel target={target} runtime={runtime} onClose={onClose} closeIcon="close" />
       </SafeAreaView>
     </Modal>

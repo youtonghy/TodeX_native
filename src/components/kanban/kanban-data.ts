@@ -79,7 +79,7 @@ export function scheduleText(schedule: KanbanTaskSchedule | undefined): string |
 
 /** Text colour per schedule state: failures read as errors, finished runs recede. */
 export function scheduleTone(schedule: KanbanTaskSchedule): string {
-  return schedule.status === 'failed' ? 'text-destructive' : schedule.status === 'done' ? 'text-muted-foreground' : 'text-primary';
+  return schedule.status === 'failed' ? 'text-destructive' : schedule.status === 'done' ? 'text-text-secondary' : 'text-primary';
 }
 
 /** YYYY-MM-DD in local time. */

@@ -152,10 +152,10 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
     <View className="gap-2">
       <View className="flex-row items-center gap-2">
         <Button size="sm" variant="secondary" isDisabled={fetching || !canFetch} onPress={() => { void runFetch(); }}>
-          {fetching ? <ButtonSpinner /> : <Icon name="refresh" size={16} className="text-foreground" />}
+          {fetching ? <ButtonSpinner /> : <Icon name="refresh" size={16} className="text-text-primary" />}
           <ButtonText>{t('ap.fetchModels')}</ButtonText>
         </Button>
-        <Text size="sm" className="flex-1 text-muted-foreground">
+        <Text size="sm" className="flex-1 text-text-secondary">
           {!canFetch ? t('ap.modelFetchNeedsBaseUrl') : fetched ? (fetched.length ? t('ap.modelsFetched', { count: fetched.length }) : t('ap.noModels')) : ''}
         </Text>
       </View>
@@ -188,7 +188,7 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
           <TabsTrigger value="json"><TabsTriggerText>{t('ap.jsonMode')}</TabsTriggerText></TabsTrigger>
         </SegmentedControl>
       </View>
-      {kind === 'adopt' ? <Text size="sm" className="text-muted-foreground">{t('ap.adoptParsed')}</Text> : null}
+      {kind === 'adopt' ? <Text size="sm" className="text-text-secondary">{t('ap.adoptParsed')}</Text> : null}
       <Field label={t('ap.name')}>
         <Input>
           <InputField value={form.name} onChangeText={(name) => update({ name })} accessibilityLabel={t('ap.name')} />
@@ -232,7 +232,7 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
         </View>
       ) : null}
 
-      {grokSubscription ? <Text size="sm" className="text-muted-foreground">{t('ap.grokSubscriptionHint')}</Text> : (
+      {grokSubscription ? <Text size="sm" className="text-text-secondary">{t('ap.grokSubscriptionHint')}</Text> : (
         <>
           <Field label={t('ap.baseUrl')} hint={isGrok ? t('ap.grokBaseUrlHint') : dshDeepseek ? t('ap.dshDeepseekBaseUrlHint') : undefined}>
             <Input>

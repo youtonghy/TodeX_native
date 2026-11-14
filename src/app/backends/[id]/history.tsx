@@ -76,8 +76,8 @@ export default function HistoryScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('history.title') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        <Text size="sm" className="text-muted-foreground">{t('history.hint')}</Text>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
+        <Text size="sm" className="text-text-secondary">{t('history.hint')}</Text>
 
         {!open ? (
           <Notice status="warning" description={t('history.connectFirst')} />
@@ -106,11 +106,11 @@ export default function HistoryScreen() {
                 <Text className="font-semibold">{draft ? t('history.recoveryTitle') : t('history.recipientRecovery')}</Text>
                 {draft ? (
                   <>
-                    <Text size="sm" className="text-muted-foreground">{t('history.recoveryHint')}</Text>
+                    <Text size="sm" className="text-text-secondary">{t('history.recoveryHint')}</Text>
                     <View className="flex-row flex-wrap gap-2">
                       {draft.words.map((word, index) => (
-                        <View key={`${index}-${word}`} className="w-[30%] flex-row items-baseline gap-1 rounded-md bg-muted px-2 py-1.5">
-                          <Text size="xs" className="text-muted-foreground">{index + 1}</Text>
+                        <View key={`${index}-${word}`} className="w-[30%] flex-row items-baseline gap-1 rounded-md bg-background-secondary-default px-2 py-1.5">
+                          <Text size="xs" className="text-text-secondary">{index + 1}</Text>
                           <Text size="sm" className="font-medium" selectable>{word}</Text>
                         </View>
                       ))}
@@ -136,7 +136,7 @@ export default function HistoryScreen() {
                   </>
                 ) : (
                   <>
-                    <Text size="sm" className="text-muted-foreground">{t('history.recoveryMissing')}</Text>
+                    <Text size="sm" className="text-text-secondary">{t('history.recoveryMissing')}</Text>
                     <Button onPress={startRecovery} variant={autoStart ? 'default' : 'secondary'}><ButtonText>{t('history.createRecovery')}</ButtonText></Button>
                   </>
                 )}
@@ -147,7 +147,7 @@ export default function HistoryScreen() {
 
             <Card className="gap-3">
               <Text className="font-semibold">{t('history.unlockTitle')}</Text>
-              <Text size="sm" className="text-muted-foreground">{t('history.unlockBody')}</Text>
+              <Text size="sm" className="text-text-secondary">{t('history.unlockBody')}</Text>
               <Button
                 variant="secondary"
                 isDisabled={busy || grantPending(view)}
@@ -169,7 +169,7 @@ export default function HistoryScreen() {
                   />
                 </Textarea>
               </Field>
-              {progress ? <Text size="sm" className="text-muted-foreground">{t('history.progress', { processed: progress.processed, added: progress.added, skipped: progress.skipped })}</Text> : null}
+              {progress ? <Text size="sm" className="text-text-secondary">{t('history.progress', { processed: progress.processed, added: progress.added, skipped: progress.skipped })}</Text> : null}
               <Button
                 isDisabled={busy || !recoveryInput.trim()}
                 onPress={() => {
@@ -196,7 +196,7 @@ export default function HistoryScreen() {
                     <ListGroupItem
                       key={item.rid}
                       title={recipientLabel(item)}
-                      titleClassName={item.revokedAt ? 'text-muted-foreground line-through' : undefined}
+                      titleClassName={item.revokedAt ? 'text-text-secondary line-through' : undefined}
                       suffix={item.revokedAt ? <Tag>{t('history.revoked')}</Tag>
                         : item.rid !== view.localRid ? (
                           <Button size="sm" variant="secondary" isDisabled={locked} onPress={() => setConfirm({ kind: 'revoke', recipient: item })}>
@@ -206,7 +206,7 @@ export default function HistoryScreen() {
                     />
                   ))}
                 </ListGroup>
-              ) : <Text size="sm" className="px-1 text-muted-foreground">{t('history.noRecipients')}</Text>}
+              ) : <Text size="sm" className="px-1 text-text-secondary">{t('history.noRecipients')}</Text>}
             </SettingsSection>
 
             {view.state.revokedDevices.length ? (

@@ -56,15 +56,15 @@ function Transcript({ backend, provider, id }: { backend: PanelBackend; provider
   return (
     <View className="gap-3">
       <Stack.Screen options={{ title: transcript.title || t('cleanup.untitledSession') }} />
-      {transcript.cwd ? <Text size="sm" numberOfLines={2} selectable className="font-mono text-muted-foreground">{transcript.cwd}</Text> : null}
-      {transcript.truncated ? <Text size="sm" className="text-muted-foreground">{t('cleanup.transcriptTruncated', { shown: transcript.messages.length, total: transcript.totalMessages })}</Text> : null}
-      {transcript.messages.length === 0 ? <Text className="text-muted-foreground">{t('cleanup.transcriptEmpty')}</Text> : null}
+      {transcript.cwd ? <Text size="sm" numberOfLines={2} selectable className="font-mono text-text-secondary">{transcript.cwd}</Text> : null}
+      {transcript.truncated ? <Text size="sm" className="text-text-secondary">{t('cleanup.transcriptTruncated', { shown: transcript.messages.length, total: transcript.totalMessages })}</Text> : null}
+      {transcript.messages.length === 0 ? <Text className="text-text-secondary">{t('cleanup.transcriptEmpty')}</Text> : null}
       {transcript.messages.map((message, index) => (
         <View
           key={index}
-          className={`gap-1 rounded-2xl px-3 py-2 ${message.role === 'user' ? 'bg-muted' : message.role === 'tool' ? 'border border-border' : ''}`}
+          className={`gap-1 rounded-2xl px-3 py-2 ${message.role === 'user' ? 'bg-background-secondary-default' : message.role === 'tool' ? 'border border-separator-border' : ''}`}
         >
-          <Text size="xs" className="font-semibold text-muted-foreground">
+          <Text size="xs" className="font-semibold text-text-secondary">
             {`${roleLabel[message.role]}${message.at ? ` · ${formatDateTime(message.at)}` : ''}`}
           </Text>
           <Text size={message.role === 'tool' ? 'xs' : 'md'} selectable className={message.role === 'tool' ? 'font-mono' : undefined}>{message.text}</Text>

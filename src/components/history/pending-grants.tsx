@@ -67,7 +67,7 @@ export function PendingGrants({ backendId, disabled, onResult }: {
               {run ? (
                 <View className="flex-row items-center gap-2">
                   {running ? <Spinner size="small" accessibilityLabel={t('history.authorizing')} /> : null}
-                  <Text size="sm" className="flex-1 text-muted-foreground">
+                  <Text size="sm" className="flex-1 text-text-secondary">
                     {run.error ?? t('history.progress', { processed: run.progress.processed, added: run.progress.added, skipped: run.progress.skipped })}
                   </Text>
                 </View>

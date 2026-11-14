@@ -16,11 +16,11 @@ import { Text } from '../ui/text';
 type DiffState = { status: 'idle' | 'loading' | 'ready' | 'error'; diff: GitWorkingTreeDiff | null; error: string };
 
 function lineClass(line: string): string {
-  if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')) return 'text-muted-foreground';
+  if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')) return 'text-text-secondary';
   if (line.startsWith('+')) return 'text-success';
   if (line.startsWith('-')) return 'text-destructive';
-  if (line.startsWith('@@')) return 'text-foreground font-semibold';
-  return 'text-foreground';
+  if (line.startsWith('@@')) return 'text-text-primary font-semibold';
+  return 'text-text-primary';
 }
 
 /**
@@ -80,35 +80,35 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
 
   return (
     <View className="flex-1">
-      <View className="h-11 flex-row items-center gap-2 border-b border-border px-3">
+      <View className="h-11 flex-row items-center gap-2 border-b border-separator-border px-3">
         {repos.length > 1 ? (
           <Menu
             placement="bottom left"
             className="max-w-80"
             trigger={(triggerProps) => (
               <Button {...triggerProps} size="sm" variant="outline" accessibilityLabel={t('git.selectRepository')} className="max-w-40">
-                <Icon name="git-branch-outline" size={14} className="text-foreground" />
+                <Icon name="git-branch-outline" size={14} className="text-text-primary" />
                 <Text size="xs" numberOfLines={1}>{currentRepo?.name ?? repoPath}</Text>
               </Button>
             )}
           >
             {repos.map((repo) => (
               <MenuItem key={repo.path} textValue={repo.name} onPress={() => pickRepo(repo.path)} className="min-w-0 gap-2 px-3 py-2.5">
-                <Icon name={repo.path === repoPath ? 'checkmark' : 'git-branch-outline'} size={16} className="text-foreground" />
+                <Icon name={repo.path === repoPath ? 'checkmark' : 'git-branch-outline'} size={16} className="text-text-primary" />
                 <MenuItemLabel className="text-sm" numberOfLines={1}>{repo.changedFiles ? `${repo.name} · ${repo.changedFiles}` : repo.name}</MenuItemLabel>
               </MenuItem>
             ))}
           </Menu>
         ) : null}
-        <Text size="xs" numberOfLines={1} className="flex-1 text-muted-foreground">
+        <Text size="xs" numberOfLines={1} className="flex-1 text-text-secondary">
           {baseLabel || state.diff?.repositoryPath || repoPath || workspacePath}
         </Text>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshGitDiff')} isDisabled={!open || state.status === 'loading'} onPress={() => { void load(); }}>
-          <Icon name="refresh" size={18} className="text-foreground" />
+          <Icon name="refresh" size={18} className="text-text-primary" />
         </Button>
       </View>
       {!workspacePath ? (
-        <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.noWorkspace')}</Text>
+        <Text size="sm" className="p-4 text-text-secondary">{t('workbench.noWorkspace')}</Text>
       ) : state.status === 'error' ? (
         <View className="p-3">
           <Notice status="danger" description={state.error} />
@@ -116,10 +116,10 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
       ) : state.status === 'loading' && !state.diff ? (
         <View className="flex-1 items-center justify-center gap-2">
           <Spinner />
-          <Text size="sm" className="text-muted-foreground">{t('aside.diffLoading')}</Text>
+          <Text size="sm" className="text-text-secondary">{t('aside.diffLoading')}</Text>
         </View>
       ) : !open && !state.diff ? (
-        <Text size="sm" className="p-4 text-muted-foreground">{t('workbench.disconnected')}</Text>
+        <Text size="sm" className="p-4 text-text-secondary">{t('workbench.disconnected')}</Text>
       ) : (
         <FlatList
           className="flex-1"
@@ -129,7 +129,7 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
           renderItem={({ item }) => <NativeText selectable className={`font-mono text-[12px] leading-[17px] ${lineClass(item)}`}>{item || ' '}</NativeText>}
           initialNumToRender={60}
           windowSize={12}
-          ListEmptyComponent={state.status === 'ready' ? <Text size="sm" className="text-muted-foreground">{t('aside.noDiff')}</Text> : undefined}
+          ListEmptyComponent={state.status === 'ready' ? <Text size="sm" className="text-text-secondary">{t('aside.noDiff')}</Text> : undefined}
           ListFooterComponent={state.diff?.truncated ? <Text size="xs" className="pt-2 text-warning">{t('aside.diffTruncated')}</Text> : undefined}
         />
       )}
