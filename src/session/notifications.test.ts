@@ -26,13 +26,14 @@ const list = (conversations: ConversationItem[], loadedAt = 1): BackendConversat
   loadedAt,
 });
 
-function setup(options: { permission?: NotificationPermission; enabled?: boolean } = {}) {
+function setup(options: { permission?: NotificationPermission | Error; enabled?: boolean } = {}) {
   const posted: DeviceNotification[] = [];
   const dismissed: string[] = [];
   const prefs = createStore({ notifications: options.enabled ?? true });
   const byBackend = createStore<Record<string, BackendConversations>>({});
   const chats = createStore<readonly WatchedChat[]>([]);
   const registered: string[] = [];
+  const reported: unknown[] = [];
   const pushChannel: PushChannel = {
     kind: 'remote',
     deviceToken: async () => ({ service: 'fcm', token: 'tok' }),
@@ -47,7 +48,10 @@ function setup(options: { permission?: NotificationPermission; enabled?: boolean
   const service = new NotificationService({
     presenter: {
       supported: () => options.permission !== 'unsupported',
-      requestPermission: async () => options.permission ?? 'granted',
+      requestPermission: async () => {
+        if (options.permission instanceof Error) throw options.permission;
+        return options.permission ?? 'granted';
+      },
       present: async (notification) => { posted.push(notification); },
       dismiss: async (id) => { dismissed.push(id); },
     },
@@ -56,12 +60,13 @@ function setup(options: { permission?: NotificationPermission; enabled?: boolean
     chats,
     backendIds: () => ['b1'],
     pushChannel,
+    report: (error) => { reported.push(error); },
   });
   service.attach(appState);
   const chatState = createStore<{ conversationId: string; runtime: ConversationRuntime | null }>({ conversationId: 'c1', runtime: null });
   const chat: WatchedChat = { backendId: 'b1', state: chatState };
   const setRuntime = (runtime: ConversationRuntime) => chatState.set((state) => ({ ...state, runtime }));
-  return { service, posted, dismissed, prefs, byBackend, chats, chat, setRuntime, registered, appState: (state: AppStateStatus) => onChange(state) };
+  return { service, posted, dismissed, prefs, byBackend, chats, chat, setRuntime, registered, reported, appState: (state: AppStateStatus) => onChange(state) };
 }
 
 const running = () => apply(createConversationRuntime('c1', 'w1'), event(1, 'turn.started', { turnId: 't1' }), event(2, 'message.delta', { text: 'Done  with\nthe work', turnId: 't1' }));
@@ -216,4 +221,13 @@ test('turning alerts on asks the system first and registers a push token; off wi
   await granted.service.setEnabled(false);
   expect(granted.prefs.get().notifications).toBe(false);
   expect(granted.registered).toEqual(['+b1', '-b1']);
+});
+
+test('a system call that throws while turning alerts on is reported and leaves them off', async () => {
+  const failure = new Error('setNotificationChannelAsync has been rejected');
+  const failing = setup({ enabled: false, permission: failure });
+  await expect(failing.service.setEnabled(true)).resolves.toBe('failed');
+  expect(failing.prefs.get().notifications).toBe(false);
+  expect(failing.reported).toEqual([failure]);
+  expect(failing.registered).toEqual([]);
 });
