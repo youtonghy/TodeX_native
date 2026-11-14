@@ -29,7 +29,7 @@ export default function CliPageScreen() {
     <>
       <Stack.Screen options={{ title }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4">
-        {backend.profile ? <Text size="sm" className="text-text-secondary">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
+        {backend.profile ? <Text variant="body-2" className="text-text-secondary">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
         <BackendGate backend={backend}>
           <ListGroup>
             {sections.map(({ id, route }) => (

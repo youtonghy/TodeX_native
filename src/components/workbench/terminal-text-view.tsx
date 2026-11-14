@@ -26,7 +26,7 @@ export function TerminalTextView({ stream, onInput }: TerminalViewProps) {
 
   return (
     <View className="flex-1">
-      <Text size="xs" className="px-3 pt-2 text-text-secondary">{t('workbench.terminalTextMode')}</Text>
+      <Text variant="caption-1" className="px-3 pt-2 text-text-secondary">{t('workbench.terminalTextMode')}</Text>
       <ScrollView
         ref={scroll}
         className="flex-1"

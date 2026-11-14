@@ -53,7 +53,7 @@ export function RescheduleDialog({ open, initial, timeZoneName, onClose, onConfi
       )}
     >
       <ScheduleTimePicker value={at} onChange={setAt} timeZoneName={timeZoneName} />
-      {problem ? <Text size="sm" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
+      {problem ? <Text variant="body-2" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
     </Dialog>
   );
 }

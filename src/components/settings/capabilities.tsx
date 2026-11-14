@@ -118,8 +118,8 @@ function CatalogView({ caps, backend, page, choice }: { caps: BackendCapabilitie
   return (
     <View className="gap-4">
       <View className="gap-1">
-        <Text size="sm" className="font-mono text-text-secondary" numberOfLines={2} selectable>{where}</Text>
-        <Text size="sm" className="text-text-secondary">{t('cliPage.capabilitiesBackend', { name: backend.profile?.name ?? '' })}</Text>
+        <Text variant="body-2" className="font-mono text-text-secondary" numberOfLines={2} selectable>{where}</Text>
+        <Text variant="body-2" className="text-text-secondary">{t('cliPage.capabilitiesBackend', { name: backend.profile?.name ?? '' })}</Text>
       </View>
       <View className="flex-row items-center gap-2">
         <Tabs value={view} onValueChange={(next) => setView(next === 'mcp' ? 'mcp' : 'skills')} className="flex-1">
@@ -141,7 +141,7 @@ function CatalogView({ caps, backend, page, choice }: { caps: BackendCapabilitie
       {loading ? (
         <View className="min-h-32 items-center justify-center gap-2">
           <Spinner accessibilityLabel={t('cap.loading')} />
-          <Text size="sm" className="text-text-secondary">{t('cap.loading')}</Text>
+          <Text variant="body-2" className="text-text-secondary">{t('cap.loading')}</Text>
         </View>
       ) : view === 'skills' ? (
         skills.length ? (
@@ -156,7 +156,7 @@ function CatalogView({ caps, backend, page, choice }: { caps: BackendCapabilitie
               />
             ))}
           </ListGroup>
-        ) : <Text size="sm" className="py-6 text-center text-text-secondary">{t('cap.noSkills')}</Text>
+        ) : <Text variant="body-2" className="py-6 text-center text-text-secondary">{t('cap.noSkills')}</Text>
       ) : servers.length ? (
         <ListGroup>
           {servers.map((entry) => (
@@ -169,7 +169,7 @@ function CatalogView({ caps, backend, page, choice }: { caps: BackendCapabilitie
             />
           ))}
         </ListGroup>
-      ) : <Text size="sm" className="py-6 text-center text-text-secondary">{t('cap.noMcps')}</Text>}
+      ) : <Text variant="body-2" className="py-6 text-center text-text-secondary">{t('cap.noMcps')}</Text>}
 
       <Dialog
         isOpen={pendingDelete !== null}
@@ -218,13 +218,13 @@ function CapabilityRow({ icon, name, status, meta, description, error, expanded,
         </View>
         <View className="min-w-0 flex-1 gap-1">
           <View className="flex-row items-center gap-2">
-            <Text numberOfLines={1} className="min-w-0 flex-1 font-medium">{name}</Text>
-            <Text size="sm" className="text-text-secondary">{status}</Text>
+            <Text numberOfLines={1} weight="medium" className="min-w-0 flex-1">{name}</Text>
+            <Text variant="body-2" className="text-text-secondary">{status}</Text>
             <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} className="text-text-secondary" />
           </View>
-          {description ? <Text size="sm" numberOfLines={expanded ? undefined : 2} className="text-text-secondary">{description}</Text> : null}
-          <Text size="xs" numberOfLines={1} className="text-text-secondary">{meta}</Text>
-          {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
+          {description ? <Text variant="body-2" numberOfLines={expanded ? undefined : 2} className="text-text-secondary">{description}</Text> : null}
+          <Text variant="caption-1" numberOfLines={1} className="text-text-secondary">{meta}</Text>
+          {error ? <Text variant="body-2" className="text-destructive">{error}</Text> : null}
         </View>
       </Pressable>
       {expanded ? <View className="gap-3 px-4 pb-4">{children}</View> : null}
@@ -238,14 +238,14 @@ function SourceText({ title, text, onCopy }: { title: string; text: string; onCo
   return (
     <View className="gap-1.5 rounded-lg border border-separator-border bg-background-full p-2.5">
       <View className="flex-row items-center gap-2">
-        <Text size="xs" numberOfLines={1} className="min-w-0 flex-1 font-medium text-text-secondary">{title}</Text>
+        <Text variant="caption-1" numberOfLines={1} weight="medium" className="min-w-0 flex-1 text-text-secondary">{title}</Text>
         {onCopy ? (
           <Button size="icon" variant="ghost" accessibilityLabel={t('common.copy')} onPress={onCopy}>
             <Icon name="copy-outline" size={16} className="text-text-secondary" />
           </Button>
         ) : null}
       </View>
-      <Text size="xs" selectable className="font-mono text-text-primary">{text}</Text>
+      <Text variant="caption-1" selectable className="font-mono text-text-primary">{text}</Text>
     </View>
   );
 }
@@ -282,11 +282,11 @@ function SkillRow({ caps, entry, onEdit, onDelete }: { caps: BackendCapabilities
       {loading ? (
         <View className="flex-row items-center gap-2 py-2">
           <Spinner size="small" />
-          <Text size="sm" className="text-text-secondary">{t('cap.loadingSkill')}</Text>
+          <Text variant="body-2" className="text-text-secondary">{t('cap.loadingSkill')}</Text>
         </View>
       ) : preview ? (
         <SourceText title={t('cap.previewLabel')} text={preview.slice(0, 4000)} />
-      ) : <Text size="sm" className="text-text-secondary">{t('cap.noPreview')}</Text>}
+      ) : <Text variant="body-2" className="text-text-secondary">{t('cap.noPreview')}</Text>}
       {editable ? (
         <View className="flex-row justify-end gap-2">
           <Button size="sm" variant="secondary" onPress={onDelete}>
@@ -341,7 +341,7 @@ function McpRow({ caps, entry, onEdit, onDelete }: { caps: BackendCapabilities; 
       {loading ? (
         <View className="flex-row items-center gap-2 py-2">
           <Spinner size="small" />
-          <Text size="sm" className="text-text-secondary">{t('cap.loadingMcp')}</Text>
+          <Text variant="body-2" className="text-text-secondary">{t('cap.loadingMcp')}</Text>
         </View>
       ) : config ? (
         <>
@@ -355,7 +355,7 @@ function McpRow({ caps, entry, onEdit, onDelete }: { caps: BackendCapabilities; 
               );
             }}
           />
-          {config.format === 'native' ? <Text size="sm" className="text-text-secondary">{t('cap.mcpNativeManaged')}</Text>
+          {config.format === 'native' ? <Text variant="body-2" className="text-text-secondary">{t('cap.mcpNativeManaged')}</Text>
             : editable ? (
               <View className="flex-row justify-end gap-2">
                 <Button size="sm" variant="secondary" onPress={onDelete}>
@@ -369,7 +369,7 @@ function McpRow({ caps, entry, onEdit, onDelete }: { caps: BackendCapabilities; 
               </View>
             ) : null}
         </>
-      ) : failed ? <Text size="sm" className="text-text-secondary">{t('cap.mcpConfigFailed')}</Text> : null}
+      ) : failed ? <Text variant="body-2" className="text-text-secondary">{t('cap.mcpConfigFailed')}</Text> : null}
     </CapabilityRow>
   );
 }

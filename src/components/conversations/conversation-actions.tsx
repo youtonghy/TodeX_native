@@ -95,7 +95,7 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
         }}
       >
         <BottomSheetTitle className="mb-1" numberOfLines={1}>{item.title || t('conversations.actions')}</BottomSheetTitle>
-        {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
+        {error ? <Text variant="body-2" className="text-destructive">{error}</Text> : null}
         <ListGroup>
           {rows.map((row) => (
             <ListGroupItem
@@ -154,7 +154,7 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
           </>
         }
       >
-        {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
+        {error ? <Text variant="body-2" className="text-destructive">{error}</Text> : null}
       </Dialog>
     </>
   );

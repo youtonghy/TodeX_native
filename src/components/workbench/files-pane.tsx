@@ -160,7 +160,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
   };
 
   if (!root) {
-    return <Text size="sm" className="p-4 text-text-secondary">{t('workbench.noWorkspace')}</Text>;
+    return <Text variant="body-2" className="p-4 text-text-secondary">{t('workbench.noWorkspace')}</Text>;
   }
 
   const dialogs = (
@@ -214,7 +214,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
           <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => leaving(() => setFile(null))}>
             <Icon name="chevron-back" size={20} className="text-text-primary" />
           </Button>
-          <Text size="sm" numberOfLines={1} className="flex-1">{dirty ? `${name} •` : name}</Text>
+          <Text variant="body-2" numberOfLines={1} className="flex-1">{dirty ? `${name} •` : name}</Text>
           {edit ? (
             <>
               <Button size="sm" variant="ghost" isDisabled={edit.saving} onPress={() => leaving(() => setEdit(null))}>
@@ -252,7 +252,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
             </>
           )}
         </View>
-        {tooLarge && !edit ? <Text size="xs" className="px-3 pt-2 text-text-secondary">{t('filePreview.tooLarge')}</Text> : null}
+        {tooLarge && !edit ? <Text variant="caption-1" className="px-3 pt-2 text-text-secondary">{t('filePreview.tooLarge')}</Text> : null}
         {edit ? (
           <StyledTextInput
             value={edit.text}
@@ -269,7 +269,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
         ) : file.status === 'loading' ? (
           <View className="flex-1 items-center justify-center gap-2">
             <Spinner />
-            <Text size="sm" className="text-text-secondary">{t('workbench.readingFile')}</Text>
+            <Text variant="body-2" className="text-text-secondary">{t('workbench.readingFile')}</Text>
           </View>
         ) : file.status === 'error' ? (
           <View className="p-3">
@@ -284,7 +284,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
         ) : text !== null ? (
           <CodeView code={text} language={codeLanguage(file.path)} />
         ) : (
-          <Text size="sm" className="p-4 text-text-secondary">{t('workbench.binaryFile')}</Text>
+          <Text variant="body-2" className="p-4 text-text-secondary">{t('workbench.binaryFile')}</Text>
         )}
         {dialogs}
       </View>
@@ -298,7 +298,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} isDisabled={directory === root} onPress={() => setDirectory(parentOf(directory, root))}>
           <Icon name="chevron-back" size={20} className="text-text-primary" />
         </Button>
-        <Text size="xs" numberOfLines={1} className="flex-1 text-text-secondary">
+        <Text variant="caption-1" numberOfLines={1} className="flex-1 text-text-secondary">
           {root.slice(root.lastIndexOf('/') + 1) || root}{relative}
         </Text>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.pathLabel')} onPress={() => setPathDraft(pathDraft === null ? directory : null)}>
@@ -343,7 +343,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
           <Notice status="danger" description={shown.error} />
         </View>
       ) : !open && !shown.entries.length ? (
-        <Text size="sm" className="p-4 text-text-secondary">{t('workbench.disconnected')}</Text>
+        <Text variant="body-2" className="p-4 text-text-secondary">{t('workbench.disconnected')}</Text>
       ) : shown.status === 'loading' && !shown.entries.length ? (
         <View className="flex-1 items-center justify-center"><Spinner /></View>
       ) : (
@@ -359,9 +359,9 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
               title={item.name}
             />
           )}
-          ListEmptyComponent={<Text size="sm" className="p-2 text-text-secondary">{t('workbench.treeEmpty')}</Text>}
+          ListEmptyComponent={<Text variant="body-2" className="p-2 text-text-secondary">{t('workbench.treeEmpty')}</Text>}
           ListFooterComponent={shown.entries.length >= WORKSPACE_LIST_LIMIT
-            ? <Text size="xs" className="p-2 text-text-secondary">{t('workbench.treeTruncated', { count: WORKSPACE_LIST_LIMIT })}</Text>
+            ? <Text variant="caption-1" className="p-2 text-text-secondary">{t('workbench.treeTruncated', { count: WORKSPACE_LIST_LIMIT })}</Text>
             : undefined}
         />
       )}

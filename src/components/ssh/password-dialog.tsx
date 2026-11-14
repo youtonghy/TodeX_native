@@ -41,7 +41,7 @@ export function SshPasswordDialog({ host, error, onSubmit, onCancel }: {
         </>
       )}
     >
-      {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
+      {error ? <Text variant="body-2" className="text-destructive">{error}</Text> : null}
       <Field label={t('ssh.remote.password')} hint={remember ? t('ssh.password.rememberHint') : t('ssh.remote.passwordHint')}>
         <Input>
           <InputField

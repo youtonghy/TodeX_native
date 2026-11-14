@@ -244,10 +244,10 @@ export default function TerminalScreen() {
           </ListGroup>
           {state?.status === 'ready' && !hosts.length ? (
             <View className="items-center gap-1 py-4">
-              <Text className="font-medium">{t('ssh.hosts.emptyTitle')}</Text>
-              <Text size="sm" className="text-center text-text-secondary">{t('ssh.hosts.emptyHint')}</Text>
+              <Text weight="medium">{t('ssh.hosts.emptyTitle')}</Text>
+              <Text variant="body-2" className="text-center text-text-secondary">{t('ssh.hosts.emptyHint')}</Text>
             </View>
-          ) : hosts.length ? <Text size="xs" className="px-1 text-text-secondary">{t('ssh.hosts.listHint')}</Text> : null}
+          ) : hosts.length ? <Text variant="caption-1" className="px-1 text-text-secondary">{t('ssh.hosts.listHint')}</Text> : null}
         </View>
       </ScrollView>
       <SshPasswordDialog

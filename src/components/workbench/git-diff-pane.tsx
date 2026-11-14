@@ -88,7 +88,7 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
             trigger={(triggerProps) => (
               <Button {...triggerProps} size="sm" variant="outline" accessibilityLabel={t('git.selectRepository')} className="max-w-40">
                 <Icon name="git-branch-outline" size={14} className="text-text-primary" />
-                <Text size="xs" numberOfLines={1}>{currentRepo?.name ?? repoPath}</Text>
+                <Text variant="caption-1" numberOfLines={1}>{currentRepo?.name ?? repoPath}</Text>
               </Button>
             )}
           >
@@ -100,7 +100,7 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
             ))}
           </Menu>
         ) : null}
-        <Text size="xs" numberOfLines={1} className="flex-1 text-text-secondary">
+        <Text variant="caption-1" numberOfLines={1} className="flex-1 text-text-secondary">
           {baseLabel || state.diff?.repositoryPath || repoPath || workspacePath}
         </Text>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshGitDiff')} isDisabled={!open || state.status === 'loading'} onPress={() => { void load(); }}>
@@ -108,7 +108,7 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
         </Button>
       </View>
       {!workspacePath ? (
-        <Text size="sm" className="p-4 text-text-secondary">{t('workbench.noWorkspace')}</Text>
+        <Text variant="body-2" className="p-4 text-text-secondary">{t('workbench.noWorkspace')}</Text>
       ) : state.status === 'error' ? (
         <View className="p-3">
           <Notice status="danger" description={state.error} />
@@ -116,10 +116,10 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
       ) : state.status === 'loading' && !state.diff ? (
         <View className="flex-1 items-center justify-center gap-2">
           <Spinner />
-          <Text size="sm" className="text-text-secondary">{t('aside.diffLoading')}</Text>
+          <Text variant="body-2" className="text-text-secondary">{t('aside.diffLoading')}</Text>
         </View>
       ) : !open && !state.diff ? (
-        <Text size="sm" className="p-4 text-text-secondary">{t('workbench.disconnected')}</Text>
+        <Text variant="body-2" className="p-4 text-text-secondary">{t('workbench.disconnected')}</Text>
       ) : (
         <FlatList
           className="flex-1"
@@ -129,8 +129,8 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
           renderItem={({ item }) => <NativeText selectable className={`font-mono text-[12px] leading-[17px] ${lineClass(item)}`}>{item || ' '}</NativeText>}
           initialNumToRender={60}
           windowSize={12}
-          ListEmptyComponent={state.status === 'ready' ? <Text size="sm" className="text-text-secondary">{t('aside.noDiff')}</Text> : undefined}
-          ListFooterComponent={state.diff?.truncated ? <Text size="xs" className="pt-2 text-warning">{t('aside.diffTruncated')}</Text> : undefined}
+          ListEmptyComponent={state.status === 'ready' ? <Text variant="body-2" className="text-text-secondary">{t('aside.noDiff')}</Text> : undefined}
+          ListFooterComponent={state.diff?.truncated ? <Text variant="caption-1" className="pt-2 text-warning">{t('aside.diffTruncated')}</Text> : undefined}
         />
       )}
     </View>

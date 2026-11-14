@@ -57,14 +57,14 @@ export function PiPluginConfigView({ api, config, title, provider }: { api: () =
             <FieldGroups groups={editor.page.groups} prefix={prefix} draft={state.draft} onChange={(update) => editor.setDraft(update)} />
           </SettingsFieldModels.Provider>
         ) : null}
-        <Text size="sm" className="text-text-secondary">{t('piPlugins.pageApplies')}</Text>
+        <Text variant="body-2" className="text-text-secondary">{t('piPlugins.pageApplies')}</Text>
         {doc.settings ? <SaveButton canSave={editor.canSave(state)} saving={state.saving} onPress={() => { void editor.save(title); }} /> : null}
       </>
     );
   };
   return (
     <View className="gap-5">
-      {known ? <Text size="sm" className="text-text-secondary">{t(key(`piPlugins.summary.${known.slug}`))}</Text> : null}
+      {known ? <Text variant="body-2" className="text-text-secondary">{t(key(`piPlugins.summary.${known.slug}`))}</Text> : null}
       {body()}
       {/* Templates are saved one by one in their own editor, apart from this page's Save. */}
       {config === 'subagents' ? <PiSubagentTemplatesSection api={api} provider={provider} /> : null}
@@ -86,14 +86,14 @@ export function DshPluginConfigView({ api, id }: { api: () => V2ApiClient | null
   const prefix = `dshPlugins.${id}`;
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-text-secondary">{t(key(`${prefix}.summary`))}</Text>
+      <Text variant="body-2" className="text-text-secondary">{t(key(`${prefix}.summary`))}</Text>
       {state.loadError ? <LoadError title={t('dshPlugins.readFailed')} error={state.loadError} onRetry={() => { void editor.load(); }} /> : null}
       {!state.loadError && !doc ? <Loading label={t('dshPlugins.reading')} /> : null}
       {doc ? (
         <>
           {doc.overridden ? <Notice status="warning" title={t('dshPlugins.pageOverridden')} /> : null}
           <FieldGroups groups={DSH_PLUGIN_PAGES[id].groups} prefix={prefix} draft={state.draft} onChange={(update) => editor.setDraft(update)} />
-          <Text size="sm" className="text-text-secondary">{t('dshPlugins.pageApplies')}</Text>
+          <Text variant="body-2" className="text-text-secondary">{t('dshPlugins.pageApplies')}</Text>
           <SaveButton canSave={editor.canSave(state)} saving={state.saving} onPress={() => { void editor.save(); }} />
         </>
       ) : null}

@@ -105,12 +105,12 @@ export default function SshHostFormScreen() {
         <TextField label={t('ssh.hostForm.user')} value={user} onChange={setUser} />
         <TextField label={t('ssh.hostForm.port')} hint={t('ssh.hostForm.portHint')} value={port} onChange={setPort} error={errors.port} keyboardType="number-pad" />
         <View className="gap-2">
-          <Text size="sm" className="font-medium">{t('ssh.hostForm.authMethod')}</Text>
+          <Text variant="body-2" weight="medium">{t('ssh.hostForm.authMethod')}</Text>
           <SegmentedControl value={authMethod} onValueChange={(next) => setAuthMethod(next === 'password' ? 'password' : 'key')} className="self-start">
             <TabsTrigger value="key"><TabsTriggerText>{t('ssh.hostForm.authKey')}</TabsTriggerText></TabsTrigger>
             <TabsTrigger value="password"><TabsTriggerText>{t('ssh.hostForm.authPassword')}</TabsTriggerText></TabsTrigger>
           </SegmentedControl>
-          {authMethod === 'password' ? <Text size="xs" className="text-text-secondary">{t('ssh.hostForm.authPasswordHint')}</Text> : null}
+          {authMethod === 'password' ? <Text variant="caption-1" className="text-text-secondary">{t('ssh.hostForm.authPasswordHint')}</Text> : null}
         </View>
         {authMethod === 'key' ? <TextField label={t('ssh.hostForm.identityFile')} value={identityFile} onChange={setIdentityFile} placeholder="~/.ssh/id_ed25519" /> : null}
         <TextField label={t('ssh.hostForm.proxyJump')} hint={t('ssh.hostForm.proxyJumpHint')} value={proxyJump} onChange={setProxyJump} />

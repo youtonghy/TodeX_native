@@ -44,7 +44,7 @@ function duration(startedAt?: string, finishedAt?: string): string {
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View className="gap-1 rounded-xl bg-background-secondary-default px-3 py-2">
-      <Text size="xs" className="text-text-secondary">{label}</Text>
+      <Text variant="caption-1" className="text-text-secondary">{label}</Text>
       {children}
     </View>
   );
@@ -54,8 +54,8 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   if (!value) return null;
   return (
     <View className="flex-row items-center justify-between gap-3 py-1">
-      <Text size="xs" className="text-text-secondary">{label}</Text>
-      <Text size="xs" selectable numberOfLines={1} className="flex-1 text-right">{value}</Text>
+      <Text variant="caption-1" className="text-text-secondary">{label}</Text>
+      <Text variant="caption-1" selectable numberOfLines={1} className="flex-1 text-right">{value}</Text>
     </View>
   );
 }
@@ -64,11 +64,11 @@ function RunHeader({ title, meta, chip, footer }: { title: string; meta: string;
   return (
     <View className="flex-1 gap-1">
       <View className="flex-row items-center gap-2">
-        <Text size="sm" numberOfLines={2} className="flex-1 text-left">{title}</Text>
-        {meta ? <Text size="xs" className="text-text-secondary">{meta}</Text> : null}
+        <Text variant="body-2" numberOfLines={2} className="flex-1 text-left">{title}</Text>
+        {meta ? <Text variant="caption-1" className="text-text-secondary">{meta}</Text> : null}
         <Tag tone={chip.color}>{chip.label}</Tag>
       </View>
-      {footer ? <Text size="xs" numberOfLines={1} className="text-text-secondary">{footer}</Text> : null}
+      {footer ? <Text variant="caption-1" numberOfLines={1} className="text-text-secondary">{footer}</Text> : null}
     </View>
   );
 }
@@ -79,7 +79,7 @@ function RunList({ empty, children, count }: { empty: string; children: ReactNod
       {count ? (
         <Accordion type="multiple" className="gap-2">{children}</Accordion>
       ) : (
-        <Text size="sm" className="text-text-secondary">{empty}</Text>
+        <Text variant="body-2" className="text-text-secondary">{empty}</Text>
       )}
     </ScrollView>
   );

@@ -19,7 +19,7 @@ export function CliSectionScreen({ title, scroll = true, children }: {
   const backend = usePanelBackend();
   const body = (
     <>
-      {backend.profile ? <Text size="sm" className="text-text-secondary">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
+      {backend.profile ? <Text variant="body-2" className="text-text-secondary">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
       <BackendGate backend={backend}>{children(backend)}</BackendGate>
     </>
   );

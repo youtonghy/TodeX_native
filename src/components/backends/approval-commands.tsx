@@ -23,7 +23,7 @@ export function ApprovalCommands({ commands }: { commands: string[] }) {
     <View className="gap-2">
       {commands.map((command) => (
         <View key={command} className="flex-row items-center gap-2 rounded-lg bg-background-secondary-default px-3 py-2">
-          <Text size="sm" className="flex-1 font-mono" selectable>{command}</Text>
+          <Text variant="body-2" className="flex-1 font-mono" selectable>{command}</Text>
           <Button size="icon" variant="ghost" accessibilityLabel={t('pair.copyCommand')} onPress={() => { void Clipboard.setStringAsync(command); }}>
             <Icon name="copy-outline" size={16} className="text-text-secondary" />
           </Button>

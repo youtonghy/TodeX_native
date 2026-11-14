@@ -226,7 +226,7 @@ export function QuestionDeck({ request, form, onSelect, busy }: {
           />
         </Textarea>
       )}
-      {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
+      {error ? <Text variant="body-2" className="text-destructive">{error}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-2">
         <RejectButtons request={request} onSelect={onSelect} disabled={busy} />
         <View className="ml-auto flex-row gap-2">
@@ -330,7 +330,7 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
           </Field>
         );
       })}
-      {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
+      {error ? <Text variant="body-2" className="text-destructive">{error}</Text> : null}
       <View className="flex-row flex-wrap gap-2">
         {submit ? (
           <Button size="sm" isDisabled={busy || form.unsupported} onPress={send}>

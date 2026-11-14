@@ -55,7 +55,7 @@ export function PendingGrants({ backendId, disabled, onResult }: {
 
   return (
     <Card className="gap-3">
-      <Text className="font-semibold">{t('history.pendingGrants')}</Text>
+      <Text weight="semibold">{t('history.pendingGrants')}</Text>
       {grants.map((grant, index) => {
         const run = runs[grantRunKey(backendId, grant.grantId)];
         const running = Boolean(run?.running);
@@ -67,7 +67,7 @@ export function PendingGrants({ backendId, disabled, onResult }: {
               {run ? (
                 <View className="flex-row items-center gap-2">
                   {running ? <Spinner size="small" accessibilityLabel={t('history.authorizing')} /> : null}
-                  <Text size="sm" className="flex-1 text-text-secondary">
+                  <Text variant="body-2" className="flex-1 text-text-secondary">
                     {run.error ?? t('history.progress', { processed: run.progress.processed, added: run.progress.added, skipped: run.progress.skipped })}
                   </Text>
                 </View>

@@ -263,7 +263,7 @@ export default function TaskScreen() {
         {task.schedule && schedule ? (
           <View className="flex-row items-center gap-2">
             <Icon name="timer-outline" size={16} className={scheduleTone(task.schedule)} />
-            <Text size="sm" className={`flex-1 ${scheduleTone(task.schedule)}`}>{schedule}</Text>
+            <Text variant="body-2" className={`flex-1 ${scheduleTone(task.schedule)}`}>{schedule}</Text>
             {task.schedule.status === 'pending' ? (
               <Button size="sm" variant="outline" onPress={() => kanbanTasks.cancelSchedule(backendId, task.id)}>
                 <ButtonText>{t('kanban.scheduleCancel')}</ButtonText>

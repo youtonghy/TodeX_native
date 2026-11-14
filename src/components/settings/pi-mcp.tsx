@@ -64,7 +64,7 @@ export function PiMcpView({ api, provider }: { api: () => V2ApiClient | null; pr
 
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-text-secondary">{t('piMcp.intro')}</Text>
+      <Text variant="body-2" className="text-text-secondary">{t('piMcp.intro')}</Text>
       <PathLine path={doc.path} />
       {!doc.builtinEnabled ? (
         <Notice status="warning" title={t('piMcp.builtinOff')} description={t('piMcp.builtinOffHint')}>
@@ -120,7 +120,7 @@ export function PiMcpView({ api, provider }: { api: () => V2ApiClient | null; pr
               />
             </ListGroup>
           </SettingsSection>
-          <Text size="sm" className="text-text-secondary">{t('piMcp.applies')}</Text>
+          <Text variant="body-2" className="text-text-secondary">{t('piMcp.applies')}</Text>
         </>
       ) : null}
       <ConfirmDialog
@@ -157,11 +157,11 @@ function ServerRow({ name, entry, busy, onEdit, onRemove, onToggle }: {
   return (
     <View className="gap-1.5 px-4 py-3">
       <View className="flex-row items-center gap-3">
-        <Text size="sm" className="min-w-0 flex-1 font-mono font-medium" numberOfLines={1}>{name}</Text>
+        <Text variant="body-2" weight="medium" className="min-w-0 flex-1 font-mono" numberOfLines={1}>{name}</Text>
         <Switch value={entry.enabled !== false} disabled={busy} accessibilityLabel={t('piMcp.enable', { name })} onValueChange={onToggle} />
       </View>
-      {entry.description ? <Text size="sm" className="text-text-secondary" numberOfLines={2}>{entry.description}</Text> : null}
-      {target ? <Text size="xs" className="font-mono text-text-secondary" numberOfLines={2}>{target}</Text> : null}
+      {entry.description ? <Text variant="body-2" className="text-text-secondary" numberOfLines={2}>{entry.description}</Text> : null}
+      {target ? <Text variant="caption-1" className="font-mono text-text-secondary" numberOfLines={2}>{target}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-1.5">
         <Tag>{piMcpTransport(entry) === 'http' ? 'HTTP' : 'stdio'}</Tag>
         {exposure && exposure !== 'codemode' ? <Tag tone="accent">{t(key(`piMcp.exposure.${exposure}`))}</Tag> : null}
@@ -271,7 +271,7 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
   const [revealed, setRevealed] = useState(false);
   const hidden = (value: string) => (!revealed && value.trim() !== '' ? (
     <View className="flex-row items-center gap-2 rounded-md border border-separator-border px-3 py-2">
-      <Text size="sm" className="flex-1 text-text-secondary">{t('cliSettings.rawHiddenTitle')}</Text>
+      <Text variant="body-2" className="flex-1 text-text-secondary">{t('cliSettings.rawHiddenTitle')}</Text>
       <Button size="sm" variant="outline" onPress={() => setRevealed(true)}><ButtonText>{t('cliSettings.reveal')}</ButtonText></Button>
     </View>
   ) : null);
@@ -371,7 +371,7 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
               <InputField value={form.timeout} onChangeText={(timeout) => update({ timeout })} accessibilityLabel={t('piMcp.timeout')} placeholder="60" keyboardType="numeric" inputMode="decimal" />
             </Input>
           </Field>
-          <Text size="sm" className="text-text-secondary">{t('piMcp.advancedHint')}</Text>
+          <Text variant="body-2" className="text-text-secondary">{t('piMcp.advancedHint')}</Text>
         </>
       )}
       <Button isDisabled={!canSave} onPress={() => { void save(); }}>

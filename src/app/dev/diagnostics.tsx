@@ -48,12 +48,12 @@ export default function DiagnosticsScreen() {
         {results?.map((result) => (
           <Card key={result.name} size="sm" className="gap-1">
             <View className="flex-row items-center justify-between gap-2">
-              <Text className="flex-1 font-medium">{result.name}</Text>
+              <Text weight="medium" className="flex-1">{result.name}</Text>
               <Tag tone={result.ok ? 'success' : 'danger'}>
                 {result.durationMs !== undefined ? `${result.durationMs} ms` : result.ok ? 'OK' : 'FAIL'}
               </Tag>
             </View>
-            {result.detail ? <Text size="sm" className="text-text-secondary">{result.detail}</Text> : null}
+            {result.detail ? <Text variant="body-2" className="text-text-secondary">{result.detail}</Text> : null}
           </Card>
         ))}
       </ScrollView>

@@ -124,7 +124,7 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
     <>
       <Stack.Screen options={{ title: t('instructionPresets.title') }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        <Text size="sm" className="text-text-secondary">{t('instructionPresets.description')}</Text>
+        <Text variant="body-2" className="text-text-secondary">{t('instructionPresets.description')}</Text>
         <BackendScopeRow backend={backend} />
         <BackendGate backend={backend}>
           {loadError ? (
@@ -143,7 +143,7 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
                 </Input>
               </Field>
               {current ? (
-                <Text size="sm" className="text-text-secondary">
+                <Text variant="body-2" className="text-text-secondary">
                   {current.usedBy.length > 0
                     ? t('instructionPresets.usedBy', { names: current.usedBy.map(cliDisplayName).join(', ') })
                     : t('instructionPresets.notUsed')}

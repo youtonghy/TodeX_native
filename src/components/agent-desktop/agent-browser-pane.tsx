@@ -53,8 +53,8 @@ export function AgentBrowserPane({ backendId, conversationId, state }: {
     <View className="flex-1">
       <View className="min-h-11 flex-row items-center gap-2 border-b border-separator-border px-3 py-1.5">
         <View className="min-w-0 flex-1">
-          <Text size="sm" numberOfLines={1}>{page || t('agentBrowser.title')}</Text>
-          {state?.deviceName ? <Text size="xs" numberOfLines={1} className="text-text-secondary">{t('agentBrowser.host', { host: state.deviceName })}</Text> : null}
+          <Text variant="body-2" numberOfLines={1}>{page || t('agentBrowser.title')}</Text>
+          {state?.deviceName ? <Text variant="caption-1" numberOfLines={1} className="text-text-secondary">{t('agentBrowser.host', { host: state.deviceName })}</Text> : null}
         </View>
         {frame ? <Tag tone="success">{t('agentBrowser.live')}</Tag> : null}
         {state?.tabOpen ? (
@@ -70,19 +70,19 @@ export function AgentBrowserPane({ backendId, conversationId, state }: {
         ) : shot ? (
           <LiveImage uri={shot} label={t('agentBrowser.screenshot')} />
         ) : view?.closed || !state?.tabOpen ? (
-          <Text size="sm" className="text-text-secondary">{t('agentBrowser.closed')}</Text>
+          <Text variant="body-2" className="text-text-secondary">{t('agentBrowser.closed')}</Text>
         ) : (
           <View className="flex-row items-center gap-2">
             <Spinner size="small" />
-            <Text size="sm" className="text-text-secondary">{t('agentBrowser.waiting')}</Text>
+            <Text variant="body-2" className="text-text-secondary">{t('agentBrowser.waiting')}</Text>
           </View>
         )}
         {latest ? (
-          <Text size="xs" className={latest.ok ? 'text-text-secondary' : 'text-destructive'} selectable>
+          <Text variant="caption-1" className={latest.ok ? 'text-text-secondary' : 'text-destructive'} selectable>
             {[latest.summary, latest.error?.message].filter(Boolean).join(' · ')}
           </Text>
         ) : null}
-        {latest?.url && latest.url !== page ? <Text size="xs" className="font-mono text-text-secondary" selectable>{latest.url}</Text> : null}
+        {latest?.url && latest.url !== page ? <Text variant="caption-1" className="font-mono text-text-secondary" selectable>{latest.url}</Text> : null}
       </ScrollView>
     </View>
   );

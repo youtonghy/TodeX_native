@@ -153,12 +153,12 @@ export default function NewConversationScreen() {
         </View>
         {scheduled ? (
           <View className="gap-2">
-            <Text size="sm" className="font-medium text-text-secondary">{t('schedule.at')}</Text>
+            <Text variant="body-2" weight="medium" className="text-text-secondary">{t('schedule.at')}</Text>
             <ScheduleTimePicker value={at} onChange={setAt} timeZoneName={timeZone?.name} />
-            <Text size="xs" className="text-text-secondary">
+            <Text variant="caption-1" className="text-text-secondary">
               {timeZone ? t('kanban.scheduleZone', { zone: timeZone.name ?? `UTC${timeZone.offsetMinutes >= 0 ? '+' : ''}${timeZone.offsetMinutes / 60}` }) : t('kanban.scheduleZoneUnknown')}
             </Text>
-            {problem ? <Text size="sm" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
+            {problem ? <Text variant="body-2" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
           </View>
         ) : null}
         {error ? <Notice status="danger" description={error} /> : null}

@@ -117,7 +117,7 @@ function LoginLine({ login }: { login: SshExecLogin }) {
   return (
     <View className="flex-row items-center gap-1.5">
       {pending ? <Spinner size="small" /> : null}
-      <Text size="xs" className="text-text-secondary">{label}</Text>
+      <Text variant="caption-1" className="text-text-secondary">{label}</Text>
     </View>
   );
 }
@@ -132,7 +132,7 @@ function RedactionsLine({ redactions }: { redactions: AgentOutputRedactions }) {
   return (
     <View className="flex-row items-start gap-1.5">
       <Icon name="shield-checkmark-outline" size={13} className="mt-px text-text-secondary" />
-      <Text size="xs" className="flex-1 text-text-secondary">{t('sshExec.redactions', { count: total, details })}</Text>
+      <Text variant="caption-1" className="flex-1 text-text-secondary">{t('sshExec.redactions', { count: total, details })}</Text>
     </View>
   );
 }
@@ -200,10 +200,10 @@ const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
   return (
     <View className={`gap-2 rounded-xl border bg-background-primary-default p-3 ${running ? 'border-primary/50' : failed ? 'border-destructive/50' : 'border-separator-border'}`}>
       <View className="flex-row items-center gap-2">
-        <Text size="sm" numberOfLines={1} className="min-w-0 shrink font-semibold">{run.host || '—'}</Text>
-        <Text size="xs" className="text-text-secondary">{formatClock(run.startedAt, true)}</Text>
+        <Text variant="body-2" numberOfLines={1} weight="semibold" className="min-w-0 shrink">{run.host || '—'}</Text>
+        <Text variant="caption-1" className="text-text-secondary">{formatClock(run.startedAt, true)}</Text>
         <View className="flex-1" />
-        <Text size="xs" className="text-text-secondary">
+        <Text variant="caption-1" className="text-text-secondary">
           {running ? <LiveDuration startedAt={run.startedAt} /> : run.durationMs !== undefined ? formatMs(run.durationMs) : null}
         </Text>
         <Tag tone={status.tone}>{status.label}</Tag>
@@ -217,15 +217,15 @@ const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
         <NativeText className="font-mono text-[12px] text-primary">$</NativeText>
         <NativeText numberOfLines={commandOpen ? undefined : 2} className="flex-1 font-mono text-[12px] text-text-primary">{run.command || '…'}</NativeText>
       </Pressable>
-      {run.cwd ? <Text size="xs" numberOfLines={1} className="text-text-secondary">{`${t('sshExec.cwd')} ${run.cwd}`}</Text> : null}
+      {run.cwd ? <Text variant="caption-1" numberOfLines={1} className="text-text-secondary">{`${t('sshExec.cwd')} ${run.cwd}`}</Text> : null}
       {run.login ? <LoginLine login={run.login} /> : null}
-      {status.hint ? <View className="rounded-lg bg-warning/10 px-2.5 py-1.5"><Text size="xs" className="text-warning">{status.hint}</Text></View> : null}
+      {status.hint ? <View className="rounded-lg bg-warning/10 px-2.5 py-1.5"><Text variant="caption-1" className="text-warning">{status.hint}</Text></View> : null}
       {showOutput ? (
         <ScrollView horizontal className="rounded-lg bg-background-secondary-default" contentContainerClassName="px-2.5 py-2">
-          {output.text || running ? body : <Text size="xs" className="italic text-text-secondary">{t('sshExec.noOutput')}</Text>}
+          {output.text || running ? body : <Text variant="caption-1" className="italic text-text-secondary">{t('sshExec.noOutput')}</Text>}
         </ScrollView>
       ) : null}
-      {run.outputTruncated ? <Text size="xs" className="text-text-secondary">{t('sshExec.outputTruncated')}</Text> : null}
+      {run.outputTruncated ? <Text variant="caption-1" className="text-text-secondary">{t('sshExec.outputTruncated')}</Text> : null}
       {run.redactions ? <RedactionsLine redactions={run.redactions} /> : null}
       <View className="flex-row flex-wrap gap-1">
         {collapsible ? (
@@ -310,8 +310,8 @@ export function SshExecPane({ conversationId, runs }: { conversationId: string; 
   return (
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-2 border-b border-separator-border pl-3 pr-1">
-        <Text size="sm" className="shrink-0">{t('sshExec.title')}</Text>
-        <Text size="xs" numberOfLines={1} className="flex-1 text-text-secondary">{t('sshExec.summary', { count: shown.length, failed: failedCount })}</Text>
+        <Text variant="body-2" className="shrink-0">{t('sshExec.title')}</Text>
+        <Text variant="caption-1" numberOfLines={1} className="flex-1 text-text-secondary">{t('sshExec.summary', { count: shown.length, failed: failedCount })}</Text>
         <Button
           size="icon"
           variant="ghost"
@@ -354,7 +354,7 @@ export function SshExecPane({ conversationId, runs }: { conversationId: string; 
           renderItem={({ item }) => (item.type === 'turn' ? (
             <View accessibilityRole="none" className="flex-row items-center gap-2 pt-1">
               <View className="h-px flex-1 bg-separator-border" />
-              <Text size="xs" className="text-text-secondary">{item.label}</Text>
+              <Text variant="caption-1" className="text-text-secondary">{item.label}</Text>
               <View className="h-px flex-1 bg-separator-border" />
             </View>
           ) : <SshExecCard run={item.run} />)}
@@ -365,7 +365,7 @@ export function SshExecPane({ conversationId, runs }: { conversationId: string; 
             else setBehind(true);
           }}
           ListEmptyComponent={(
-            <Text size="sm" className="p-3 text-center text-text-secondary">{shown.length ? t('sshExec.filteredEmpty') : t('sshExec.empty')}</Text>
+            <Text variant="body-2" className="p-3 text-center text-text-secondary">{shown.length ? t('sshExec.filteredEmpty') : t('sshExec.empty')}</Text>
           )}
         />
         {behind ? (

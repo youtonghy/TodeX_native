@@ -134,7 +134,7 @@ export default function AgentAccountsScreen() {
         </Notice>
       );
     }
-    if (!bucket) return <Text size="sm" className="text-text-secondary">{t('ap.unsupported')}</Text>;
+    if (!bucket) return <Text variant="body-2" className="text-text-secondary">{t('ap.unsupported')}</Text>;
     if (editor?.kind === 'import') {
       return <ImportPanel agent={agent} busy={busy} onCancel={() => setEditor(null)} onImport={(transfer) => setConfirm({ action: 'import', transfer })} />;
     }
@@ -157,7 +157,7 @@ export default function AgentAccountsScreen() {
     return (
       <>
         <View className="flex-row items-start gap-2">
-          <Text size="sm" className="flex-1 text-text-secondary">{t(isAdditiveAgent(agent) ? 'ap.globalNoteAdditive' : 'ap.globalNote')}</Text>
+          <Text variant="body-2" className="flex-1 text-text-secondary">{t(isAdditiveAgent(agent) ? 'ap.globalNoteAdditive' : 'ap.globalNote')}</Text>
           <Button size="icon" variant="ghost" accessibilityLabel={t('ap.refresh')} isDisabled={state.loading} onPress={() => { void accounts.refresh(); }}>
             <Icon name="refresh" size={18} className="text-text-primary" />
           </Button>
@@ -183,11 +183,11 @@ export default function AgentAccountsScreen() {
                   <View className="flex-row items-center gap-2">
                     <View className="min-w-0 flex-1 gap-0.5">
                       <View className="flex-row flex-wrap items-center gap-1.5">
-                        <Text numberOfLines={1} className="font-medium">{profile.name}</Text>
+                        <Text numberOfLines={1} weight="medium">{profile.name}</Text>
                         {isCurrent ? <Tag tone="success">{t('ap.active')}</Tag> : null}
                         {isDefault ? <Tag tone="success">{t('ap.default')}</Tag> : null}
                       </View>
-                      <Text size="sm" numberOfLines={1} className="text-text-secondary">{providerBaseUrl(agent, profile.settingsConfig) || profile.id}</Text>
+                      <Text variant="body-2" numberOfLines={1} className="text-text-secondary">{providerBaseUrl(agent, profile.settingsConfig) || profile.id}</Text>
                     </View>
                     {working ? <Spinner size="small" /> : null}
                   </View>
@@ -230,11 +230,11 @@ export default function AgentAccountsScreen() {
                   <View className="flex-row items-center gap-2">
                     <View className="min-w-0 flex-1 gap-0.5">
                       <View className="flex-row flex-wrap items-center gap-1.5">
-                        <Text numberOfLines={1} className="font-medium">{nodeId}</Text>
+                        <Text numberOfLines={1} weight="medium">{nodeId}</Text>
                         <Tag>{t('ap.unmanaged')}</Tag>
                         {isDefault ? <Tag tone="success">{t('ap.default')}</Tag> : null}
                       </View>
-                      {baseUrl ? <Text size="sm" numberOfLines={1} className="text-text-secondary">{baseUrl}</Text> : null}
+                      {baseUrl ? <Text variant="body-2" numberOfLines={1} className="text-text-secondary">{baseUrl}</Text> : null}
                     </View>
                     <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => setEditor({ kind: 'adopt', nodeId })}>
                       <ButtonText>{t('ap.adopt')}</ButtonText>
@@ -344,8 +344,8 @@ function ImportPanel({ agent, busy, onCancel, onImport }: {
 
   return (
     <View className="gap-4">
-      <Text className="font-semibold">{t('ap.import')}</Text>
-      <Text size="sm" className="text-text-secondary">{t('ap.importHint')}</Text>
+      <Text weight="semibold">{t('ap.import')}</Text>
+      <Text variant="body-2" className="text-text-secondary">{t('ap.importHint')}</Text>
       {file ? (
         <Notice description={file.name}>
           <View className="flex-row">

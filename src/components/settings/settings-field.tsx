@@ -206,7 +206,7 @@ function IntegerField({ frame, min, max, value, onChange, placeholder, bare = fa
           inputMode="numeric"
         />
       </Input>
-      {invalid ? <Text size="sm" className="text-destructive">{t('cliSettings.integerRange', { min, max })}</Text> : null}
+      {invalid ? <Text variant="body-2" className="text-destructive">{t('cliSettings.integerRange', { min, max })}</Text> : null}
     </>
   );
   return bare ? input : <FieldFrame {...frame}>{input}</FieldFrame>;

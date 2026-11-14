@@ -59,7 +59,7 @@ export default function AddBackendScreen() {
           <Icon name="qr-code-outline" size={18} className="text-text-primary" />
           <ButtonText>{t('backends.scanQr')}</ButtonText>
         </Button>
-        <Text size="sm" className="text-text-secondary">{t('backends.orEnter')}</Text>
+        <Text variant="body-2" className="text-text-secondary">{t('backends.orEnter')}</Text>
         <Field label={t('settings.serverUrl')} error={error} isRequired>
           <Input>
             <InputField

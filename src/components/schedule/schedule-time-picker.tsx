@@ -55,7 +55,7 @@ export function ScheduleTimePicker({ value, onChange, timeZoneName }: { value: D
     });
     return (
       <View className="flex-row items-center gap-2">
-        <Text className="flex-1 font-medium">{formatScheduleTime(value)}</Text>
+        <Text weight="medium" className="flex-1">{formatScheduleTime(value)}</Text>
         <Button size="sm" variant="outline" onPress={() => open('date')}><ButtonText>{t('schedule.pickDate')}</ButtonText></Button>
         <Button size="sm" variant="outline" onPress={() => open('time')}><ButtonText>{t('schedule.pickTime')}</ButtonText></Button>
       </View>

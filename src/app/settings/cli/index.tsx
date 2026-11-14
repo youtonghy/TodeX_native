@@ -120,9 +120,9 @@ export default function CliManagerScreen() {
         title={cli.name}
         description={(
           <View className="gap-0.5">
-            {version ? <Text size="sm" numberOfLines={1} className="text-text-secondary">{version}</Text> : null}
+            {version ? <Text variant="body-2" numberOfLines={1} className="text-text-secondary">{version}</Text> : null}
             {cli.error && cli.error !== operationError ? (
-              <Text size="sm" numberOfLines={3} className="text-destructive">{t('cli.namedError', { name: cli.name, error: cli.error })}</Text>
+              <Text variant="body-2" numberOfLines={3} className="text-destructive">{t('cli.namedError', { name: cli.name, error: cli.error })}</Text>
             ) : null}
           </View>
         )}
@@ -206,7 +206,7 @@ export default function CliManagerScreen() {
                   </View>
                 ) : null}
                 {installed.length ? <ListGroup>{installed.map(installedRow)}</ListGroup>
-                  : state.clis.length ? <Text size="sm" className="px-1 text-text-secondary">{t('cli.noneInstalled')}</Text> : null}
+                  : state.clis.length ? <Text variant="body-2" className="px-1 text-text-secondary">{t('cli.noneInstalled')}</Text> : null}
               </>
             )}
           </SettingsSection>
@@ -219,9 +219,9 @@ export default function CliManagerScreen() {
                 onPress={() => setMoreOpen(!showAvailable)}
                 className="flex-row items-center gap-2 px-1 py-1"
               >
-                <Text className="font-semibold">{t('cli.installMore')}</Text>
+                <Text weight="semibold">{t('cli.installMore')}</Text>
                 <Tag>{available.length}</Tag>
-                <Text size="sm" numberOfLines={1} className="flex-1 text-text-secondary">{t('cli.installMoreHint')}</Text>
+                <Text variant="body-2" numberOfLines={1} className="flex-1 text-text-secondary">{t('cli.installMoreHint')}</Text>
                 <Icon name={showAvailable ? 'chevron-up' : 'chevron-down'} size={18} className="text-text-secondary" />
               </Pressable>
               {showAvailable ? (

@@ -201,8 +201,8 @@ function ModelPicker({ models, current, onPick }: {
                     {/* The family's own id is its "latest" alias; its description names the version. */}
                     {model.id === active.family ? (
                       <>
-                        <Text className="font-semibold">{t('chat.modelLatest')}</Text>
-                        {model.description ? <Text size="sm" numberOfLines={1} className="shrink text-text-secondary">{model.description}</Text> : null}
+                        <Text weight="semibold">{t('chat.modelLatest')}</Text>
+                        {model.description ? <Text variant="body-2" numberOfLines={1} className="shrink text-text-secondary">{model.description}</Text> : null}
                       </>
                     ) : (
                       <Text numberOfLines={1} className="shrink">{model.displayName || model.id}</Text>

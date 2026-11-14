@@ -42,7 +42,7 @@ export function LoadError({ title, error, onRetry }: { title: string; error: str
 
 /** A path the page edits, selectable for copying. */
 export function PathLine({ path }: { path: string }) {
-  return <Text size="xs" className="font-mono text-text-secondary" numberOfLines={2} selectable>{path}</Text>;
+  return <Text variant="caption-1" className="font-mono text-text-secondary" numberOfLines={2} selectable>{path}</Text>;
 }
 
 /** A source / spec input with its install button. */

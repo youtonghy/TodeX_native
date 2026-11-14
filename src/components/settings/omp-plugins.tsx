@@ -40,10 +40,10 @@ export function OmpPluginsView({ api }: { api: () => V2ApiClient | null }) {
   const busy = running || Boolean(toggling);
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-text-secondary">{t('ompPlugins.intro', { count: list.plugins.length })}</Text>
+      <Text variant="body-2" className="text-text-secondary">{t('ompPlugins.intro', { count: list.plugins.length })}</Text>
       {list.error ? <Notice status="warning" title={t('ompPlugins.listError')} description={list.error} /> : null}
       {running && operation ? <Notice status="accent" title={t(OMP_RUNNING[operation.action], { name: operation.spec })} /> : null}
-      {list.plugins.length === 0 && !list.error ? <Text size="sm" className="text-text-secondary">{t('ompPlugins.empty')}</Text> : null}
+      {list.plugins.length === 0 && !list.error ? <Text variant="body-2" className="text-text-secondary">{t('ompPlugins.empty')}</Text> : null}
       {list.plugins.length > 0 ? (
         <SettingsSection title={t('ompPlugins.installedGroup')}>
           <ListGroup>
@@ -51,8 +51,8 @@ export function OmpPluginsView({ api }: { api: () => V2ApiClient | null }) {
               <View key={plugin.name} className="gap-1.5 px-4 py-3">
                 <View className="flex-row items-center gap-3">
                   <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
-                    <Text size="sm" className="shrink font-mono font-medium" numberOfLines={1}>{plugin.name}</Text>
-                    {plugin.version ? <Text size="xs" className="text-text-secondary">{plugin.version}</Text> : null}
+                    <Text variant="body-2" weight="medium" className="shrink font-mono" numberOfLines={1}>{plugin.name}</Text>
+                    {plugin.version ? <Text variant="caption-1" className="text-text-secondary">{plugin.version}</Text> : null}
                   </View>
                   <Switch
                     value={plugin.enabled}
@@ -61,7 +61,7 @@ export function OmpPluginsView({ api }: { api: () => V2ApiClient | null }) {
                     onValueChange={(enabled) => { void plugins.toggle(plugin, enabled); }}
                   />
                 </View>
-                {plugin.description ? <Text size="sm" className="text-text-secondary">{plugin.description}</Text> : null}
+                {plugin.description ? <Text variant="body-2" className="text-text-secondary">{plugin.description}</Text> : null}
                 <View className="flex-row flex-wrap items-center gap-1.5">
                   {plugin.features.length > 0 ? (
                     <Tag>{t('ompPlugins.features', { count: (plugin.enabledFeatures ?? plugin.features).length, total: plugin.features.length })}</Tag>
@@ -87,7 +87,7 @@ export function OmpPluginsView({ api }: { api: () => V2ApiClient | null }) {
             {list.marketplace.map((plugin) => (
               <ListGroupItem
                 key={`${plugin.scope}:${plugin.id}`}
-                title={<Text size="sm" className="font-mono font-medium" numberOfLines={1}>{plugin.id}</Text>}
+                title={<Text variant="body-2" weight="medium" className="font-mono" numberOfLines={1}>{plugin.id}</Text>}
                 description={plugin.version}
                 suffix={<Tag>{plugin.scope}</Tag>}
               />

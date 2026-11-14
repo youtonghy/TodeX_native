@@ -109,7 +109,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-1 border-b border-separator-border pl-3 pr-1">
         <Tag tone={phase.color}>{t(phase.key)}</Tag>
-        <Text size="xs" numberOfLines={1} className="ml-1 flex-1 text-text-secondary">
+        <Text variant="caption-1" numberOfLines={1} className="ml-1 flex-1 text-text-secondary">
           {[sshHost, state.title || shellCwd].filter(Boolean).join(' · ')}
         </Text>
         <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.find')} accessibilityState={{ selected: bar === 'find' }} onPress={() => toggle('find')}>
@@ -158,7 +158,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
               onSubmitEditing={() => search('next')}
             />
           </Input>
-          <Text size="xs" className="min-w-12 text-center text-text-secondary">
+          <Text variant="caption-1" className="min-w-12 text-center text-text-secondary">
             {query && result ? (result.count ? `${result.index + 1}/${result.count}` : t('xterm.noMatches')) : ''}
           </Text>
           <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findPrevious')} isDisabled={!query} onPress={() => search('previous')}>
@@ -196,9 +196,9 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
         </View>
       ) : null}
       {state.phase === 'exited' && state.exitCode !== null ? (
-        <Text size="xs" className="px-3 pt-2 text-text-secondary">{t('workbench.terminalExited', { code: state.exitCode })}</Text>
+        <Text variant="caption-1" className="px-3 pt-2 text-text-secondary">{t('workbench.terminalExited', { code: state.exitCode })}</Text>
       ) : null}
-      {state.phase === 'error' && state.error ? <Text size="xs" className="px-3 pt-2 text-destructive">{state.error}</Text> : null}
+      {state.phase === 'error' && state.error ? <Text variant="caption-1" className="px-3 pt-2 text-destructive">{state.error}</Text> : null}
       <View className="flex-1 bg-background-full">
         <TerminalView
           stream={stream}

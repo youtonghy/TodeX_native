@@ -69,7 +69,7 @@ export function ComputerLiveView({ backendId, conversationId, state }: {
     return (
       <Card size="sm" className="flex-row items-center gap-2">
         <Spinner size="small" />
-        <Text size="sm" className="flex-1">{t('computerLive.awaitingHost', { device })}</Text>
+        <Text variant="body-2" className="flex-1">{t('computerLive.awaitingHost', { device })}</Text>
       </Card>
     );
   }
@@ -100,8 +100,8 @@ export function ComputerLiveView({ backendId, conversationId, state }: {
         >
           <Icon name={collapsed ? 'chevron-forward' : 'chevron-down'} size={14} className="text-text-secondary" />
           <View className="min-w-0 flex-1">
-            <Text size="sm" numberOfLines={1} className="font-medium">{t('computerLive.title', { device })}</Text>
-            {latest ? <Text size="xs" numberOfLines={1} className="text-text-secondary">{`${latest.summary}${latest.app ? ` · ${latest.app}` : ''}`}</Text> : null}
+            <Text variant="body-2" numberOfLines={1} weight="medium">{t('computerLive.title', { device })}</Text>
+            {latest ? <Text variant="caption-1" numberOfLines={1} className="text-text-secondary">{`${latest.summary}${latest.app ? ` · ${latest.app}` : ''}`}</Text> : null}
           </View>
         </Pressable>
         {frame ? <Tag tone="success">{t('computerLive.live')}</Tag> : null}
@@ -116,7 +116,7 @@ export function ComputerLiveView({ backendId, conversationId, state }: {
             : (
               <View className="flex-row items-center gap-2">
                 <Spinner size="small" />
-                <Text size="sm" className="text-text-secondary">{t('computerLive.waiting')}</Text>
+                <Text variant="body-2" className="text-text-secondary">{t('computerLive.waiting')}</Text>
               </View>
             )
       ) : null}

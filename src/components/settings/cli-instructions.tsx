@@ -52,7 +52,7 @@ export function CliInstructionsEditor({ provider, api }: { provider: CliSettings
 
   return (
     <View className="gap-4">
-      <Text size="sm" className="font-mono text-text-secondary" numberOfLines={2} selectable>{doc.path}</Text>
+      <Text variant="body-2" className="font-mono text-text-secondary" numberOfLines={2} selectable>{doc.path}</Text>
       {doc.overridePath ? <Notice status="warning" title={t('cliInstructions.overrideTitle')} description={t('cliInstructions.overrideHint', { path: doc.overridePath, file })} /> : null}
 
       <ListGroup>
@@ -112,7 +112,7 @@ export function CliInstructionsEditor({ provider, api }: { provider: CliSettings
         </Notice>
       ) : null}
 
-      <Text size="sm" className="text-text-secondary">
+      <Text variant="body-2" className="text-text-secondary">
         {editingPreset && preset
           ? t('cliInstructions.editingPreset', { name: preset.name, names: others })
           : doc.exists ? t('cliInstructions.ownHint', { file }) : t('cliInstructions.missingHint', { file })}

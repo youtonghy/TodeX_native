@@ -72,7 +72,7 @@ export default function AccountsScreen() {
                 );
               })}
             </ListGroup>
-          ) : <Text size="sm" className="text-text-secondary">{t('ap.unsupported')}</Text>}
+          ) : <Text variant="body-2" className="text-text-secondary">{t('ap.unsupported')}</Text>}
         </BackendGate>
       </ScrollView>
     </>
