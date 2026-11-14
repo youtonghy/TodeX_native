@@ -38,13 +38,6 @@ export function OptionMenu<T extends string>({ icon, title, label, options, valu
   return (
     <Menu
       placement="top left"
-      selectionMode="single"
-      selectedKeys={value ? new Set([value]) : new Set()}
-      onSelectionChange={(keys) => {
-        if (keys === 'all') return;
-        const picked = options.find((option) => keys.has(option.id));
-        if (picked) onChange(picked.id);
-      }}
       className="w-60"
       trigger={(triggerProps) => (
         <ComposerControl {...triggerProps} label={`${title}: ${label}`}>
@@ -56,7 +49,7 @@ export function OptionMenu<T extends string>({ icon, title, label, options, valu
         <Text size="xs" className="font-medium text-muted-foreground">{title}</Text>
       </MenuItem>
       {options.map((option) => (
-        <MenuItem key={option.id} textValue={option.label} className="min-w-0 gap-2 px-3 py-2.5">
+        <MenuItem key={option.id} textValue={option.label} onPress={() => onChange(option.id)} className="min-w-0 gap-2 px-3 py-2.5">
           <View className="size-4 items-center justify-center">
             {option.id === value ? <Icon name="checkmark" size={16} className="text-foreground" /> : null}
           </View>

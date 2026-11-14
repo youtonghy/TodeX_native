@@ -1,13 +1,20 @@
 import type { TimelineEntry } from '@todex/protocol/mobileParity';
+import type { ProviderKind } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
 import { memo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
+import { modelCatalog } from '../../session';
+import { providerNoticeText, providerTriggerText } from '../../session/chatItems';
+import { useStore } from '../../session/store';
+import { useLinkStatus } from '../../session/useLinks';
 import { Icon } from '../icon';
 import { Button, ButtonSpinner, ButtonText } from '../ui/button';
 import { Spinner } from '../ui/spinner';
 import { Text } from '../ui/text';
 import { Markdown } from './markdown';
+
+export { providerNoticeText, providerTriggerText };
 
 export type ChatItem =
   | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean }
@@ -38,7 +45,25 @@ function Reply({ entry, lastOfTurn }: { entry: TimelineEntry; lastOfTurn: boolea
   );
 }
 
-function SystemLine({ entry }: { entry: TimelineEntry }) {
+function ProviderSystemLine({ entry, backendId, provider }: { entry: TimelineEntry; backendId?: string; provider?: ProviderKind }) {
+  const t = useT();
+  const link = useLinkStatus(backendId ?? '');
+  useStore(modelCatalog.live);
+  const agentName = (backendId && provider ? link.providers.find((item) => item.id === provider)?.displayName : undefined) || 'Claude Code';
+  const resolveModelName = (modelId: string) => {
+    if (!backendId || !provider) return modelId;
+    return modelCatalog.models(backendId, provider).find((model) => model.id === modelId)?.displayName || modelId;
+  };
+  const notice = providerTriggerText(entry, t, agentName) ?? providerNoticeText(entry, t, { agentName, resolveModelName });
+  if (!notice) return null;
+  return (
+    <View className="px-1">
+      <Text size="sm" className="text-center text-muted-foreground" selectable>{notice}</Text>
+    </View>
+  );
+}
+
+function SystemLine({ entry, backendId, provider }: { entry: TimelineEntry; backendId?: string; provider?: ProviderKind }) {
   const t = useT();
   if (entry.detailLocked) {
     return (
@@ -47,6 +72,9 @@ function SystemLine({ entry }: { entry: TimelineEntry }) {
         <Text size="sm" className="flex-1 text-muted-foreground">{t('chat.lockedRow')}</Text>
       </View>
     );
+  }
+  if (entry.providerTrigger || entry.providerNotice) {
+    return <ProviderSystemLine entry={entry} backendId={backendId} provider={provider} />;
   }
   const error = entry.category === 'error';
   return (
@@ -93,8 +121,10 @@ function ExecutionGroup({ entries, active, awaitingApproval }: { entries: Timeli
   );
 }
 
-export const TimelineItem = memo(function TimelineItem({ item, onLoadEarlier, loadingEarlier }: {
+export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier }: {
   item: ChatItem;
+  backendId?: string;
+  provider?: ProviderKind;
   onLoadEarlier: () => void;
   loadingEarlier: boolean;
 }) {
@@ -118,5 +148,5 @@ export const TimelineItem = memo(function TimelineItem({ item, onLoadEarlier, lo
   const { entry } = item;
   if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
   if (entry.kind === 'incoming' && !entry.detailLocked) return <Reply entry={entry} lastOfTurn={item.lastOfTurn} />;
-  return <SystemLine entry={entry} />;
+  return <SystemLine entry={entry} backendId={backendId} provider={provider} />;
 });

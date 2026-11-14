@@ -1,6 +1,7 @@
 import { applyConversationRuntimeEvents, createConversationRuntime } from '@todex/protocol/conversationRuntime';
 import type { ConversationEvent } from '@todex/protocol/v2';
-import { buildChatItems } from './chatItems';
+import { t } from '../i18n';
+import { buildChatItems, providerNoticeText, providerTriggerText } from './chatItems';
 
 const event = (sequence: number, type: string, payload: Record<string, unknown> = {}): ConversationEvent => ({
   schemaVersion: 2, eventId: `e${sequence}`, conversationId: 'c', sequence, time: '2026-10-01T00:00:00Z', type, payload,
@@ -96,4 +97,48 @@ test('a pending approval labels its step group; resolved permission rows are not
   expect(rows.some((entry) => entry.title === 'permission.resolved')).toBe(false);
   const after = items.find((item) => item.type === 'executionGroup');
   expect(after?.type === 'executionGroup' && after.awaitingApproval).toBe(false);
+});
+
+test('providerTriggerText and providerNoticeText format triggers, plan_handoff, and settings notices', () => {
+  const handoffRuntime = project(event(1, 'provider.event', {
+    provider: 'claude-code',
+    providerMethod: 'plan_handoff',
+    metadata: { model: 'claude-opus-5-5', applied: 'now' },
+  }));
+  const rendered = buildChatItems(handoffRuntime, { hasEarlier: false });
+  expect(rendered).toHaveLength(1);
+  const handoffEntry = rendered[0]?.type === 'entry' ? rendered[0].entry : undefined;
+  expect(handoffEntry?.providerNotice).toBe('plan_handoff');
+  if (!handoffEntry) throw new Error('expected handoff entry');
+  expect(providerNoticeText(handoffEntry, t, { resolveModelName: () => 'Claude Opus 5.5' }))
+    .toBe(t('chat.providerNotice.planHandoff', { model: 'Claude Opus 5.5' }));
+
+  const noticeEntry = (extra: Partial<Parameters<typeof providerNoticeText>[0]>): Parameters<typeof providerNoticeText>[0] => ({
+    id: 'p', kind: 'system', title: 'provider.event', subtitle: '', raw: '', at: 1, ...extra,
+  });
+
+  expect(providerTriggerText(noticeEntry({ title: 'turn.started', providerTrigger: 'cron' }), t, 'Claude Code'))
+    .toBe(t('chat.providerTurn.cron', { agent: 'Claude Code' }));
+
+  expect(providerNoticeText(noticeEntry({
+    providerNotice: 'plan_handoff', providerNoticeModel: 'claude-opus-5-5', providerNoticeApplied: 'next_turn',
+  }), t)).toBe(t('chat.providerNotice.planHandoffNextTurn', { model: 'claude-opus-5-5' }));
+
+  expect(providerNoticeText(noticeEntry({ providerNotice: 'plan_handoff' }), t))
+    .toBe(t('chat.providerNotice.planHandoffNoModel'));
+
+  expect(providerNoticeText(noticeEntry({
+    subtitle: 'evicted', providerNotice: 'background_tasks_ended',
+  }), t, { agentName: 'Claude Code' })).toBe(t('chat.providerNotice.backgroundTasksEnded', {
+    agent: 'Claude Code',
+    reason: t('chat.backgroundEnded.evicted', { agent: 'Claude Code' }),
+  }));
+
+  expect(providerNoticeText(noticeEntry({
+    providerNotice: 'auto_mode_unavailable', providerNoticeCause: 'settings', providerNoticeSettingsSource: 'projectSettings',
+  }), t, { agentName: 'Claude Code' })).toBe(t('chat.providerNotice.autoModeDisabledBySettings', {
+    agent: 'Claude Code',
+    layer: t('chat.settingsSource.projectSettings'),
+    ask: t('chat.permissionAsk'),
+  }));
 });

@@ -27,8 +27,10 @@ import { useT } from '../../../i18n';
 import { conversationList, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
 import { ChatSession, type ChatTarget } from '../../../session/chat';
 import { buildChatItems } from '../../../session/chatItems';
+import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
 import { links } from '../../../session/links';
+import { smartWorkMode } from '../../../session/smartWorkMode';
 import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
 import { useLinkStatus } from '../../../session/useLinks';
@@ -59,8 +61,13 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     decryptor: (id) => historyKeys.decryptor(id),
     onUnlocked: (listener) => historyKeys.onUnlocked(listener),
     onCreated: (id, manifest) => {
+      smartWorkMode.adoptDraft(id, newDraftTarget(target.workspaceId), manifest.id, manifest.lastSequence, manifest.ephemeral === true);
       conversationList.upsert(id, manifest);
       router.setParams({ conversationId: manifest.id });
+    },
+    onPlanHandoff: (id, conversationId, sequence, live) => {
+      const ephemeral = conversationList.find(id, conversationId)?.ephemeral ?? false;
+      smartWorkMode.applyPlanHandoff(id, conversationId, sequence, live, ephemeral);
     },
   }));
   const state = useStore(session.state);
@@ -193,7 +200,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               data={items}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
-                <TimelineItem item={item} loadingEarlier={state.loadingEarlier} onLoadEarlier={() => { void session.loadEarlier(); }} />
+                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={state.loadingEarlier} onLoadEarlier={() => { void session.loadEarlier(); }} />
               )}
               ListEmptyComponent={(
                 <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>

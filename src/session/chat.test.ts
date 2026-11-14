@@ -239,3 +239,36 @@ test('a scheduled conversation queues messages; send now, reschedule and cancel 
   await chat.reschedule(null);
   expect(commands.at(-1)).toEqual({ type: 'conversation.schedule', payload: { conversationId: 'c1', at: null } });
 });
+
+test('afterPlan is forwarded on prompt and queue, and plan_handoff distinguishes replay from live events', async () => {
+  const handoffEvent = event(3, 'provider.event', { provider: 'claude-code', providerMethod: 'plan_handoff', metadata: { model: 'claude-opus-5-5', applied: 'now' } });
+  const { deps, commands, flush, live } = setup([...journal(2), handoffEvent]);
+  const handoffs: { backendId: string; conversationId: string; sequence: number; live: boolean }[] = [];
+  const chat = new ChatSession(
+    'b1',
+    { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false },
+    { ...deps, newItemId: () => 'm2', onPlanHandoff: (backendId, conversationId, sequence, isLive) => handoffs.push({ backendId, conversationId, sequence, live: isLive }) },
+  );
+  chat.open();
+  await flush();
+  expect(handoffs).toEqual([{ backendId: 'b1', conversationId: 'c1', sequence: 3, live: false }]);
+
+  live(event(4, 'provider.event', { provider: 'claude-code', providerMethod: 'plan_handoff', metadata: { model: 'claude-opus-5-5', applied: 'now' } }));
+  await flush();
+  expect(handoffs).toEqual([
+    { backendId: 'b1', conversationId: 'c1', sequence: 3, live: false },
+    { backendId: 'b1', conversationId: 'c1', sequence: 4, live: true },
+  ]);
+
+  const afterPlan = { model: 'claude-opus-5-5', reasoningEffort: 'low', permissionMode: 'auto' as const };
+  expect(await chat.send('plan it', { workMode: 'plan', model: 'claude-fable-5-2', afterPlan })).toBe(true);
+  expect(commands.find((command) => command.type === 'conversation.prompt')?.payload).toEqual({
+    conversationId: 'c1', text: 'plan it', workMode: 'plan', model: 'claude-fable-5-2', afterPlan,
+  });
+
+  chat.syncSchedule({ at: '2030-01-01T09:00:00.000Z' });
+  expect(await chat.send('queued plan', { workMode: 'plan', afterPlan })).toBe(true);
+  expect(commands.at(-1)).toEqual({
+    type: 'conversation.queue.add', payload: { conversationId: 'c1', itemId: 'm2', text: 'queued plan', workMode: 'plan', afterPlan },
+  });
+});

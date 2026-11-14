@@ -8,6 +8,84 @@ import {
   type TimelineEntry,
 } from '@todex/protocol/mobileParity';
 import type { ChatItem } from '../components/chat/timeline-item';
+import type { MessageKey, MessageParams } from '../i18n';
+
+export type Translator = (key: MessageKey, params?: MessageParams) => string;
+
+const PROVIDER_TURN_NOTICES = {
+  background_task: 'chat.providerTurn.backgroundTask',
+  wakeup: 'chat.providerTurn.wakeup',
+  cron: 'chat.providerTurn.cron',
+  goal: 'chat.providerTurn.goal',
+  unknown: 'chat.providerTurn.backgroundTask',
+} as const satisfies Record<NonNullable<TimelineEntry['providerTrigger']>, MessageKey>;
+
+const PROVIDER_NOTICES = {
+  auto_mode_unavailable: 'chat.providerNotice.autoModeUnavailable',
+  background_tasks_ended: 'chat.providerNotice.backgroundTasksEnded',
+  bypass_mode_disabled: 'chat.providerNotice.bypassModeDisabledNoLayer',
+  context_lost: 'chat.providerNotice.contextLost',
+  plan_handoff: 'chat.providerNotice.planHandoff',
+} as const satisfies Record<NonNullable<TimelineEntry['providerNotice']>, MessageKey>;
+
+const BACKGROUND_ENDED_REASONS: Record<string, MessageKey> = {
+  settings_changed: 'chat.backgroundEnded.settingsChanged',
+  daemon_restarted: 'chat.backgroundEnded.daemonRestarted',
+  stopped: 'chat.backgroundEnded.stopped',
+  evicted: 'chat.backgroundEnded.evicted',
+  expired: 'chat.backgroundEnded.expired',
+  user_stopped: 'chat.backgroundEnded.userStopped',
+};
+
+const SETTINGS_SOURCES: Record<string, MessageKey> = {
+  userSettings: 'chat.settingsSource.userSettings',
+  projectSettings: 'chat.settingsSource.projectSettings',
+  localSettings: 'chat.settingsSource.localSettings',
+  policySettings: 'chat.settingsSource.policySettings',
+  flagSettings: 'chat.settingsSource.flagSettings',
+};
+
+/** Localized line for a turn the agent started on its own (`TimelineEntry.providerTrigger`). */
+export function providerTriggerText(entry: TimelineEntry, translate: Translator, agentName = 'Claude Code'): string | null {
+  if (!entry.providerTrigger) return null;
+  return translate(PROVIDER_TURN_NOTICES[entry.providerTrigger], { agent: agentName });
+}
+
+/** Localized provider notice line (`TimelineEntry.providerNotice`, including `plan_handoff`). */
+export function providerNoticeText(
+  entry: TimelineEntry,
+  translate: Translator,
+  opts: { agentName?: string; resolveModelName?: (modelId: string) => string } = {},
+): string | null {
+  const notice = entry.providerNotice;
+  if (!notice) return null;
+  const agent = opts.agentName || 'Claude Code';
+  const source = entry.providerNoticeSettingsSource;
+  const layer = source ? (SETTINGS_SOURCES[source] ? translate(SETTINGS_SOURCES[source]) : source) : '';
+  switch (notice) {
+    case 'background_tasks_ended':
+      return translate(PROVIDER_NOTICES[notice], {
+        agent,
+        reason: translate(BACKGROUND_ENDED_REASONS[entry.subtitle] ?? 'chat.backgroundEnded.processEnded', { agent }),
+      });
+    case 'auto_mode_unavailable':
+      if (entry.providerNoticeCause !== 'settings') return translate(PROVIDER_NOTICES[notice]);
+      return layer
+        ? translate('chat.providerNotice.autoModeDisabledBySettings', { agent, layer, ask: translate('chat.permissionAsk') })
+        : translate('chat.providerNotice.autoModeDisabledBySettingsNoLayer', { agent, ask: translate('chat.permissionAsk') });
+    case 'bypass_mode_disabled':
+      return layer ? translate('chat.providerNotice.bypassModeDisabled', { agent, layer }) : translate(PROVIDER_NOTICES[notice], { agent });
+    case 'context_lost':
+      return translate(PROVIDER_NOTICES[notice], { agent });
+    case 'plan_handoff': {
+      if (!entry.providerNoticeModel) return translate('chat.providerNotice.planHandoffNoModel');
+      const model = opts.resolveModelName?.(entry.providerNoticeModel) || entry.providerNoticeModel;
+      return entry.providerNoticeApplied === 'next_turn'
+        ? translate('chat.providerNotice.planHandoffNextTurn', { model })
+        : translate(PROVIDER_NOTICES[notice], { model });
+    }
+  }
+}
 
 /**
  * Rows the chat shows (the desktop's `isChatTimelineEntry`): messages, steps,

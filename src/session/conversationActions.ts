@@ -21,11 +21,19 @@ export function availableActions(item: ConversationItem, providers: readonly Pro
   };
 }
 
+/** Lifecycle notifications for deleted or forked conversations. */
+export type ConversationActionHooks = {
+  onRemove?: (backendId: string, conversationId: string) => void;
+  onFork?: (backendId: string, sourceId: string, forkedId: string, forkedLastSequence: number) => void;
+};
+
 /** Rename, delete and fork through the backend, keeping the list in step (the desktop's sidebar menu). */
 export class ConversationActions {
   constructor(
     private readonly links: ActionLinks,
-    private readonly list: Pick<ConversationList, 'upsert' | 'remove' | 'rememberTitle' | 'refresh' | 'togglePin'>,
+    private readonly list: Pick<ConversationList, 'upsert' | 'remove' | 'rememberTitle' | 'refresh' | 'togglePin'>
+      & Partial<Pick<ConversationList, 'find'>>,
+    private readonly hooks?: ConversationActionHooks,
   ) {}
 
   async rename(item: ConversationItem, title: string): Promise<void> {
@@ -52,6 +60,7 @@ export class ConversationActions {
       throw new Error(error instanceof Error && /CONFLICT/.test(error.message) ? t('sidebar.deleteRunning') : t('sidebar.deleteFailed'));
     }
     this.list.remove(item.backendId, item.id);
+    this.hooks?.onRemove?.(item.backendId, item.id);
   }
 
   /** Forks the conversation; resolves the new conversation's id. */
@@ -71,6 +80,8 @@ export class ConversationActions {
     const id = typeof result.conversationId === 'string' ? result.conversationId : '';
     await this.list.refresh(item.backendId);
     if (!id) throw new Error(t('sess.forkNoId'));
+    const forked = this.list.find?.(item.backendId, id);
+    this.hooks?.onFork?.(item.backendId, item.id, id, forked?.lastSequence ?? item.lastSequence);
     return id;
   }
 

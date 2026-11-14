@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
-import { historyKeys, modelCatalog } from '../../session';
+import { conversationList, historyKeys, modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
 import { composerDrafts, newDraftTarget } from '../../session/composerDrafts';
 import { promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
@@ -12,6 +12,7 @@ import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
 import { conversationFileName, exportConversationMarkdown } from '../../session/referenceSources';
 import { displayedEffort, effortLabel } from '../../session/models';
+import { mergeSmartSkill, SMART_EXECUTE_PERMISSION, smartWorkMode } from '../../session/smartWorkMode';
 import { useStore } from '../../session/store';
 import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type AttachmentSource } from '../../session/uploads';
 import { useLinkStatus } from '../../session/useLinks';
@@ -117,12 +118,34 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     attachConversation,
   });
 
-  const { models, choice, config, modes, runModes, sendOptions, missingPermission } = usePromptOptions(backendId, provider);
+  const targetId = state.conversationId || newDraftTarget(workspaceId);
+  const {
+    models,
+    choice,
+    config,
+    modes,
+    runModes,
+    sendOptions,
+    missingPermission,
+    smartAvailable,
+    smartPhase,
+    smartSkill,
+    smartMissingSkill,
+  } = usePromptOptions(backendId, provider, targetId, workspacePath);
   const selectedModel = models.find((model) => model.id === choice.model);
   const modelLabel = selectedModel ? selectedModel.displayName || selectedModel.id : t('chat.modelDefault');
   const effort = displayedEffort(selectedModel, choice);
 
   const setRunModes = (patch: Partial<typeof runModes>) => modelCatalog.rememberRunModes(backendId, provider, { ...runModes, ...patch });
+  const workModeOptions = [
+    ...(['implement', 'plan'] as const).map((mode) => ({ id: mode, label: t(WORK_MODE_LABELS[mode]) })),
+    ...(smartAvailable ? [{ id: 'smart' as const, label: t('chat.modeSmart') }] : []),
+  ];
+  const workModeLabel = smartPhase === 'plan'
+    ? t('chat.modeSmartPlanning')
+    : smartPhase === 'execute'
+      ? t('chat.modeSmartExecuting')
+      : t(WORK_MODE_LABELS[runModes.workMode]);
 
   const agents = onProviderChange
     ? link.providers.filter((item) => item.available)
@@ -177,12 +200,15 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
       notify({ status: 'warning', title: blocked });
       return;
     }
+    if (smartMissingSkill && smartWorkMode.warnMissingSkillOnce(backendId, targetId, smartMissingSkill)) {
+      notify({ status: 'warning', title: t('smart.skillMissing', { skill: smartMissingSkill }) });
+    }
     const message = text;
     setText('');
     const accepted = await session.send(message, {
       ...sendOptions,
       content: attachments.content(),
-      skills: promptSkills(skills),
+      skills: mergeSmartSkill(promptSkills(skills), smartSkill),
     });
     if (accepted) {
       attachments.clear();
@@ -252,7 +278,10 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
             />
             {models.length ? (
               <ComposerControl
-                label={`${t('chat.selectModel')}: ${modelLabel}${effort ? ` · ${effortLabel(effort)}` : ''}`}
+                label={smartPhase
+                  ? `${t('chat.selectModel')}: ${modelLabel}${effort ? ` · ${effortLabel(effort)}` : ''} (${t('chat.smartModelHint')})`
+                  : `${t('chat.selectModel')}: ${modelLabel}${effort ? ` · ${effortLabel(effort)}` : ''}`}
+                isDisabled={smartPhase !== null}
                 onPress={() => setPickingModel(true)}
               >
                 {/* The desktop's CPU mark takes the effort's colour. */}
@@ -263,21 +292,36 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
               <OptionMenu
                 icon={<Icon name="shield-outline" size={18} className="text-muted-foreground" />}
                 title={t('chat.selectPermission')}
-                label={runModes.permissionMode ? t(PERMISSION_LABELS[runModes.permissionMode]) : t('chat.permissionUnavailable')}
+                label={smartPhase === 'execute'
+                  ? `${t(PERMISSION_LABELS[SMART_EXECUTE_PERMISSION])} (${t('chat.smartPermissionHint')})`
+                  : runModes.permissionMode ? t(PERMISSION_LABELS[runModes.permissionMode]) : t('chat.permissionUnavailable')}
                 options={modes.map((mode) => ({ id: mode, label: t(PERMISSION_LABELS[mode]) }))}
-                value={runModes.permissionMode}
+                value={smartPhase === 'execute' ? SMART_EXECUTE_PERMISSION : runModes.permissionMode}
                 onChange={(permissionMode) => setRunModes({ permissionMode })}
-                isDisabled={running}
+                isDisabled={running || smartPhase === 'execute'}
               />
             ) : null}
             {config?.supportsPlan ? (
               <OptionMenu
                 icon={<Icon name="list-outline" size={18} className="text-muted-foreground" />}
                 title={t('chat.selectWorkMode')}
-                label={t(WORK_MODE_LABELS[runModes.workMode])}
-                options={(['implement', 'plan'] as const).map((mode) => ({ id: mode, label: t(WORK_MODE_LABELS[mode]) }))}
-                value={runModes.workMode}
-                onChange={(workMode) => setRunModes({ workMode })}
+                label={workModeLabel}
+                options={workModeOptions}
+                value={smartPhase ? 'smart' : runModes.workMode}
+                onChange={(workMode) => {
+                  if (workMode === 'smart') {
+                    const listed = state.conversationId ? conversationList.find(backendId, state.conversationId) : undefined;
+                    const sequence = Math.max(
+                      state.runtime?.appliedSequence ?? 0,
+                      state.runtime?.highWaterSequence ?? 0,
+                      listed?.lastSequence ?? 0,
+                    );
+                    smartWorkMode.startPlan(backendId, targetId, sequence, !(listed?.ephemeral ?? false));
+                    return;
+                  }
+                  smartWorkMode.clearConversation(backendId, targetId);
+                  setRunModes({ workMode });
+                }}
                 isDisabled={running}
               />
             ) : null}

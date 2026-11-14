@@ -20,6 +20,7 @@ import { NotificationService } from './notifications';
 import { preferences } from './preferences';
 import { pushChannel } from './pushChannel';
 import { ReferenceSources } from './referenceSources';
+import { smartWorkMode } from './smartWorkMode';
 import { SshHosts, SshTerminalList } from './sshHosts';
 import { SshLogins } from './sshLogin';
 import { Terminals } from './terminals';
@@ -30,7 +31,10 @@ export const historyKeys = new HistoryKeys(links);
 /** Workspaces and conversations of every backend. */
 export const conversationList = new ConversationList(links, historyKeys);
 /** Rename, delete, fork and pin. */
-export const conversationActions = new ConversationActions(links, conversationList);
+export const conversationActions = new ConversationActions(links, conversationList, {
+  onRemove: (backendId, conversationId) => smartWorkMode.clearConversation(backendId, conversationId),
+  onFork: (backendId, sourceId, forkedId, lastSequence) => smartWorkMode.forkConversation(backendId, sourceId, forkedId, lastSequence),
+});
 /** Model catalogs and the remembered model / effort per backend and agent. */
 export const modelCatalog = new ModelCatalog(links);
 /** Agent slash-command catalogs per backend and agent. */

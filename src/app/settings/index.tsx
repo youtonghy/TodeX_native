@@ -69,6 +69,7 @@ export default function SettingsScreen() {
   const agents: { icon: IconName; title: MessageKey; description: MessageKey; href: Href }[] = [
     { icon: 'terminal-outline', title: 'app.cliManager', description: 'settingsPage.cliHint', href: '/settings/cli' },
     { icon: 'key-outline', title: 'cliPage.tabAccounts', description: 'settingsPage.accountsHint', href: '/settings/accounts' },
+    { icon: 'sparkles-outline', title: 'smart.title', description: 'settingsPage.smartWorkModeHint', href: '/settings/smart-work-mode' },
     { icon: 'shield-checkmark-outline', title: 'settingsPage.agentSsh', description: 'settingsPage.agentSshHint', href: '/settings/agent-ssh' },
   ];
   return (

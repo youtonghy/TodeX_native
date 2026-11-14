@@ -14,6 +14,7 @@ import {
   type ConversationReplay,
   type ConversationSchedule,
   type PermissionMode,
+  type PromptAfterPlan,
   type PromptContentRef,
   type PromptSkillRef,
   type ProviderKind,
@@ -70,6 +71,8 @@ export type ChatDeps = {
   newItemId?: () => string;
   /** New history keys arrived for a backend (rows that were locked may open). */
   onUnlocked?: (listener: (backendId: string, conversationIds?: readonly string[]) => void) => () => void;
+  /** Smart work mode: Claude Code's plan was approved and execution started (`live` separates stream from replay). */
+  onPlanHandoff?: (backendId: string, conversationId: string, sequence: number, live: boolean) => void;
 };
 
 /** What the next prompt carries besides its text (the desktop's `v2PromptFields`). */
@@ -78,6 +81,7 @@ export type SendOptions = {
   reasoningEffort?: string;
   permissionMode?: PermissionMode;
   workMode?: WorkMode;
+  afterPlan?: PromptAfterPlan;
   content?: PromptContentRef[];
   /** Catalog skills attached with `@skill:` or `#`. */
   skills?: PromptSkillRef[];
@@ -112,7 +116,7 @@ export class ChatSession {
   readonly state: Store<ChatState>;
   private floor = 0;
   private queue: Promise<void> = Promise.resolve();
-  private buffered: ConversationEvent[] = [];
+  private buffered: { event: ConversationEvent; live: boolean }[] = [];
   private filling = false;
   private closed = false;
   private opened = false;
@@ -177,7 +181,7 @@ export class ChatSession {
             const decryptor = await this.deps.decryptor(this.backendId);
             const [decrypted] = await decryptor.decryptEvents([payload], { frames: parseFrames(raw.frames), detail: 'full', conversationId: event.conversationId });
             const normalized = normalizeConversationEvent(decrypted);
-            if (normalized) this.ingest([normalized]);
+            if (normalized) this.ingest([normalized], true);
           } catch {
             // The event could not be opened now (keys unreachable): fetch it
             // again from the journal instead of losing it.
@@ -266,6 +270,7 @@ export class ChatSession {
         ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
         ...(options.permissionMode ? { permissionMode: options.permissionMode } : {}),
         ...(options.workMode ? { workMode: options.workMode } : {}),
+        ...(options.afterPlan ? { afterPlan: options.afterPlan } : {}),
         ...(skills.length ? { skills } : {}),
         ...(content.length ? { content } : {}),
       };
@@ -417,9 +422,12 @@ export class ChatSession {
   private seed(floor: number): void {
     this.floor = floor;
     this.patch({ runtime: createConversationRuntime(this.conversationId, this.target.workspaceId, floor), hasEarlier: floor > 0 });
-    const buffered = this.buffered.filter((event) => event.sequence > floor);
+    const buffered = this.buffered.filter(({ event }) => event.sequence > floor);
     this.buffered = [];
-    if (buffered.length) this.ingest(buffered);
+    const replayed = buffered.filter((entry) => !entry.live).map((entry) => entry.event);
+    const live = buffered.filter((entry) => entry.live).map((entry) => entry.event);
+    if (replayed.length) this.ingest(replayed, false);
+    if (live.length) this.ingest(live, true);
   }
 
   private async subscribe(): Promise<void> {
@@ -443,16 +451,29 @@ export class ChatSession {
   }
 
   /** Applies events in sequence order; a gap is filled forward over HTTP. */
-  private ingest(events: readonly ConversationEvent[]): void {
+  private ingest(events: readonly ConversationEvent[], live = false): void {
     const runtime = this.state.get().runtime;
     if (!runtime) {
-      this.buffered.push(...events);
+      for (const event of events) this.buffered.push({ event, live });
       return;
     }
     const update = applyConversationRuntimeEvents(runtime, events);
     if (update.state !== runtime) this.patch({ runtime: update.state });
+    this.notifyPlanHandoffs(events, live);
     if (update.missingSequences.length && !this.filling && update.state.appliedSequence !== this.stalledAt) {
       this.enqueue(() => this.fillForward());
+    }
+  }
+
+  private notifyPlanHandoffs(events: readonly ConversationEvent[], live: boolean): void {
+    const onPlanHandoff = this.deps.onPlanHandoff;
+    if (!onPlanHandoff) return;
+    for (const event of events) {
+      if (event.type !== 'provider.event') continue;
+      const payload = event.payload;
+      if (!payload || typeof payload !== 'object' || !('providerMethod' in payload)) continue;
+      if (payload.providerMethod !== 'plan_handoff') continue;
+      onPlanHandoff(this.backendId, this.conversationId, event.sequence, live);
     }
   }
 
@@ -469,6 +490,7 @@ export class ChatSession {
         if (!current) break;
         const update = applyConversationRuntimeEvents(current, page.events);
         if (update.state !== current) this.patch({ runtime: update.state });
+        this.notifyPlanHandoffs(page.events, false);
         if (update.state.appliedSequence <= runtime.appliedSequence && update.missingSequences.length) {
           // The journal did not move us past the hole (desktop: rec.gapError);
           // stop here instead of refetching it for every new event.

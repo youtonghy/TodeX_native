@@ -8,6 +8,7 @@ import {
 } from '../../session/gitActions';
 import { GitPanel } from '../../session/gitPanel';
 import { links } from '../../session/links';
+import { smartWorkMode } from '../../session/smartWorkMode';
 import { useStore } from '../../session/store';
 import { useLinkStatus } from '../../session/useLinks';
 import { usePromptOptions } from '../chat/use-prompt-options';
@@ -59,8 +60,13 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
   const notify = useNotify();
   const link = useLinkStatus(backendId);
   const connected = link.phase === 'open';
-  const { sendOptions, missingPermission } = usePromptOptions(backendId, provider);
   const chat = useStore(session.state);
+  const { sendOptions, missingPermission, smartSkill, smartMissingSkill } = usePromptOptions(
+    backendId,
+    provider,
+    chat.conversationId || undefined,
+    workspacePath,
+  );
   const [panel] = useState(() => new GitPanel(`${backendId}:${workspacePath}`, workspacePath, workspaceName, {
     fetcher: () => {
       const handle = links.link(backendId);
@@ -92,11 +98,14 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
       setSendError(t('sess.permissionSelectRequired'));
       return;
     }
+    if (smartMissingSkill && chat.conversationId && smartWorkMode.warnMissingSkillOnce(backendId, chat.conversationId, smartMissingSkill)) {
+      notify({ status: 'warning', title: t('smart.skillMissing', { skill: smartMissingSkill }) });
+    }
     const context = { workspacePath: state.repoPath, workspaceName };
     const prompt = failed && state.failure ? buildGitFailurePrompt(context, state.failure) : buildGitAgentPrompt(id, context);
     setSending(id);
     setSendError('');
-    const sent = await session.send(prompt, sendOptions);
+    const sent = await session.send(prompt, { ...sendOptions, ...(smartSkill ? { skills: [smartSkill] } : {}) });
     setSending(null);
     if (!sent) {
       setSendError(session.state.get().error || t('git.sendFailed'));

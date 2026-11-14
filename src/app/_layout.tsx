@@ -24,6 +24,7 @@ import { MeshNoticeBridge } from '../components/mesh/mesh-notice-bridge';
 import { useT } from '../i18n';
 import { backends } from '../session/backends';
 import { preferences } from '../session/preferences';
+import { smartWorkMode } from '../session/smartWorkMode';
 import { startSession, usageLog } from '../session';
 import { sidebar, sidebarTree } from '../session/sidebar';
 import { workbenchLayout } from '../session/workbenchLayout';
@@ -90,6 +91,7 @@ export default function RootLayout() {
     void homeLayout.hydrate();
     void usageLog.hydrate();
     void preferences.hydrate();
+    void smartWorkMode.hydrate();
   }, []);
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
