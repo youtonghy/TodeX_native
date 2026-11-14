@@ -55,12 +55,12 @@ export function PermissionCard({ conversationId, permission, deviceId, onRespond
   let answer;
   if (!gate.allowed) {
     answer = (
-      <Text size="sm" className="text-muted-foreground">
+      <Text variant="body-2" tone="secondary">
         {gate.deviceNames.length ? t('runStatus.answerOnDevice', { devices: gate.deviceNames.join(', ') }) : t('runStatus.answerOnOtherDevice')}
       </Text>
     );
   } else if (unreadable) {
-    answer = <Text size="sm" className="text-muted-foreground">{t('chat.permissionElsewhere')}</Text>;
+    answer = <Text variant="body-2" tone="secondary">{t('chat.permissionElsewhere')}</Text>;
   } else if (form?.mode === 'user_input' && !form.unsupported) {
     answer = <QuestionDeck key={request.requestId} request={request} form={form} onSelect={select} busy={busy} />;
   } else if (form) {
@@ -70,15 +70,15 @@ export function PermissionCard({ conversationId, permission, deviceId, onRespond
   }
 
   return (
-    <Card size="sm" className="gap-3 rounded-xl border-separator-border bg-background-primary-default shadow-card">
+    <Card size="sm" className="gap-3 rounded-2xl border-border-button-default bg-background-primary-default shadow-card">
       <View className="gap-2">
         <View className="flex-row items-start gap-2">
-          {summary.command ? <Icon name="terminal-outline" size={16} className="mt-0.5 text-text-secondary" /> : null}
+          {summary.command ? <Icon name="terminal-outline" size={16} className="mt-0.5 text-foreground-icon-secondary" /> : null}
           <View className="min-w-0 flex-1">
             <Text variant="body" weight="semibold" className="text-text-primary">{heading}</Text>
             {summary.description ? <Text variant="body-2" tone="secondary">{summary.description}</Text> : null}
           </View>
-          {summary.tool && summary.command ? <Text variant="caption-1" tone="secondary" className="rounded bg-background-secondary-default px-1.5 py-0.5 font-mono">{summary.tool}</Text> : null}
+          {summary.tool && summary.command ? <Text variant="caption-1" tone="secondary" className="rounded-md bg-background-secondary-default px-1.5 py-0.5 font-mono">{summary.tool}</Text> : null}
         </View>
         {summary.reason ? (
           <View className="flex-row items-start gap-1.5 rounded-2lg bg-warning/10 px-2.5 py-1.5">

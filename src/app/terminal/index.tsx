@@ -73,7 +73,7 @@ function OpenTerminalRow({ backendId, entry, onOpen }: { backendId: string; entr
   return (
     <ListGroupItem
       onPress={onOpen}
-      prefix={<Icon name="terminal-outline" size={18} className="text-muted-foreground" />}
+      prefix={<Icon name="terminal-outline" size={18} className="text-foreground-icon-secondary" />}
       title={label}
       description={new Date(entry.openedAt).toLocaleString()}
       suffix={(
@@ -88,7 +88,7 @@ function OpenTerminalRow({ backendId, entry, onOpen }: { backendId: string; entr
               sshTerminalList.remove(backendId, entry.id);
             }}
           >
-            <Icon name="close" size={17} className="text-foreground" />
+            <Icon name="close" size={17} className="text-foreground-icon-primary" />
           </Button>
         </View>
       )}
@@ -180,12 +180,12 @@ export default function TerminalScreen() {
           title: t('ssh.title'),
           headerRight: () => (
             <Button size="icon" variant="ghost" accessibilityLabel={t('ssh.hosts.add')} isDisabled={!open} onPress={() => router.push({ pathname: '/terminal/host', params: { backendId } })}>
-              <Icon name="add" size={22} className="text-foreground" />
+              <Icon name="add" size={22} className="text-foreground-icon-primary" />
             </Button>
           ),
         }}
       />
-      <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-4 p-4">
+      <ScrollView className="flex-1 bg-background-full" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-4 p-4">
         {paired.length > 1 ? (
           <View className="flex-row">
             <PickerMenu icon="server-outline" title={t('settings.backendConnections')} value={backendId} options={backendOptions} onChange={setPicked} />
@@ -197,7 +197,7 @@ export default function TerminalScreen() {
 
         {openTerminals?.length ? (
           <View className="gap-2">
-            <Text size="sm" className="px-1 font-medium text-muted-foreground">{t('ssh.connections.terminalsTitle')}</Text>
+            <Text variant="body-2" weight="medium" tone="secondary" className="px-3">{t('ssh.connections.terminalsTitle')}</Text>
             <ListGroup>
               {openTerminals.map((entry) => (
                 <OpenTerminalRow
@@ -212,16 +212,16 @@ export default function TerminalScreen() {
         ) : null}
 
         <View className="gap-2">
-          <Text size="sm" className="px-1 font-medium text-muted-foreground">{t('ssh.hosts.title')}</Text>
+          <Text variant="body-2" weight="medium" tone="secondary" className="px-3">{t('ssh.hosts.title')}</Text>
           {state?.status === 'loading' && !hosts.length ? <Spinner /> : null}
           <ListGroup>
             {state?.localTerminal ? (
               <ListGroupItem
                 onPress={() => connect(LOCAL_TERMINAL_HOST, false)}
-                prefix={<Icon name="desktop-outline" size={18} className="text-muted-foreground" />}
+                prefix={<Icon name="desktop-outline" size={18} className="text-foreground-icon-secondary" />}
                 title={t('ssh.hosts.localChip')}
                 description={t('ssh.hosts.localHint')}
-                suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+                suffix={<Icon name="chevron-forward" size={16} className="text-foreground-icon-secondary" />}
               />
             ) : null}
             {hosts.map((host) => (

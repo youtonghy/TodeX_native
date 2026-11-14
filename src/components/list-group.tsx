@@ -4,19 +4,19 @@ import { cx } from '../utils/cx';
 import { Divider } from './ui/divider';
 import { Text } from './ui/text';
 
-/** Rows in one bordered BoardUI surface card, divided by hairlines. */
+/** Rows in one BoardUI SettingsCard: borderless secondary surface, divided by inset hairlines. */
 export function ListGroup({ children, className }: { children: ReactNode; className?: string }) {
   const rows = Children.toArray(children).filter(isValidElement);
   return (
     <View
       className={cx(
-        'overflow-hidden rounded-xl border border-separator-border bg-background-primary-default shadow-card',
+        'overflow-hidden rounded-2xl bg-background-secondary-default',
         className
       )}
     >
       {rows.map((row, index) => (
         <Fragment key={row.key ?? index}>
-          {index > 0 ? <Divider className="ml-4" /> : null}
+          {index > 0 ? <Divider className="ml-4 bg-separator-border" /> : null}
           {row}
         </Fragment>
       ))}
@@ -24,7 +24,7 @@ export function ListGroup({ children, className }: { children: ReactNode; classN
   );
 }
 
-/** A row: leading icon, title and description, trailing content; pressable when `onPress` is given. */
+/** A BoardUI SettingsRow: leading icon, regular-weight title and secondary description, trailing content; pressable when `onPress` is given. */
 export function ListGroupItem({ prefix, title, description, suffix, onPress, onLongPress, disabled, titleClassName, accessibilityLabel }: {
   prefix?: ReactNode;
   title: ReactNode;
@@ -41,14 +41,14 @@ export function ListGroupItem({ prefix, title, description, suffix, onPress, onL
       {prefix ? <View className="items-center justify-center">{prefix}</View> : null}
       <View className="min-w-0 flex-1 gap-0.5">
         {typeof title === 'string' ? (
-          <Text variant="body" weight="medium" numberOfLines={1} className={titleClassName}>
+          <Text variant="body" weight="regular" numberOfLines={1} className={titleClassName}>
             {title}
           </Text>
         ) : (
           title
         )}
         {typeof description === 'string' ? (
-          <Text variant="caption-1" tone="secondary" numberOfLines={2}>
+          <Text variant="body-2" tone="secondary" className="mt-0.5" numberOfLines={2}>
             {description}
           </Text>
         ) : (
@@ -58,7 +58,7 @@ export function ListGroupItem({ prefix, title, description, suffix, onPress, onL
       {suffix}
     </>
   );
-  const row = 'min-h-12 flex-row items-center gap-3 px-4 py-2.5';
+  const row = 'min-h-[52px] flex-row items-center gap-3 px-4 py-2.5';
   if (!onPress && !onLongPress) return <View className={row}>{body}</View>;
   return (
     <Pressable
@@ -70,7 +70,7 @@ export function ListGroupItem({ prefix, title, description, suffix, onPress, onL
       accessibilityState={{ disabled: Boolean(disabled) }}
       className={cx(
         row,
-        'active:bg-background-primary-hover web:hover:bg-background-primary-hover',
+        'active:bg-background-secondary-hover web:hover:bg-background-secondary-hover',
         disabled && 'opacity-40'
       )}
     >

@@ -10,7 +10,7 @@ import { ConversationList } from '../conversations/conversation-list';
 import { Icon } from '../icon';
 import { SafeAreaView } from '../safe-area-view';
 import { Button } from '../ui/button';
-import { Heading } from '../ui/heading';
+import { Text } from '../ui/text';
 import { AppNavButtons } from './app-nav';
 import { useWideLayout } from './use-wide-layout';
 
@@ -27,7 +27,7 @@ export function SidebarToggle() {
       accessibilityLabel={collapsed ? t('app.expandSidebar') : t('app.collapseSidebar')}
       onPress={() => sidebar.toggle()}
     >
-      <Icon name="browsers-outline" size={20} className="text-foreground" />
+      <Icon name="browsers-outline" size={18} className="text-foreground-icon-secondary" />
     </Button>
   );
 }
@@ -44,10 +44,15 @@ function Sidebar({ width }: { width: number }) {
   const t = useT();
   return (
     <SafeAreaView edges={['top', 'left', 'bottom']} className="flex-1 bg-background-secondary-default" style={{ width }}>
-      <View className="h-12 flex-row items-center gap-1 pl-4 pr-2">
-        <Heading size="md" className="flex-1 text-text-primary" numberOfLines={1}>{t('app.name')}</Heading>
-        <AppNavButtons />
-        <SidebarToggle />
+      <View className="h-13 flex-row items-center gap-2.5 pr-2 pl-3">
+        <View className="size-7 items-center justify-center rounded-lg bg-linear-to-b from-accent-500 to-accent-600 shadow-2xs">
+          <Icon name="terminal-outline" size={15} className="text-white" />
+        </View>
+        <Text variant="body" weight="semibold" className="flex-1" numberOfLines={1}>{t('app.name')}</Text>
+        <View className="flex-row items-center gap-0.5">
+          <AppNavButtons />
+          <SidebarToggle />
+        </View>
       </View>
       <ConversationList inSidebar />
     </SafeAreaView>

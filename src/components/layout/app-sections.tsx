@@ -1,8 +1,8 @@
-import { router, useSegments, type Href } from 'expo-router';
+import { router, useGlobalSearchParams, useSegments, type Href } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
-import { TreeRow } from '../conversations/conversation-row';
+import { cx } from '../../utils/cx';
 import { Icon } from '../icon';
 import { Text } from '../ui/text';
 
@@ -18,26 +18,46 @@ const ENTRIES: readonly Entry[] = [
 ];
 
 /**
- * The entries above the workspaces (the desktop sidebar's primary nav), on
- * the phone's home list and in the wide layout's sidebar. The page shown
- * now is marked.
+ * The entries above the workspaces (the desktop BoardUI DashboardSidebar primary nav), on
+ * the phone's home list and in the wide layout's sidebar. The page shown now is highlighted.
  */
 export function AppSections() {
   const t = useT();
   const segments = useSegments();
+  const { mode } = useGlobalSearchParams<{ mode?: string }>();
   const top = segments[0];
   return (
-    <View>
+    <View className="gap-0.5">
       {ENTRIES.map((entry) => {
-        // "New" and "Scheduled" share a screen; only the first is marked, the screen tells them apart.
-        const selected = top === entry.segment && entry.mode === undefined;
+        const selected = top === entry.segment
+          && (entry.segment !== 'new' || (mode === 'schedule' ? entry.mode === 'schedule' : entry.mode === undefined));
         return (
-          <TreeRow key={entry.key} depth={0} selected={selected} onPress={() => router.push(entry.href)} accessibilityLabel={t(entry.label)}>
+          <Pressable
+            key={entry.key}
+            onPress={() => router.push(entry.href)}
+            accessibilityRole="button"
+            accessibilityLabel={t(entry.label)}
+            accessibilityState={{ selected }}
+            className={cx(
+              'min-h-9 flex-row items-center gap-2.5 rounded-2lg px-2.5 py-1.5',
+              selected
+                ? 'bg-linear-to-b from-accent-500 to-accent-600 shadow-xs'
+                : 'active:bg-background-secondary-hover web:hover:bg-background-secondary-hover'
+            )}
+          >
             <View className="size-5 items-center justify-center">
-              <Icon name={entry.icon} size={18} className={selected ? 'text-text-primary' : 'text-text-secondary'} />
+              <Icon name={entry.icon} size={17} className={selected ? 'text-white' : 'text-foreground-icon-secondary'} />
             </View>
-            <Text variant="body-2" weight="medium" numberOfLines={1} className={`flex-1 ${selected ? 'text-text-primary' : 'text-text-secondary'}`}>{t(entry.label)}</Text>
-          </TreeRow>
+            <Text
+              variant="body-2"
+              weight="medium"
+              tone={selected ? 'white' : 'secondary'}
+              numberOfLines={1}
+              className="flex-1"
+            >
+              {t(entry.label)}
+            </Text>
+          </Pressable>
         );
       })}
     </View>

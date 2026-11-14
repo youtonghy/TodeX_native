@@ -21,7 +21,6 @@ import { Icon } from '../icon';
 import { useNotify } from '../notify';
 import { SearchInput } from '../search-input';
 import { Button, ButtonText } from '../ui/button';
-import { Heading } from '../ui/heading';
 import { Spinner } from '../ui/spinner';
 import { Text } from '../ui/text';
 import { AppSections } from '../layout/app-sections';
@@ -97,7 +96,7 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
       {showHeader ? (
         <View className="mb-1 flex-row items-center gap-2 px-2">
           <View className="size-2.5 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />
-          <Heading size="sm" className="flex-1">{profile.name}</Heading>
+          <Text variant="body-2" weight="semibold" className="flex-1" numberOfLines={1}>{profile.name}</Text>
           <ConnectionChip profile={profile} />
         </View>
       ) : null}
@@ -109,7 +108,7 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
       {data.loading && !data.loadedAt ? <Spinner size="small" className="self-start px-2" /> : null}
       {data.loadedAt ? tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />) : null}
       {data.loadedAt && (query ? !tree.length : empty) ? (
-        <Text size="sm" className="px-2 text-muted-foreground">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
+        <Text variant="body-2" tone="secondary" className="px-2">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
       ) : null}
     </View>
   );
@@ -166,15 +165,16 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} />
         {!query ? <AppSections /> : null}
         <View className="flex-row items-center gap-2 px-2">
-          <Text variant="caption-1" weight="medium" className="flex-1 uppercase text-text-tertiary">{t('sidebar.workspaces')}</Text>
+          <Text variant="caption-1" weight="semibold" tone="tertiary" className="flex-1 tracking-wide uppercase">{t('sidebar.workspaces')}</Text>
           <Button
             size="icon"
-            variant={tagView ? 'secondary' : 'ghost'}
+            variant="ghost"
+            className={tagView ? 'size-8 min-h-8 min-w-8 rounded-lg bg-background-tertiary-default' : 'size-8 min-h-8 min-w-8 rounded-lg'}
             accessibilityLabel={t('sidebar.groupByTags')}
             accessibilityState={{ selected: tagView }}
             onPress={() => sidebarTree.toggleTagView()}
           >
-            <Icon name="pricetags-outline" size={16} className={tagView ? 'text-text-primary' : 'text-text-secondary'} />
+            <Icon name="pricetags-outline" size={15} className={tagView ? 'text-text-primary' : 'text-foreground-icon-secondary'} />
           </Button>
         </View>
         <GrantNotices profiles={profiles} />

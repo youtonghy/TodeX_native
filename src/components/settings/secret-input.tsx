@@ -40,7 +40,7 @@ export function SecretInput({ value, onChangeText, label, placeholder, isDisable
           accessibilityLabel={t(revealed ? 'cliSettings.hideValue' : 'cliSettings.showValue')}
           onPress={() => setRevealed((current) => !current)}
         >
-          <Icon name={revealed ? 'eye-off-outline' : 'eye-outline'} size={18} className="text-muted-foreground" />
+          <Icon name={revealed ? 'eye-off-outline' : 'eye-outline'} size={18} className="text-foreground-icon-secondary" />
         </Button>
       </InputSlot>
     </Input>

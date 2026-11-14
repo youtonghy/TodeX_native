@@ -25,18 +25,18 @@ export function PickerMenu<T extends string>({ icon, title, value, options, onCh
       className="max-w-72 min-w-48"
       trigger={(triggerProps) => (
         <Button {...triggerProps} size="sm" variant={active ? 'secondary' : 'outline'} className="max-w-56" accessibilityLabel={`${title}: ${label}`}>
-          <Icon name={icon} size={14} className="text-foreground" />
+          <Icon name={icon} size={14} className="text-foreground-icon-primary" />
           <ButtonText numberOfLines={1} className="shrink">{label}</ButtonText>
-          <Icon name="chevron-down" size={12} className="text-muted-foreground" />
+          <Icon name="chevron-down" size={12} className="text-foreground-icon-secondary" />
         </Button>
       )}
     >
       {options.map((option) => (
-        <MenuItem key={option.id} textValue={option.label} onPress={() => onChange(option.id)} className="min-w-0 gap-2 px-3 py-2.5">
+        <MenuItem key={option.id} textValue={option.label} onPress={() => onChange(option.id)} className="min-w-0 gap-2 px-3 py-2">
           <View className="size-4 items-center justify-center">
-            {option.id === value ? <Icon name="checkmark" size={16} className="text-foreground" /> : null}
+            {option.id === value ? <Icon name="checkmark" size={16} className="text-accent-600" /> : null}
           </View>
-          <MenuItemLabel numberOfLines={1} className="flex-1 text-sm">{option.label}</MenuItemLabel>
+          <MenuItemLabel numberOfLines={1} className="flex-1 text-body-2-regular">{option.label}</MenuItemLabel>
         </MenuItem>
       ))}
     </Menu>

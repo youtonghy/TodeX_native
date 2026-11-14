@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { NONE_WORKSPACE_ID, conversationKey, type ConversationItem } from '../../session/conversations';
 import { sidebarTree } from '../../session/sidebar';
@@ -39,11 +39,15 @@ const holdsSelected = (nodes: WorkspaceNode[], ctx: TreeContext) =>
   ctx.selected !== null && nodes.some((node) => node.conversations.some((item) => conversationKey(item.backendId, item.id) === ctx.selected));
 
 function Count({ value }: { value: number }) {
-  return <Text variant="caption-1" tone="tertiary" className="min-w-4 text-center tabular-nums">{value}</Text>;
+  return (
+    <View className="rounded-md bg-background-tertiary-default px-1.5 py-0.5">
+      <Text variant="caption-1" weight="medium" tone="secondary" className="min-w-3 text-center tabular-nums">{value}</Text>
+    </View>
+  );
 }
 
 function Chevron({ open }: { open: boolean }) {
-  return <Icon name="chevron-down" size={14} className="text-text-tertiary" style={open ? undefined : { transform: [{ rotate: '-90deg' }] }} />;
+  return <Icon name="chevron-down" size={14} className="text-foreground-icon-tertiary" style={open ? undefined : { transform: [{ rotate: '-90deg' }] }} />;
 }
 
 /** A workspace: its icon in the status ring, its name and count; it unfolds into its conversations, five at a time. */
@@ -67,6 +71,29 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
         expanded={open}
         accessibilityLabel={[name, statusLabel].filter(Boolean).join(', ')}
         onPress={() => sidebarTree.toggleWorkspace(key)}
+        actions={(
+          <View className="flex-row items-center gap-1.5">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7 min-h-7 min-w-7"
+              accessibilityLabel={t('sidebar.newConversationIn', { name })}
+              onPress={() => ctx.onNew(workspace.id)}
+            >
+              <Icon name="add" size={16} className="text-text-secondary" />
+            </Button>
+            <Count value={conversations.length} />
+            <Pressable
+              onPress={() => sidebarTree.toggleWorkspace(key)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={[name, statusLabel].filter(Boolean).join(', ')}
+              className="items-center justify-center"
+            >
+              <Chevron open={open} />
+            </Pressable>
+          </View>
+        )}
       >
         <View className="size-6 items-center justify-center">
           {status ? <WorkspaceStatusRing status={status} ringStyle={workspace.record?.ringStyle} /> : null}
@@ -75,27 +102,16 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
         <Text variant="body-2" weight="medium" numberOfLines={1} className={`flex-1 ${selected ? 'text-text-primary' : 'text-text-secondary'}`}>
           {name}
         </Text>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-7 min-h-7 min-w-7"
-          accessibilityLabel={t('sidebar.newConversationIn', { name })}
-          onPress={() => ctx.onNew(workspace.id)}
-        >
-          <Icon name="add" size={16} className="text-text-secondary" />
-        </Button>
-        <Count value={conversations.length} />
-        <Chevron open={open} />
       </TreeRow>
       {open ? (
-        <>
+        <View className="mt-0.5 ml-[19px] gap-0.5 border-l border-separator-border pl-1.5">
           {conversations.slice(0, shown).map((item) => {
             const itemKey = conversationKey(item.backendId, item.id);
             return (
               <ConversationRow
                 key={item.id}
                 item={item}
-                depth={depth + 1}
+                depth={0}
                 pinned={ctx.pins.has(itemKey)}
                 selected={ctx.selected === itemKey}
                 onOpen={ctx.onOpen}
@@ -104,19 +120,19 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
             );
           })}
           {conversations.length === 0 ? (
-            <Text size="xs" className="py-2 text-muted-foreground" style={{ paddingLeft: 8 + (depth + 1) * 20 }}>
+            <Text variant="caption-1" tone="tertiary" className="px-2 py-1.5">
               {t('sidebar.noConversations')}
             </Text>
           ) : null}
           {conversations.length > PAGE ? (
-            <View className="flex-row justify-between" style={{ paddingLeft: (depth + 1) * 20 }}>
+            <View className="flex-row justify-between px-1">
               {conversations.length > shown ? (
                 <Button size="sm" variant="ghost" onPress={() => setShown((count) => count + PAGE)}><ButtonText>{t('sidebar.showMore')}</ButtonText></Button>
               ) : <View />}
               {shown > PAGE ? <Button size="sm" variant="ghost" onPress={() => setShown(PAGE)}><ButtonText>{t('sidebar.collapse')}</ButtonText></Button> : null}
             </View>
           ) : null}
-        </>
+        </View>
       ) : null}
     </View>
   );
@@ -160,7 +176,11 @@ const FolderBranch = memo(function FolderBranch({ node, depth, ctx }: { node: Gr
         <Count value={members.length} />
         <Chevron open={open} />
       </TreeRow>
-      {open ? (node.kind === 'group' ? node.workspaces : node.entries).map((child) => <TreeBranch key={child.key} node={child} depth={depth + 1} ctx={ctx} />) : null}
+      {open ? (
+        <View className="mt-0.5 ml-[19px] gap-0.5 border-l border-separator-border pl-1.5">
+          {(node.kind === 'group' ? node.workspaces : node.entries).map((child) => <TreeBranch key={child.key} node={child} depth={0} ctx={ctx} />)}
+        </View>
+      ) : null}
     </View>
   );
 });

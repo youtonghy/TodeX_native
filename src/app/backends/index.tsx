@@ -13,14 +13,14 @@ export default function BackendsScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('settings.backendConnections') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
-        <Text size="sm" className="text-muted-foreground">{t('settings.backendListHint')}</Text>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background-full" contentContainerClassName="gap-4 p-4">
+        <Text variant="body-2" tone="secondary" className="px-3">{t('settings.backendListHint')}</Text>
         <ListGroup>
           {profiles.map((profile) => (
             <BackendRow key={profile.id} profile={profile} onPress={() => router.push({ pathname: '/backends/[id]', params: { id: profile.id } })} />
           ))}
         </ListGroup>
-        <Button variant="outline" onPress={() => router.push('/backends/add')}><ButtonText>{t('settings.addBackend')}</ButtonText></Button>
+        <Button variant="secondary" onPress={() => router.push('/backends/add')}><ButtonText>{t('settings.addBackend')}</ButtonText></Button>
       </ScrollView>
     </>
   );

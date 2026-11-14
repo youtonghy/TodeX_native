@@ -92,13 +92,13 @@ function ChoiceRow({ label, description, selected, multiple, onPress }: {
       accessibilityRole={multiple ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: selected }}
       onPress={onPress}
-      className={`min-h-11 flex-row items-center gap-3 rounded-xl border px-3 py-2 ${selected ? 'border-primary bg-accent' : 'border-border active:bg-accent'}`}
+      className={`min-h-11 flex-row items-center gap-3 rounded-xl border px-3 py-2.5 ${selected ? 'border-accent-500 bg-accent-500/10' : 'border-border-button-default bg-background-secondary-default active:bg-background-secondary-hover'}`}
     >
       <View className="min-w-0 flex-1">
-        <Text size="sm" className="font-medium">{label}</Text>
-        {description ? <Text size="xs" className="text-muted-foreground">{description}</Text> : null}
+        <Text variant="body-2" weight="medium">{label}</Text>
+        {description ? <Text variant="caption-1" tone="secondary">{description}</Text> : null}
       </View>
-      <Icon name={mark} size={18} className={selected ? 'text-primary' : 'text-muted-foreground'} />
+      <Icon name={mark} size={18} className={selected ? 'text-accent-600' : 'text-foreground-icon-tertiary'} />
     </Pressable>
   );
 }
@@ -163,10 +163,10 @@ export function QuestionDeck({ request, form, onSelect, busy }: {
               accessibilityRole="button"
               accessibilityState={{ selected: position === index }}
               onPress={() => setIndex(position)}
-              className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${position === index ? 'bg-primary' : 'bg-muted'}`}
+              className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${position === index ? 'bg-accent-600' : 'bg-background-tertiary-default'}`}
             >
-              {answered[position] ? <Icon name="checkmark" size={13} className={position === index ? 'text-primary-foreground' : 'text-success'} /> : null}
-              <Text size="xs" className={`font-medium ${position === index ? 'text-primary-foreground' : 'text-foreground'}`}>{headerOf(item, position)}</Text>
+              {answered[position] ? <Icon name="checkmark" size={13} className={position === index ? 'text-white' : 'text-success'} /> : null}
+              <Text variant="caption-1" weight="medium" tone={position === index ? 'white' : 'primary'}>{headerOf(item, position)}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -174,12 +174,12 @@ export function QuestionDeck({ request, form, onSelect, busy }: {
       <View className="gap-1">
         <View className="flex-row items-center gap-2">
           <Tag tone="accent">{headerOf(field, index)}</Tag>
-          <Text size="xs" className="text-muted-foreground">
+          <Text variant="caption-1" tone="secondary">
             {!field.choices ? t('runStatus.freeAnswer') : field.multiple ? t('runStatus.multiChoice') : t('runStatus.singleChoice')}
           </Text>
-          {fields.length > 1 ? <Text size="xs" className="ml-auto text-muted-foreground">{`${index + 1} / ${fields.length}`}</Text> : null}
+          {fields.length > 1 ? <Text variant="caption-1" tone="secondary" className="ml-auto tabular-nums">{`${index + 1} / ${fields.length}`}</Text> : null}
         </View>
-        <Text className="font-medium" selectable>{field.label}</Text>
+        <Text variant="body" weight="medium" selectable>{field.label}</Text>
       </View>
       {field.choices ? (
         <View className="gap-2">
@@ -194,7 +194,7 @@ export function QuestionDeck({ request, form, onSelect, busy }: {
             />
           ))}
           {field.other ? (
-            <Input className={otherSelected ? 'border-primary' : undefined}>
+            <Input className={otherSelected ? 'border-accent-500' : undefined}>
               <InputField
                 value={otherText}
                 onChangeText={setOther}
@@ -295,14 +295,14 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
         <View className="items-start gap-1">
           <Button size="sm" variant="outline" onPress={() => { void WebBrowser.openBrowserAsync(url); }}>
             <ButtonText>{t('runStatus.openVerify')}</ButtonText>
-            <Icon name="open-outline" size={14} className="text-foreground" />
+            <Icon name="open-outline" size={14} className="text-foreground-icon-primary" />
           </Button>
           {/* The agent picks this address: show where it leads before it opens. */}
-          <Text size="xs" className="text-muted-foreground">{new URL(url).host}</Text>
-          <Text size="sm" className="text-muted-foreground">{t('runStatus.verifyHint')}</Text>
+          <Text variant="caption-1" tone="secondary">{new URL(url).host}</Text>
+          <Text variant="body-2" tone="secondary">{t('runStatus.verifyHint')}</Text>
         </View>
       ) : null}
-      {form.unsupported ? <Text size="sm" className="text-muted-foreground">{t('runStatus.unsupportedForm')}</Text> : null}
+      {form.unsupported ? <Text variant="body-2" tone="secondary">{t('runStatus.unsupportedForm')}</Text> : null}
       {form.fields.map((field) => {
         const value = values[field.id] ?? field.initial ?? '';
         const label = fieldLabel(field, form, t);
@@ -375,7 +375,7 @@ export function PermissionButtons({ request, onSelect, busy }: { request: Pendin
               isDisabled={busy}
               onPress={() => onSelect(option, withFeedback ? { feedback: feedback.trim() } : undefined)}
             >
-              {allow ? <Icon name="checkmark" size={14} className="text-primary-foreground" /> : null}
+              {allow ? <Icon name="checkmark" size={14} className="text-white" /> : null}
               <ButtonText>{optionLabel(option, t)}</ButtonText>
             </Button>
           );

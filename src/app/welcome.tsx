@@ -16,22 +16,28 @@ export default function WelcomeScreen() {
   const { profiles, loadError } = useBackends();
   if (profiles.length) return <Redirect href="/" />;
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 justify-center gap-4 px-6">
-        <Icon name="terminal-outline" size={44} className="text-foreground" />
-        <Heading size="2xl">{t('backends.welcomeTitle')}</Heading>
-        <Text className="text-muted-foreground">{t('backends.welcomeBody')}</Text>
-        {loadError ? <Notice status="danger" description={loadError} /> : null}
-      </View>
-      <View className="gap-3 px-6 pb-6">
-        {loadError ? (
-          <Button size="lg" onPress={() => { void backends.hydrate(); }}><ButtonText>{t('common.retry')}</ButtonText></Button>
-        ) : (
-          <Button size="lg" onPress={() => router.push('/backends/add')}><ButtonText>{t('settings.addBackend')}</ButtonText></Button>
-        )}
-        {__DEV__ ? (
-          <Button size="lg" variant="ghost" onPress={() => router.push('/dev/diagnostics')}><ButtonText>{t('diagnostics.title')}</ButtonText></Button>
-        ) : null}
+    <SafeAreaView className="flex-1 bg-background-full">
+      <View className="mx-auto flex-1 w-full max-w-md justify-between px-6 py-8">
+        <View className="flex-1 items-center justify-center gap-4">
+          <View className="size-16 items-center justify-center rounded-2xl bg-linear-to-b from-accent-500 to-accent-600 shadow-card">
+            <Icon name="terminal-outline" size={32} className="text-white" />
+          </View>
+          <View className="items-center gap-2">
+            <Heading size="2xl" className="text-center text-text-primary">{t('backends.welcomeTitle')}</Heading>
+            <Text variant="body" tone="secondary" className="text-center">{t('backends.welcomeBody')}</Text>
+          </View>
+          {loadError ? <Notice status="danger" description={loadError} /> : null}
+        </View>
+        <View className="gap-2.5 pb-2">
+          {loadError ? (
+            <Button size="lg" onPress={() => { void backends.hydrate(); }}><ButtonText>{t('common.retry')}</ButtonText></Button>
+          ) : (
+            <Button size="lg" onPress={() => router.push('/backends/add')}><ButtonText>{t('settings.addBackend')}</ButtonText></Button>
+          )}
+          {__DEV__ ? (
+            <Button size="lg" variant="ghost" onPress={() => router.push('/dev/diagnostics')}><ButtonText>{t('diagnostics.title')}</ButtonText></Button>
+          ) : null}
+        </View>
       </View>
     </SafeAreaView>
   );

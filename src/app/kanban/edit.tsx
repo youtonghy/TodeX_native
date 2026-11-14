@@ -88,7 +88,7 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus }: {
       />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        className="flex-1 bg-background"
+        className="flex-1 bg-background-full"
         contentContainerClassName="gap-5 p-4 pb-10"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets

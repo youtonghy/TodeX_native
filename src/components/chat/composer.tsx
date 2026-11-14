@@ -87,14 +87,15 @@ export function Composer({
       />
     </Textarea>
   );
+  const canSendNow = !running && !disabled && !sending && canSend;
   return (
-    <View className="gap-2 bg-background-full px-3 pb-3 pt-1">
+    <View className="gap-2 bg-background-full px-3 pt-1 pb-3">
       {suggestions}
-      {/* The desktop's composer card: the prompt on top, the controls under it. */}
-      <View className="gap-3 rounded-2-5xl border border-separator-border bg-background-primary-default p-2.5 shadow-card">
+      {/* The desktop's BoardUI composer card: the prompt on top, pill controls and action under it. */}
+      <View className="gap-3 rounded-3xl border border-border-button-default bg-background-primary-default p-3 shadow-dropdown">
         <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
         {skills}
-        <View className="px-1.5 pt-1.5">
+        <View className="px-1 pt-1">
           <ComposerKeys onSubmit={submit}>
             {inputPasteAvailable ? (
               <TextInputWrapper
@@ -109,18 +110,18 @@ export function Composer({
           </ComposerKeys>
         </View>
         <View className="flex-row items-center justify-between gap-2">
-          <View className="min-w-0 flex-1 flex-row items-center gap-1">
+          <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
             <AttachMenu onPick={onAttach} onPaste={onPaste} isDisabled={disabled || !canAttach} />
             {controls}
           </View>
           <View className="shrink-0 flex-row items-center gap-2">
             {running ? (
-              <Button size="icon" variant="secondary" className="rounded-full" accessibilityLabel={t('chat.stop')} onPress={onStop}>
-                <Icon name="stop" size={16} className="text-text-primary" />
+              <Button size="icon" variant="danger" className="size-8 min-h-8 min-w-8 rounded-full" accessibilityLabel={t('chat.stop')} onPress={onStop}>
+                <Icon name="stop" size={14} className="text-white" />
               </Button>
             ) : null}
-            <Button size="icon" variant="primary" className="rounded-full" accessibilityLabel={t('chat.send')} isDisabled={running || disabled || sending || !canSend} onPress={onSend}>
-              <Icon name="arrow-up" size={20} className="text-primary-foreground" />
+            <Button size="icon" variant="primary" className="size-8 min-h-8 min-w-8 rounded-full" accessibilityLabel={t('chat.send')} isDisabled={!canSendNow} onPress={onSend}>
+              <Icon name="arrow-up" size={18} className={canSendNow ? 'text-white' : 'text-button-primary-disabled-foreground'} />
             </Button>
           </View>
         </View>

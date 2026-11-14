@@ -17,7 +17,7 @@ export type ChatItem =
 
 function Bubble({ entry }: { entry: TimelineEntry }) {
   return (
-    <View className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-background-tertiary-default px-4 py-2.5">
+    <View className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-background-secondary-default px-4 py-2.5">
       <Text variant="body" className="text-text-primary" selectable>{entry.subtitle || entry.title}</Text>
     </View>
   );
@@ -69,18 +69,25 @@ function ExecutionGroup({ entries, active, awaitingApproval }: { entries: Timeli
   const [open, setOpen] = useState(false);
   const latest = entries[entries.length - 1];
   return (
-    <View className="rounded-xl border border-separator-border bg-background-secondary-default px-3 py-2">
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((value) => !value)} className="flex-row items-center gap-2">
-        {awaitingApproval ? <Icon name="hand-left-outline" size={14} className="text-warning" />
-          : active ? <Spinner size="small" /> : <Icon name="construct-outline" size={14} className="text-text-secondary" />}
-        <Text variant="body-2" weight="medium" className={`flex-1 ${awaitingApproval ? 'text-warning' : 'text-text-primary'}`} numberOfLines={1}>
+    <View className="gap-1">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        className="flex-row items-center gap-2 self-start rounded-xl px-2 py-1.5 active:bg-background-secondary-hover web:hover:bg-background-secondary-hover"
+      >
+        {awaitingApproval ? <Icon name="hand-left-outline" size={15} className="text-warning" />
+          : active ? <Spinner size="small" /> : <Icon name="construct-outline" size={15} className="text-foreground-icon-secondary" />}
+        <Text variant="body-2" weight="medium" className={awaitingApproval ? 'text-warning' : 'text-text-secondary'} numberOfLines={1}>
           {awaitingApproval ? t('chat.pendingApproval') : active && latest?.category === 'reasoning' ? t('chat.thinking') : t('chat.workProcess')}
         </Text>
-        <Text variant="caption-1" tone="tertiary">{t('chat.steps', { count: entries.length })}</Text>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} className="text-text-tertiary" />
+        <View className="rounded-md bg-background-tertiary-default px-1.5 py-0.5">
+          <Text variant="caption-1" weight="medium" tone="secondary" className="tabular-nums">{t('chat.steps', { count: entries.length })}</Text>
+        </View>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} className="text-foreground-icon-tertiary" />
       </Pressable>
       {open ? (
-        <View className="mt-2 gap-2">
+        <View className="ml-3.5 gap-2 border-l border-separator-border pb-1 pl-3">
           {entries.map((entry) => (
             <View key={entry.id} className="gap-0.5">
               <Text variant="caption-1" weight="medium" className="text-text-primary">{stepTitle(entry, t)}</Text>
@@ -110,7 +117,7 @@ export const TimelineItem = memo(function TimelineItem({ item, onLoadEarlier, lo
     return (
       <View className="flex-row items-center gap-2">
         <Spinner size="small" />
-        <Text size="sm" className="text-muted-foreground">{t('chat.replying')}</Text>
+        <Text variant="body-2" tone="secondary">{t('chat.replying')}</Text>
       </View>
     );
   }
