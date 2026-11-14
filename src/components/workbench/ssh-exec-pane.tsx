@@ -17,7 +17,7 @@ import { useT, type MessageKey } from '../../i18n';
 import { createStore, useStore } from '../../session/store';
 import { Icon } from '../icon';
 import { useNotify } from '../notify';
-import { Tag, type TagTone } from '../tag';
+import { SelectableTag, Tag, type TagTone } from '../tag';
 import { Button, ButtonText } from '../ui/button';
 import { Spinner } from '../ui/spinner';
 import { Text } from '../ui/text';
@@ -253,19 +253,6 @@ const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
   );
 });
 
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      className={`max-w-48 rounded-full px-3 py-1 ${selected ? 'bg-primary' : 'bg-muted'}`}
-    >
-      <Text size="xs" numberOfLines={1} className={selected ? 'text-primary-foreground' : 'text-foreground'}>{label}</Text>
-    </Pressable>
-  );
-}
-
 type Row = { type: 'turn'; id: string; label: string } | { type: 'run'; id: string; run: SshExecRun };
 
 /**
@@ -351,10 +338,10 @@ export function SshExecPane({ conversationId, runs }: { conversationId: string; 
       </View>
       {shown.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="max-h-11 grow-0" contentContainerClassName="items-center gap-1.5 px-3 py-2">
-          <Chip label={t('sshExec.allHosts')} selected={!host} onPress={() => setHostFilter('')} />
-          {hosts.map((name) => <Chip key={name} label={name} selected={host === name} onPress={() => setHostFilter(name)} />)}
+          <SelectableTag size="small" className="max-w-48" label={t('sshExec.allHosts')} selected={!host} onPress={() => setHostFilter('')} />
+          {hosts.map((name) => <SelectableTag size="small" className="max-w-48" key={name} label={name} selected={host === name} onPress={() => setHostFilter(name)} />)}
           <View className="mx-1 h-4 w-px bg-border" />
-          <Chip label={t('sshExec.failedOnly')} selected={failedOnly} onPress={() => setFailedOnly((value) => !value)} />
+          <SelectableTag size="small" className="max-w-48" label={t('sshExec.failedOnly')} selected={failedOnly} onPress={() => setFailedOnly((value) => !value)} />
         </ScrollView>
       ) : null}
       <View className="flex-1">

@@ -1,6 +1,13 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
-import { Pressable, ScrollView, Text, View, type PressableProps, type ScrollViewInstance, type TextProps } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, Text, View, type LayoutRectangle, type PressableProps, type ScrollViewInstance, type TextProps } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { withUniwind } from 'uniwind';
 import { cx } from '../../../utils/cx';
+
+const StyledAnimatedView = withUniwind(Animated.View);
+
+/** BoardUI's segmented thumb: 200 ms ease; Reanimated skips it under the system's reduced motion. */
+const THUMB_TIMING = { duration: 200, easing: Easing.ease };
 
 type TabsVariant = 'filled' | 'pill' | 'underlined';
 
@@ -8,7 +15,7 @@ type TabsContextValue = {
   value: string;
   onValueChange: (value: string) => void;
   variant: TabsVariant;
-  onTriggerLayout: (value: string, x: number, width: number) => void;
+  onTriggerLayout: (value: string, layout: LayoutRectangle) => void;
 };
 
 const TabsContext = createContext<TabsContextValue | null>(null);
@@ -39,8 +46,40 @@ function Tabs({
   children,
 }: TabsProps) {
   const scroll = useRef<ScrollViewInstance>(null);
-  const layouts = useRef(new Map<string, { x: number; width: number }>());
+  const layouts = useRef(new Map<string, LayoutRectangle>());
   const width = useRef(0);
+  const pill = isPillVariant(variant);
+  // BoardUI SegmentedControl: one thumb slides behind the selected trigger
+  // instead of each trigger painting its own background.
+  const thumbX = useSharedValue(0);
+  const thumbY = useSharedValue(0);
+  const thumbWidth = useSharedValue(0);
+  const thumbHeight = useSharedValue(0);
+  const [thumbShown, setThumbShown] = useState(false);
+  const thumbPlaced = useRef(false);
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: thumbX.value }, { translateY: thumbY.value }],
+    width: thumbWidth.value,
+    height: thumbHeight.value,
+  }));
+
+  const placeThumb = useCallback((key: string) => {
+    const layout = layouts.current.get(key);
+    if (!pill || !layout) return;
+    if (thumbPlaced.current) {
+      thumbX.set(withTiming(layout.x, THUMB_TIMING));
+      thumbY.set(withTiming(layout.y, THUMB_TIMING));
+      thumbWidth.set(withTiming(layout.width, THUMB_TIMING));
+      thumbHeight.set(withTiming(layout.height, THUMB_TIMING));
+    } else {
+      thumbX.set(layout.x);
+      thumbY.set(layout.y);
+      thumbWidth.set(layout.width);
+      thumbHeight.set(layout.height);
+      thumbPlaced.current = true;
+      setThumbShown(true);
+    }
+  }, [pill, thumbX, thumbY, thumbWidth, thumbHeight]);
 
   const bringIntoView = useCallback((key: string) => {
     const layout = layouts.current.get(key);
@@ -53,25 +92,37 @@ function Tabs({
 
   useEffect(() => {
     if (scrollable) bringIntoView(value);
-  }, [scrollable, value, bringIntoView]);
+    placeThumb(value);
+  }, [scrollable, value, bringIntoView, placeThumb]);
 
   const context = useMemo<TabsContextValue>(
     () => ({
       value,
       onValueChange,
       variant,
-      onTriggerLayout: (key, x, triggerWidth) => {
-        layouts.current.set(key, { x, width: triggerWidth });
-        if (scrollable && key === value) bringIntoView(key);
+      onTriggerLayout: (key, layout) => {
+        layouts.current.set(key, layout);
+        if (key !== value) return;
+        if (scrollable) bringIntoView(key);
+        placeThumb(key);
       },
     }),
-    [value, onValueChange, variant, scrollable, bringIntoView]
+    [value, onValueChange, variant, scrollable, bringIntoView, placeThumb]
   );
+
+  const thumb = pill ? (
+    <StyledAnimatedView
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      className={cx('absolute left-0 top-0 rounded-md bg-segmented-control-selected-background shadow-2xs', !thumbShown && 'opacity-0')}
+      style={thumbStyle}
+    />
+  ) : null;
 
   const barClass = cx(
     'flex-row',
-    isPillVariant(variant)
-      ? 'rounded-2lg bg-segmented-control-background p-0.5'
+    pill
+      ? 'rounded-2lg bg-segmented-control-background p-1'
       : 'border-b border-separator-border',
     className
   );
@@ -87,13 +138,15 @@ function Tabs({
             width.current = event.nativeEvent.layout.width;
           }}
           className={barClass}
-          contentContainerClassName={isPillVariant(variant) ? 'gap-0.5' : undefined}
+          contentContainerClassName={pill ? 'gap-0.5' : undefined}
           accessibilityRole="tablist"
         >
+          {thumb}
           {children}
         </ScrollView>
       ) : (
-        <View role="tablist" className={barClass}>
+        <View role="tablist" className={cx(pill && 'gap-0.5', barClass)}>
+          {thumb}
           {children}
         </View>
       )}
@@ -124,18 +177,17 @@ function TabsTrigger({ value, className, children, onLayout, disabled, ...props 
       accessibilityState={{ selected, disabled: Boolean(disabled) }}
       onPress={() => context.onValueChange(value)}
       onLayout={(event) => {
-        context.onTriggerLayout(value, event.nativeEvent.layout.x, event.nativeEvent.layout.width);
+        context.onTriggerLayout(value, event.nativeEvent.layout);
         onLayout?.(event);
       }}
       className={cx(
-        'flex-row items-center justify-center gap-1.5 px-3 py-1.5 web:outline-none',
+        'flex-row items-center justify-center gap-1.5 web:outline-none',
         isPillVariant(context.variant)
-          ? selected
-            ? 'rounded-lg bg-segmented-control-selected-background shadow-2xs'
-            : 'rounded-lg'
+          ? 'rounded-md px-2.5 py-1'
           : selected
             ? '-mb-px border-b-2 border-accent-600'
             : '-mb-px border-b-2 border-transparent',
+        !isPillVariant(context.variant) && 'px-3 py-1.5',
         disabled && 'opacity-40',
         className
       )}
@@ -146,13 +198,17 @@ function TabsTrigger({ value, className, children, onLayout, disabled, ...props 
 }
 
 function TabsTriggerText({ className, ...props }: TextProps & { className?: string }) {
-  const { selected } = useContext(TriggerContext);
+  const { selected, variant } = useContext(TriggerContext);
+  // BoardUI SegmentedControlItem: Body Medium / Regular; the underline tabs keep Body 2.
+  const pill = isPillVariant(variant);
   return (
     <Text
       maxFontSizeMultiplier={2}
       {...props}
       className={cx(
-        selected ? 'text-body-2-semibold text-text-primary' : 'text-body-2-medium text-text-secondary',
+        pill
+          ? selected ? 'text-body-medium text-text-primary' : 'text-body-regular text-text-secondary'
+          : selected ? 'text-body-2-semibold text-text-primary' : 'text-body-2-medium text-text-secondary',
         className
       )}
     />

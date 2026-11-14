@@ -1,11 +1,12 @@
 import type { ManagedHost, SshAuthMethod } from '@todex/protocol/ssh';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Field } from '../../components/field';
 import { Notice } from '../../components/notice';
 import { Button, ButtonSpinner, ButtonText } from '../../components/ui/button';
 import { Input, InputField } from '../../components/ui/input';
+import { SegmentedControl, TabsTrigger, TabsTriggerText } from '../../components/ui/tabs';
 import { Text } from '../../components/ui/text';
 import { useT } from '../../i18n';
 import { sshHosts } from '../../session';
@@ -105,21 +106,10 @@ export default function SshHostFormScreen() {
         <TextField label={t('ssh.hostForm.port')} hint={t('ssh.hostForm.portHint')} value={port} onChange={setPort} error={errors.port} keyboardType="number-pad" />
         <View className="gap-2">
           <Text size="sm" className="font-medium">{t('ssh.hostForm.authMethod')}</Text>
-          <View className="flex-row gap-2">
-            {(['key', 'password'] as const).map((method) => (
-              <Pressable
-                key={method}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: authMethod === method }}
-                onPress={() => setAuthMethod(method)}
-                className={`rounded-full px-3 py-1.5 ${authMethod === method ? 'bg-primary' : 'bg-muted'}`}
-              >
-                <Text size="sm" className={authMethod === method ? 'text-primary-foreground' : 'text-foreground'}>
-                  {method === 'key' ? t('ssh.hostForm.authKey') : t('ssh.hostForm.authPassword')}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <SegmentedControl value={authMethod} onValueChange={(next) => setAuthMethod(next === 'password' ? 'password' : 'key')} className="self-start">
+            <TabsTrigger value="key"><TabsTriggerText>{t('ssh.hostForm.authKey')}</TabsTriggerText></TabsTrigger>
+            <TabsTrigger value="password"><TabsTriggerText>{t('ssh.hostForm.authPassword')}</TabsTriggerText></TabsTrigger>
+          </SegmentedControl>
           {authMethod === 'password' ? <Text size="xs" className="text-muted-foreground">{t('ssh.hostForm.authPasswordHint')}</Text> : null}
         </View>
         {authMethod === 'key' ? <TextField label={t('ssh.hostForm.identityFile')} value={identityFile} onChange={setIdentityFile} placeholder="~/.ssh/id_ed25519" /> : null}

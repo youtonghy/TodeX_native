@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Pressable } from 'react-native';
 import { cx } from '../utils/cx';
 import { Chip, type ChipTone } from './ui/badge';
 import { Text } from './ui/text';
@@ -37,5 +38,45 @@ export function Tag({ tone = 'default', children, className }: { tone?: TagTone;
         {children}
       </Text>
     </Chip>
+  );
+}
+
+/**
+ * A tag that toggles, after BoardUI's TagGroup tag: neutral chip colours, the
+ * accent fill when selected. For filters and multi-picks; a single choice
+ * among a few modes is a `SegmentedControl` instead.
+ */
+export function SelectableTag({ label, selected, onPress, size = 'medium', accessibilityLabel, className }: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  /** 28 pt (default) or 24 pt. */
+  size?: 'medium' | 'small';
+  accessibilityLabel?: string;
+  className?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      className={cx(
+        'max-w-full flex-row items-center rounded-lg',
+        size === 'small' ? 'h-6 px-1.5' : 'h-7 px-2',
+        selected
+          ? 'bg-accent-500 active:bg-accent-600'
+          : 'bg-badge-neutral-background active:bg-background-tertiary-hover web:hover:bg-background-tertiary-hover',
+        className
+      )}
+    >
+      <Text
+        maxFontSizeMultiplier={2}
+        numberOfLines={1}
+        className={cx(size === 'small' ? 'text-caption-1-medium' : 'text-body-medium', selected ? 'text-white' : 'text-text-secondary')}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }

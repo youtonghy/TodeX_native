@@ -1,6 +1,6 @@
 import type { AgentProviderInput, ManagedProviderAgent } from '@todex/protocol/v2';
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useT } from '../../i18n';
 import {
   DSH_DEEPSEEK_ROUTE,
@@ -24,7 +24,8 @@ import { Icon } from '../icon';
 import { Notice } from '../notice';
 import { Button, ButtonSpinner, ButtonText } from '../ui/button';
 import { Input, InputField } from '../ui/input';
-import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
+import { SegmentedControl, TabsTrigger, TabsTriggerText } from '../ui/tabs';
+import { SelectableTag } from '../tag';
 import { Text } from '../ui/text';
 import { Textarea, TextareaInput } from '../ui/textarea';
 import { SecretInput } from './secret-input';
@@ -163,16 +164,14 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
           {fetched.map((model) => {
             const chosen = chosenModels.includes(model.id);
             return (
-              <Pressable
+              <SelectableTag
                 key={model.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: chosen }}
+                size="small"
+                label={model.id}
                 accessibilityLabel={model.name || model.id}
+                selected={chosen}
                 onPress={() => pickModel(model.id)}
-                className={`rounded-full border px-2.5 py-1 ${chosen ? 'border-primary bg-primary' : 'border-border bg-card'}`}
-              >
-                <Text size="xs" numberOfLines={1} className={chosen ? 'text-primary-foreground' : 'text-foreground'}>{model.id}</Text>
-              </Pressable>
+              />
             );
           })}
         </View>
@@ -184,10 +183,10 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
     <View className="gap-4">
       <View className="flex-row items-center gap-3">
         <Text className="flex-1 font-semibold">{kind === 'new' ? t('ap.add') : kind === 'adopt' ? t('ap.adopt') : t('ap.edit')}</Text>
-        <Tabs value={jsonMode ? 'json' : 'form'} onValueChange={switchMode}>
+        <SegmentedControl value={jsonMode ? 'json' : 'form'} onValueChange={switchMode}>
           <TabsTrigger value="form"><TabsTriggerText>{t('ap.formMode')}</TabsTriggerText></TabsTrigger>
           <TabsTrigger value="json"><TabsTriggerText>{t('ap.jsonMode')}</TabsTriggerText></TabsTrigger>
-        </Tabs>
+        </SegmentedControl>
       </View>
       {kind === 'adopt' ? <Text size="sm" className="text-muted-foreground">{t('ap.adoptParsed')}</Text> : null}
       <Field label={t('ap.name')}>
