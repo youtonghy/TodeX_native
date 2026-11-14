@@ -229,8 +229,8 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
             <>
               {markdown ? (
                 <Tabs value={markdownMode} onValueChange={(value) => setMarkdownMode(value === 'source' ? 'source' : 'preview')}>
-                  <TabsTrigger value="preview" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentPreview')}</TabsTriggerText></TabsTrigger>
-                  <TabsTrigger value="source" className="py-1"><TabsTriggerText className="text-xs">{t('aside.subagentSource')}</TabsTriggerText></TabsTrigger>
+                  <TabsTrigger value="preview" className="px-1.5 py-0.5"><TabsTriggerText size="small">{t('aside.subagentPreview')}</TabsTriggerText></TabsTrigger>
+                  <TabsTrigger value="source" className="px-1.5 py-0.5"><TabsTriggerText size="small">{t('aside.subagentSource')}</TabsTriggerText></TabsTrigger>
                 </Tabs>
               ) : null}
               {onAddToChat && file.status === 'ready' ? (

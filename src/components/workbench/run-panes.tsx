@@ -108,7 +108,7 @@ export function SubagentsPane({ runs }: { runs: readonly SubagentRun[] }) {
               <View className="gap-2 pb-2">
                 {run.task ? <Section label={t('aside.subagentTask')}><Markdown text={run.task} /></Section> : null}
                 {resultText ? <Section label={t('aside.subagentResult')}><Markdown text={resultText} /></Section> : null}
-                {errorText ? <Section label={t('aside.subagentError')}><NativeText selectable className="text-sm text-destructive">{errorText}</NativeText></Section> : null}
+                {errorText ? <Section label={t('aside.subagentError')}><NativeText selectable className="text-body-regular text-destructive">{errorText}</NativeText></Section> : null}
                 <Section label={t('aside.subagentDetails')}>
                   <DetailRow label={t('aside.subagentId')} value={run.agentId || run.id} />
                   <DetailRow label={t('aside.subagentStarted')} value={timeLabel(run.startedAt)} />
@@ -155,7 +155,7 @@ export function AgentCallsPane({ calls }: { calls: readonly AgentCallSession[] }
                   <View key={turn.childTurnId} className="gap-2">
                     {turn.text ? <Section label={t('agentCalls.task')}><Markdown text={turn.text} /></Section> : null}
                     {turn.output ? <Section label={t('agentCalls.result')}><Markdown text={turn.output} /></Section> : null}
-                    {turn.error ? <Section label={t('agentCalls.error')}><NativeText selectable className="text-sm text-destructive">{turn.error.message}</NativeText></Section> : null}
+                    {turn.error ? <Section label={t('agentCalls.error')}><NativeText selectable className="text-body-regular text-destructive">{turn.error.message}</NativeText></Section> : null}
                   </View>
                 ))}
               </View>

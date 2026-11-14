@@ -81,7 +81,7 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus }: {
           title: task ? t('kanban.edit') : t('kanban.newTask'),
           headerRight: () => (
             <Button size="sm" variant="ghost" isDisabled={!title.trim() || !dueValid || !workspaceId} onPress={save}>
-              <ButtonText className="font-semibold">{task ? t('common.save') : t('kanban.add')}</ButtonText>
+              <ButtonText>{task ? t('common.save') : t('kanban.add')}</ButtonText>
             </Button>
           ),
         }}

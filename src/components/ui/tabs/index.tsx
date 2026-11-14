@@ -197,7 +197,11 @@ function TabsTrigger({ value, className, children, onLayout, disabled, ...props 
   );
 }
 
-function TabsTriggerText({ className, ...props }: TextProps & { className?: string }) {
+/**
+ * A trigger's label. `small` is the desktop's compact SegmentedControl
+ * (Caption 1, semibold when selected), for toggles inside dense panes.
+ */
+function TabsTriggerText({ className, size = 'medium', ...props }: TextProps & { className?: string; size?: 'medium' | 'small' }) {
   const { selected, variant } = useContext(TriggerContext);
   // BoardUI SegmentedControlItem: Body Medium / Regular; the underline tabs keep Body 2.
   const pill = isPillVariant(variant);
@@ -206,8 +210,10 @@ function TabsTriggerText({ className, ...props }: TextProps & { className?: stri
       maxFontSizeMultiplier={2}
       {...props}
       className={cx(
-        pill
-          ? selected ? 'text-body-medium text-text-primary' : 'text-body-regular text-text-secondary'
+        size === 'small'
+          ? selected ? 'text-caption-1-semibold text-text-primary' : 'text-caption-1-regular text-text-secondary'
+          : pill
+            ? selected ? 'text-body-medium text-text-primary' : 'text-body-regular text-text-secondary'
           : selected ? 'text-body-2-semibold text-text-primary' : 'text-body-2-medium text-text-secondary',
         className
       )}

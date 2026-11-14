@@ -59,7 +59,7 @@ function HostMenu({ actions, label }: { actions: HostAction[]; label: string }) 
       {actions.map((action) => (
         <MenuItem key={action.key} textValue={action.label} onPress={action.onPress} className="min-w-0 gap-2.5 px-3 py-2.5">
           <Icon name={action.icon} size={17} className={action.destructive ? 'text-destructive' : 'text-text-primary'} />
-          <MenuItemLabel className={`text-sm ${action.destructive ? 'text-destructive' : ''}`}>{action.label}</MenuItemLabel>
+          <MenuItemLabel className={action.destructive ? 'text-destructive' : undefined}>{action.label}</MenuItemLabel>
         </MenuItem>
       ))}
     </Menu>

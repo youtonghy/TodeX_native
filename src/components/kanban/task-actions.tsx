@@ -79,30 +79,30 @@ export function TaskActionsMenu({ backendId, task, canShift, onDelete }: {
       {kanbanTaskStatuses.filter((status) => status !== task.status).map((status) => (
         <MenuItem key={status} textValue={t('kanban.moveTo', { status: t(STATUS_LABEL[status]) })} onPress={() => kanbanTasks.setStatus(backendId, task.id, status)} className="min-w-0 gap-2.5 px-3 py-2.5">
           <Icon name="arrow-forward" size={16} className="text-text-primary" />
-          <MenuItemLabel className="text-sm">{t('kanban.moveTo', { status: t(STATUS_LABEL[status]) })}</MenuItemLabel>
+          <MenuItemLabel>{t('kanban.moveTo', { status: t(STATUS_LABEL[status]) })}</MenuItemLabel>
         </MenuItem>
       ))}
       {canShift ? <MenuSeparator key="shift-separator" className="my-1" /> : null}
       {canShift ? (
         <MenuItem key="up" textValue={t('kanban.moveUp')} onPress={() => kanbanTasks.shift(backendId, task.id, -1)} className="min-w-0 gap-2.5 px-3 py-2.5">
           <Icon name="arrow-up" size={16} className="text-text-primary" />
-          <MenuItemLabel className="text-sm">{t('kanban.moveUp')}</MenuItemLabel>
+          <MenuItemLabel>{t('kanban.moveUp')}</MenuItemLabel>
         </MenuItem>
       ) : null}
       {canShift ? (
         <MenuItem key="down" textValue={t('kanban.moveDown')} onPress={() => kanbanTasks.shift(backendId, task.id, 1)} className="min-w-0 gap-2.5 px-3 py-2.5">
           <Icon name="arrow-down" size={16} className="text-text-primary" />
-          <MenuItemLabel className="text-sm">{t('kanban.moveDown')}</MenuItemLabel>
+          <MenuItemLabel>{t('kanban.moveDown')}</MenuItemLabel>
         </MenuItem>
       ) : null}
       <MenuSeparator key="edit-separator" className="my-1" />
       <MenuItem key="edit" textValue={t('kanban.edit')} onPress={() => openTaskForm({ backendId, taskId: task.id })} className="min-w-0 gap-2.5 px-3 py-2.5">
         <Icon name="create-outline" size={16} className="text-text-primary" />
-        <MenuItemLabel className="text-sm">{t('kanban.edit')}</MenuItemLabel>
+        <MenuItemLabel>{t('kanban.edit')}</MenuItemLabel>
       </MenuItem>
       <MenuItem key="delete" textValue={t('kanban.delete')} onPress={() => onDelete(task)} className="min-w-0 gap-2.5 px-3 py-2.5">
         <Icon name="trash-outline" size={16} className="text-destructive" />
-        <MenuItemLabel className="text-sm text-destructive">{t('kanban.delete')}</MenuItemLabel>
+        <MenuItemLabel className="text-destructive">{t('kanban.delete')}</MenuItemLabel>
       </MenuItem>
     </Menu>
   );

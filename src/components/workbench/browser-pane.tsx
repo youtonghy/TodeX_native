@@ -195,7 +195,7 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="go"
-            className="text-xs"
+            className="text-caption-1-regular"
           />
         </Input>
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshPage')} isDisabled={!hasPage} onPress={() => webView.current?.reload()}>
@@ -228,7 +228,7 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
                 accessibilityLabel={t('workbench.portPlaceholder')}
                 keyboardType="number-pad"
                 returnKeyType="done"
-                className="text-xs"
+                className="text-caption-1-regular"
               />
             </Input>
             <Button size="sm" variant="ghost" onPress={addPort}>

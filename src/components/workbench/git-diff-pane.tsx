@@ -95,7 +95,7 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
             {repos.map((repo) => (
               <MenuItem key={repo.path} textValue={repo.name} onPress={() => pickRepo(repo.path)} className="min-w-0 gap-2 px-3 py-2.5">
                 <Icon name={repo.path === repoPath ? 'checkmark' : 'git-branch-outline'} size={16} className="text-text-primary" />
-                <MenuItemLabel className="text-sm" numberOfLines={1}>{repo.changedFiles ? `${repo.name} · ${repo.changedFiles}` : repo.name}</MenuItemLabel>
+                <MenuItemLabel numberOfLines={1}>{repo.changedFiles ? `${repo.name} · ${repo.changedFiles}` : repo.name}</MenuItemLabel>
               </MenuItem>
             ))}
           </Menu>
