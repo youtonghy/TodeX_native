@@ -36,7 +36,7 @@ test('"system" follows the system language', async () => {
 test('junk reads as the defaults, sizes are clamped, and an early change wins', async () => {
   const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big' } });
   await junk.prefs.hydrate();
-  expect(junk.prefs.state.get()).toEqual({ language: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, notifications: false, backgroundDelivery: true });
+  expect(junk.prefs.state.get()).toEqual({ language: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, notifications: false, backgroundDelivery: true, browserLiveView: 'workbench', computerLiveView: 'composer' });
   junk.prefs.setTerminalFontSize(99);
   expect(junk.prefs.state.get().terminalFontSize).toBe(TERMINAL_FONT_SIZE_MAX);
 
@@ -57,4 +57,16 @@ test('notifications stay off until turned on; background delivery defaults on an
   const second = store(Object.fromEntries(first.saved));
   await second.prefs.hydrate();
   expect(second.prefs.state.get()).toMatchObject({ notifications: true, backgroundDelivery: false });
+});
+
+test('live view placements default to the workbench (browser) and the composer (Computer Use), and survive a restart', async () => {
+  const first = store({ 'preferences.v1': { browserLiveView: 'side', computerLiveView: 42 } });
+  await first.prefs.hydrate();
+  expect(first.prefs.state.get()).toMatchObject({ browserLiveView: 'workbench', computerLiveView: 'composer' });
+  first.prefs.setLiveView('browser', 'composer');
+  first.prefs.setLiveView('computer', 'workbench');
+
+  const second = store(Object.fromEntries(first.saved));
+  await second.prefs.hydrate();
+  expect(second.prefs.state.get()).toMatchObject({ browserLiveView: 'composer', computerLiveView: 'workbench' });
 });

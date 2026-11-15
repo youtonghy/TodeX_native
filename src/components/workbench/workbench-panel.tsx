@@ -4,14 +4,17 @@ import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { terminals } from '../../session';
 import { composerDrafts } from '../../session/composerDrafts';
+import { useLiveViewPlacements } from '../../session/preferences';
 import { useStore } from '../../session/store';
 import { terminalIdFor, terminalKey } from '../../session/terminals';
 import {
   USER_TAB_TYPES,
   createAgentBrowserTabWatch,
+  createAgentComputerWatch,
   createRunWatch,
   systemTabsFor,
   takeNewAgentBrowserTab,
+  takeNewAgentComputerSession,
   takeNewRuns,
   workbenchScope,
   workbenchTabs,
@@ -19,7 +22,8 @@ import {
   type UserTabType,
   type WorkbenchItem,
 } from '../../session/workbenchTabs';
-import { AgentBrowserPane } from '../agent-desktop/agent-browser-pane';
+import { AgentBrowserLiveView } from '../agent-desktop/agent-browser-live-view';
+import { ComputerLiveView } from '../agent-desktop/computer-live-view';
 import { Dialog } from '../dialog';
 import { useNotify } from '../notify';
 import { Icon } from '../icon';
@@ -47,6 +51,7 @@ const TAB_META: Record<UserTabType | SystemTabType, { title: MessageKey; icon: I
   'agent-calls': { title: 'agentCalls.title', icon: 'git-network-outline' },
   'ssh-exec': { title: 'workbench.tabSshExec', icon: 'server-outline' },
   'agent-browser': { title: 'agentBrowser.title', icon: 'globe-outline' },
+  'agent-computer': { title: 'computerSettings.title', icon: 'desktop-outline' },
 };
 
 /** The tabs the + menu offers: the browser only in a build that can show pages. */
@@ -61,11 +66,21 @@ export type WorkbenchTarget = {
 
 /**
  * Brings a system tab forward when its first new run arrives in the viewed
- * conversation (the desktop opens the Subagents tab the same way); replayed
- * history only marks runs as known. `onReveal` opens a collapsed workbench.
+ * conversation (the desktop opens the Subagents tab the same way), and the
+ * agent browser's or Computer Use's tab when the agent starts using it while
+ * this device shows that live view in the workbench (the desktop's
+ * `App.tsx` placement check); replayed history only marks runs as known.
+ * `onReveal` opens a collapsed workbench.
  */
 export function useRevealNewRuns(target: WorkbenchTarget | null, runtime: ConversationRuntime | null, onReveal: () => void): void {
-  const watches = useRef({ subagents: createRunWatch(), calls: createRunWatch(), ssh: createRunWatch(), browser: createAgentBrowserTabWatch() });
+  const watches = useRef({
+    subagents: createRunWatch(),
+    calls: createRunWatch(),
+    ssh: createRunWatch(),
+    browser: createAgentBrowserTabWatch(),
+    computer: createAgentComputerWatch(),
+  });
+  const placements = useLiveViewPlacements();
   const reveal = useEffectEvent(onReveal);
   const backendId = target?.backendId ?? '';
   const conversationId = target?.conversationId ?? '';
@@ -73,21 +88,22 @@ export function useRevealNewRuns(target: WorkbenchTarget | null, runtime: Conver
   useEffect(() => {
     if (!runtime || !conversationId) return;
     const sequence = runtime.appliedSequence;
-    const fresh: SystemTabType | null = takeNewRuns(watches.current.subagents, conversationId, runtime.subagents, sequence).length ? 'subagents'
-      : takeNewRuns(watches.current.calls, conversationId, runtime.agentCalls.map((call) => ({ id: call.childConversationId })), sequence).length ? 'agent-calls'
-        : takeNewRuns(watches.current.ssh, conversationId, runtime.sshExecs, sequence).length ? 'ssh-exec'
-          : null;
     // Every watch sees every update, so none of them mistakes later history for news.
-    const browser = takeNewAgentBrowserTab(watches.current.browser, conversationId, runtime);
-    if (!fresh && browser) {
-      workbenchTabs.select(scope, 'agent-browser');
-      reveal();
-      return;
-    }
+    const subagents = takeNewRuns(watches.current.subagents, conversationId, runtime.subagents, sequence).length > 0;
+    const calls = takeNewRuns(watches.current.calls, conversationId, runtime.agentCalls.map((call) => ({ id: call.childConversationId })), sequence).length > 0;
+    const ssh = takeNewRuns(watches.current.ssh, conversationId, runtime.sshExecs, sequence).length > 0;
+    const browser = takeNewAgentBrowserTab(watches.current.browser, conversationId, runtime) && placements.browser === 'workbench';
+    const computer = takeNewAgentComputerSession(watches.current.computer, conversationId, runtime) && placements.computer === 'workbench';
+    const fresh: SystemTabType | null = subagents ? 'subagents'
+      : calls ? 'agent-calls'
+        : ssh ? 'ssh-exec'
+          : computer ? 'agent-computer'
+            : browser ? 'agent-browser'
+              : null;
     if (!fresh) return;
     workbenchTabs.select(scope, fresh);
     reveal();
-  }, [runtime, scope, conversationId]);
+  }, [runtime, scope, conversationId, placements]);
 }
 
 function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onCancel: () => void; onConfirm: () => void }) {
@@ -111,7 +127,7 @@ function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onC
 /**
  * The workbench beside (or, on a phone, over) a conversation: the user's
  * terminal, files, Git diff and browser tabs plus the system tabs (subagents, agent
- * calls, agent SSH, the agent's browser) the conversation has runs for. Ported from the desktop's
+ * calls, agent SSH, the agent's browser and Computer Use) the conversation has runs for. Ported from the desktop's
  * `WorkbenchPanel`; panes stay mounted while hidden so terminals keep their view.
  */
 export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-forward' }: {
@@ -127,7 +143,8 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
   const tabs = useStore(workbenchTabs.byScope, (all) => all[scope]);
   // A browser tab restored into a build that cannot show pages stays stored but hidden.
   const items = useMemo(() => (tabs?.items ?? []).filter((item) => item.type !== 'browser' || browserTabAvailable), [tabs]);
-  const system = useMemo(() => systemTabsFor(runtime), [runtime]);
+  const placements = useLiveViewPlacements();
+  const system = useMemo(() => systemTabsFor(runtime, placements), [runtime, placements]);
   const [confirmClose, setConfirmClose] = useState<WorkbenchItem | null>(null);
   const notify = useNotify();
 
@@ -266,7 +283,8 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
       {active === 'agent-calls' ? <AgentCallsPane calls={runtime?.agentCalls ?? []} /> : null}
       {active === 'ssh-exec' ? <SshExecPane conversationId={conversationId} runs={runtime?.sshExecs ?? []} /> : null}
       {/* Mounted only while shown: the live view streams frames only then. */}
-      {active === 'agent-browser' ? <AgentBrowserPane backendId={backendId} conversationId={conversationId} state={runtime?.desktopBrowser} /> : null}
+      {active === 'agent-browser' ? <AgentBrowserLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopBrowser} /> : null}
+      {active === 'agent-computer' ? <ComputerLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopComputer} /> : null}
 
       <CloseTerminalDialog
         open={confirmClose !== null}

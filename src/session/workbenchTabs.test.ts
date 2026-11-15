@@ -1,4 +1,15 @@
-import { WorkbenchTabs, createAgentBrowserTabWatch, createRunWatch, systemTabsFor, takeNewAgentBrowserTab, takeNewRuns, workbenchScope } from './workbenchTabs';
+import {
+  WorkbenchTabs,
+  createAgentBrowserTabWatch,
+  createAgentComputerWatch,
+  createRunWatch,
+  systemTabsFor,
+  takeNewAgentBrowserTab,
+  takeNewAgentComputerSession,
+  takeNewRuns,
+  workbenchScope,
+  type LiveViewPlacements,
+} from './workbenchTabs';
 
 function memoryKv(initial: Record<string, unknown> = {}) {
   const saved = new Map<string, unknown>(Object.entries(initial));
@@ -48,13 +59,34 @@ test('stored tabs drop unknown types and duplicates; changes before hydration wi
   expect(early.get(scope).items.map((item) => item.type)).toEqual(['git-diff']);
 });
 
-test('system tabs follow the runtime runs', () => {
-  expect(systemTabsFor(null)).toEqual([]);
-  const browser = { granted: false, actions: [] };
-  expect(systemTabsFor({ subagents: [], agentCalls: [], sshExecs: [], desktopBrowser: browser })).toEqual([]);
+test('system tabs follow the runtime runs and where the live views show', () => {
+  const workbench: LiveViewPlacements = { browser: 'workbench', computer: 'workbench' };
+  const composer: LiveViewPlacements = { browser: 'composer', computer: 'composer' };
+  expect(systemTabsFor(null, workbench)).toEqual([]);
+  const idle = { subagents: [], agentCalls: [], sshExecs: [], desktopBrowser: { granted: false, actions: [] }, desktopComputer: { active: false, actions: [] } };
+  expect(systemTabsFor(idle, workbench)).toEqual([]);
   const run = { id: 'r', conversationId: 'c1', title: '', task: '', status: 'running' as const };
-  expect(systemTabsFor({ subagents: [run], agentCalls: [], sshExecs: [], desktopBrowser: browser })).toEqual(['subagents']);
-  expect(systemTabsFor({ subagents: [], agentCalls: [], sshExecs: [], desktopBrowser: { ...browser, tabOpen: true } })).toEqual(['agent-browser']);
+  expect(systemTabsFor({ ...idle, subagents: [run] }, workbench)).toEqual(['subagents']);
+  const busy = { ...idle, desktopBrowser: { granted: true, tabOpen: true, actions: [] }, desktopComputer: { active: false, awaitingHost: true, actions: [] } };
+  expect(systemTabsFor(busy, workbench)).toEqual(['agent-browser', 'agent-computer']);
+  // Live views above the composer leave the workbench.
+  expect(systemTabsFor(busy, composer)).toEqual([]);
+  expect(systemTabsFor(busy, { browser: 'composer', computer: 'workbench' })).toEqual(['agent-computer']);
+});
+
+test('a Computer Use session or host confirmation starting is reported once; history only seeds it', () => {
+  const watch = createAgentComputerWatch();
+  const runtime = (state: { active: boolean; awaitingHost?: boolean }, appliedSequence: number) => ({ desktopComputer: { ...state, actions: [] }, appliedSequence });
+  // Already active when the conversation became the viewed one.
+  expect(takeNewAgentComputerSession(watch, 'c1', runtime({ active: true }, 10))).toBe(false);
+  expect(takeNewAgentComputerSession(watch, 'c1', runtime({ active: false }, 11))).toBe(false);
+  expect(takeNewAgentComputerSession(watch, 'c1', runtime({ active: false, awaitingHost: true }, 12))).toBe(true);
+  // Granted: still the same use.
+  expect(takeNewAgentComputerSession(watch, 'c1', runtime({ active: true }, 13))).toBe(false);
+  expect(takeNewAgentComputerSession(watch, 'c1', runtime({ active: false }, 14))).toBe(false);
+  // Paged-in history does not advance the sequence.
+  expect(takeNewAgentComputerSession(watch, 'c1', runtime({ active: true }, 14))).toBe(false);
+  expect(takeNewAgentComputerSession(watch, 'c2', runtime({ active: true }, 20))).toBe(false);
 });
 
 test('a new agent browser tab lifetime is reported once; history only seeds it', () => {

@@ -1,6 +1,7 @@
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import { isLoopbackUrl } from '@todex/protocol/loopback';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
+import type { LiveViewPlacement, LiveViewTool } from './preferences';
 import { createStore, type Store } from './store';
 
 /** Tabs the user opens and closes (the desktop's + menu). The browser needs the `preview-server` native module. */
@@ -11,7 +12,7 @@ export type UserTabType = (typeof USER_TAB_TYPES)[number];
  * Tabs that are always there while the conversation has runs of their kind:
  * they cannot be closed and are never stored (the desktop's system tabs).
  */
-export const SYSTEM_TAB_TYPES = ['subagents', 'agent-calls', 'ssh-exec', 'agent-browser'] as const;
+export const SYSTEM_TAB_TYPES = ['subagents', 'agent-calls', 'ssh-exec', 'agent-browser', 'agent-computer'] as const;
 export type SystemTabType = (typeof SYSTEM_TAB_TYPES)[number];
 
 /**
@@ -59,19 +60,31 @@ function parseTabs(value: unknown): WorkbenchTabsState | null {
   return { items, activeId };
 }
 
+/** Where this device shows each agent desktop tool's live view (Settings → Agent desktop tools). */
+export type LiveViewPlacements = Record<LiveViewTool, LiveViewPlacement>;
+
 /**
  * The system tabs a runtime has something to show in, in tab order. The agent
  * browser's ("Browser use") is there while the agent has a tab open or has
- * used the browser in this conversation; the desktop opens it as a closable
- * session tab, the phone keeps it with the other system tabs.
+ * used the browser in this conversation, Computer Use's while the agent
+ * controls the screen, waits for the host or has acted in this conversation;
+ * each only where the device shows that live view in the workbench (else it
+ * is a card above the composer). The desktop opens them as closable session
+ * tabs, the phone keeps them with the other system tabs.
  */
-export function systemTabsFor(runtime: Pick<ConversationRuntime, 'subagents' | 'agentCalls' | 'sshExecs' | 'desktopBrowser'> | null | undefined): SystemTabType[] {
+export function systemTabsFor(
+  runtime: Pick<ConversationRuntime, 'subagents' | 'agentCalls' | 'sshExecs' | 'desktopBrowser' | 'desktopComputer'> | null | undefined,
+  placements: LiveViewPlacements,
+): SystemTabType[] {
   if (!runtime) return [];
+  const computer = runtime.desktopComputer;
   return SYSTEM_TAB_TYPES.filter((type) => (
     type === 'subagents' ? runtime.subagents.length > 0
       : type === 'agent-calls' ? runtime.agentCalls.length > 0
         : type === 'ssh-exec' ? runtime.sshExecs.length > 0
-          : runtime.desktopBrowser.tabOpen === true || runtime.desktopBrowser.actions.length > 0
+          : type === 'agent-browser'
+            ? placements.browser === 'workbench' && (runtime.desktopBrowser.tabOpen === true || runtime.desktopBrowser.actions.length > 0)
+            : placements.computer === 'workbench' && (computer.active || computer.awaitingHost === true || computer.actions.length > 0)
   ));
 }
 
@@ -242,5 +255,41 @@ export function takeNewAgentBrowserTab(
   watch.seeded = true;
   watch.sequence = Math.max(watch.sequence, runtime.appliedSequence);
   watch.tabSince = tabSince;
+  return started && !seeding;
+}
+
+/** Whether the viewed conversation's agent was already known to use the computer (the desktop's `AgentComputerWatch`). */
+export type AgentComputerWatch = { conversationId: string; seeded: boolean; sequence: number; engaged: boolean };
+
+export function createAgentComputerWatch(): AgentComputerWatch {
+  return { conversationId: '', seeded: false, sequence: 0, engaged: false };
+}
+
+/**
+ * Whether the viewed conversation's agent started using the computer (a
+ * screen session started, or its first use waits for the host's
+ * confirmation) after it became the viewed one. Like `takeNewAgentBrowserTab`,
+ * the first runtime seen and updates that did not advance the applied
+ * sequence only record it. Ported from the desktop's
+ * `takeNewAgentComputerSession` (`session/agentBrowserTabs.ts`).
+ */
+export function takeNewAgentComputerSession(
+  watch: AgentComputerWatch,
+  conversationId: string,
+  runtime: Pick<ConversationRuntime, 'desktopComputer' | 'appliedSequence'> | undefined,
+): boolean {
+  if (watch.conversationId !== conversationId) {
+    watch.conversationId = conversationId;
+    watch.seeded = false;
+    watch.sequence = 0;
+    watch.engaged = false;
+  }
+  if (!conversationId || !runtime) return false;
+  const seeding = !watch.seeded || runtime.appliedSequence <= watch.sequence;
+  const engaged = runtime.desktopComputer.active || runtime.desktopComputer.awaitingHost === true;
+  const started = engaged && !watch.engaged;
+  watch.seeded = true;
+  watch.sequence = Math.max(watch.sequence, runtime.appliedSequence);
+  watch.engaged = engaged;
   return started && !seeding;
 }

@@ -71,6 +71,7 @@ export default function SettingsScreen() {
     { icon: 'key-outline', title: 'cliPage.tabAccounts', description: 'settingsPage.accountsHint', href: '/settings/accounts' },
     { icon: 'sparkles-outline', title: 'smart.title', description: 'settingsPage.smartWorkModeHint', href: '/settings/smart-work-mode' },
     { icon: 'shield-checkmark-outline', title: 'settingsPage.agentSsh', description: 'settingsPage.agentSshHint', href: '/settings/agent-ssh' },
+    { icon: 'desktop-outline', title: 'agentDesktop.title', description: 'settingsPage.agentDesktopHint', href: '/settings/agent-desktop' },
   ];
   return (
     <>

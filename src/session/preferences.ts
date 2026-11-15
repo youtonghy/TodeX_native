@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { detectLocale, setLocale, SUPPORTED_LOCALES, type Locale } from '../i18n';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
 import { createStore, useStore, type Store } from './store';
@@ -10,6 +11,14 @@ export const TERMINAL_FONT_SIZE_MIN = 11;
 export const TERMINAL_FONT_SIZE_MAX = 20;
 export const TERMINAL_FONT_SIZE_DEFAULT = 13;
 
+/**
+ * Where a live view of the agent's desktop tools shows on this device: a
+ * workbench tab (the desktop's side panel) or a card above the composer
+ * (the desktop's `LiveViewPlacement`, `session/agentDesktopPreferences.ts`).
+ */
+export type LiveViewPlacement = 'workbench' | 'composer';
+export type LiveViewTool = 'browser' | 'computer';
+
 export type AppPreferences = {
   language: LanguagePreference;
   terminalFontSize: number;
@@ -17,6 +26,10 @@ export type AppPreferences = {
   notifications: boolean;
   /** Android: keep the backend links open in the background (a foreground service) so alerts keep arriving. */
   backgroundDelivery: boolean;
+  /** The agent browser's live view; the workbench, as on the desktop. */
+  browserLiveView: LiveViewPlacement;
+  /** Computer Use's live view; above the composer, since the phone's workbench covers the chat. */
+  computerLiveView: LiveViewPlacement;
 };
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -24,10 +37,16 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT,
   notifications: false,
   backgroundDelivery: true,
+  browserLiveView: 'workbench',
+  computerLiveView: 'composer',
 };
 
 const PREFERENCES_KEY = 'preferences.v1';
-const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'terminalFontSize', 'notifications', 'backgroundDelivery'];
+const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'terminalFontSize', 'notifications', 'backgroundDelivery', 'browserLiveView', 'computerLiveView'];
+
+function readPlacement(value: unknown, fallback: LiveViewPlacement): LiveViewPlacement {
+  return value === 'workbench' || value === 'composer' ? value : fallback;
+}
 
 function readLanguage(value: unknown): LanguagePreference {
   return SUPPORTED_LOCALES.find((locale) => locale === value) ?? 'system';
@@ -42,7 +61,8 @@ export function clampTerminalFontSize(value: unknown): number {
 
 /**
  * Per-device app preferences, never synced: the language (applied with
- * `setLocale`), the terminal font size and the notification switches. Saved on every change; a value
+ * `setLocale`), the terminal font size, the notification switches and where
+ * the agent's live views show. Saved on every change; a value
  * changed before the saved ones loaded wins over them.
  */
 export class PreferenceStore {
@@ -65,12 +85,16 @@ export class PreferenceStore {
         terminalFontSize: clampTerminalFontSize(saved.terminalFontSize),
         notifications: saved.notifications === true,
         backgroundDelivery: saved.backgroundDelivery !== false,
+        browserLiveView: readPlacement(saved.browserLiveView, DEFAULT_PREFERENCES.browserLiveView),
+        computerLiveView: readPlacement(saved.computerLiveView, DEFAULT_PREFERENCES.computerLiveView),
       };
       this.state.set((current) => ({
         language: this.changed.has('language') ? current.language : loaded.language,
         terminalFontSize: this.changed.has('terminalFontSize') ? current.terminalFontSize : loaded.terminalFontSize,
         notifications: this.changed.has('notifications') ? current.notifications : loaded.notifications,
         backgroundDelivery: this.changed.has('backgroundDelivery') ? current.backgroundDelivery : loaded.backgroundDelivery,
+        browserLiveView: this.changed.has('browserLiveView') ? current.browserLiveView : loaded.browserLiveView,
+        computerLiveView: this.changed.has('computerLiveView') ? current.computerLiveView : loaded.computerLiveView,
       }));
     }
     this.applyLanguage();
@@ -92,6 +116,10 @@ export class PreferenceStore {
 
   setBackgroundDelivery(enabled: boolean): void {
     this.update({ backgroundDelivery: enabled });
+  }
+
+  setLiveView(tool: LiveViewTool, placement: LiveViewPlacement): void {
+    this.update(tool === 'browser' ? { browserLiveView: placement } : { computerLiveView: placement });
   }
 
   /** The locale the app shows: the picked one, else the system's. */
@@ -128,4 +156,11 @@ export function useNotificationPreferences(): { notifications: boolean; backgrou
   const notifications = useStore(preferences.state, (state) => state.notifications);
   const backgroundDelivery = useStore(preferences.state, (state) => state.backgroundDelivery);
   return { notifications, backgroundDelivery };
+}
+
+/** Where the agent browser's and Computer Use's live views show on this device. */
+export function useLiveViewPlacements(): { browser: LiveViewPlacement; computer: LiveViewPlacement } {
+  const browser = useStore(preferences.state, (state) => state.browserLiveView);
+  const computer = useStore(preferences.state, (state) => state.computerLiveView);
+  return useMemo(() => ({ browser, computer }), [browser, computer]);
 }

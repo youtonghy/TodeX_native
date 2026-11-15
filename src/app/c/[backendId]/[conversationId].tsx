@@ -15,6 +15,7 @@ import { Notice } from '../../../components/notice';
 import { Button } from '../../../components/ui/button';
 import { Spinner } from '../../../components/ui/spinner';
 import { Text } from '../../../components/ui/text';
+import { AgentBrowserLiveView } from '../../../components/agent-desktop/agent-browser-live-view';
 import { ComputerLiveView } from '../../../components/agent-desktop/computer-live-view';
 import { PermissionCard } from '../../../components/chat/permission-card';
 import { ScheduleBar } from '../../../components/schedule/schedule-bar';
@@ -30,6 +31,7 @@ import { buildChatItems } from '../../../session/chatItems';
 import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
 import { links } from '../../../session/links';
+import { useLiveViewPlacements } from '../../../session/preferences';
 import { smartWorkMode } from '../../../session/smartWorkMode';
 import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
@@ -88,6 +90,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const deviceId = useMemo(() => (profile ? deviceIdentityFromSecret(profile.deviceSecret)?.deviceId : undefined), [profile]);
   const { wide } = useWideLayout();
   const { height: windowHeight } = useWindowDimensions();
+  const livePlacements = useLiveViewPlacements();
   const [rowWidth, setRowWidth] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
@@ -227,7 +230,13 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                 onCancel={() => session.reschedule(null).then(afterSchedule)}
               />
             ) : null}
-            {state.conversationId ? <ComputerLiveView backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopComputer} /> : null}
+            {/* Live views this device shows above the composer (Settings → Agent desktop tools); else they are workbench tabs. */}
+            {state.conversationId && livePlacements.browser === 'composer' ? (
+              <AgentBrowserLiveView variant="card" backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopBrowser} />
+            ) : null}
+            {state.conversationId && livePlacements.computer === 'composer' ? (
+              <ComputerLiveView variant="card" backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopComputer} />
+            ) : null}
             {runtime?.pendingPermissions.length || loginWaiting ? (
               // A question deck can be tall: the cards scroll and leave the composer half the screen.
               <ScrollView style={{ maxHeight: windowHeight / 2 }} contentContainerClassName="gap-2" keyboardShouldPersistTaps="handled">
