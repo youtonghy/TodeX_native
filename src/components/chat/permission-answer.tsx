@@ -346,13 +346,20 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
 /**
  * Plain approvals: one button per option. A plan review's "request changes"
  * also takes written feedback (the daemon accepts `reject_once` with
- * `{ feedback }` for `kind: "plan"`; the desktop does not offer it yet).
+ * `{ feedback }` for `kind: "plan"`), and its buttons read as approving or
+ * revising the plan.
  */
 export function PermissionButtons({ request, onSelect, busy }: { request: PendingRequest; onSelect: PermissionSelect; busy: boolean }) {
   const t = useT();
   const [feedback, setFeedback] = useState('');
   const actions = permissionActions(request);
   const feedbackOption = actions.find((option) => permissionAcceptsFeedback(request, option));
+  const planReview = request.data.kind === 'plan';
+  const label = (option: boolean | PermissionOption, allow: boolean) => (
+    planReview && allow ? t('runStatus.planApprove')
+      : planReview && option === feedbackOption ? t('runStatus.planRequestChanges')
+        : optionLabel(option, t)
+  );
   return (
     <View className="gap-2">
       {feedbackOption ? (
@@ -376,7 +383,7 @@ export function PermissionButtons({ request, onSelect, busy }: { request: Pendin
               onPress={() => onSelect(option, withFeedback ? { feedback: feedback.trim() } : undefined)}
             >
               {allow ? <Icon name="checkmark" size={14} className="text-primary-foreground" /> : null}
-              <ButtonText>{optionLabel(option, t)}</ButtonText>
+              <ButtonText>{label(option, allow)}</ButtonText>
             </Button>
           );
         })}

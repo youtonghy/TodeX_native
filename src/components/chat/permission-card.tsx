@@ -1,6 +1,6 @@
 import type { RuntimePermission } from '@todex/protocol/conversationRuntime';
 import { permissionForm, type PermissionAnswerData } from '@todex/protocol/permissionForm';
-import { permissionActions, permissionDeviceGate, permissionRequestSummary, type PermissionOption } from '@todex/protocol/todex';
+import { permissionActions, permissionDeviceGate, permissionPlanText, permissionRequestSummary, type PermissionOption } from '@todex/protocol/todex';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
@@ -25,10 +25,12 @@ function Mono({ children }: { children: string }) {
  * then the answer: buttons, a question deck or a form. Requests another
  * device must answer say where instead.
  */
-export function PermissionCard({ conversationId, permission, deviceId, onRespond }: {
+export function PermissionCard({ conversationId, permission, deviceId, planHint, onRespond }: {
   conversationId: string;
   permission: RuntimePermission;
   deviceId: string | undefined;
+  /** A plan review's line under the title: what approving starts. */
+  planHint?: string;
   /** Settles once the backend took the answer (or refused it). */
   onRespond: (selection: boolean | PermissionOption, data?: PermissionAnswerData) => Promise<unknown>;
 }) {
@@ -44,7 +46,11 @@ export function PermissionCard({ conversationId, permission, deviceId, onRespond
   const unreadable = actions.length === 1 && actions[0] === false;
   // Session-scoped requests (Pi extensions) are not a tool call.
   const fallback = permission.scope === 'session' ? t('chat.piPluginRequest') : request.title || t('chat.permissionApproval');
-  const heading = summary.command ? t('runStatus.runCommand')
+  // A plan review (Claude `ExitPlanMode`): the plan is the timeline row
+  // above, so the card says what approving does instead of repeating it.
+  const planReview = request.data.kind === 'plan' || permissionPlanText(request) !== undefined;
+  const heading = planReview ? t('runStatus.planReviewTitle')
+    : summary.command ? t('runStatus.runCommand')
     : summary.tool ? t('runStatus.useTool', { tool: summary.tool })
       : agentToolRequestTitle(request, t) ?? fallback;
   const select = (selection: boolean | PermissionOption, data?: PermissionAnswerData) => {
@@ -73,10 +79,12 @@ export function PermissionCard({ conversationId, permission, deviceId, onRespond
     <Card size="sm" className="gap-3">
       <View className="gap-2">
         <View className="flex-row items-start gap-2">
-          {summary.command ? <Icon name="terminal-outline" size={16} className="mt-0.5 text-muted-foreground" /> : null}
+          {planReview ? <Icon name="document-text-outline" size={16} className="mt-0.5 text-muted-foreground" />
+            : summary.command ? <Icon name="terminal-outline" size={16} className="mt-0.5 text-muted-foreground" /> : null}
           <View className="min-w-0 flex-1">
             <Text className="font-semibold">{heading}</Text>
-            {summary.description ? <Text size="sm" className="text-muted-foreground">{summary.description}</Text> : null}
+            {planReview ? <Text size="sm" className="text-muted-foreground">{planHint ?? t('runStatus.planReviewHint')}</Text>
+              : summary.description ? <Text size="sm" className="text-muted-foreground">{summary.description}</Text> : null}
           </View>
           {summary.tool && summary.command ? <Text size="xs" className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{summary.tool}</Text> : null}
         </View>

@@ -86,6 +86,22 @@ function SystemLine({ entry, backendId, provider }: { entry: TimelineEntry; back
   );
 }
 
+/** A plan the agent handed in for approval (Claude `ExitPlanMode`, a plan
+ * review): its own row, readable above the approval card and after it is
+ * answered (the desktop's `PlanReviewCard`). */
+function PlanCard({ plan }: { plan: string }) {
+  const t = useT();
+  return (
+    <View className="gap-2 rounded-xl border border-border px-3 py-2.5" accessibilityLabel={t('chat.planReview')}>
+      <View className="flex-row items-center gap-1.5">
+        <Icon name="document-text-outline" size={14} className="text-muted-foreground" />
+        <Text size="sm" className="font-medium text-muted-foreground">{t('chat.planReview')}</Text>
+      </View>
+      <Markdown text={plan} />
+    </View>
+  );
+}
+
 /** Folded steps of a turn: thinking, tool calls, approvals. */
 /** The timeline titles approval rows in Chinese (`mobileParity`); rows tied to a request get the localized name. */
 const stepTitle = (entry: TimelineEntry, t: ReturnType<typeof useT>) => (
@@ -148,5 +164,6 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   const { entry } = item;
   if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
   if (entry.kind === 'incoming' && !entry.detailLocked) return <Reply entry={entry} lastOfTurn={item.lastOfTurn} />;
+  if (entry.plan !== undefined && !entry.detailLocked) return <PlanCard plan={entry.plan} />;
   return <SystemLine entry={entry} backendId={backendId} provider={provider} />;
 });

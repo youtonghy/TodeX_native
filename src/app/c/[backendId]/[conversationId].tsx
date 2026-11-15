@@ -32,7 +32,8 @@ import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
 import { links } from '../../../session/links';
 import { useLiveViewPlacements } from '../../../session/preferences';
-import { smartWorkMode } from '../../../session/smartWorkMode';
+import { conversationKey } from '../../../session/conversations';
+import { resolveSmartStage, SMART_WORK_MODE_PROVIDER, smartWorkMode } from '../../../session/smartWorkMode';
 import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
 import { useLinkStatus } from '../../../session/useLinks';
@@ -143,6 +144,17 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   }, [backendId, state.conversationId, sshExecs]);
   const loginWaiting = useStore(sshLogins.prompts, (all) => all.some((prompt) => prompt.backendId === backendId && prompt.conversationId === state.conversationId));
 
+  // A smart conversation's plan review says what approving switches to.
+  const smartConfig = useStore(smartWorkMode.config);
+  const smartPhase = useStore(smartWorkMode.conversations, (all) => (state.conversationId ? all[conversationKey(backendId, state.conversationId)]?.phase : undefined));
+  useStore(modelCatalog.live);
+  let planHint: string | undefined;
+  if (provider === SMART_WORK_MODE_PROVIDER && smartPhase === 'plan') {
+    const models = modelCatalog.models(backendId, provider);
+    const stage = resolveSmartStage(smartConfig.execute, models);
+    planHint = t('runStatus.planReviewSmartHint', { model: models.find((model) => model.id === stage.model)?.displayName || stage.model });
+  }
+
   // Token usage feeds the home page's counts (private conversations are not recorded).
   const usageRecords = runtime?.usageRecords;
   const privateConversation = useStore(conversationList.byBackend, (all) => listItem(all)?.ephemeral === true);
@@ -247,6 +259,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                     conversationId={state.conversationId}
                     permission={permission}
                     deviceId={deviceId}
+                    planHint={planHint}
                     onRespond={(selection, data) => session.respond(permission, selection, data)}
                   />
                 ))}
