@@ -163,6 +163,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   }, [backendId, state.conversationId, usageRecords, privateConversation]);
 
   const items = useMemo(() => (runtime ? buildChatItems(runtime, { hasEarlier: state.hasEarlier }) : []), [runtime, state.hasEarlier]);
+  const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
   const hasWorkbench = workbench !== null;
   // A new options object makes the navigator set them (and render the header) again: only when they change.
@@ -204,8 +205,13 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               data={items}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
-                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={state.loadingEarlier} onLoadEarlier={() => { void session.loadEarlier(); }} />
+                // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
+                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} />
               )}
+              // A long history mounts a screenful at a time rather than 21 screens' worth.
+              initialNumToRender={12}
+              maxToRenderPerBatch={8}
+              windowSize={11}
               ListEmptyComponent={(
                 <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
                   <Text className="text-muted">{t('chat.emptyHint')}</Text>
