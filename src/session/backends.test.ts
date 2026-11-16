@@ -1,5 +1,5 @@
 import type { KeyValueStore, SecretStore } from '../platform/storage';
-import { BackendStore, UNPAIRED_TRANSPORT, backendLabelColor, isPaired } from './backends';
+import { BackendStore, UNPAIRED_TRANSPORT, backendLabelColor, isPaired, isPointToPoint } from './backends';
 
 function memoryStorage() {
   const kvData = new Map<string, unknown>();
@@ -69,7 +69,7 @@ test('a new origin drops the device key and pin; a rename keeps them', async () 
   expect(storage.secretData.size).toBe(0);
 });
 
-test('removal forgets the key and notifies listeners; the last backend stays', async () => {
+test('removal forgets the key and notifies listeners; the last point-to-point backend can go too', async () => {
   const storage = memoryStorage();
   const store = new BackendStore(storage);
   await store.hydrate();
@@ -84,9 +84,9 @@ test('removal forgets the key and notifies listeners; the last backend stays', a
   expect(storage.secretData.size).toBe(0);
   expect(removed).toEqual([second.id]);
 
-  expect(store.canRemove(first.id)).toBe(false);
+  expect(store.canRemove(first.id)).toBe(true);
   await store.remove(first.id);
-  expect(store.profiles).toHaveLength(1);
+  expect(store.profiles).toHaveLength(0);
 });
 
 test('label colours: saved colour wins, otherwise a stable pick from the id', () => {
@@ -130,6 +130,11 @@ test('a device group node keeps its group and node across a reload', async () =>
   await reloaded.hydrate();
   expect(reloaded.profile('backend-mesh')?.mesh).toEqual({ groupId: 'grp_AAAAAAAAAAAAAAAAAAAAAA', nodeId: 'node_AAAAAAAAAAAAAAAA', via: 'node_BBBBBBBBBBBBBBBB' });
   expect(isPaired(reloaded.profile('backend-mesh') ?? reloaded.profiles[0])).toBe(true);
+  // A group node is not a point-to-point backend: it goes with its group only.
+  expect(isPointToPoint(reloaded.profiles[0])).toBe(true);
+  expect(reloaded.canRemove('backend-mesh')).toBe(false);
+  await reloaded.remove('backend-mesh');
+  expect(reloaded.profile('backend-mesh')).toBeDefined();
   // Leaving a group may remove its last profile.
   await reloaded.removeMeshNode('backend-mesh');
   expect(reloaded.profiles).toHaveLength(1);

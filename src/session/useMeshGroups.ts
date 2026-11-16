@@ -5,6 +5,14 @@ import { links } from './links';
 import type { MeshGroupView, MeshJoinView, MeshState } from './meshGroups';
 import { useStore } from './store';
 
+/** Whether there is anything to show: a backend (point-to-point or a group
+ * node) or a group whose nodes are not set up yet. Neither is required. */
+export function useHasBackendsOrGroups(): boolean {
+  const hasProfiles = useStore(backends.state, (state) => state.profiles.length > 0);
+  const hasGroups = useStore(meshGroups.state, (state) => state.groups.length > 0);
+  return hasProfiles || hasGroups;
+}
+
 /** The device groups as the settings page shows them, following profiles and link states. */
 export function useMeshGroups(): { state: MeshState; groups: MeshGroupView[]; joinRequests: MeshJoinView[] } {
   const state = useStore(meshGroups.state);

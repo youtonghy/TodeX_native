@@ -43,6 +43,12 @@ export function backendLabelColor(profile: BackendProfile): string {
 }
 
 /** Paired: a device key and a transport key verified by pairing. Anything else must pair (again) before it can connect. */
+/** A backend paired on its own (Settings → Backend connections), not a node a
+ * group added (Settings → Backend groups). */
+export function isPointToPoint(profile: Pick<BackendProfile, 'mesh'>): boolean {
+  return !profile.mesh;
+}
+
 export function isPaired(profile: BackendProfile): boolean {
   return Boolean(profile.deviceSecret) && profile.transportVerified && profile.encryptionProtocol !== 'none';
 }
@@ -195,11 +201,13 @@ export class BackendStore {
     return this.update(id, credentials);
   }
 
+  /** A point-to-point backend can always go, the last one too; a group node
+   * goes only with its group (`removeMeshNode`). */
   canRemove(id: string): boolean {
-    return this.profiles.length > 1 && this.profiles.some((profile) => profile.id === id);
+    return this.profiles.some((profile) => profile.id === id && isPointToPoint(profile));
   }
 
-  /** Removes a backend and forgets its device key and every per-backend secret. The last backend stays. */
+  /** Removes a point-to-point backend and forgets its device key and every per-backend secret. */
   async remove(id: string): Promise<void> {
     if (!this.canRemove(id)) return;
     this.setProfiles((profiles) => profiles.filter((profile) => profile.id !== id));

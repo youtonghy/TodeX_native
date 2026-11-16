@@ -101,7 +101,7 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
         </View>
       ) : null}
       {!isPaired(profile) || link.phase === 'error' ? (
-        <Button size="sm" variant="secondary" className="self-start" onPress={() => router.push({ pathname: '/backends/[id]', params: { id: profile.id } })}>{isPaired(profile) ? t('pair.repair') : t('backends.pair')}</Button>
+        <Button size="sm" variant="secondary" className="self-start" onPress={() => (profile.mesh ? router.push('/settings/mesh') : router.push({ pathname: '/backends/[id]', params: { id: profile.id } }))}>{isPaired(profile) ? t('pair.repair') : t('backends.pair')}</Button>
       ) : null}
       {data.loading && !data.loadedAt ? <Spinner size="small" className="self-start px-2" /> : null}
       {data.loadedAt ? tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />) : null}

@@ -5,7 +5,7 @@ import { Icon } from '../components/icon';
 import { AppNavButtons } from '../components/layout/app-nav';
 import { useWideLayout } from '../components/layout/use-wide-layout';
 import { useT } from '../i18n';
-import { useBackends } from '../session/useBackends';
+import { useHasBackendsOrGroups } from '../session/useMeshGroups';
 import { Text } from '../components/text';
 
 /** The wide layout's detail pane before a conversation is chosen: the sidebar holds the list. */
@@ -23,9 +23,9 @@ function NoConversation() {
 /** Home: every backend's workspaces and conversations (on a phone; the wide layout shows them in its sidebar). */
 export default function HomeScreen() {
   const t = useT();
-  const { profiles } = useBackends();
+  const hasAny = useHasBackendsOrGroups();
   const { wide } = useWideLayout();
-  if (!profiles.length) return <Redirect href="/welcome" />;
+  if (!hasAny) return <Redirect href="/welcome" />;
   if (wide) return <NoConversation />;
 
   return (

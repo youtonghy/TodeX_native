@@ -31,6 +31,8 @@ export default function BackendDetailScreen() {
   const [error, setError] = useState('');
 
   if (!profile) return <Redirect href="/" />;
+  // A group node is managed under Backend groups.
+  if (profile.mesh) return <Redirect href="/settings/mesh" />;
   const paired = isPaired(profile);
   const connected = link.phase === 'open' || link.phase === 'connecting';
   const color = backendLabelColor(profile);
@@ -119,8 +121,7 @@ export default function BackendDetailScreen() {
         {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
 
         <View className="gap-2">
-          <Button variant="outline" labelClassName="text-destructive" disabled={!backends.canRemove(profile.id)} onPress={() => setConfirmRemove(true)}>{t('settings.removeBackend')}</Button>
-          {!backends.canRemove(profile.id) ? <Text size="sm" className="text-muted">{t('settings.removeBackendLast')}</Text> : null}
+          <Button variant="outline" labelClassName="text-destructive" onPress={() => setConfirmRemove(true)}>{t('settings.removeBackend')}</Button>
         </View>
       </ScrollView>
 

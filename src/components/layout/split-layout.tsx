@@ -5,7 +5,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { useT } from '../../i18n';
 import { sidebar } from '../../session/sidebar';
 import { useStore } from '../../session/store';
-import { useBackends } from '../../session/useBackends';
+import { useHasBackendsOrGroups } from '../../session/useMeshGroups';
 import { ConversationList } from '../conversations/conversation-list';
 import { ionicon } from '../icon';
 import { SafeAreaView } from '../safe-area-view';
@@ -25,12 +25,12 @@ export function SidebarToggle() {
   );
 }
 
-/** Whether the conversation sidebar is shown beside the screens: a wide window, with a backend to list. */
+/** Whether the conversation sidebar is shown beside the screens: a wide window, with a backend or group to list. */
 export function useSidebarVisible(): boolean {
   const { wide } = useWideLayout();
-  const { profiles } = useBackends();
+  const hasAny = useHasBackendsOrGroups();
   const segments = useSegments();
-  return wide && profiles.length > 0 && segments[0] !== 'welcome';
+  return wide && hasAny && segments[0] !== 'welcome';
 }
 
 function Sidebar({ width }: { width: number }) {
