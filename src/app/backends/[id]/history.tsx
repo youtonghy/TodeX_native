@@ -10,7 +10,7 @@ import { Tag } from '../../../components/tag';
 import { PendingGrants } from '../../../components/history/pending-grants';
 import { Notice } from '../../../components/notice';
 import { Checkbox } from '../../../components/beui/beui/components/checkbox';
-import { RecoveryQrCode } from '../../../components/history/recovery-qr';
+import { QrCode } from '../../../components/qr-code';
 import { useT } from '../../../i18n';
 import { historyKeys } from '../../../session';
 import { grantPending, recoveryMissing, type RecoveryKeyDraft } from '../../../session/historyKeys';
@@ -115,7 +115,7 @@ export default function HistoryScreen() {
                         </View>
                       ))}
                     </View>
-                    <RecoveryQrCode payload={draft.qrPayload} label={t('history.recoveryQr')} />
+                    <QrCode text={draft.qrPayload} label={t('history.recoveryQr')} />
                     <Checkbox checked={saved} onCheckedChange={setSaved} label={t('history.recoverySavedConfirm')} />
                     <Button disabled={!saved || busy} onPress={() => {
                         // The upload gets its own copy (zeroed there); clearing the draft zeroes this one.

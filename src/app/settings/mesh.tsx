@@ -1,14 +1,15 @@
 import * as Clipboard from 'expo-clipboard';
-import { Stack } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { isMeshAddress, isMeshJoinCode, type MeshRelayRole } from '@todex/protocol/mesh';
+import { isMeshAddress, isMeshJoinCode, parseMeshInvite, type MeshInvite, type MeshRelayRole } from '@todex/protocol/mesh';
 import { Dialog } from '../../components/dialog';
 import { Field } from '../../components/field';
 import { relativeTime } from '../../components/format';
 import { Icon, ionicon } from '../../components/icon';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Notice } from '../../components/notice';
+import { QrCode } from '../../components/qr-code';
 import { useNotify } from '../../components/notify';
 import { SettingsSection } from '../../components/settings/section';
 import { SelectMenu } from '../../components/settings/select-menu';
@@ -45,6 +46,7 @@ type DialogState =
   | { kind: 'create' }
   | { kind: 'recovery'; words: string[] }
   | { kind: 'join' }
+  | { kind: 'scanned'; text: string; invite: MeshInvite }
   | { kind: 'invite'; group: MeshGroupView }
   | { kind: 'addBackend'; group: MeshGroupView }
   | { kind: 'approve'; request: MeshJoinView }
@@ -59,6 +61,28 @@ export default function MeshGroupsScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const close = () => { setDialog(null); setError(''); setBusy(false); };
+
+  // The scanner comes back here with the invite it read: ask before joining
+  // (adjusting state on a changed param during render, not in an effect).
+  const params = useLocalSearchParams<{ invite?: string }>();
+  const [scannedInvite, setScannedInvite] = useState(params.invite);
+  if (params.invite !== scannedInvite) {
+    setScannedInvite(params.invite);
+    if (params.invite) {
+      try {
+        setDialog({ kind: 'scanned', text: params.invite, invite: parseMeshInvite(params.invite) });
+      } catch (failure) {
+        // The scanner only sends invites that parse; a link could carry anything.
+        setDialog({ kind: 'join' });
+        setError(failure instanceof Error ? failure.message : t('mesh.actionFailed'));
+      }
+    }
+  }
+  /** Closes the confirmation and drops the param, so scanning the same code again asks again. */
+  const closeScanned = () => {
+    close();
+    router.setParams({ invite: undefined });
+  };
   /** Runs a dialog's action; its error stays in the dialog. */
   const run = (action: () => Promise<void>, after: () => void = close) => {
     setBusy(true);
@@ -164,7 +188,31 @@ export default function MeshGroupsScreen() {
           </Text>
         </Dialog>
       ) : null}
-      {dialog?.kind === 'join' ? <JoinDialog onClose={close} onJoin={(invite) => { close(); void meshGroups.joinGroup(invite); }} /> : null}
+      {dialog?.kind === 'join' ? (
+        <JoinDialog
+          error={error}
+          onClose={() => { close(); router.setParams({ invite: undefined }); }}
+          onJoin={(invite) => { close(); void meshGroups.joinGroup(invite); }}
+          // A beUI dialog has its own window on iOS, above the scanner's modal: close it first.
+          onScan={() => { close(); router.push({ pathname: '/backends/scan', params: { from: 'mesh' } }); }}
+        />
+      ) : null}
+      {dialog?.kind === 'scanned' ? (
+        <Dialog
+          isOpen
+          onClose={closeScanned}
+          title={t('mesh.scannedTitle', { name: dialog.invite.name || dialog.invite.groupId })}
+          description={t('mesh.scannedHint', { count: dialog.invite.nodes.length })}
+          actions={(
+            <>
+              <Button variant="outline" onPress={closeScanned}>{t('common.cancel')}</Button>
+              <Button onPress={() => { const { text } = dialog; closeScanned(); void meshGroups.joinGroup(text); }}>{t('mesh.join')}</Button>
+            </>
+          )}
+        >
+          <Text size="sm" className="text-muted">{dialog.invite.nodes.map((node) => node.name).join(' · ')}</Text>
+        </Dialog>
+      ) : null}
       {dialog?.kind === 'invite' ? <InviteDialog group={dialog.group} onClose={close} /> : null}
       {dialog?.kind === 'addBackend' ? (
         <AddBackendDialog
@@ -305,7 +353,7 @@ function CreateDialog({ busy, error, onClose, onCreate }: { busy: boolean; error
   );
 }
 
-function JoinDialog({ onClose, onJoin }: { onClose: () => void; onJoin: (invite: string) => void }) {
+function JoinDialog({ error, onClose, onJoin, onScan }: { error: string; onClose: () => void; onJoin: (invite: string) => void; onScan: () => void }) {
   const t = useT();
   const [invite, setInvite] = useState('');
   return (
@@ -313,7 +361,7 @@ function JoinDialog({ onClose, onJoin }: { onClose: () => void; onJoin: (invite:
       isOpen
       onClose={onClose}
       title={t('mesh.joinTitle')}
-      description={t('mesh.joinHint')}
+      description={t('mesh.joinScanHint')}
       actions={(
         <>
           <Button variant="outline" onPress={onClose}>{t('common.cancel')}</Button>
@@ -321,7 +369,10 @@ function JoinDialog({ onClose, onJoin }: { onClose: () => void; onJoin: (invite:
         </>
       )}
     >
+      <Button variant="outline" onPress={onScan} startIcon={ionicon('qr-code-outline')}>{t('mesh.scanInvite')}</Button>
+      <Text size="sm" className="text-muted">{t('mesh.orPasteInvite')}</Text>
       <TextArea value={invite} onChangeText={setInvite} accessibilityLabel={t('mesh.inviteLabel')} placeholder={t('mesh.invitePlaceholder')} autoCapitalize="none" autoCorrect={false} inputClassName="font-mono text-sm" />
+      {error ? <Notice status="danger" title={error} /> : null}
     </Dialog>
   );
 }
@@ -342,6 +393,12 @@ function InviteDialog({ group, onClose }: { group: MeshGroupView; onClose: () =>
         </>
       )}
     >
+      {group.inviteQr ? (
+        <View className="items-center gap-2">
+          <QrCode text={group.inviteQr.text} label={t('mesh.inviteQr')} size={240} />
+          {group.inviteQr.trimmed ? <Text size="sm" className="text-center text-muted">{t('mesh.inviteQrTrimmed')}</Text> : null}
+        </View>
+      ) : null}
       <Text selectable className="font-mono text-xs text-foreground">{group.invite}</Text>
     </Dialog>
   );

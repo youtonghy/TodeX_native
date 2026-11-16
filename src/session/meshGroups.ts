@@ -13,6 +13,7 @@ import {
   appendMeshRoster,
   createMeshGenesis,
   encodeMeshInvite,
+  encodeMeshInviteForQr,
   meshCommands,
   meshMemberForJoinRequest,
   meshNodeMember,
@@ -119,6 +120,8 @@ export type MeshGroupView = {
   members: MeshMemberView[];
   pending: boolean;
   invite: string;
+  /** The invite as a QR code carries it (`encodeMeshInviteForQr`), or null when no node fits one. */
+  inviteQr: { text: string; trimmed: boolean } | null;
 };
 
 type FailingEntry = { since: number; rotatedAt: number; tried: Set<string>; probedAt: number };
@@ -220,9 +223,11 @@ export class MeshGroups {
         .map((member) => ({ nodeId: member.id, name: member.name, urls: candidateUrls(group, member.info, member.id, { pinned: member.addresses }) }))
         .filter((node) => node.urls.length);
       const name = chain?.head.name ?? group.name;
+      const invite = { groupId: group.groupId, name, nodes: inviteNodes };
       return {
         groupId: group.groupId, name, version: chain?.head.version ?? 0, deviceId: group.deviceId, members, pending: !chain,
-        invite: inviteNodes.length ? encodeMeshInvite({ groupId: group.groupId, name, nodes: inviteNodes }) : '',
+        invite: inviteNodes.length ? encodeMeshInvite(invite) : '',
+        inviteQr: inviteNodes.length ? encodeMeshInviteForQr(invite) : null,
       };
     });
   }

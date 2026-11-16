@@ -58,7 +58,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "TodeX uses the camera to scan a backend pairing QR code.",
+          "cameraPermission": "TodeX uses the camera to scan a backend pairing QR code or a backend group invite.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
