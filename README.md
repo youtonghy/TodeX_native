@@ -1,6 +1,6 @@
 # TodeX Native
 
-The TodeX mobile client: an Expo (SDK 58, React Native New Architecture) app built with gluestack-ui (UniWind). It connects to one or more TodeX backends (`todex-agentd`) over the end-to-end encrypted transport and history protocol shared with TodeX Desktop and TodeX Web.
+The TodeX mobile client: an Expo (SDK 58, React Native New Architecture) app built with beUI Pro's React Native components (Uniwind). It connects to one or more TodeX backends (`todex-agentd`) over the end-to-end encrypted transport and history protocol shared with TodeX Desktop and TodeX Web.
 
 ## Setup
 
