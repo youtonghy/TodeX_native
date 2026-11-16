@@ -28,19 +28,21 @@ type PriorityChoice = KanbanTaskPriority | typeof NO_PRIORITY;
 const isStatus = (value: string | undefined): value is KanbanTaskStatus => kanbanTaskStatuses.some((status) => status === value);
 
 /** The task form: title, description (a subtask's prompt), due date, priority, workspace, and on creation the status. */
-function TaskForm({ backendId, task, initialWorkspaceId, initialStatus }: {
+function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialDueDate }: {
   backendId: string;
   /** The task edited; a new one is created without. */
   task: KanbanTask | null;
   initialWorkspaceId: string;
   initialStatus: KanbanTaskStatus;
+  /** A new task's due date (the plan's agenda adds one on the day picked). */
+  initialDueDate: string;
 }) {
   const t = useT();
   const data = useBackendConversations(backendId);
   const workspaces = boardWorkspaces(data);
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
-  const [dueDate, setDueDate] = useState(task?.dueDate ?? '');
+  const [dueDate, setDueDate] = useState(task?.dueDate ?? initialDueDate);
   const [priority, setPriority] = useState<PriorityChoice>(task?.priority ?? NO_PRIORITY);
   const [status, setStatus] = useState<KanbanTaskStatus>(initialStatus);
   const [pickedWorkspace, setWorkspaceId] = useState(task?.workspaceId ?? initialWorkspaceId);
@@ -128,9 +130,9 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus }: {
   );
 }
 
-/** Creates a task (`workspaceId` and `status` preset it) or edits one (`taskId`). */
+/** Creates a task (`workspaceId`, `status` and `dueDate` preset it) or edits one (`taskId`). */
 export default function TaskFormScreen() {
-  const params = useLocalSearchParams<{ backendId: string; taskId?: string; workspaceId?: string; status?: string }>();
+  const params = useLocalSearchParams<{ backendId: string; taskId?: string; workspaceId?: string; status?: string; dueDate?: string }>();
   // The form starts from the task as it was when the screen opened.
   const [task] = useState(() => (params.taskId ? kanbanTasks.tasks(params.backendId).find((item) => item.id === params.taskId && !item.deletedAt) ?? null : null));
   if (params.taskId && !task) return <Redirect href="/kanban" />;
@@ -140,6 +142,7 @@ export default function TaskFormScreen() {
       task={task}
       initialWorkspaceId={params.workspaceId ?? ''}
       initialStatus={isStatus(params.status) ? params.status : 'planned'}
+      initialDueDate={params.dueDate ?? ''}
     />
   );
 }

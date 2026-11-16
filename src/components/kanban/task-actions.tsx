@@ -51,7 +51,7 @@ export function useStartTaskConversation(backendId: string): (task: KanbanTask) 
 }
 
 /** Opens the create form (with the workspace and status to start from) or the edit form of a task. */
-export function openTaskForm(params: { backendId: string; taskId?: string; workspaceId?: string; status?: string }): void {
+export function openTaskForm(params: { backendId: string; taskId?: string; workspaceId?: string; status?: string; dueDate?: string }): void {
   router.push({ pathname: '/kanban/edit', params });
 }
 

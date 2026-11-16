@@ -5,7 +5,9 @@ import { Icon, ionicon } from '../../components/icon';
 import { BOARD_SORTS, STATUS_LABEL, boardWorkspaces, buildBoardColumns, type BoardColumn, type BoardSort } from '../../components/kanban/kanban-data';
 import { PickerMenu } from '../../components/kanban/picker-menu';
 import { DeleteTaskDialog, openTaskForm } from '../../components/kanban/task-actions';
+import { PlanAgenda } from '../../components/kanban/plan-agenda';
 import { TaskCard } from '../../components/kanban/task-card';
+import { useOpenDetail } from '../../components/layout/use-open-detail';
 import { Notice } from '../../components/notice';
 import { Tabs, TabsList, TabsTrigger } from '../../components/beui/beui/components/tabs';
 import { useT } from '../../i18n';
@@ -76,6 +78,8 @@ export default function KanbanScreen() {
   const [page, setPage] = useState<KanbanTaskStatus>('planned');
   const [width, setWidth] = useState(0);
   const [deleting, setDeleting] = useState<KanbanTask | null>(null);
+  const [view, setView] = useState<'board' | 'calendar'>('board');
+  const openDetail = useOpenDetail();
 
   const workspaces = useMemo(() => boardWorkspaces(data), [data]);
   const workspaceFilter = workspaces.some((workspace) => workspace.id === filter) ? filter : ALL;
@@ -112,11 +116,33 @@ export default function KanbanScreen() {
       <Stack.Screen
         options={{
           title: t('sidebar.kanban'),
-          headerRight: workspaces.length ? () => (
-            <Button size="icon" variant="ghost" accessibilityLabel={t('kanban.newTask')} onPress={() => create(side ? undefined : current?.id)} icon={ionicon('add')} />
-          ) : undefined,
+          // The agenda scrolls its own list under its week strip, so the header stays solid.
+          headerTransparent: view === 'calendar' ? false : undefined,
+          headerRight: () => (
+            <View className="flex-row items-center">
+              <Button
+                size="icon"
+                variant="ghost"
+                accessibilityLabel={view === 'board' ? t('kanban.viewCalendar') : t('kanban.viewBoard')}
+                onPress={() => setView((current) => (current === 'board' ? 'calendar' : 'board'))}
+                icon={ionicon(view === 'board' ? 'calendar-outline' : 'albums-outline')}
+              />
+              {workspaces.length && view === 'board' ? (
+                <Button size="icon" variant="ghost" accessibilityLabel={t('kanban.newTask')} onPress={() => create(side ? undefined : current?.id)} icon={ionicon('add')} />
+              ) : null}
+            </View>
+          ),
         }}
       />
+      {view === 'calendar' ? (
+        <PlanAgenda
+          tasks={tasks}
+          conversations={data.conversations}
+          onOpenTask={(taskId) => router.push({ pathname: '/kanban/task', params: { backendId, taskId } })}
+          onOpenConversation={(owner, conversationId) => openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: owner, conversationId } })}
+          onAdd={(dueDate) => openTaskForm({ backendId, ...(workspaceFilter !== ALL ? { workspaceId: workspaceFilter } : {}), dueDate })}
+        />
+      ) : (
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1 bg-background"
@@ -190,6 +216,7 @@ export default function KanbanScreen() {
           </>
         ) : null}
       </ScrollView>
+      )}
       <DeleteTaskDialog backendId={backendId} task={deleting} onClose={() => setDeleting(null)} />
     </>
   );
