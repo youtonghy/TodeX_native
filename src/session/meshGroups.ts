@@ -38,15 +38,14 @@ import {
 import {
   candidateUrls,
   mergeNodeState,
-  nodeInfosOf,
   normalizeStoredMeshGroups,
   rememberUrl,
-  storedChain,
   type StoredMeshGroup,
 } from '@todex/protocol/meshClient';
 import { recoveryWordsFromSeed } from '@todex/protocol/recoveryKey';
 import { createRequestId } from '@todex/protocol/todex';
 import { t } from '../i18n';
+import { nodeInfosOf, storedChain } from './meshVerify';
 import { keyValueStore, secretStore, type KeyValueStore, type SecretStore } from '../platform/storage';
 import type { BackendMeshNode, BackendProfile, BackendStore, PairingCredentials } from './backends';
 import type { LinkEvents, LinkHandle, LinkStatus } from './link';
