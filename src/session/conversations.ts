@@ -84,15 +84,16 @@ export type ConversationBadge = 'working' | 'issue' | 'unread' | null;
 
 /**
  * The list's status dot, given the conversation's read position: working beats an issue beats unread.
- * As the desktop's `getConversationStatus`, an issue is an attention marker that clears once the
- * conversation was read past the failure; one never opened on this device keeps it.
+ * As the desktop's `getConversationStatus`, an issue is an attention marker for a `failed` status
+ * (its `/error|failed/` test, which `interrupted` from a daemon restart or a paused workflow does
+ * not match) that clears once the conversation was read past the failure. Read positions are per
+ * device, so a conversation never opened here gets no marker at all: one read on another device
+ * would otherwise stay flagged on the phone (failures are still notified as they happen).
  */
 export function badgeAt(item: ConversationItem, seenSequence: number | undefined): ConversationBadge {
   if (item.status === 'running' || item.status === 'waiting_permission') return 'working';
-  if (item.status === 'failed' || item.status === 'interrupted') {
-    return seenSequence === undefined || item.lastSequence > seenSequence ? 'issue' : null;
-  }
-  return seenSequence !== undefined && item.lastSequence > seenSequence ? 'unread' : null;
+  if (seenSequence === undefined || item.lastSequence <= seenSequence) return null;
+  return item.status === 'failed' ? 'issue' : 'unread';
 }
 
 /** The list's status dot: working beats an issue beats unread. */

@@ -27,8 +27,9 @@ const data = (workspaces: WorkspaceRecord[], conversations: ConversationItem[]):
   workspaces: [NONE, ...workspaces.map(workspace)], conversations, loading: false, error: '', loadedAt: 1,
 });
 
+// c1 and c2 were opened on this device before their latest event, so a failure there is an issue.
 const options = (extra: Partial<SidebarTreeOptions> = {}): SidebarTreeOptions => ({
-  pins: new Set(), seen: {}, query: '', tagView: false, labels: { noWorkspace: 'No workspace', unnamedGroup: 'New group', untagged: 'Untagged' }, ...extra,
+  pins: new Set(), seen: { 'b1:c1': 0, 'b1:c2': 0 }, query: '', tagView: false, labels: { noWorkspace: 'No workspace', unnamedGroup: 'New group', untagged: 'Untagged' }, ...extra,
 });
 
 const shape = (nodes: TreeNode[]): unknown[] => nodes.map((node) => (node.kind === 'workspace'
