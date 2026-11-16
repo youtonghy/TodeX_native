@@ -328,6 +328,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         models={models}
         choice={choice}
         onChange={(next) => modelCatalog.remember(backendId, provider, next)}
+        provider={provider}
       />
     </>
   );

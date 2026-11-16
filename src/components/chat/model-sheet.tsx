@@ -1,14 +1,13 @@
 import type { ProviderModelDescriptor } from '@todex/protocol/v2';
 import { normalizeReasoningEffort } from '@todex/protocol/todex';
-import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { useEffect, useMemo, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../../i18n';
 import { displayedEffort, effortLabel, familyLabel, groupModels, modelFamily, type ModelChoice } from '../../session/models';
-import { Icon } from '../icon';
-import { RangeSlider } from '../beui/beui/components/range-slider';
-import { BottomSheet, BottomSheetTextInput } from '../bottom-sheet';
-import { Text } from '../text';
+import { Overlay } from '../beui/beui/primitives/overlay';
+import { ModelPicker, type ModelOption, type ModelPickerCopy } from '../beui/premium/blocks/model-picker';
+import { ProviderIcon } from '../conversations/sidebar-icons';
+import { useThemeColors } from '../use-theme-colors';
 
 /** Effort → its colour on the model trigger and the slider fill (the desktop's `--effort-color`). */
 const EFFORT_COLORS: Record<string, { text: string; bg: string }> = {
@@ -27,221 +26,94 @@ export function effortColors(effort: string | null | undefined): { text: string;
   return EFFORT_COLORS[normalizeReasoningEffort(effort) ?? ''] ?? EFFORT_COLORS.medium;
 }
 
+/** The sheet's closing slide (beUI's picker sheet eases out in about 320 ms). */
+const CLOSE_MS = 400;
+
 /**
- * Model and reasoning effort for the next prompt, after the desktop's
- * `ModelReasoningCard`: the model name and coloured effort open the model
- * picker (families on the left, their versions on the right), and a stepped
- * slider sets the effort.
+ * Model and reasoning effort for the next prompt, on beUI Pro's model picker
+ * (the desktop's `ModelReasoningCard` in a sheet): the first page lists one
+ * model per family with the effort row, "More models" every model grouped by
+ * family, and the effort page the chosen model's own efforts. It opens in its
+ * own window, above the chat and native sheets.
  */
-export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange }: {
+export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange, provider }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   models: ProviderModelDescriptor[];
   choice: ModelChoice;
   onChange: (choice: ModelChoice) => void;
+  /** The agent, whose mark the rows show. */
+  provider?: string;
 }) {
-  const [picking, setPicking] = useState(false);
+  const t = useT();
+  const insets = useSafeAreaInsets();
+  const [foreground] = useThemeColors(['foreground']);
+  // Mounted while open and through the sheet's closing slide.
+  const [present, setPresent] = useState(isOpen);
+  if (isOpen && !present) setPresent(true);
+  useEffect(() => {
+    if (isOpen) return;
+    // The overlay would otherwise keep taking touches after the sheet slid away.
+    const timer = setTimeout(() => setPresent(false), CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+  const options = useMemo(() => models.map((model): ModelOption => {
+    const efforts = model.supportedReasoningEfforts.map((value) => ({ value, label: effortLabel(value), description: '' }));
+    return {
+      id: model.id,
+      name: model.displayName || model.id,
+      description: model.description,
+      provider: modelFamily(model) ?? 'other',
+      reasoning: efforts.length > 0,
+      efforts,
+      recommendedEffort: model.defaultReasoningEffort,
+      badge: model.isDefault ? t('chat.modelDefault') : undefined,
+      logo: provider ? <ProviderIcon provider={provider} color={foreground} size={18} /> : undefined,
+    };
+  }), [models, provider, foreground, t]);
+  const { families, ungrouped } = useMemo(() => groupModels(models), [models]);
+  const providers = useMemo(() => [
+    ...families.map(({ family }) => ({ id: family, name: familyLabel(family) })),
+    ...(ungrouped.length ? [{ id: 'other', name: t('chat.moreModels') }] : []),
+  ], [families, ungrouped, t]);
+  // The first page: models outside any family, then each family's first (its latest).
+  const featured = useMemo(() => [...ungrouped.map((model) => model.id), ...families.map(({ models: list }) => list[0]?.id ?? '')].filter(Boolean), [families, ungrouped]);
   const selected = models.find((model) => model.id === choice.model);
-  const effort = displayedEffort(selected, choice);
-  const pick = (model: ProviderModelDescriptor) => {
-    onChange({
-      model: model.id,
-      reasoningEffort: model.supportedReasoningEfforts.includes(choice.reasoningEffort) ? choice.reasoningEffort : model.defaultReasoningEffort ?? '',
-    });
-    setPicking(false);
-  };
+  const value = { model: choice.model, effort: displayedEffort(selected, choice) ?? '' };
+  const copy = useMemo<ModelPickerCopy>(() => ({
+    title: t('chat.modelPopover'),
+    effortTitle: t('chat.effortTitle'),
+    moreTitle: t('chat.moreModels'),
+    close: t('common.close'),
+    back: t('common.back'),
+    search: t('chat.searchModels'),
+    clear: t('sidebar.clearSearch'),
+    noResults: t('chat.noModelMatch', { query: '{query}' }),
+    effort: t('chat.effortTitle'),
+    recommended: t('chat.recommendedEffort'),
+    noEffort: t('chat.effortUnsupported'),
+    more: t('chat.moreModels'),
+  }), [t]);
+  if (!present) return null;
   return (
-    <BottomSheet
-      isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open) setPicking(false);
-        onOpenChange(open);
-      }}
-      // Content panning is off so the slider and the picker panes get the drags; the handle still drags the sheet.
-      enableContentPanningGesture={false}
-      keyboardBehavior="interactive"
-    >
-      <View className="gap-3 pb-2">
-        <ModelTrigger
-          name={selected?.displayName || choice.model}
-          effort={effort}
-          open={picking}
-          onPress={() => setPicking((open) => !open)}
-        />
-        {picking ? <ModelPicker models={models} current={choice.model} onPick={pick} /> : null}
-        <EffortSlider
-          efforts={selected?.supportedReasoningEfforts ?? []}
-          effort={effort}
-          onChange={(reasoningEffort) => onChange({ ...choice, reasoningEffort })}
-        />
-      </View>
-    </BottomSheet>
-  );
-}
-
-function ModelTrigger({ name, effort, open, onPress }: { name: string; effort: string | null; open: boolean; onPress: () => void }) {
-  const t = useT();
-  const label = effort ? effortLabel(effort) : null;
-  return (
-    <View className="items-center">
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={t('chat.selectModel')}
-        accessibilityState={{ expanded: open }}
-        className="max-w-full flex-row items-center gap-1 rounded-2xl bg-surface py-1.5 pl-3 pr-2 active:opacity-70"
-      >
-        <View className="min-w-0 shrink flex-row items-baseline gap-1.5">
-          <Text size="lg" numberOfLines={1} className="shrink font-semibold">{name}</Text>
-          {label ? (
-            <Animated.View key={label} entering={FadeIn.duration(250)}>
-              <Text size="lg" className={`font-semibold ${effortColors(effort).text}`}>{label}</Text>
-            </Animated.View>
-          ) : null}
-        </View>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} className="text-muted" />
-      </Pressable>
-    </View>
-  );
-}
-
-/** A model or family row with the radio dot of the chosen entry (the desktop's `ModelMenuItem`). */
-function PickerRow({ selected, highlighted, trailing, onPress, children }: {
-  selected: boolean;
-  highlighted?: boolean;
-  trailing?: ReactNode;
-  onPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      className={`min-h-11 flex-row items-center gap-2 rounded-xl px-2.5 py-2 active:bg-surface ${highlighted || selected ? 'bg-surface' : ''}`}
-    >
-      <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">{children}</View>
-      <Icon name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} className={selected ? 'text-foreground' : 'text-muted'} />
-      {trailing}
-    </Pressable>
-  );
-}
-
-function ModelPicker({ models, current, onPick }: {
-  models: readonly ProviderModelDescriptor[];
-  current: string;
-  onPick: (model: ProviderModelDescriptor) => void;
-}) {
-  const t = useT();
-  const [query, setQuery] = useState('');
-  const { ungrouped, families } = groupModels(models);
-  const currentFamily = modelFamily(models.find((model) => model.id === current));
-  const [activeFamily, setActiveFamily] = useState(currentFamily ?? families[0]?.family ?? null);
-  const active = families.find((group) => group.family === activeFamily) ?? families[0];
-
-  const needle = query.trim().toLowerCase();
-  const filtered = needle
-    ? models.filter((model) => [model.id, model.displayName].some((text) => text.toLowerCase().includes(needle)))
-    : null;
-  const flat = filtered ?? (families.length ? null : models);
-  const row = (model: ProviderModelDescriptor) => (
-    <PickerRow key={model.id} selected={model.id === current} onPress={() => onPick(model)}>
-      <Text numberOfLines={1} className="shrink">{model.displayName || model.id}</Text>
-    </PickerRow>
-  );
-
-  return (
-    <View className="gap-2 rounded-3xl border border-border p-2">
-      {/* The sheet's own input, so the sheet moves above the keyboard while it is focused. */}
-      <View className="justify-center">
-        <BottomSheetTextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('chat.searchModels')}
-          accessibilityLabel={t('chat.searchModels')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          className="rounded-lg pl-8 pr-8"
-        />
-        <Icon name="search" size={16} className="absolute left-2.5 text-muted" pointerEvents="none" />
-        {query ? (
-          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel={t('sidebar.clearSearch')} hitSlop={8} className="absolute right-2.5">
-            <Icon name="close-circle" size={16} className="text-muted" />
-          </Pressable>
-        ) : null}
-      </View>
-      {/* Fixed height so switching families does not resize the sheet; the panes scroll instead. */}
-      <View className="h-64">
-        {flat ? (
-          flat.length ? (
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-0.5">{flat.map(row)}</ScrollView>
-          ) : (
-            <Text size="sm" className="py-6 text-center text-muted">{t('chat.noMatchingModels')}</Text>
-          )
-        ) : (
-          <View className="flex-1 flex-row">
-            <ScrollView className="mr-1 w-36 grow-0 border-r border-border pr-1" contentContainerClassName="gap-0.5">
-              {ungrouped.map(row)}
-              {families.map((group) => (
-                <PickerRow
-                  key={group.family}
-                  selected={group.family === currentFamily}
-                  highlighted={group.family === active?.family}
-                  onPress={() => setActiveFamily(group.family)}
-                  trailing={<Icon name="chevron-forward" size={14} className="text-muted" />}
-                >
-                  <Text numberOfLines={1} className="shrink">{familyLabel(group.family)}</Text>
-                </PickerRow>
-              ))}
-            </ScrollView>
-            {active ? (
-              <ScrollView key={active.family} className="flex-1" contentContainerClassName="gap-0.5">
-                {active.models.map((model) => (
-                  <PickerRow key={model.id} selected={model.id === current} onPress={() => onPick(model)}>
-                    {/* The family's own id is its "latest" alias; its description names the version. */}
-                    {model.id === active.family ? (
-                      <>
-                        <Text className="font-semibold">{t('chat.modelLatest')}</Text>
-                        {model.description ? <Text size="sm" numberOfLines={1} className="shrink text-muted">{model.description}</Text> : null}
-                      </>
-                    ) : (
-                      <Text numberOfLines={1} className="shrink">{model.displayName || model.id}</Text>
-                    )}
-                  </PickerRow>
-                ))}
-              </ScrollView>
-            ) : null}
-          </View>
-        )}
-      </View>
-    </View>
-  );
-}
-
-/**
- * Stepped effort slider after the desktop's (BoardUI EffortSlider), on beUI's
- * RangeSlider: a dot marks each stop and the thumb glides between them; the
- * effort's name is read out instead of its index.
- */
-function EffortSlider({ efforts, effort, onChange }: { efforts: readonly string[]; effort: string | null; onChange: (effort: string) => void }) {
-  const t = useT();
-  if (!efforts.length) return <Text size="sm" className="py-1.5 text-center text-muted">{t('chat.effortUnsupported')}</Text>;
-  // A single stop has nothing to slide between; the trigger already shows it.
-  if (efforts.length < 2) return null;
-  const index = Math.max(0, efforts.indexOf(effort ?? ''));
-  return (
-    <RangeSlider
-      value={index}
-      min={0}
-      max={efforts.length - 1}
-      step={1}
-      accessibilityLabel={t('chat.modelPopover')}
-      formatValueText={(value) => efforts[Math.round(value)] ?? ''}
-      onValueChange={(value) => {
-        const next = efforts[Math.round(value)];
-        if (next && next !== effort) onChange(next);
-      }}
-      className="px-1"
-    />
+    <Overlay visible onRequestClose={() => onOpenChange(false)}>
+      <ModelPicker
+        open={isOpen}
+        onClose={() => onOpenChange(false)}
+        models={options}
+        providers={providers}
+        featured={featured}
+        value={value}
+        onChange={(next) => {
+          const model = models.find((item) => item.id === next.model);
+          // A model that lacks the chosen effort takes its own default, as the desktop's picker does.
+          const reasoningEffort = model && !model.supportedReasoningEfforts.includes(next.effort) ? model.defaultReasoningEffort ?? '' : next.effort;
+          onChange({ model: next.model, reasoningEffort });
+        }}
+        copy={copy}
+        topInset={insets.top}
+        bottomInset={insets.bottom}
+      />
+    </Overlay>
   );
 }
