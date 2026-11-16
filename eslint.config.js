@@ -13,4 +13,20 @@ module.exports = defineConfig([
       'src/platform/terminal-html.ts',
     ],
   },
+  {
+    // beUI's source (scripts/sync-beui.mjs). Its Reanimated code writes shared
+    // values and refs the way Reanimated documents, which the React Compiler
+    // rules report; the compiler skips those functions rather than miscompiling
+    // them. Kept as published so a later sync merges cleanly; TodeX's own code
+    // keeps the rules.
+    files: ['src/components/beui/**'],
+    rules: {
+      'react-hooks/refs': 'off',
+      'react-hooks/immutability': 'off',
+      'react-hooks/set-state-in-effect': 'off',
+      'react-hooks/purity': 'off',
+      'react-hooks/exhaustive-deps': 'off',
+      'import/first': 'off',
+    },
+  },
 ]);
