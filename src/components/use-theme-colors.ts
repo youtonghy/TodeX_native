@@ -2,9 +2,8 @@ import { useCSSVariable } from 'uniwind';
 
 /** Semantic colours of global.css's theme (`--color-<name>`). */
 export type ThemeColor =
-  | 'background' | 'foreground' | 'card' | 'card-foreground' | 'primary' | 'primary-foreground'
-  | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground'
-  | 'border' | 'input' | 'ring' | 'destructive' | 'success' | 'warning';
+  | 'background' | 'surface' | 'foreground' | 'muted' | 'border' | 'border-strong'
+  | 'primary' | 'on-primary' | 'destructive' | 'success' | 'warning';
 
 /**
  * The theme's current colours for props that take a colour value instead of

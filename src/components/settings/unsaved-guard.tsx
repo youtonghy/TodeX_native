@@ -2,7 +2,7 @@ import { router, usePreventRemove } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { Dialog } from '../dialog';
-import { Button, ButtonText } from '../ui/button';
+import { Button } from '../beui/beui/components/button';
 
 /**
  * Keeps a settings page with unsaved edits open: leaving it (back button,
@@ -26,19 +26,13 @@ export function useUnsavedGuard(dirty: boolean): { dialog: ReactNode; leave: () 
       description={t('settingsPage.unsavedBody')}
       actions={(
         <>
-          <Button variant="ghost" size="sm" onPress={() => setPending(null)}><ButtonText>{t('settingsPage.keepEditing')}</ButtonText></Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onPress={() => {
+          <Button variant="ghost" size="sm" onPress={() => setPending(null)}>{t('settingsPage.keepEditing')}</Button>
+          <Button variant="destructive" size="sm" onPress={() => {
               const current = pending;
               setPending(null);
               setReleased(true);
               current?.repeat();
-            }}
-          >
-            <ButtonText>{t('settingsPage.discard')}</ButtonText>
-          </Button>
+            }}>{t('settingsPage.discard')}</Button>
         </>
       )}
     />

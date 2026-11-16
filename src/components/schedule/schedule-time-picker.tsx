@@ -3,9 +3,9 @@ import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { useT } from '../../i18n';
 import { formatScheduleTime, MAX_SCHEDULE_DAYS } from '../../session/schedules';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Text } from '../ui/text';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
 
 /** `YYYY-MM-DD HH:MM` typed on the web, where the native picker does not exist. */
 function parseTyped(text: string): Date | null {
@@ -56,25 +56,16 @@ export function ScheduleTimePicker({ value, onChange, timeZoneName }: { value: D
     return (
       <View className="flex-row items-center gap-2">
         <Text className="flex-1 font-medium">{formatScheduleTime(value)}</Text>
-        <Button size="sm" variant="outline" onPress={() => open('date')}><ButtonText>{t('schedule.pickDate')}</ButtonText></Button>
-        <Button size="sm" variant="outline" onPress={() => open('time')}><ButtonText>{t('schedule.pickTime')}</ButtonText></Button>
+        <Button size="sm" variant="outline" onPress={() => open('date')}>{t('schedule.pickDate')}</Button>
+        <Button size="sm" variant="outline" onPress={() => open('time')}>{t('schedule.pickTime')}</Button>
       </View>
     );
   }
   return (
-    <Input>
-      <InputField
-        value={typed}
-        onChangeText={(text) => {
+    <Input value={typed} onChangeText={(text) => {
           setTyped(text);
           const at = parseTyped(text);
           if (at) onChange(at);
-        }}
-        placeholder="2026-12-01 09:00"
-        accessibilityLabel={t('schedule.at')}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-    </Input>
+        }} placeholder="2026-12-01 09:00" accessibilityLabel={t('schedule.at')} autoCapitalize="none" autoCorrect={false} />
   );
 }

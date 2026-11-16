@@ -6,9 +6,9 @@ import { useSeenSequence } from '../../session/useConversations';
 import { useConversationTasks } from '../../session/useKanban';
 import { Icon } from '../icon';
 import { Tag } from '../tag';
-import { Text } from '../ui/text';
 import { useThemeColors } from '../use-theme-colors';
 import { ProviderIcon, STATUS_DOT_CLASS } from './sidebar-icons';
+import { Text } from '../text';
 
 /** Left inset per tree level, in points. */
 const INDENT = 20;
@@ -31,7 +31,7 @@ export function TreeRow({ depth, selected = false, onPress, onLongPress, accessi
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected, ...(expanded === undefined ? {} : { expanded }) }}
-      className={selected ? 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg bg-accent pr-2' : 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg pr-2 active:bg-accent web:hover:bg-accent/60'}
+      className={selected ? 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg bg-surface pr-2' : 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg pr-2 active:bg-surface web:hover:bg-surface/60'}
       style={{ paddingLeft: 8 + depth * INDENT }}
     >
       {children}
@@ -55,7 +55,7 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
   onActions: (item: ConversationItem) => void;
 }) {
   const t = useT();
-  const [foreground, muted] = useThemeColors(['foreground', 'muted-foreground']);
+  const [foreground, muted] = useThemeColors(['foreground', 'muted']);
   const badge = badgeAt(item, useSeenSequence(item.backendId, item.id));
   const locked = item.title === null;
   const title = locked ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
@@ -77,20 +77,20 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
       <View className="size-5 items-center justify-center">
         <ProviderIcon provider={item.provider} color={selected ? foreground : muted} />
         {badge ? (
-          <View className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 ${selected ? 'border-accent' : 'border-background'} ${STATUS_DOT_CLASS[badge]}`} />
+          <View className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 ${selected ? 'border-border-strong' : 'border-background'} ${STATUS_DOT_CLASS[badge]}`} />
         ) : null}
       </View>
       <View className="min-w-0 flex-1 flex-row items-center gap-1">
-        {item.legacyPlaintext ? <Icon name="lock-closed-outline" size={12} className="text-muted-foreground" accessibilityLabel={t('history.readOnlyBadge')} /> : null}
-        {item.ephemeral ? <Icon name="eye-off-outline" size={14} className="text-muted-foreground" accessibilityLabel={t('private.badge')} /> : null}
+        {item.legacyPlaintext ? <Icon name="lock-closed-outline" size={12} className="text-muted" accessibilityLabel={t('history.readOnlyBadge')} /> : null}
+        {item.ephemeral ? <Icon name="eye-off-outline" size={14} className="text-muted" accessibilityLabel={t('private.badge')} /> : null}
         <Text
           size="sm"
           numberOfLines={1}
-          className={`shrink font-medium ${selected ? 'text-foreground' : 'text-muted-foreground'} ${locked ? 'italic' : ''}`}
+          className={`shrink font-medium ${selected ? 'text-foreground' : 'text-muted'} ${locked ? 'italic' : ''}`}
         >
           {title}
         </Text>
-        {pinned ? <Icon name="pin" size={12} className="text-muted-foreground" /> : null}
+        {pinned ? <Icon name="pin" size={12} className="text-muted" /> : null}
         {tasks.count ? <Tag tone={tasksDone ? 'default' : 'accent'}>{tasksDone ? t('sidebar.tasksDone') : t('sidebar.tasksPlanning')}</Tag> : null}
       </View>
       {schedule ? (

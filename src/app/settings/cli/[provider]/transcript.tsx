@@ -5,11 +5,11 @@ import { View } from 'react-native';
 import { Notice } from '../../../../components/notice';
 import { CliSectionScreen } from '../../../../components/settings/cli-section-screen';
 import type { PanelBackend } from '../../../../components/settings/backend-scope';
-import { Button, ButtonText } from '../../../../components/ui/button';
-import { Spinner } from '../../../../components/ui/spinner';
-import { Text } from '../../../../components/ui/text';
 import { useT } from '../../../../i18n';
 import { formatDateTime, nativeHistoryProvider } from '../../../../session/nativeHistory';
+import { Button } from '../../../../components/beui/beui/components/button';
+import { Spinner } from '../../../../components/spinner';
+import { Text } from '../../../../components/text';
 
 /** The last messages of one of a CLI's own sessions, read only (the desktop's `TranscriptModal`). */
 export default function NativeTranscriptScreen() {
@@ -45,7 +45,7 @@ function Transcript({ backend, provider, id }: { backend: PanelBackend; provider
     return (
       <Notice status="danger" title={t('cleanup.transcriptFailed')} description={error}>
         <View className="flex-row">
-          <Button size="sm" variant="secondary" onPress={() => { setError(undefined); setAttempt((count) => count + 1); }}><ButtonText>{t('cliSettings.retry')}</ButtonText></Button>
+          <Button size="sm" variant="secondary" onPress={() => { setError(undefined); setAttempt((count) => count + 1); }}>{t('cliSettings.retry')}</Button>
         </View>
       </Notice>
     );
@@ -56,15 +56,15 @@ function Transcript({ backend, provider, id }: { backend: PanelBackend; provider
   return (
     <View className="gap-3">
       <Stack.Screen options={{ title: transcript.title || t('cleanup.untitledSession') }} />
-      {transcript.cwd ? <Text size="sm" numberOfLines={2} selectable className="font-mono text-muted-foreground">{transcript.cwd}</Text> : null}
-      {transcript.truncated ? <Text size="sm" className="text-muted-foreground">{t('cleanup.transcriptTruncated', { shown: transcript.messages.length, total: transcript.totalMessages })}</Text> : null}
-      {transcript.messages.length === 0 ? <Text className="text-muted-foreground">{t('cleanup.transcriptEmpty')}</Text> : null}
+      {transcript.cwd ? <Text size="sm" numberOfLines={2} selectable className="font-mono text-muted">{transcript.cwd}</Text> : null}
+      {transcript.truncated ? <Text size="sm" className="text-muted">{t('cleanup.transcriptTruncated', { shown: transcript.messages.length, total: transcript.totalMessages })}</Text> : null}
+      {transcript.messages.length === 0 ? <Text className="text-muted">{t('cleanup.transcriptEmpty')}</Text> : null}
       {transcript.messages.map((message, index) => (
         <View
           key={index}
-          className={`gap-1 rounded-2xl px-3 py-2 ${message.role === 'user' ? 'bg-muted' : message.role === 'tool' ? 'border border-border' : ''}`}
+          className={`gap-1 rounded-2xl px-3 py-2 ${message.role === 'user' ? 'bg-surface' : message.role === 'tool' ? 'border border-border' : ''}`}
         >
-          <Text size="xs" className="font-semibold text-muted-foreground">
+          <Text size="xs" className="font-semibold text-muted">
             {`${roleLabel[message.role]}${message.at ? ` · ${formatDateTime(message.at)}` : ''}`}
           </Text>
           <Text size={message.role === 'tool' ? 'xs' : 'md'} selectable className={message.role === 'tool' ? 'font-mono' : undefined}>{message.text}</Text>

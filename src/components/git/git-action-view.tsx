@@ -6,27 +6,26 @@ import { gitAction, PR_VIEW_ACTIONS, worktreeTarget, type GitActionId } from '..
 import type { GitPanel, GitPanelState } from '../../session/gitPanel';
 import { Field } from '../field';
 import { Notice } from '../notice';
-import { Button, ButtonSpinner, ButtonText } from '../ui/button';
-import { Checkbox, CheckboxIcon, CheckboxIndicator, CheckboxLabel } from '../ui/checkbox';
-import { Input, InputField } from '../ui/input';
-import { Spinner } from '../ui/spinner';
-import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
-import { Text } from '../ui/text';
-import { Textarea, TextareaInput } from '../ui/textarea';
+import { Checkbox } from '../beui/beui/components/checkbox';
+import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
 import { openPullRequest, PR_MERGE_STATE_KEYS, prStateLabel } from './git-overview';
+import { Button } from '../beui/beui/components/button';
+import { Spinner } from '../spinner';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
+import { TextArea } from '../text-area';
 
 // One direct action of the Git menu, after the desktop `GitActionsModal`'s
-// action views. Confirmations are inline (the sheet is a native modal, which
-// gluestack's overlays would sit behind).
+// action views. Confirmations are inline in the sheet.
 
 const METHODS: readonly GitPullRequestMethod[] = ['merge', 'squash', 'rebase'];
 const METHOD_KEYS = { merge: 'git.methodMerge', squash: 'git.methodSquash', rebase: 'git.methodRebase' } as const;
 const isMethod = (value: string | undefined): value is GitPullRequestMethod => value === 'merge' || value === 'squash' || value === 'rebase';
 
-const CARD = 'gap-2 rounded-xl bg-muted p-3';
+const CARD = 'gap-2 rounded-xl bg-surface p-3';
 
 function Line({ children }: { children: ReactNode }) {
-  return <Text size="xs" className="text-muted-foreground" selectable>{children}</Text>;
+  return <Text size="xs" className="text-muted" selectable>{children}</Text>;
 }
 
 export function GitActionView({ view, panel, state, writingBlocked, unavailable, onChoose, onHandToAgent }: {
@@ -68,21 +67,21 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
         <Text size="sm">{options.hint}</Text>
         {options.methodPicker ? (
           <View className="gap-1.5">
-            <Text size="xs" className="text-muted-foreground">{t('git.mergeMethod')}</Text>
-            <Tabs value={method} onValueChange={(next) => { if (isMethod(next)) setMethod(next); }} className="self-start">
-              {METHODS.map((item) => <TabsTrigger key={item} value={item}><TabsTriggerText>{t(METHOD_KEYS[item])}</TabsTriggerText></TabsTrigger>)}
+            <Text size="xs" className="text-muted">{t('git.mergeMethod')}</Text>
+            <Tabs value={method} onValueChange={(next) => { if (isMethod(next)) setMethod(next); }} className="self-start" variant="segment">
+              <TabsList>
+                {METHODS.map((item) => <TabsTrigger key={item} value={item}>{t(METHOD_KEYS[item])}</TabsTrigger>)}
+              </TabsList>
             </Tabs>
           </View>
         ) : null}
         <View className="flex-row gap-2">
-          <Button size="sm" variant={options.danger ? 'destructive' : 'default'} isDisabled={locked} onPress={() => { void run(id, operation).then((ok) => { if (ok) setConfirming(null); }); }}>
-            <ButtonText>{t('git.confirmLabel', { label })}</ButtonText>
-          </Button>
-          <Button size="sm" variant="secondary" onPress={() => setConfirming(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
+          <Button size="sm" variant={options.danger ? 'destructive' : 'primary'} disabled={locked} onPress={() => { void run(id, operation).then((ok) => { if (ok) setConfirming(null); }); }}>{t('git.confirmLabel', { label })}</Button>
+          <Button size="sm" variant="secondary" onPress={() => setConfirming(null)}>{t('common.cancel')}</Button>
         </View>
       </View>
     ) : (
-      <Button size="sm" variant="secondary" isDisabled={locked} onPress={() => setConfirming(id)}><ButtonText>{label}</ButtonText></Button>
+      <Button size="sm" variant="secondary" disabled={locked} onPress={() => setConfirming(id)}>{label}</Button>
     )
   );
 
@@ -103,9 +102,7 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
       {state.failure ? (
         <Notice status={state.failure.unknown ? 'warning' : 'danger'} title={state.failure.error} description={state.failure.unknown ? t('git.unknownOutcome') : undefined}>
           <View className="flex-row">
-            <Button size="sm" variant="secondary" isDisabled={unavailable || busy} onPress={() => onHandToAgent(state.failure?.id ?? view)}>
-              <ButtonText>{t('git.handToAgent')}</ButtonText>
-            </Button>
+            <Button size="sm" variant="secondary" disabled={unavailable || busy} onPress={() => onHandToAgent(state.failure?.id ?? view)}>{t('git.handToAgent')}</Button>
           </View>
         </Notice>
       ) : null}
@@ -115,11 +112,11 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
       {busy ? (
         <View accessibilityRole="progressbar" className="flex-row items-center gap-2">
           <Spinner size="small" />
-          <Text size="sm" className="text-muted-foreground">{t('git.processing')}</Text>
+          <Text size="sm" className="text-muted">{t('git.processing')}</Text>
         </View>
       ) : null}
       {state.output ? (
-        <View className="rounded-xl bg-muted p-3" accessibilityLiveRegion="polite">
+        <View className="rounded-xl bg-surface p-3" accessibilityLiveRegion="polite">
           <Text size="xs" className="font-mono" selectable>{state.output}</Text>
         </View>
       ) : null}
@@ -129,9 +126,7 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
           {prSnapshot?.initialized && !pr ? (
             <View className="gap-2">
               <Text size="sm">{prSnapshot.branch ? t('git.noPrOnBranch', { branch: prSnapshot.branch }) : t('git.noPrDetached')}</Text>
-              <Button size="sm" variant="secondary" className="self-start" isDisabled={writingBlocked || busy} onPress={() => onChoose('create-pr')}>
-                <ButtonText>{t('git.createPrTitle')}</ButtonText>
-              </Button>
+              <Button size="sm" variant="secondary" className="self-start" disabled={writingBlocked || busy} onPress={() => onChoose('create-pr')}>{t('git.createPrTitle')}</Button>
             </View>
           ) : null}
           {!prSnapshot && state.pullRequest.loading ? <Spinner className="self-start" /> : null}
@@ -140,7 +135,7 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
             <View className={CARD}>
               <View className="flex-row items-start justify-between gap-3">
                 <Text size="sm" className="min-w-0 flex-1 font-medium" selectable>#{pr.number} {pr.title}</Text>
-                <Button size="sm" variant="outline" isDisabled={!externalHttpUrl(pr.url)} onPress={() => openPullRequest(pr.url)}><ButtonText>{t('git.open')}</ButtonText></Button>
+                <Button size="sm" variant="outline" disabled={!externalHttpUrl(pr.url)} onPress={() => openPullRequest(pr.url)}>{t('git.open')}</Button>
               </View>
               <Line>{pr.headRef} → {pr.baseRef}{pr.draft ? ` · ${t('git.draft')}` : ''}</Line>
               <Line>
@@ -175,35 +170,26 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
 
       {view === 'create-pr' ? (
         <View className="gap-3">
-          <Text size="sm" className="text-muted-foreground">{t('git.createPrHint')}</Text>
+          <Text size="sm" className="text-muted">{t('git.createPrHint')}</Text>
           <Field label={t('git.repoLabel')} isRequired>
-            <Input><InputField value={prRepository} onChangeText={setPrRepository} placeholder={t('git.repoPlaceholder')} accessibilityLabel={t('git.repoLabel')} autoCapitalize="none" autoCorrect={false} /></Input>
+            <Input value={prRepository} onChangeText={setPrRepository} placeholder={t('git.repoPlaceholder')} accessibilityLabel={t('git.repoLabel')} autoCapitalize="none" autoCorrect={false} />
           </Field>
           <Field label={t('git.baseBranch')} isRequired>
-            <Input><InputField value={prBase} onChangeText={setPrBase} placeholder={t('git.baseBranchPlaceholder')} accessibilityLabel={t('git.baseBranch')} autoCapitalize="none" autoCorrect={false} /></Input>
+            <Input value={prBase} onChangeText={setPrBase} placeholder={t('git.baseBranchPlaceholder')} accessibilityLabel={t('git.baseBranch')} autoCapitalize="none" autoCorrect={false} />
           </Field>
           <Field label={t('git.prTitleLabel')} isRequired>
-            <Input><InputField value={prTitle} onChangeText={setPrTitle} placeholder={t('git.prTitlePlaceholder')} accessibilityLabel={t('git.prTitleLabel')} maxLength={256} /></Input>
+            <Input value={prTitle} onChangeText={setPrTitle} placeholder={t('git.prTitlePlaceholder')} accessibilityLabel={t('git.prTitleLabel')} maxLength={256} />
           </Field>
           <Field label={t('git.prBodyLabel')}>
-            <Textarea><TextareaInput value={prBody} onChangeText={setPrBody} placeholder={t('git.prBodyPlaceholder')} accessibilityLabel={t('git.prBodyLabel')} /></Textarea>
+            <TextArea value={prBody} onChangeText={setPrBody} placeholder={t('git.prBodyPlaceholder')} accessibilityLabel={t('git.prBodyLabel')} />
           </Field>
-          <Checkbox value="draft" isChecked={prDraft} onChange={setPrDraft}>
-            <CheckboxIndicator><CheckboxIcon /></CheckboxIndicator>
-            <CheckboxLabel>{t('git.createAsDraft')}</CheckboxLabel>
-          </Checkbox>
+          <Checkbox checked={prDraft} onCheckedChange={setPrDraft} label={t('git.createAsDraft')} />
           <View className="flex-row flex-wrap gap-2">
-            <Button
-              isDisabled={locked || Boolean(state.output) || !snapshot?.initialized || !snapshot.currentBranch || !prTitle.trim() || !prBase.trim() || !prRepository.trim()}
-              onPress={() => {
+            <Button disabled={locked || Boolean(state.output) || !snapshot?.initialized || !snapshot.currentBranch || !prTitle.trim() || !prBase.trim() || !prRepository.trim()} onPress={() => {
                 void run('create-pr', { action: 'create-pr', title: prTitle.trim(), body: prBody, baseBranch: prBase.trim(), repository: prRepository.trim(), draft: prDraft });
-              }}
-            >
-              {state.pending === 'create-pr' ? <ButtonSpinner /> : null}
-              <ButtonText>{t('git.createPrTitle')}</ButtonText>
-            </Button>
+              }} loading={state.pending === 'create-pr'}>{t('git.createPrTitle')}</Button>
             {state.output ? (
-              <Button variant="secondary" isDisabled={unavailable || busy} onPress={() => onHandToAgent('view-pr')}><ButtonText>{t('git.letAgentViewPr')}</ButtonText></Button>
+              <Button variant="secondary" disabled={unavailable || busy} onPress={() => onHandToAgent('view-pr')}>{t('git.letAgentViewPr')}</Button>
             ) : null}
           </View>
         </View>
@@ -212,50 +198,33 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
       {isBranchForm ? (
         <View className="gap-3">
           <Field label={view === 'create-worktree' ? t('git.worktreeName') : t('git.newBranchName')} isRequired>
-            <Input>
-              <InputField
-                value={branchName}
-                onChangeText={setBranchName}
-                placeholder={view === 'create-worktree' ? t('git.worktreeNamePlaceholder') : 'codex/my-task'}
-                accessibilityLabel={view === 'create-worktree' ? t('git.worktreeName') : t('git.newBranchName')}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </Input>
+            <Input value={branchName} onChangeText={setBranchName} placeholder={view === 'create-worktree' ? t('git.worktreeNamePlaceholder') : 'codex/my-task'} accessibilityLabel={view === 'create-worktree' ? t('git.worktreeName') : t('git.newBranchName')} autoCapitalize="none" autoCorrect={false} />
           </Field>
           <Field label={t('git.startPoint')} hint={view === 'create-worktree'
             ? t('git.worktreeDerived', { branch: worktree?.branch || 'todex/…', path: worktree?.path || '…/todex/…' })
             : t('git.branchStays')}
           >
-            <Input><InputField value={startPoint} onChangeText={setStartPoint} placeholder={t('git.startPointPlaceholder')} accessibilityLabel={t('git.startPoint')} autoCapitalize="none" autoCorrect={false} /></Input>
+            <Input value={startPoint} onChangeText={setStartPoint} placeholder={t('git.startPointPlaceholder')} accessibilityLabel={t('git.startPoint')} autoCapitalize="none" autoCorrect={false} />
           </Field>
-          <Button
-            isDisabled={locked || !snapshot?.initialized || !branchName.trim() || (view === 'create-worktree' && !worktree)}
-            onPress={() => {
+          <Button disabled={locked || !snapshot?.initialized || !branchName.trim() || (view === 'create-worktree' && !worktree)} onPress={() => {
               const start = startPoint.trim() ? { startPoint: startPoint.trim() } : {};
               if (view === 'create-worktree') {
                 if (worktree) void run(view, { action: 'create-worktree', path: worktree.path, branchName: worktree.branch, ...start });
               } else void run(view, { action: 'create-branch', branchName: branchName.trim(), ...start });
-            }}
-          >
-            {state.pending === view ? <ButtonSpinner /> : null}
-            <ButtonText>{title}</ButtonText>
-          </Button>
+            }} loading={state.pending === view}>{title}</Button>
         </View>
       ) : null}
 
       {(view === 'list-branches' || view === 'switch-branch') && snapshot ? (
         <View className="gap-2">
-          {snapshot.branches.length === 0 ? <Text size="sm" className="text-muted-foreground">{t('git.noBranches')}</Text> : snapshot.branches.map((branch) => (
+          {snapshot.branches.length === 0 ? <Text size="sm" className="text-muted">{t('git.noBranches')}</Text> : snapshot.branches.map((branch) => (
             <View key={branch.name} className={`${CARD} flex-row items-center justify-between gap-3`}>
               <View className="min-w-0 flex-1 gap-0.5">
                 <Text size="sm" selectable>{branch.name}{branch.current ? ` · ${t('git.currentBranch')}` : ''}{branch.remote ? ` · ${t('git.remoteBranch')}` : ''}</Text>
                 {branch.worktreePath ? <Line>{branch.worktreePath}</Line> : null}
               </View>
               {view === 'switch-branch' && !branch.remote ? (
-                <Button size="sm" variant="secondary" isDisabled={locked || snapshot.dirty || branch.current || Boolean(branch.worktreePath)} onPress={() => { void run(view, { action: 'switch-branch', branchName: branch.name }); }}>
-                  <ButtonText>{t('git.switch')}</ButtonText>
-                </Button>
+                <Button size="sm" variant="secondary" disabled={locked || snapshot.dirty || branch.current || Boolean(branch.worktreePath)} onPress={() => { void run(view, { action: 'switch-branch', branchName: branch.name }); }}>{t('git.switch')}</Button>
               ) : null}
             </View>
           ))}
@@ -273,22 +242,12 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
                 <View className="gap-2">
                   <Text size="sm">{t('git.removeWorktreeConfirm')}</Text>
                   <View className="flex-row gap-2">
-                    <Button size="sm" variant="destructive" isDisabled={locked} onPress={() => { void run(view, { action: 'remove-worktree', path: tree.path }).then((ok) => { if (ok) setRemovePath(''); }); }}>
-                      <ButtonText>{t('git.confirmRemove')}</ButtonText>
-                    </Button>
-                    <Button size="sm" variant="secondary" onPress={() => setRemovePath('')}><ButtonText>{t('common.cancel')}</ButtonText></Button>
+                    <Button size="sm" variant="destructive" disabled={locked} onPress={() => { void run(view, { action: 'remove-worktree', path: tree.path }).then((ok) => { if (ok) setRemovePath(''); }); }}>{t('git.confirmRemove')}</Button>
+                    <Button size="sm" variant="secondary" onPress={() => setRemovePath('')}>{t('common.cancel')}</Button>
                   </View>
                 </View>
               ) : (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="self-start"
-                  isDisabled={locked || tree.main || tree.current || tree.dirty || tree.locked || !tree.accessible}
-                  onPress={() => setRemovePath(tree.path)}
-                >
-                  <ButtonText>{t('git.removeWorktree')}</ButtonText>
-                </Button>
+                <Button size="sm" variant="secondary" className="self-start" disabled={locked || tree.main || tree.current || tree.dirty || tree.locked || !tree.accessible} onPress={() => setRemovePath(tree.path)}>{t('git.removeWorktree')}</Button>
               ) : null}
             </View>
           ))}

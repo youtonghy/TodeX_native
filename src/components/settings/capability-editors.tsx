@@ -17,15 +17,15 @@ import { useStore } from '../../session/store';
 import { Field } from '../field';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Spinner } from '../ui/spinner';
-import { Text } from '../ui/text';
-import { Textarea, TextareaInput } from '../ui/textarea';
 import type { PanelBackend } from './backend-scope';
 import { capabilityChoice, useBackendCapabilities } from './capabilities';
 import { SelectMenu } from './select-menu';
 import { useUnsavedGuard } from './unsaved-guard';
+import { Button } from '../beui/beui/components/button';
+import { Spinner } from '../spinner';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
+import { TextArea } from '../text-area';
 
 /*
  * The skill and MCP editors of a CLI page's MCP / Skill section (the
@@ -144,39 +144,18 @@ function SkillForm({ caps, create, edit, name: initialName, content: initialCont
             />
           </View>
           <Field label={t('cap.skillName')} error={nameInvalid ? t('cap.skillNameHint') : undefined}>
-            <Input isInvalid={nameInvalid}>
-              <InputField
-                value={name}
-                onChangeText={(next) => {
+            <Input error={nameInvalid} value={name} onChangeText={(next) => {
                   // Keep the front matter name in step until the body is edited.
                   if (content === skillTemplate(name)) setContent(skillTemplate(next));
                   setName(next);
-                }}
-                accessibilityLabel={t('cap.skillName')}
-                placeholder="my-skill"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </Input>
+                }} accessibilityLabel={t('cap.skillName')} placeholder="my-skill" autoCapitalize="none" autoCorrect={false} />
           </Field>
         </>
       ) : null}
       <Field label="SKILL.md" error={contentInvalid ? t('cap.frontMatterHint') : undefined}>
-        <Textarea isInvalid={contentInvalid} className="h-96">
-          <TextareaInput
-            value={content}
-            onChangeText={setContent}
-            accessibilityLabel="SKILL.md"
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            className="font-mono text-sm"
-          />
-        </Textarea>
+        <TextArea invalid={contentInvalid} className="h-96" value={content} onChangeText={setContent} accessibilityLabel="SKILL.md" autoCapitalize="none" autoCorrect={false} spellCheck={false} inputClassName="font-mono text-sm" />
       </Field>
-      <Button isDisabled={!canSave} onPress={() => { void save(); }}>
-        <ButtonText>{saving ? t('settingsPage.saving') : t('common.save')}</ButtonText>
-      </Button>
+      <Button disabled={!canSave} onPress={() => { void save(); }}>{saving ? t('settingsPage.saving') : t('common.save')}</Button>
       {dialog}
     </View>
   );
@@ -254,7 +233,7 @@ function McpForm({ caps, create, edit, name: initialName, text: initialText }: {
 
   return (
     <View className="gap-4">
-      {edit ? <Text size="sm" className="font-mono text-muted-foreground" numberOfLines={2} selectable>{edit.config.path}</Text> : null}
+      {edit ? <Text size="sm" className="font-mono text-muted" numberOfLines={2} selectable>{edit.config.path}</Text> : null}
       {create ? (
         <View className="flex-row items-center gap-3">
           <Text className="flex-1">{t('cap.location')}</Text>
@@ -262,26 +241,12 @@ function McpForm({ caps, create, edit, name: initialName, text: initialText }: {
         </View>
       ) : null}
       <Field label={t('cap.mcpName')}>
-        <Input>
-          <InputField value={name} onChangeText={setName} accessibilityLabel={t('cap.mcpName')} placeholder="my-server" autoCapitalize="none" autoCorrect={false} />
-        </Input>
+        <Input value={name} onChangeText={setName} accessibilityLabel={t('cap.mcpName')} placeholder="my-server" autoCapitalize="none" autoCorrect={false} />
       </Field>
       <Field label={t('cap.mcpConfigJson')} hint={config ? t('cap.mcpConfigHint') : undefined} error={config ? undefined : t('cap.mcpConfigInvalid')}>
-        <Textarea isInvalid={!config} className="h-80">
-          <TextareaInput
-            value={text}
-            onChangeText={setText}
-            accessibilityLabel={t('cap.mcpConfigJson')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            className="font-mono text-sm"
-          />
-        </Textarea>
+        <TextArea invalid={!config} className="h-80" value={text} onChangeText={setText} accessibilityLabel={t('cap.mcpConfigJson')} autoCapitalize="none" autoCorrect={false} spellCheck={false} inputClassName="font-mono text-sm" />
       </Field>
-      <Button isDisabled={!canSave} onPress={() => { void save(); }}>
-        <ButtonText>{saving ? t('settingsPage.saving') : t('common.save')}</ButtonText>
-      </Button>
+      <Button disabled={!canSave} onPress={() => { void save(); }}>{saving ? t('settingsPage.saving') : t('common.save')}</Button>
       {dialog}
     </View>
   );

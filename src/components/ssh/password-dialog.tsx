@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useT } from '../../i18n';
 import { Dialog } from '../dialog';
 import { Field } from '../field';
-import { Button, ButtonText } from '../ui/button';
-import { Checkbox, CheckboxIcon, CheckboxIndicator, CheckboxLabel } from '../ui/checkbox';
-import { Input, InputField } from '../ui/input';
-import { Text } from '../ui/text';
+import { Checkbox } from '../beui/beui/components/checkbox';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
 
 export type EnteredPassword = { password: string; remember: boolean };
 
@@ -36,32 +36,16 @@ export function SshPasswordDialog({ host, error, onSubmit, onCancel }: {
       title={t('ssh.remote.passwordTitle', { label: host ?? '' })}
       actions={(
         <>
-          <Button variant="ghost" size="sm" onPress={close}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button size="sm" isDisabled={!password} onPress={submit}><ButtonText>{t('ssh.remote.connect')}</ButtonText></Button>
+          <Button variant="ghost" size="sm" onPress={close}>{t('common.cancel')}</Button>
+          <Button size="sm" disabled={!password} onPress={submit}>{t('ssh.remote.connect')}</Button>
         </>
       )}
     >
       {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
       <Field label={t('ssh.remote.password')} hint={remember ? t('ssh.password.rememberHint') : t('ssh.remote.passwordHint')}>
-        <Input>
-          <InputField
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            autoFocus
-            accessibilityLabel={t('ssh.remote.password')}
-            returnKeyType="go"
-            onSubmitEditing={submit}
-          />
-        </Input>
+        <Input value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" autoFocus accessibilityLabel={t('ssh.remote.password')} returnKeyType="go" onSubmitEditing={submit} />
       </Field>
-      <Checkbox value="remember" isChecked={remember} onChange={setRemember}>
-        <CheckboxIndicator><CheckboxIcon /></CheckboxIndicator>
-        <CheckboxLabel>{t('ssh.password.remember')}</CheckboxLabel>
-      </Checkbox>
+      <Checkbox checked={remember} onCheckedChange={setRemember} label={t('ssh.password.remember')} />
     </Dialog>
   );
 }

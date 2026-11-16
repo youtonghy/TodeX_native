@@ -4,13 +4,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ProviderIcon } from '../components/conversations/sidebar-icons';
 import { PlanLimits, usePlanLimits } from '../components/home/plan-limits';
-import { Icon } from '../components/icon';
+import { ionicon } from '../components/icon';
 import { useOpenDetail } from '../components/layout/use-open-detail';
 import { useWideLayout } from '../components/layout/use-wide-layout';
 import { Tag } from '../components/tag';
-import { Button, ButtonText } from '../components/ui/button';
-import { Card } from '../components/ui/card';
-import { Text } from '../components/ui/text';
 import { useThemeColors } from '../components/use-theme-colors';
 import { useT, type MessageKey } from '../i18n';
 import { conversationList, usageLog } from '../session';
@@ -21,6 +18,9 @@ import { homeSummary, type WaitingReason } from '../session/homeSummary';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 import { useSeen } from '../session/useConversations';
+import { Button, ButtonRoot } from '../components/beui/beui/components/button';
+import { Card } from '../components/card';
+import { Text } from '../components/text';
 
 const MINUTE = 60_000;
 
@@ -44,14 +44,14 @@ function Stat({ value }: { value: string }) {
 /** One conversation of a list card: its agent, title, where it runs, and a trailing status. */
 function ConversationLine({ item, subtitle, trailing, onOpen }: { item: ConversationItem; subtitle: string; trailing?: ReactNode; onOpen: () => void }) {
   const t = useT();
-  const [iconColor] = useThemeColors(['muted-foreground']);
+  const [iconColor] = useThemeColors(['muted']);
   const title = item.title === null ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
   return (
-    <Pressable accessibilityRole="button" onPress={onOpen} className="min-h-11 flex-row items-center gap-2.5 rounded-lg px-1 py-1.5 active:bg-accent">
+    <Pressable accessibilityRole="button" onPress={onOpen} className="min-h-11 flex-row items-center gap-2.5 rounded-lg px-1 py-1.5 active:bg-surface">
       <ProviderIcon provider={item.provider} color={iconColor} size={18} />
       <View className="min-w-0 flex-1">
         <Text size="sm" numberOfLines={1} className="font-medium">{title}</Text>
-        {subtitle ? <Text size="xs" numberOfLines={1} className="text-muted-foreground">{subtitle}</Text> : null}
+        {subtitle ? <Text size="xs" numberOfLines={1} className="text-muted">{subtitle}</Text> : null}
       </View>
       {trailing}
     </Pressable>
@@ -74,22 +74,17 @@ function WidgetFrame({ title, editing, canUp, canDown, span, onUp, onDown, onWid
   const t = useT();
   return (
     <Card size="sm" className={`gap-2 ${editing ? 'border-dashed border-primary/60' : ''}`}>
-      <View className="flex-row items-center gap-1">
-        <Text size="sm" numberOfLines={1} className="flex-1 font-medium text-muted-foreground">{title}</Text>
+      {/* In a narrow card the edit controls wrap under the title rather than squeezing it. */}
+      <View className="flex-row flex-wrap items-center gap-1">
+        <Text size="sm" numberOfLines={1} className="shrink grow basis-24 font-medium text-muted">{title}</Text>
         {editing ? (
           <>
-            <Button size="icon" variant="ghost" isDisabled={!canUp} accessibilityLabel={t('home.move', { name: title })} onPress={onUp}>
-              <Icon name="arrow-up" size={15} className="text-foreground" />
-            </Button>
-            <Button size="icon" variant="ghost" isDisabled={!canDown} accessibilityLabel={t('home.move', { name: title })} onPress={onDown}>
-              <Icon name="arrow-down" size={15} className="text-foreground" />
-            </Button>
-            <Button size="icon" variant="ghost" accessibilityLabel={t('home.resize', { name: title })} onPress={onWidth}>
-              <Text size="xs" className="font-semibold">{`${span}/${HOME_COLUMNS}`}</Text>
-            </Button>
-            <Button size="icon" variant="ghost" accessibilityLabel={t('home.remove', { name: title })} onPress={onRemove}>
-              <Icon name="close" size={16} className="text-destructive" />
-            </Button>
+            <Button size="icon" variant="ghost" disabled={!canUp} accessibilityLabel={t('home.move', { name: title })} onPress={onUp} icon={ionicon('arrow-up')} />
+            <Button size="icon" variant="ghost" disabled={!canDown} accessibilityLabel={t('home.move', { name: title })} onPress={onDown} icon={ionicon('arrow-down')} />
+            <ButtonRoot size="icon" variant="ghost" accessibilityLabel={t('home.resize', { name: title })} onPress={onWidth}>
+              <Text size="xs" className="font-semibold text-muted">{`${span}/${HOME_COLUMNS}`}</Text>
+            </ButtonRoot>
+            <Button size="icon" variant="ghost" accessibilityLabel={t('home.remove', { name: title })} onPress={onRemove} icon={ionicon('close')} />
           </>
         ) : null}
       </View>
@@ -137,7 +132,7 @@ export default function HomeScreen() {
     paired.length > 1 ? paired.find((profile) => profile.id === item.backendId)?.name ?? '' : '',
   ].filter(Boolean).join(' · ');
   const open = (item: ConversationItem) => openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: item.backendId, conversationId: item.id } });
-  const empty = (key: MessageKey) => <Text size="sm" className="text-muted-foreground">{t(key)}</Text>;
+  const empty = (key: MessageKey) => <Text size="sm" className="text-muted">{t(key)}</Text>;
 
   const widgets: Record<HomeWidgetId, { title: string; body: ReactNode }> = {
     'running-count': { title: t('home.running'), body: <Stat value={String(summary.running.length)} /> },
@@ -175,8 +170,8 @@ export default function HomeScreen() {
             subtitle={subtitle(row.item)}
             trailing={(
               <View className="items-end">
-                <Text size="xs" className="text-muted-foreground">{t('home.turns', { count: row.turns })}</Text>
-                <Text size="xs" className="text-muted-foreground">{formatTokens(row.tokens)}</Text>
+                <Text size="xs" className="text-muted">{t('home.turns', { count: row.turns })}</Text>
+                <Text size="xs" className="text-muted">{formatTokens(row.tokens)}</Text>
               </View>
             )}
             onOpen={() => open(row.item)}
@@ -196,32 +191,27 @@ export default function HomeScreen() {
         options={{
           title: t('sidebar.home'),
           headerRight: () => (
-            <Button size="sm" variant={editing ? 'default' : 'ghost'} onPress={() => setEditing((value) => !value)}>
-              <ButtonText>{editing ? t('common.done') : t('home.customize')}</ButtonText>
-            </Button>
+            <Button className="self-center" size="sm" variant={editing ? 'primary' : 'ghost'} onPress={() => setEditing((value) => !value)}>{editing ? t('common.done') : t('home.customize')}</Button>
           ),
         }}
       />
       <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="p-2.5 pb-10">
         {editing ? (
           <View className="gap-2 px-1.5 pb-2">
-            <Text size="sm" className="text-muted-foreground">{t('home.editHintPhone')}</Text>
+            <Text size="sm" className="text-muted">{t('home.editHintPhone')}</Text>
             <View className="flex-row flex-wrap gap-2">
               {removed.length ? <Text size="sm" className="self-center font-medium">{t('home.addCards')}</Text> : null}
               {removed.map((item) => (
-                <Button key={item.id} size="sm" variant="outline" onPress={() => homeLayout.show(item.id)}>
-                  <Icon name="add" size={14} className="text-foreground" />
-                  <ButtonText>{item.id.endsWith('-count') ? t('home.countCard', { name: widgets[item.id].title }) : widgets[item.id].title}</ButtonText>
-                </Button>
+                <Button key={item.id} size="sm" variant="outline" onPress={() => homeLayout.show(item.id)} startIcon={ionicon('add')}>{item.id.endsWith('-count') ? t('home.countCard', { name: widgets[item.id].title }) : widgets[item.id].title}</Button>
               ))}
-              <Button size="sm" variant="ghost" onPress={() => homeLayout.reset()}><ButtonText>{t('home.reset')}</ButtonText></Button>
+              <Button size="sm" variant="ghost" onPress={() => homeLayout.reset()}>{t('home.reset')}</Button>
             </View>
           </View>
         ) : null}
         {!shown.length ? (
           <View className="items-center gap-1 py-10">
             <Text className="font-medium">{t('home.emptyTitle')}</Text>
-            <Text size="sm" className="text-muted-foreground">{t('home.emptyHint')}</Text>
+            <Text size="sm" className="text-muted">{t('home.emptyHint')}</Text>
           </View>
         ) : null}
         <View className="flex-row flex-wrap">
@@ -247,7 +237,7 @@ export default function HomeScreen() {
             );
           })}
         </View>
-        <Text size="xs" className="px-1.5 pt-2 text-muted-foreground">{t('home.tokensHint')}</Text>
+        <Text size="xs" className="px-1.5 pt-2 text-muted">{t('home.tokensHint')}</Text>
       </ScrollView>
     </>
   );

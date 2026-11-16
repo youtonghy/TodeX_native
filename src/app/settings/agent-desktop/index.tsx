@@ -10,9 +10,9 @@ import {
 } from '../../../components/settings/agent-desktop-parts';
 import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from '../../../components/settings/backend-scope';
 import { SettingsSection } from '../../../components/settings/section';
-import { Switch } from '../../../components/ui/switch';
 import { useT } from '../../../i18n';
 import { browserSummary, computerSummary } from '../../../session/agentDesktopSettings';
+import { Switch } from '../../../components/beui/beui/components/switch';
 
 /**
  * Agent desktop tools on the picked backend (the desktop's
@@ -32,7 +32,7 @@ function AgentDesktopOverview({ backend }: { backend: PanelBackend }) {
   const enabled = settings?.enabled === true;
   const browser = settings && enabled ? browserSummary(settings) : null;
   const computer = settings && enabled ? computerSummary(settings) : null;
-  const chevron = <Icon name="chevron-forward" size={16} className="text-muted-foreground" />;
+  const chevron = <Icon name="chevron-forward" size={16} className="text-muted" />;
 
   return (
     <>
@@ -48,19 +48,14 @@ function AgentDesktopOverview({ backend }: { backend: PanelBackend }) {
                   title={t('agentDesktop.enable')}
                   description={<RowHint>{t('agentDesktop.enableHint')}</RowHint>}
                   suffix={(
-                    <Switch
-                      accessibilityLabel={t('agentDesktop.enable')}
-                      value={enabled}
-                      isDisabled={settings === undefined || saving}
-                      onToggle={() => { void save((api) => api.setAgentDesktopEnabled(!enabled)); }}
-                    />
+                    <Switch accessibilityLabel={t('agentDesktop.enable')} checked={enabled} disabled={settings === undefined || saving} onCheckedChange={() => { void save((api) => api.setAgentDesktopEnabled(!enabled)); }} />
                   )}
                 />
               </ListGroup>
               <SettingsSection>
                 <ListGroup>
                   <ListGroupItem
-                    prefix={<Icon name="globe-outline" size={20} className="text-muted-foreground" />}
+                    prefix={<Icon name="globe-outline" size={20} className="text-muted" />}
                     title={t('agentBrowser.title')}
                     description={t('agentDesktop.browserEntry')}
                     suffix={<>{browser ? <SummaryTag summary={browser} /> : null}{chevron}</>}
@@ -68,7 +63,7 @@ function AgentDesktopOverview({ backend }: { backend: PanelBackend }) {
                     onPress={() => router.push('/settings/agent-desktop/browser')}
                   />
                   <ListGroupItem
-                    prefix={<Icon name="desktop-outline" size={20} className="text-muted-foreground" />}
+                    prefix={<Icon name="desktop-outline" size={20} className="text-muted" />}
                     title={t('computerSettings.title')}
                     description={t('agentDesktop.computerEntry')}
                     suffix={<>{computer ? <SummaryTag summary={computer} /> : null}{chevron}</>}

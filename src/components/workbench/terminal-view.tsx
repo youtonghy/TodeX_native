@@ -1,8 +1,8 @@
 import { Suspense, lazy } from 'react';
 import { TurboModuleRegistry, View } from 'react-native';
-import { Spinner } from '../ui/spinner';
 import type { TerminalViewProps } from './terminal-bridge';
 import { TerminalTextView } from './terminal-text-view';
+import { Spinner } from '../spinner';
 
 /**
  * A development build made before react-native-webview was added has no

@@ -2,16 +2,14 @@ import type { ProviderModelDescriptor } from '@todex/protocol/v2';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { ModelSheet, effortColors } from '../../components/chat/model-sheet';
-import { Icon } from '../../components/icon';
+import { ModelSheet } from '../../components/chat/model-sheet';
+import { ionicon } from '../../components/icon';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Notice } from '../../components/notice';
 import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from '../../components/settings/backend-scope';
 import { useBackendCapabilities } from '../../components/settings/capabilities';
 import { SettingsSection } from '../../components/settings/section';
 import { SelectMenu } from '../../components/settings/select-menu';
-import { Button, ButtonText } from '../../components/ui/button';
-import { Text } from '../../components/ui/text';
 import { useT } from '../../i18n';
 import { modelCatalog } from '../../session';
 import type { BackendCapabilities } from '../../session/capabilities';
@@ -24,6 +22,8 @@ import {
   type SmartWorkModeConfig,
 } from '../../session/smartWorkMode';
 import { useStore } from '../../session/store';
+import { Button } from '../../components/beui/beui/components/button';
+import { Text } from '../../components/text';
 
 const NO_SKILL = '__none__';
 
@@ -40,7 +40,7 @@ export default function SmartWorkModeSettingsScreen() {
     <>
       <Stack.Screen options={{ title: t('smart.title') }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-6 p-4">
-        <Text size="sm" className="px-1 text-muted-foreground">{t('smart.description')}</Text>
+        <Text size="sm" className="px-1 text-muted">{t('smart.description')}</Text>
         <BackendScopeRow backend={backend} />
         <BackendGate backend={backend}>
           <SmartWorkModeContent backend={backend} />
@@ -116,7 +116,7 @@ function SmartWorkModeContent({ backend }: { backend: PanelBackend }) {
           <ListGroupItem
             title={t('smart.permission')}
             description={t('smart.permissionHint')}
-            suffix={<Text size="sm" className="text-muted-foreground">{t('smart.permissionAuto')}</Text>}
+            suffix={<Text size="sm" className="text-muted">{t('smart.permissionAuto')}</Text>}
           />
         </ListGroup>
       </SettingsSection>
@@ -185,17 +185,7 @@ function StageModelPicker({ label, stage, models, isDisabled, onChange }: {
 
   return (
     <>
-      <Button
-        size="sm"
-        variant="outline"
-        className="max-w-48 gap-1.5"
-        accessibilityLabel={label}
-        isDisabled={isDisabled || !models.length}
-        onPress={() => setOpen(true)}
-      >
-        <Icon name="hardware-chip-outline" size={16} className={effort ? effortColors(effort).text : 'text-muted-foreground'} />
-        <ButtonText numberOfLines={1} className="shrink">{display}</ButtonText>
-      </Button>
+      <Button size="sm" variant="outline" className="max-w-48 gap-1.5" accessibilityLabel={label} disabled={isDisabled || !models.length} onPress={() => setOpen(true)} startIcon={ionicon('hardware-chip-outline')} numberOfLines={1}>{display}</Button>
       <ModelSheet
         isOpen={open}
         onOpenChange={setOpen}

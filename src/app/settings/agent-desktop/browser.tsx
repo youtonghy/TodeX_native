@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
-import { Icon } from '../../../components/icon';
+import { Icon, ionicon } from '../../../components/icon';
 import { ListGroup, ListGroupItem } from '../../../components/list-group';
 import { Notice } from '../../../components/notice';
 import { useNotify } from '../../../components/notify';
@@ -21,12 +21,12 @@ import { BackendGate, usePanelBackend, type PanelBackend } from '../../../compon
 import { SettingsSection } from '../../../components/settings/section';
 import { SelectMenu } from '../../../components/settings/select-menu';
 import { Tag } from '../../../components/tag';
-import { Button, ButtonText } from '../../../components/ui/button';
-import { Input, InputField } from '../../../components/ui/input';
 import { useT } from '../../../i18n';
 import { percent, profileUsers, workspaceProfileKey, type ProfileWorkspace } from '../../../session/agentDesktopSettings';
 import { NONE_WORKSPACE_ID, orderedWorkspaces } from '../../../session/conversations';
 import { useBackendConversations } from '../../../session/useConversations';
+import { Button } from '../../../components/beui/beui/components/button';
+import { Input } from '../../../components/beui/beui/components/input';
 
 const EMPTY_PROFILES: AgentBrowserProfiles = { profiles: [], workspaces: {} };
 
@@ -106,7 +106,7 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
               <SettingsSection title={t('agentBrowser.componentSection')}>
                 <ListGroup>
                   <ListGroupItem
-                    prefix={<Icon name="globe-outline" size={20} className="text-muted-foreground" />}
+                    prefix={<Icon name="globe-outline" size={20} className="text-muted" />}
                     title="Chromium"
                     description={chromium.installed
                       ? t('agentBrowser.chromiumVersion', { version: chromium.version })
@@ -118,9 +118,7 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
                     ) : chromium.downloading ? (
                       <ProgressRing value={progress / 100} size={24} accessibilityLabel={t('agentBrowser.chromiumDownloading', { progress })} />
                     ) : (
-                      <Button size="sm" variant="secondary" isDisabled={state.saving} onPress={() => { void save((client) => client.installAgentBrowser()); }}>
-                        <ButtonText>{t('agentBrowser.install')}</ButtonText>
-                      </Button>
+                      <Button size="sm" variant="secondary" disabled={state.saving} onPress={() => { void save((client) => client.installAgentBrowser()); }}>{t('agentBrowser.install')}</Button>
                     )}
                   />
                   {chromium.error ? <ListGroupItem title={<RowHint tone="danger">{chromium.error}</RowHint>} /> : null}
@@ -139,7 +137,7 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
                       return (
                         <ListGroupItem
                           key={workspace.id}
-                          prefix={<Icon name="folder-outline" size={20} className="text-muted-foreground" />}
+                          prefix={<Icon name="folder-outline" size={20} className="text-muted" />}
                           title={workspace.name || workspace.path}
                           description={workspace.path && workspace.path !== workspace.name ? workspace.path : undefined}
                           suffix={(
@@ -164,20 +162,12 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
                 title={t('agentBrowser.profilesSection')}
                 hint={t('agentBrowser.profilesHint')}
                 action={(
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    isDisabled={busy}
-                    onPress={() => {
+                  <Button size="sm" variant="ghost" disabled={busy} onPress={() => {
                       void run(async (client) => {
                         await client.createAgentBrowserProfile(t('agentDesktop.partitionDefaultName', { n: profiles.profiles.length + 1 }));
                         setProfiles(await client.getAgentBrowserProfiles());
                       });
-                    }}
-                  >
-                    <Icon name="add" size={16} className="text-foreground" />
-                    <ButtonText>{t('agentDesktop.partitionNew')}</ButtonText>
-                  </Button>
+                    }} startIcon={ionicon('add')}>{t('agentDesktop.partitionNew')}</Button>
                 )}
               >
                 <ListGroup>
@@ -186,17 +176,13 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
                     return (
                       <ListGroupItem
                         key={profile.id}
-                        prefix={<Icon name="person-outline" size={20} className="text-muted-foreground" />}
+                        prefix={<Icon name="person-outline" size={20} className="text-muted" />}
                         title={profile.name}
                         description={used.length ? used.join(', ') : t('agentDesktop.partitionUnused')}
                         suffix={(
                           <>
-                            <Button size="icon" variant="ghost" isDisabled={busy} accessibilityLabel={t('agentDesktop.partitionRename')} onPress={() => setRenaming(profile)}>
-                              <Icon name="create-outline" size={18} className="text-foreground" />
-                            </Button>
-                            <Button size="icon" variant="ghost" isDisabled={busy} accessibilityLabel={t('agentDesktop.partitionDelete')} onPress={() => setDeleting(profile)}>
-                              <Icon name="trash-outline" size={18} className="text-destructive" />
-                            </Button>
+                            <Button size="icon" variant="ghost" disabled={busy} accessibilityLabel={t('agentDesktop.partitionRename')} onPress={() => setRenaming(profile)} icon={ionicon('create-outline')} />
+                            <Button size="icon" variant="ghost" disabled={busy} accessibilityLabel={t('agentDesktop.partitionDelete')} onPress={() => setDeleting(profile)} icon={ionicon('trash-outline')} />
                           </>
                         )}
                       />
@@ -226,18 +212,12 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
         description={deleting ? t('agentDesktop.partitionDeleteConfirm', { name: deleting.name }) : undefined}
         actions={(
           <>
-            <Button variant="ghost" size="sm" onPress={() => setDeleting(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onPress={() => {
+            <Button variant="ghost" size="sm" onPress={() => setDeleting(null)}>{t('common.cancel')}</Button>
+            <Button variant="destructive" size="sm" onPress={() => {
                 const profile = deleting;
                 setDeleting(null);
                 if (profile) void run(async (client) => setProfiles(await client.deleteAgentBrowserProfile(profile.id)));
-              }}
-            >
-              <ButtonText>{t('common.delete')}</ButtonText>
-            </Button>
+              }}>{t('common.delete')}</Button>
           </>
         )}
       />
@@ -265,22 +245,13 @@ function RenameProfileDialog({ profile, onClose, onRename }: {
       title={t('agentDesktop.partitionRename')}
       actions={(
         <>
-          <Button variant="ghost" size="sm" onPress={onClose}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button size="sm" isDisabled={!trimmed || trimmed === profile?.name} onPress={submit}><ButtonText>{t('common.save')}</ButtonText></Button>
+          <Button variant="ghost" size="sm" onPress={onClose}>{t('common.cancel')}</Button>
+          <Button size="sm" disabled={!trimmed || trimmed === profile?.name} onPress={submit}>{t('common.save')}</Button>
         </>
       )}
     >
       <Field label={t('agentDesktop.partitionName')} error={touched && !trimmed ? t('agentDesktop.partitionNameRequired') : undefined}>
-        <Input>
-          <InputField
-            value={name}
-            onChangeText={setName}
-            accessibilityLabel={t('agentDesktop.partitionName')}
-            autoFocus
-            returnKeyType="done"
-            onSubmitEditing={submit}
-          />
-        </Input>
+        <Input value={name} onChangeText={setName} accessibilityLabel={t('agentDesktop.partitionName')} autoFocus returnKeyType="done" onSubmitEditing={submit} />
       </Field>
     </Dialog>
   );

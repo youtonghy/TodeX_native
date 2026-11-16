@@ -26,12 +26,10 @@ import { AgentBrowserLiveView } from '../agent-desktop/agent-browser-live-view';
 import { ComputerLiveView } from '../agent-desktop/computer-live-view';
 import { Dialog } from '../dialog';
 import { useNotify } from '../notify';
-import { Icon } from '../icon';
-import { Tag } from '../tag';
-import { Button, ButtonText } from '../ui/button';
-import { Menu, MenuItem, MenuItemLabel } from '../ui/menu';
-import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
-import { Text } from '../ui/text';
+import { Icon, ionicon } from '../icon';
+import { Menu, MenuContent, MenuItem } from '../beui/beui/components/menu';
+import { MenuButton } from '../menu-button';
+import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
 import { FilesPane } from './files-pane';
 import { GitDiffPane } from './git-diff-pane';
 import { BrowserPane, browserTabAvailable } from './browser-pane';
@@ -39,6 +37,8 @@ import { AgentCallsPane, SubagentsPane } from './run-panes';
 import { SshExecPane } from './ssh-exec-pane';
 import { resolveTerminalPath } from './format';
 import { TerminalPane } from './terminal-pane';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
 
 type IconName = ComponentProps<typeof Icon>['name'];
 
@@ -116,8 +116,8 @@ function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onC
       description={t('xterm.closeRunningDescription')}
       actions={
         <>
-          <Button variant="ghost" size="sm" onPress={onCancel}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button variant="destructive" size="sm" onPress={onConfirm}><ButtonText>{t('xterm.closeRunningConfirm')}</ButtonText></Button>
+          <Button variant="ghost" size="sm" onPress={onCancel}>{t('common.cancel')}</Button>
+          <Button variant="destructive" size="sm" onPress={onConfirm}>{t('xterm.closeRunningConfirm')}</Button>
         </>
       }
     />
@@ -201,58 +201,42 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
       <View className="h-12 flex-row items-center gap-1 border-b border-border pl-2 pr-1">
         <View className="flex-1">
           {items.length || system.length ? (
-            <Tabs value={active} onValueChange={(value) => workbenchTabs.select(scope, value)} variant="underlined" scrollable className="h-12 border-b-0">
-              {items.map((item) => (
-                <TabsTrigger key={item.id} value={item.id} className="h-12">
-                  <Icon name={TAB_META[item.type].icon} size={15} className={item.id === active ? 'text-foreground' : 'text-muted-foreground'} />
-                  <TabsTriggerText numberOfLines={1}>{titleOf(item)}</TabsTriggerText>
-                </TabsTrigger>
-              ))}
-              {system.map((type) => (
-                <TabsTrigger key={type} value={type} className="h-12">
-                  <Icon name={TAB_META[type].icon} size={15} className={type === active ? 'text-foreground' : 'text-muted-foreground'} />
-                  <TabsTriggerText numberOfLines={1}>{t(TAB_META[type].title)}</TabsTriggerText>
-                  {type === 'subagents' && running ? <Tag tone="accent">{String(running)}</Tag> : null}
-                </TabsTrigger>
-              ))}
+            <Tabs value={active} onValueChange={(value) => workbenchTabs.select(scope, value)} className="h-12" variant="underline">
+              <TabsList className="border-b-0">
+                {items.map((item) => (
+                  <TabsTrigger key={item.id} value={item.id} className="h-12" icon={ionicon(TAB_META[item.type].icon)}>
+                    {titleOf(item)}
+                  </TabsTrigger>
+                ))}
+                {system.map((type) => (
+                  <TabsTrigger key={type} value={type} className="h-12" icon={ionicon(TAB_META[type].icon)}>
+                    {type === 'subagents' && running ? `${t(TAB_META[type].title)} ${running}` : t(TAB_META[type].title)}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
             </Tabs>
           ) : (
-            <Text size="sm" className="px-2 text-muted-foreground">{t('workbench.noTabs')}</Text>
+            <Text size="sm" className="px-2 text-muted">{t('workbench.noTabs')}</Text>
           )}
         </View>
         {activeItem ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.closeTab', { title: titleOf(activeItem) })} onPress={() => requestClose(activeItem)}>
-            <Icon name="close" size={18} className="text-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.closeTab', { title: titleOf(activeItem) })} onPress={() => requestClose(activeItem)} icon={ionicon('close')} />
         ) : null}
-        <Menu
-          placement="bottom right"
-          className="w-52"
-          trigger={(triggerProps) => (
-            <Button {...triggerProps} size="icon" variant="ghost" accessibilityLabel={t('workbench.newTab')}>
-              <Icon name="add" size={20} className="text-foreground" />
-            </Button>
-          )}
-        >
-          {OFFERED_TAB_TYPES.map((type) => (
-            <MenuItem key={type} textValue={t(TAB_META[type].title)} onPress={() => workbenchTabs.add(scope, type)} className="min-w-0 gap-2.5 px-3 py-2.5">
-              <Icon name={TAB_META[type].icon} size={18} className="text-foreground" />
-              <MenuItemLabel className="text-sm">{t(TAB_META[type].title)}</MenuItemLabel>
-            </MenuItem>
-          ))}
+        <Menu>
+          <MenuButton size="icon" variant="ghost" accessibilityLabel={t('workbench.newTab')} icon={ionicon('add')} />
+          <MenuContent align="end" width={208}>
+            {OFFERED_TAB_TYPES.map((type) => (
+              <MenuItem key={type} icon={ionicon(TAB_META[type].icon)} onSelect={() => workbenchTabs.add(scope, type)}>{t(TAB_META[type].title)}</MenuItem>
+            ))}
+          </MenuContent>
         </Menu>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('app.closeAside')} onPress={onClose}>
-          <Icon name={closeIcon} size={20} className="text-foreground" />
-        </Button>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('app.closeAside')} onPress={onClose} icon={ionicon(closeIcon)} />
       </View>
 
       {!items.length && !system.length ? (
         <View className="flex-1 items-center justify-center gap-2 p-6">
           {OFFERED_TAB_TYPES.map((type) => (
-            <Button key={type} variant="outline" onPress={() => workbenchTabs.add(scope, type)}>
-              <Icon name={TAB_META[type].icon} size={18} className="text-foreground" />
-              <ButtonText>{t(TAB_META[type].title)}</ButtonText>
-            </Button>
+            <Button key={type} variant="outline" onPress={() => workbenchTabs.add(scope, type)} startIcon={ionicon(TAB_META[type].icon)}>{t(TAB_META[type].title)}</Button>
           ))}
         </View>
       ) : null}

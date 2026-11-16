@@ -1,8 +1,7 @@
 import type { ComponentProps } from 'react';
-import { View } from 'react-native';
-import { Icon } from '../icon';
-import { Button, ButtonText } from '../ui/button';
-import { Menu, MenuItem, MenuItemLabel } from '../ui/menu';
+import { Icon, ionicon } from '../icon';
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem } from '../beui/beui/components/menu';
+import { MenuButton } from '../menu-button';
 
 /**
  * A labelled toolbar button (the desktop board's toolbar dropdowns) that
@@ -20,25 +19,13 @@ export function PickerMenu<T extends string>({ icon, title, value, options, onCh
 }) {
   const label = options.find((option) => option.id === value)?.label ?? '';
   return (
-    <Menu
-      placement="bottom left"
-      className="max-w-72 min-w-48"
-      trigger={(triggerProps) => (
-        <Button {...triggerProps} size="sm" variant={active ? 'secondary' : 'outline'} className="max-w-56" accessibilityLabel={`${title}: ${label}`}>
-          <Icon name={icon} size={14} className="text-foreground" />
-          <ButtonText numberOfLines={1} className="shrink">{label}</ButtonText>
-          <Icon name="chevron-down" size={12} className="text-muted-foreground" />
-        </Button>
-      )}
-    >
-      {options.map((option) => (
-        <MenuItem key={option.id} textValue={option.label} onPress={() => onChange(option.id)} className="min-w-0 gap-2 px-3 py-2.5">
-          <View className="size-4 items-center justify-center">
-            {option.id === value ? <Icon name="checkmark" size={16} className="text-foreground" /> : null}
-          </View>
-          <MenuItemLabel numberOfLines={1} className="flex-1 text-sm">{option.label}</MenuItemLabel>
-        </MenuItem>
-      ))}
+    <Menu>
+        <MenuButton size="sm" variant={active ? 'secondary' : 'outline'} className="max-w-56" accessibilityLabel={`${title}: ${label}`} startIcon={ionicon(icon)} endIcon={ionicon('chevron-down')} numberOfLines={1}>{label}</MenuButton>
+      <MenuContent width={260}>
+        <MenuRadioGroup value={value} onValueChange={(next) => { const picked = options.find((option) => option.id === next); if (picked) onChange(picked.id); }}>
+          {options.map((option) => <MenuRadioItem key={option.id} value={option.id}>{option.label}</MenuRadioItem>)}
+        </MenuRadioGroup>
+      </MenuContent>
     </Menu>
   );
 }

@@ -1,22 +1,21 @@
 import { Stack, router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Icon } from '../../components/icon';
+import { Icon, ionicon } from '../../components/icon';
 import { BOARD_SORTS, STATUS_LABEL, boardWorkspaces, buildBoardColumns, type BoardColumn, type BoardSort } from '../../components/kanban/kanban-data';
 import { PickerMenu } from '../../components/kanban/picker-menu';
 import { DeleteTaskDialog, openTaskForm } from '../../components/kanban/task-actions';
 import { TaskCard } from '../../components/kanban/task-card';
 import { Notice } from '../../components/notice';
-import { Button, ButtonText } from '../../components/ui/button';
-import { Heading } from '../../components/ui/heading';
-import { Tabs, TabsTrigger, TabsTriggerText } from '../../components/ui/tabs';
-import { Text } from '../../components/ui/text';
+import { Tabs, TabsList, TabsTrigger } from '../../components/beui/beui/components/tabs';
 import { useT } from '../../i18n';
 import { isPaired } from '../../session/backends';
 import { kanbanSubtasks, kanbanTasksForWorkspace, type KanbanTask, type KanbanTaskStatus } from '../../session/kanbanTasks';
 import { useBackends } from '../../session/useBackends';
 import { useBackendConversations } from '../../session/useConversations';
 import { useKanbanSync, useKanbanTasks } from '../../session/useKanban';
+import { Button } from '../../components/beui/beui/components/button';
+import { Heading, Text } from '../../components/text';
 
 /** The board shows its three columns side by side from this width (an iPad, a wide detail pane). */
 const COLUMNS_MIN_WIDTH = 600;
@@ -35,7 +34,7 @@ function Column({ column, backendId, subtasks, workspaceNames, canShift, onOpen,
 }) {
   const t = useT();
   if (!column.tasks.length) {
-    return <Text size="sm" className="px-1 py-6 text-center text-muted-foreground">{t('kanban.noTasksYet')}</Text>;
+    return <Text size="sm" className="px-1 py-6 text-center text-muted">{t('kanban.noTasksYet')}</Text>;
   }
   return (
     <View className="gap-2">
@@ -114,9 +113,7 @@ export default function KanbanScreen() {
         options={{
           title: t('sidebar.kanban'),
           headerRight: workspaces.length ? () => (
-            <Button size="icon" variant="ghost" accessibilityLabel={t('kanban.newTask')} onPress={() => create(side ? undefined : current?.id)}>
-              <Icon name="add" size={22} className="text-foreground" />
-            </Button>
+            <Button size="icon" variant="ghost" accessibilityLabel={t('kanban.newTask')} onPress={() => create(side ? undefined : current?.id)} icon={ionicon('add')} />
           ) : undefined,
         }}
       />
@@ -152,16 +149,8 @@ export default function KanbanScreen() {
             onChange={setSort}
             active={sort !== 'manual'}
           />
-          <Button
-            size="sm"
-            variant={showDone ? 'secondary' : 'outline'}
-            accessibilityState={{ selected: showDone }}
-            onPress={() => setShowDone((value) => !value)}
-          >
-            <Icon name={showDone ? 'checkbox-outline' : 'square-outline'} size={14} className="text-foreground" />
-            <ButtonText>{t('kanban.showDone')}</ButtonText>
-          </Button>
-          <Text size="xs" className="ml-auto text-muted-foreground">{t('kanban.taskCount', { count: total })}</Text>
+          <Button size="sm" variant={showDone ? 'secondary' : 'outline'} accessibilityState={{ selected: showDone }} onPress={() => setShowDone((value) => !value)} startIcon={ionicon(showDone ? 'checkbox-outline' : 'square-outline')}>{t('kanban.showDone')}</Button>
+          <Text size="xs" className="ml-auto text-muted">{t('kanban.taskCount', { count: total })}</Text>
         </View>
 
         {!sync.supported ? <Notice description={t('kanban.localOnly')} /> : null}
@@ -169,20 +158,18 @@ export default function KanbanScreen() {
 
         {!workspaces.length ? (
           <View className="items-center gap-3 py-16">
-            <Icon name="folder-open-outline" size={40} className="text-muted-foreground" />
+            <Icon name="folder-open-outline" size={40} className="text-muted" />
             <Heading size="sm">{t('kanban.noWorkspaces')}</Heading>
-            <Text size="sm" className="text-center text-muted-foreground">{t('kanban.noWorkspacesHint')}</Text>
+            <Text size="sm" className="text-center text-muted">{t('kanban.noWorkspacesHint')}</Text>
           </View>
         ) : side ? (
           <View className="flex-row items-start gap-3">
             {columns.map((column) => (
-              <View key={column.id} className="flex-1 gap-2 rounded-xl bg-muted/40 p-2" accessibilityLabel={t('kanban.columnRegion', { status: t(STATUS_LABEL[column.id]) })}>
+              <View key={column.id} className="flex-1 gap-2 rounded-xl bg-surface/40 p-2" accessibilityLabel={t('kanban.columnRegion', { status: t(STATUS_LABEL[column.id]) })}>
                 <View className="flex-row items-center gap-2 px-1">
                   <Text size="sm" className="font-semibold text-foreground">{t(STATUS_LABEL[column.id])}</Text>
-                  <Text size="xs" className="flex-1 tabular-nums text-muted-foreground">{column.tasks.length}</Text>
-                  <Button size="icon" variant="ghost" className="-my-1" accessibilityLabel={t('kanban.newTask')} onPress={() => create(column.id)}>
-                    <Icon name="add" size={18} className="text-muted-foreground" />
-                  </Button>
+                  <Text size="xs" className="flex-1 tabular-nums text-muted">{column.tasks.length}</Text>
+                  <Button size="icon" variant="ghost" className="-my-1" accessibilityLabel={t('kanban.newTask')} onPress={() => create(column.id)} icon={ionicon('add')} />
                 </View>
                 <Column column={column} {...columnProps} />
               </View>
@@ -190,13 +177,14 @@ export default function KanbanScreen() {
           </View>
         ) : current ? (
           <>
-            <Tabs value={current.id} onValueChange={(value) => setPage(columns.find((column) => column.id === value)?.id ?? 'planned')}>
-              {columns.map((column) => (
-                <TabsTrigger key={column.id} value={column.id} className="flex-1">
-                  <TabsTriggerText numberOfLines={1}>{t(STATUS_LABEL[column.id])}</TabsTriggerText>
-                  <TabsTriggerText className="tabular-nums text-muted-foreground">{column.tasks.length}</TabsTriggerText>
-                </TabsTrigger>
-              ))}
+            <Tabs value={current.id} onValueChange={(value) => setPage(columns.find((column) => column.id === value)?.id ?? 'planned')} variant="segment">
+              <TabsList>
+                {columns.map((column) => (
+                  <TabsTrigger key={column.id} value={column.id} className="flex-1">
+                    {`${t(STATUS_LABEL[column.id])} ${column.tasks.length}`}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
             </Tabs>
             <Column column={current} {...columnProps} />
           </>

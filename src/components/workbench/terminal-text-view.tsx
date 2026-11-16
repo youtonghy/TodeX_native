@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, Text as NativeText, View } from 'react-native';
 import { useT } from '../../i18n';
-import { Input, InputField } from '../ui/input';
-import { Text } from '../ui/text';
 import { appendPlainTerminal } from './format';
 import type { TerminalViewProps } from './terminal-bridge';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
 
 /**
  * The terminal as plain text, for a build without the xterm WebView: the
@@ -26,7 +26,7 @@ export function TerminalTextView({ stream, onInput }: TerminalViewProps) {
 
   return (
     <View className="flex-1">
-      <Text size="xs" className="px-3 pt-2 text-muted-foreground">{t('workbench.terminalTextMode')}</Text>
+      <Text size="xs" className="px-3 pt-2 text-muted">{t('workbench.terminalTextMode')}</Text>
       <ScrollView
         ref={scroll}
         className="flex-1"
@@ -36,24 +36,10 @@ export function TerminalTextView({ stream, onInput }: TerminalViewProps) {
         <NativeText selectable className="font-mono text-[12px] leading-[17px] text-foreground">{output}</NativeText>
       </ScrollView>
       <View className="border-t border-border px-2 py-1.5">
-        <Input>
-          <InputField
-            value={line}
-            onChangeText={setLine}
-            placeholder={t('workbench.terminalCommand')}
-            accessibilityLabel={t('workbench.terminalCommand')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            returnKeyType="send"
-            submitBehavior="submit"
-            onSubmitEditing={() => {
+        <Input value={line} onChangeText={setLine} placeholder={t('workbench.terminalCommand')} accessibilityLabel={t('workbench.terminalCommand')} autoCapitalize="none" autoCorrect={false} spellCheck={false} returnKeyType="send" submitBehavior="submit" onSubmitEditing={() => {
               onInput(`${line}\r`);
               setLine('');
-            }}
-            className="font-mono"
-          />
-        </Input>
+            }} classNames={{ input: "font-mono" }} />
       </View>
     </View>
   );

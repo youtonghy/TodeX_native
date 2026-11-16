@@ -5,9 +5,6 @@ import { Field } from '../../components/field';
 import { ChoiceChips } from '../../components/kanban/choice-chips';
 import { PRIORITY_LABEL, STATUS_LABEL, boardWorkspaces, validDueDate } from '../../components/kanban/kanban-data';
 import { Notice } from '../../components/notice';
-import { Button, ButtonText } from '../../components/ui/button';
-import { Input, InputField } from '../../components/ui/input';
-import { Textarea, TextareaInput } from '../../components/ui/textarea';
 import { useT } from '../../i18n';
 import { kanbanTasks } from '../../session';
 import {
@@ -21,6 +18,9 @@ import {
   type KanbanTaskStatus,
 } from '../../session/kanbanTasks';
 import { useBackendConversations } from '../../session/useConversations';
+import { Button } from '../../components/beui/beui/components/button';
+import { Input } from '../../components/beui/beui/components/input';
+import { TextArea } from '../../components/text-area';
 
 const NO_PRIORITY = 'none';
 type PriorityChoice = KanbanTaskPriority | typeof NO_PRIORITY;
@@ -80,9 +80,7 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus }: {
         options={{
           title: task ? t('kanban.edit') : t('kanban.newTask'),
           headerRight: () => (
-            <Button size="sm" variant="ghost" isDisabled={!title.trim() || !dueValid || !workspaceId} onPress={save}>
-              <ButtonText className="font-semibold">{task ? t('common.save') : t('kanban.add')}</ButtonText>
-            </Button>
+            <Button className="self-center" size="sm" variant="ghost" disabled={!title.trim() || !dueValid || !workspaceId} onPress={save}>{task ? t('common.save') : t('kanban.add')}</Button>
           ),
         }}
       />
@@ -95,34 +93,13 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus }: {
       >
         {error ? <Notice status="danger" description={error} /> : null}
         <Field label={t('kanban.titlePlaceholder')} isRequired>
-          <Input>
-            <InputField value={title} onChangeText={setTitle} placeholder={t('kanban.titlePlaceholder')} maxLength={KANBAN_TASK_TITLE_LIMIT} autoFocus={!task} returnKeyType="done" />
-          </Input>
+          <Input value={title} onChangeText={setTitle} placeholder={t('kanban.titlePlaceholder')} maxLength={KANBAN_TASK_TITLE_LIMIT} autoFocus={!task} returnKeyType="done" />
         </Field>
         <Field label={descriptionLabel}>
-          <Textarea>
-            <TextareaInput
-              value={description}
-              onChangeText={setDescription}
-              placeholder={subtask ? t('kanban.promptPlaceholder') : t('kanban.descPlaceholder')}
-              accessibilityLabel={descriptionLabel}
-              maxLength={KANBAN_TASK_DESCRIPTION_LIMIT}
-            />
-          </Textarea>
+          <TextArea value={description} onChangeText={setDescription} placeholder={subtask ? t('kanban.promptPlaceholder') : t('kanban.descPlaceholder')} accessibilityLabel={descriptionLabel} maxLength={KANBAN_TASK_DESCRIPTION_LIMIT} />
         </Field>
         <Field label={t('kanban.dueDateAria')} error={dueValid ? '' : t('kanban.dueDateInvalid')}>
-          <Input>
-            <InputField
-              value={dueDate}
-              onChangeText={setDueDate}
-              placeholder={t('kanban.dueDatePlaceholder')}
-              accessibilityLabel={t('kanban.dueDate')}
-              keyboardType="numbers-and-punctuation"
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={10}
-            />
-          </Input>
+          <Input value={dueDate} onChangeText={setDueDate} placeholder={t('kanban.dueDatePlaceholder')} accessibilityLabel={t('kanban.dueDate')} keyboardType="numbers-and-punctuation" autoCapitalize="none" autoCorrect={false} maxLength={10} />
         </Field>
         <Field label={t('kanban.priority')}>
           <ChoiceChips

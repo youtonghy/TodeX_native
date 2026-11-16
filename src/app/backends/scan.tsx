@@ -3,9 +3,9 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, ButtonText } from '../../components/ui/button';
-import { Text } from '../../components/ui/text';
 import { useT } from '../../i18n';
+import { Button } from '../../components/beui/beui/components/button';
+import { Text } from '../../components/text';
 
 /** Reads a backend's pairing QR code (only its address; no key is ever taken from a code). */
 export default function ScanScreen() {
@@ -19,7 +19,7 @@ export default function ScanScreen() {
     return (
       <View className="flex-1 justify-center gap-4 bg-background p-6">
         <Text>{t('scan.permission')}</Text>
-        <Button onPress={() => { void requestPermission(); }}><ButtonText>{t('scan.grant')}</ButtonText></Button>
+        <Button onPress={() => { void requestPermission(); }}>{t('scan.grant')}</Button>
       </View>
     );
   }

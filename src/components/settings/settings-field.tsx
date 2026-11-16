@@ -22,14 +22,14 @@ import {
   type LimitMode,
   type RuleRow,
 } from '../../session/settingsFields';
-import { Icon } from '../icon';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Switch } from '../ui/switch';
-import { Text } from '../ui/text';
-import { Textarea, TextareaInput } from '../ui/textarea';
+import { ionicon } from '../icon';
 import { SecretInput } from './secret-input';
 import { SelectMenu } from './select-menu';
+import { Button } from '../beui/beui/components/button';
+import { Switch } from '../beui/beui/components/switch';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
+import { TextArea } from '../text-area';
 
 /** What `model` fields offer: `provider/model-id` strings (the desktop's `SettingsFieldModels`). */
 export const SettingsFieldModels = createContext<readonly string[]>([]);
@@ -53,9 +53,9 @@ function FieldFrame({ label, hint, id, control, children }: { label: string; hin
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1 gap-0.5">
           <Text size="md">{label}</Text>
-          <Text size="sm" className="text-muted-foreground">
+          <Text size="sm" className="text-muted">
             {hint ? `${hint} ` : ''}
-            <Text size="xs" className="font-mono text-muted-foreground">{id}</Text>
+            <Text size="xs" className="font-mono text-muted">{id}</Text>
           </Text>
         </View>
         {control}
@@ -118,31 +118,13 @@ export function SettingsField({ field, keyPrefix, value, onChange }: {
     case 'text':
       return (
         <FieldFrame {...frame}>
-          <Input>
-            <InputField
-              value={typeof value === 'string' ? value : ''}
-              onChangeText={(next) => onChange(next.trim() ? next : undefined)}
-              accessibilityLabel={label}
-              placeholder={field.placeholder ?? t('cliSettings.unset')}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </Input>
+          <Input value={typeof value === 'string' ? value : ''} onChangeText={(next) => onChange(next.trim() ? next : undefined)} accessibilityLabel={label} placeholder={field.placeholder ?? t('cliSettings.unset')} autoCapitalize="none" autoCorrect={false} />
         </FieldFrame>
       );
     case 'longtext':
       return (
         <FieldFrame {...frame}>
-          <Textarea>
-            <TextareaInput
-              value={typeof value === 'string' ? value : ''}
-              onChangeText={(next) => onChange(next.trim() ? next : undefined)}
-              accessibilityLabel={label}
-              placeholder={field.placeholder}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </Textarea>
+          <TextArea value={typeof value === 'string' ? value : ''} onChangeText={(next) => onChange(next.trim() ? next : undefined)} accessibilityLabel={label} placeholder={field.placeholder} autoCapitalize="none" autoCorrect={false} />
         </FieldFrame>
       );
     case 'integer':
@@ -153,7 +135,7 @@ export function SettingsField({ field, keyPrefix, value, onChange }: {
     case 'switch':
       return (
         <FieldFrame {...frame} control={(
-          <Switch value={typeof value === 'boolean' ? value : field.default} onValueChange={onChange} accessibilityLabel={label} />
+          <Switch checked={typeof value === 'boolean' ? value : field.default} onCheckedChange={onChange} accessibilityLabel={label} />
         )} />
       );
     case 'limit':
@@ -191,21 +173,12 @@ function IntegerField({ frame, min, max, value, onChange, placeholder, bare = fa
   const invalid = text.trim() !== '' && !(Number.isInteger(parsed) && parsed >= min && parsed <= max);
   const input = (
     <>
-      <Input isInvalid={invalid}>
-        <InputField
-          value={text}
-          onChangeText={(next) => {
+      <Input error={invalid} value={text} onChangeText={(next) => {
             setText(next);
             const number = Number(next);
             if (next.trim() === '') onChange(undefined);
             else if (Number.isInteger(number) && number >= min && number <= max) onChange(number);
-          }}
-          accessibilityLabel={frame.label}
-          placeholder={placeholder}
-          keyboardType="number-pad"
-          inputMode="numeric"
-        />
-      </Input>
+          }} accessibilityLabel={frame.label} placeholder={placeholder} keyboardType="number-pad" inputMode="numeric" />
       {invalid ? <Text size="sm" className="text-destructive">{t('cliSettings.integerRange', { min, max })}</Text> : null}
     </>
   );
@@ -248,15 +221,11 @@ function SecretField({ frame, placeholder, value, onChange }: { frame: Frame; pl
   const hint = view.stored ? t('cliSettings.secretStored') : t('cliSettings.unset');
   return (
     <FieldFrame {...frame} control={value !== undefined ? (
-      <Button size="sm" variant="ghost" onPress={() => { setStored(false); onChange(undefined); }}>
-        <ButtonText>{t('cliSettings.secretClear')}</ButtonText>
-      </Button>
+      <Button size="sm" variant="ghost" onPress={() => { setStored(false); onChange(undefined); }}>{t('cliSettings.secretClear')}</Button>
     ) : undefined}>
       {/* `$ENV` and `!command` references name where the secret lives; they are shown as typed. */}
       {view.reference ? (
-        <Input>
-          <InputField value={view.text} onChangeText={change} accessibilityLabel={frame.label} autoCapitalize="none" autoCorrect={false} className="font-mono" />
-        </Input>
+        <Input value={view.text} onChangeText={change} accessibilityLabel={frame.label} autoCapitalize="none" autoCorrect={false} classNames={{ input: "font-mono" }} />
       ) : (
         <SecretInput value={view.text} onChangeText={change} label={frame.label} placeholder={hint} />
       )}
@@ -317,17 +286,7 @@ function RulesField({ frame, field, actionLabel, value, onChange }: {
         const selected = ruleAction(row.action);
         return (
           <View key={row.key} className="gap-1.5 rounded-lg border border-border p-2">
-            <Input isInvalid={duplicate}>
-              <InputField
-                value={row.pattern}
-                onChangeText={(pattern) => update(row.key, { pattern })}
-                accessibilityLabel={t('cliSettings.rulePattern')}
-                placeholder={field.placeholder}
-                autoCapitalize="none"
-                autoCorrect={false}
-                className="font-mono"
-              />
-            </Input>
+            <Input error={duplicate} value={row.pattern} onChangeText={(pattern) => update(row.key, { pattern })} accessibilityLabel={t('cliSettings.rulePattern')} placeholder={field.placeholder} autoCapitalize="none" autoCorrect={false} classNames={{ input: "font-mono" }} />
             {duplicate ? <Text size="sm" className="text-destructive">{t('cliSettings.ruleDuplicate')}</Text> : null}
             <View className="flex-row items-center gap-1">
               <SelectMenu
@@ -337,26 +296,17 @@ function RulesField({ frame, field, actionLabel, value, onChange }: {
                 onChange={(action) => update(row.key, { action: withRuleAction(field, row.action, action) })}
               />
               <View className="flex-1" />
-              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveUp')} isDisabled={index === 0} onPress={() => commit(moveRule(rows, index, -1))}>
-                <Icon name="arrow-up" size={18} className="text-muted-foreground" />
-              </Button>
-              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveDown')} isDisabled={index === rows.length - 1} onPress={() => commit(moveRule(rows, index, 1))}>
-                <Icon name="arrow-down" size={18} className="text-muted-foreground" />
-              </Button>
-              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleRemove')} onPress={() => commit(rows.filter((item) => item.key !== row.key))}>
-                <Icon name="trash-outline" size={18} className="text-muted-foreground" />
-              </Button>
+              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveUp')} disabled={index === 0} onPress={() => commit(moveRule(rows, index, -1))} icon={ionicon('arrow-up')} />
+              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveDown')} disabled={index === rows.length - 1} onPress={() => commit(moveRule(rows, index, 1))} icon={ionicon('arrow-down')} />
+              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleRemove')} onPress={() => commit(rows.filter((item) => item.key !== row.key))} icon={ionicon('trash-outline')} />
             </View>
-            {reason ? <Text size="xs" className="text-muted-foreground">{t('cliSettings.ruleReason', { reason })}</Text> : null}
+            {reason ? <Text size="xs" className="text-muted">{t('cliSettings.ruleReason', { reason })}</Text> : null}
           </View>
         );
       })}
       <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <Button size="sm" variant="ghost" onPress={() => commit([...rows, { key: newRuleKey(), pattern: '', action: field.actions[0] ?? '' }])}>
-          <Icon name="add" size={16} className="text-foreground" />
-          <ButtonText>{t('cliSettings.ruleAdd')}</ButtonText>
-        </Button>
-        {rows.length > 1 ? <Text size="xs" className="flex-1 text-right text-muted-foreground">{t('cliSettings.ruleOrderHint')}</Text> : null}
+        <Button size="sm" variant="ghost" onPress={() => commit([...rows, { key: newRuleKey(), pattern: '', action: field.actions[0] ?? '' }])} startIcon={ionicon('add')}>{t('cliSettings.ruleAdd')}</Button>
+        {rows.length > 1 ? <Text size="xs" className="flex-1 text-right text-muted">{t('cliSettings.ruleOrderHint')}</Text> : null}
       </View>
     </FieldFrame>
   );
@@ -374,21 +324,11 @@ function LinesField({ frame, placeholder, value, onChange }: { frame: Frame; pla
   }
   return (
     <FieldFrame {...frame}>
-      <Textarea>
-        <TextareaInput
-          value={text}
-          onChangeText={(next) => {
+      <TextArea value={text} onChangeText={(next) => {
             setText(next);
             const items = linesOf(next);
             onChange(items.length > 0 ? items : undefined);
-          }}
-          accessibilityLabel={frame.label}
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          className="font-mono"
-        />
-      </Textarea>
+          }} accessibilityLabel={frame.label} placeholder={placeholder} autoCapitalize="none" autoCorrect={false} inputClassName="font-mono" />
     </FieldFrame>
   );
 }
@@ -426,9 +366,7 @@ function AttributionField({ frame, value, onChange }: { frame: Frame; value: unk
       />
     )}>
       {mode === 'custom' ? (
-        <Textarea>
-          <TextareaInput value={text} onChangeText={onChange} accessibilityLabel={frame.label} autoCapitalize="none" autoCorrect={false} className="font-mono" />
-        </Textarea>
+        <TextArea value={text} onChangeText={onChange} accessibilityLabel={frame.label} autoCapitalize="none" autoCorrect={false} inputClassName="font-mono" />
       ) : null}
     </FieldFrame>
   );

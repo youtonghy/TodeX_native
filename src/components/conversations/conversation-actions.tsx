@@ -9,11 +9,11 @@ import { Dialog } from '../dialog';
 import { Field } from '../field';
 import { Icon } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';
-import { BottomSheet, BottomSheetTitle } from '../ui/bottomsheet';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Text } from '../ui/text';
 import { useOpenDetail } from '../layout/use-open-detail';
+import { BottomSheet, BottomSheetTitle } from '../bottom-sheet';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
 
 type Action = 'rename' | 'pin' | 'fork' | 'delete';
 
@@ -116,22 +116,13 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
         title={t('sidebar.renameConversation')}
         actions={
           <>
-            <Button variant="ghost" size="sm" onPress={() => { setDialog(null); onClose(); }}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button size="sm" isDisabled={busy || !title.trim()} onPress={() => { void run(() => conversationActions.rename(item, title)); }}><ButtonText>{t('common.save')}</ButtonText></Button>
+            <Button variant="ghost" size="sm" onPress={() => { setDialog(null); onClose(); }}>{t('common.cancel')}</Button>
+            <Button size="sm" disabled={busy || !title.trim()} onPress={() => { void run(() => conversationActions.rename(item, title)); }}>{t('common.save')}</Button>
           </>
         }
       >
         <Field error={error}>
-          <Input>
-            <InputField
-              value={title}
-              onChangeText={setTitle}
-              placeholder={t('sidebar.renameConversationPrompt')}
-              accessibilityLabel={t('sidebar.renameConversation')}
-              autoFocus
-              maxLength={200}
-            />
-          </Input>
+          <Input value={title} onChangeText={setTitle} placeholder={t('sidebar.renameConversationPrompt')} accessibilityLabel={t('sidebar.renameConversation')} autoFocus maxLength={200} />
         </Field>
       </Dialog>
 
@@ -142,15 +133,8 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
         description={t('sidebar.deleteConversationBody')}
         actions={
           <>
-            <Button variant="ghost" size="sm" onPress={() => { setDialog(null); onClose(); }}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              isDisabled={busy}
-              onPress={() => { void run(async () => { await conversationActions.delete(item); onDeleted?.(); }); }}
-            >
-              <ButtonText>{t('common.delete')}</ButtonText>
-            </Button>
+            <Button variant="ghost" size="sm" onPress={() => { setDialog(null); onClose(); }}>{t('common.cancel')}</Button>
+            <Button variant="destructive" size="sm" disabled={busy} onPress={() => { void run(async () => { await conversationActions.delete(item); onDeleted?.(); }); }}>{t('common.delete')}</Button>
           </>
         }
       >

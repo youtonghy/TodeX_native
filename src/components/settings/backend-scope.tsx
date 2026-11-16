@@ -12,8 +12,8 @@ import { useBackends } from '../../session/useBackends';
 import { useLinkStatus } from '../../session/useLinks';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
-import { Button, ButtonText } from '../ui/button';
 import { SelectMenu } from './select-menu';
+import { Button } from '../beui/beui/components/button';
 
 export type PanelBackend = {
   profile: BackendProfile | undefined;
@@ -75,7 +75,7 @@ export function BackendGate({ backend, children }: { backend: PanelBackend; chil
     return (
       <Notice status="warning" description={t('settingsPage.noBackend')}>
         <View className="flex-row">
-          <Button size="sm" variant="secondary" onPress={() => router.push('/backends')}><ButtonText>{t('settings.backendConnections')}</ButtonText></Button>
+          <Button size="sm" variant="secondary" onPress={() => router.push('/backends')}>{t('settings.backendConnections')}</Button>
         </View>
       </Notice>
     );
@@ -85,7 +85,7 @@ export function BackendGate({ backend, children }: { backend: PanelBackend; chil
     <Notice status="warning" description={status.error || t('settingsPage.backendOffline', { name: profile.name })}>
       {!status.needsRepair && status.phase !== 'connecting' ? (
         <View className="flex-row">
-          <Button size="sm" variant="secondary" onPress={() => links.connect(profile.id)}><ButtonText>{t('settings.connect')}</ButtonText></Button>
+          <Button size="sm" variant="secondary" onPress={() => links.connect(profile.id)}>{t('settings.connect')}</Button>
         </View>
       ) : null}
     </Notice>

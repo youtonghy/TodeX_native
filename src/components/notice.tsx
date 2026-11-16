@@ -1,22 +1,20 @@
-import type { ComponentProps, ReactNode } from 'react';
-import { View } from 'react-native';
-import { Alert, AlertText } from './ui/alert';
-import { Button } from './ui/button';
-import { Icon } from './icon';
+import type { ReactNode } from 'react';
+import { Alert, AlertClose, AlertContent, AlertDescription, AlertIcon, AlertTitle, type AlertVariant } from './beui/beui/components/alert';
 
 export type NoticeStatus = 'default' | 'accent' | 'success' | 'warning' | 'danger';
 
-const STATUS: Record<NoticeStatus, { icon: ComponentProps<typeof Icon>['name']; frame: string; tint: string }> = {
-  default: { icon: 'information-circle-outline', frame: '', tint: 'text-muted-foreground' },
-  accent: { icon: 'information-circle', frame: 'border-primary/40', tint: 'text-foreground' },
-  success: { icon: 'checkmark-circle-outline', frame: 'border-success/40', tint: 'text-success' },
-  warning: { icon: 'warning-outline', frame: 'border-warning/40', tint: 'text-warning' },
-  danger: { icon: 'alert-circle-outline', frame: '', tint: 'text-destructive' },
+const VARIANTS: Record<NoticeStatus, AlertVariant> = {
+  default: 'default',
+  accent: 'info',
+  success: 'success',
+  warning: 'warning',
+  danger: 'destructive',
 };
 
 /**
- * A status message on gluestack's Alert: an icon in the status colour, an
- * optional title, the description, and any actions below it.
+ * A status message on beUI's Alert: the status icon, an optional title, the
+ * description, and any actions below it. It eases in when it appears; with
+ * `onClose` it shows a close button and folds away before calling it.
  */
 export function Notice({ status = 'default', title, description, children, onClose, closeLabel, className }: {
   status?: NoticeStatus;
@@ -29,26 +27,20 @@ export function Notice({ status = 'default', title, description, children, onClo
   closeLabel?: string;
   className?: string;
 }) {
-  const { icon, frame, tint } = STATUS[status];
   return (
-    <Alert variant={status === 'danger' ? 'destructive' : 'default'} className={`items-start gap-2.5 px-3 py-2.5 ${frame} ${className ?? ''}`}>
-      <Icon name={icon} size={18} className={`mt-px ${tint}`} />
-      <View className="min-w-0 flex-1 gap-2">
-        {title || description ? (
-          <View className="gap-0.5">
-            {title ? <AlertText className="font-semibold">{title}</AlertText> : null}
-            {description ? (
-              <AlertText className={`font-normal ${status === 'danger' ? '' : 'text-muted-foreground'}`}>{description}</AlertText>
-            ) : null}
-          </View>
-        ) : null}
+    <Alert
+      variant={VARIANTS[status]}
+      open
+      onOpenChange={(open) => { if (!open) onClose?.(); }}
+      className={className}
+    >
+      <AlertIcon />
+      <AlertContent className="gap-2">
+        {title ? <AlertTitle>{title}</AlertTitle> : null}
+        {description ? <AlertDescription>{description}</AlertDescription> : null}
         {children}
-      </View>
-      {onClose ? (
-        <Button size="icon" variant="ghost" className="-my-1.5 -mr-1.5" accessibilityLabel={closeLabel} onPress={onClose}>
-          <Icon name="close" size={16} className="text-muted-foreground" />
-        </Button>
-      ) : null}
+      </AlertContent>
+      {onClose ? <AlertClose accessibilityLabel={closeLabel} /> : null}
     </Alert>
   );
 }

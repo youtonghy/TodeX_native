@@ -7,11 +7,11 @@ import type { SshLoginError, SshLoginPrompt } from '../../session/sshLogin';
 import { useStore } from '../../session/store';
 import { Field } from '../field';
 import { Icon } from '../icon';
-import { Button, ButtonSpinner, ButtonText } from '../ui/button';
-import { Card } from '../ui/card';
-import { Checkbox, CheckboxIcon, CheckboxIndicator, CheckboxLabel } from '../ui/checkbox';
-import { Input, InputField } from '../ui/input';
-import { Text } from '../ui/text';
+import { Checkbox } from '../beui/beui/components/checkbox';
+import { Button } from '../beui/beui/components/button';
+import { Card } from '../card';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
 
 const FAILURE_LABEL_KEYS: Record<SshFailureKind, MessageKey> = {
   hostKeyUnverified: 'ssh.failure.hostKeyUnverified',
@@ -41,40 +41,20 @@ function LoginCard({ prompt, conversationTitle }: { prompt: SshLoginPrompt; conv
   return (
     <Card size="sm" className="gap-3">
       <View className="flex-row items-start gap-2">
-        <Icon name="key-outline" size={16} className="mt-0.5 text-muted-foreground" />
+        <Icon name="key-outline" size={16} className="mt-0.5 text-muted" />
         <View className="min-w-0 flex-1">
           <Text className="font-semibold">{t('ssh.remote.passwordTitle', { label: prompt.host })}</Text>
-          <Text size="sm" className="text-muted-foreground">{t('sshLogin.description', { conversation: conversationTitle })}</Text>
+          <Text size="sm" className="text-muted">{t('sshLogin.description', { conversation: conversationTitle })}</Text>
         </View>
       </View>
       {prompt.error ? <Text size="sm" className="text-destructive">{errorText(prompt.error, t)}</Text> : null}
       <Field label={t('ssh.remote.password')} hint={remember ? t('ssh.password.rememberHint') : t('ssh.remote.passwordHint')}>
-        <Input>
-          <InputField
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            accessibilityLabel={t('ssh.remote.password')}
-            returnKeyType="go"
-            onSubmitEditing={() => { void submit(); }}
-          />
-        </Input>
+        <Input value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" accessibilityLabel={t('ssh.remote.password')} returnKeyType="go" onSubmitEditing={() => { void submit(); }} />
       </Field>
-      <Checkbox value="remember" isChecked={remember} onChange={setRemember}>
-        <CheckboxIndicator><CheckboxIcon /></CheckboxIndicator>
-        <CheckboxLabel>{t('ssh.password.remember')}</CheckboxLabel>
-      </Checkbox>
+      <Checkbox checked={remember} onCheckedChange={setRemember} label={t('ssh.password.remember')} />
       <View className="flex-row justify-end gap-2">
-        <Button size="sm" variant="ghost" onPress={() => sshLogins.decline(prompt)}>
-          <ButtonText>{t('common.cancel')}</ButtonText>
-        </Button>
-        <Button size="sm" isDisabled={!password || busy} onPress={() => { void submit(); }}>
-          {busy ? <ButtonSpinner /> : null}
-          <ButtonText>{t('ssh.remote.connect')}</ButtonText>
-        </Button>
+        <Button size="sm" variant="ghost" onPress={() => sshLogins.decline(prompt)}>{t('common.cancel')}</Button>
+        <Button size="sm" disabled={!password || busy} onPress={() => { void submit(); }} loading={busy}>{t('ssh.remote.connect')}</Button>
       </View>
     </Card>
   );

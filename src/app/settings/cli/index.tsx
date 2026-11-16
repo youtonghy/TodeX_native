@@ -3,22 +3,22 @@ import { Stack, router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ProviderIcon } from '../../../components/conversations/sidebar-icons';
-import { Icon } from '../../../components/icon';
+import { Icon, ionicon } from '../../../components/icon';
 import { ListGroup, ListGroupItem } from '../../../components/list-group';
 import { Notice } from '../../../components/notice';
 import { useNotify } from '../../../components/notify';
 import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from '../../../components/settings/backend-scope';
 import { SettingsSection } from '../../../components/settings/section';
 import { Tag, type TagTone } from '../../../components/tag';
-import { Button, ButtonSpinner, ButtonText } from '../../../components/ui/button';
-import { Spinner } from '../../../components/ui/spinner';
-import { Text } from '../../../components/ui/text';
 import { useThemeColors } from '../../../components/use-theme-colors';
 import { useT, type MessageKey } from '../../../i18n';
 import { CLI_SECTION_ROUTES } from '../../../components/settings/cli-section-routes';
 import { cliSections } from '../../../session/cliSections';
 import { CliManager, canInstall, canUpgrade, isImageManaged } from '../../../session/cliSettings';
 import { useStore } from '../../../session/store';
+import { Button } from '../../../components/beui/beui/components/button';
+import { Spinner } from '../../../components/spinner';
+import { Text } from '../../../components/text';
 
 const STATUS: Record<CliVersionStatus, { key: MessageKey; tone: TagTone }> = {
   upToDate: { key: 'cli.statusUpToDate', tone: 'success' },
@@ -101,7 +101,7 @@ export default function CliManagerScreen() {
   const updatable = manager.updatable();
   const checked = state.checkedAt ? Date.parse(state.checkedAt) : Number.NaN;
   const icon = (cli: CliVersionInfo) => (
-    <View className="size-9 items-center justify-center rounded-lg bg-muted">
+    <View className="size-9 items-center justify-center rounded-lg bg-surface">
       <ProviderIcon provider={cli.id} color={iconColor ?? 'transparent'} size={20} />
     </View>
   );
@@ -120,7 +120,7 @@ export default function CliManagerScreen() {
         title={cli.name}
         description={(
           <View className="gap-0.5">
-            {version ? <Text size="sm" numberOfLines={1} className="text-muted-foreground">{version}</Text> : null}
+            {version ? <Text size="sm" numberOfLines={1} className="text-muted">{version}</Text> : null}
             {cli.error && cli.error !== operationError ? (
               <Text size="sm" numberOfLines={3} className="text-destructive">{t('cli.namedError', { name: cli.name, error: cli.error })}</Text>
             ) : null}
@@ -131,23 +131,19 @@ export default function CliManagerScreen() {
         suffix={(
           <View className="flex-row items-center gap-1.5">
             {canUpgrade(cli) || running(cli.id) ? (
-              <Button size="sm" variant="secondary" isDisabled={busy(cli.id)} onPress={() => { if (cli.kind === 'managed') void manager.start(cli.id, 'upgrade'); }}>
-                {running(cli.id) ? <ButtonSpinner /> : null}
-                <ButtonText>{running(cli.id) ? t('cli.upgradingNow') : target ? t('cli.upgradeTo', { version: target }) : t('cli.upgradeToLatest')}</ButtonText>
-              </Button>
+              <Button size="sm" variant="secondary" disabled={busy(cli.id)} onPress={() => { if (cli.kind === 'managed') void manager.start(cli.id, 'upgrade'); }} loading={running(cli.id)}>{running(cli.id) ? t('cli.upgradingNow') : target ? t('cli.upgradeTo', { version: target }) : t('cli.upgradeToLatest')}</Button>
             ) : <Tag tone={status.tone}>{t(status.key)}</Tag>}
             {cli.id === 'antigravity' ? (
               <Button
                 size="icon"
                 variant="ghost"
                 accessibilityLabel={t('cli.antigravityRemoveIntegration')}
-                isDisabled={removingIntegration}
+                loading={removingIntegration}
                 onPress={() => { void removeAntigravityIntegration(); }}
-              >
-                {removingIntegration ? <ButtonSpinner /> : <Icon name="trash-outline" size={18} className="text-muted-foreground" />}
-              </Button>
+                icon={ionicon('trash-outline')}
+              />
             ) : null}
-            {hasPage(cli, providers) ? <Icon name="chevron-forward" size={16} className="text-muted-foreground" /> : null}
+            {hasPage(cli, providers) ? <Icon name="chevron-forward" size={16} className="text-muted" /> : null}
           </View>
         )}
       />
@@ -162,19 +158,19 @@ export default function CliManagerScreen() {
         <BackendGate backend={backend}>
           <ListGroup>
             <ListGroupItem
-              prefix={<Icon name="document-text-outline" size={20} className="text-muted-foreground" />}
+              prefix={<Icon name="document-text-outline" size={20} className="text-muted" />}
               title={t('instructionPresets.open')}
               description={t('instructionPresets.description')}
               onPress={() => router.push('/settings/cli/presets')}
-              suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+              suffix={<Icon name="chevron-forward" size={16} className="text-muted" />}
             />
             {sharedAvailable ? (
               <ListGroupItem
-                prefix={<Icon name="extension-puzzle-outline" size={20} className="text-muted-foreground" />}
+                prefix={<Icon name="extension-puzzle-outline" size={20} className="text-muted" />}
                 title={t('cliPage.shared')}
                 description={t('cliPage.sharedHint')}
                 onPress={() => router.push('/settings/cli/shared')}
-                suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+                suffix={<Icon name="chevron-forward" size={16} className="text-muted" />}
               />
             ) : null}
           </ListGroup>
@@ -183,9 +179,7 @@ export default function CliManagerScreen() {
             title={backend.profile?.name}
             hint={Number.isNaN(checked) ? undefined : t('cli.checkedAt', { time: clockTime(checked) })}
             action={(
-              <Button size="icon" variant="ghost" accessibilityLabel={t('cli.refreshAria')} isDisabled={state.loading} onPress={() => { void manager.refresh({ force: true }); }}>
-                <Icon name="refresh" size={18} className="text-foreground" />
-              </Button>
+              <Button size="icon" variant="ghost" accessibilityLabel={t('cli.refreshAria')} disabled={state.loading} onPress={() => { void manager.refresh({ force: true }); }} icon={ionicon('refresh')} />
             )}
           >
             {state.loading ? (
@@ -193,20 +187,18 @@ export default function CliManagerScreen() {
             ) : state.error ? (
               <Notice status="danger" title={t('cli.readFailed')} description={state.error}>
                 <View className="flex-row">
-                  <Button size="sm" variant="secondary" onPress={() => { void manager.refresh(); }}><ButtonText>{t('cliSettings.retry')}</ButtonText></Button>
+                  <Button size="sm" variant="secondary" onPress={() => { void manager.refresh(); }}>{t('cliSettings.retry')}</Button>
                 </View>
               </Notice>
             ) : (
               <>
                 {updatable.length > 1 ? (
                   <View className="flex-row justify-end">
-                    <Button size="sm" variant="secondary" onPress={() => manager.updateAll()}>
-                      <ButtonText>{t('cli.upgradeAll', { count: updatable.length })}</ButtonText>
-                    </Button>
+                    <Button size="sm" variant="secondary" onPress={() => manager.updateAll()}>{t('cli.upgradeAll', { count: updatable.length })}</Button>
                   </View>
                 ) : null}
                 {installed.length ? <ListGroup>{installed.map(installedRow)}</ListGroup>
-                  : state.clis.length ? <Text size="sm" className="px-1 text-muted-foreground">{t('cli.noneInstalled')}</Text> : null}
+                  : state.clis.length ? <Text size="sm" className="px-1 text-muted">{t('cli.noneInstalled')}</Text> : null}
               </>
             )}
           </SettingsSection>
@@ -221,8 +213,8 @@ export default function CliManagerScreen() {
               >
                 <Text className="font-semibold">{t('cli.installMore')}</Text>
                 <Tag>{available.length}</Tag>
-                <Text size="sm" numberOfLines={1} className="flex-1 text-muted-foreground">{t('cli.installMoreHint')}</Text>
-                <Icon name={showAvailable ? 'chevron-up' : 'chevron-down'} size={18} className="text-muted-foreground" />
+                <Text size="sm" numberOfLines={1} className="flex-1 text-muted">{t('cli.installMoreHint')}</Text>
+                <Icon name={showAvailable ? 'chevron-up' : 'chevron-down'} size={18} className="text-muted" />
               </Pressable>
               {showAvailable ? (
                 <ListGroup>
@@ -234,10 +226,7 @@ export default function CliManagerScreen() {
                       description={`${t('cli.latestVersion')} ${cli.latestVersion || t('cli.notFetched')}`}
                       suffix={isImageManaged(cli) ? <Tag>{t('cli.statusImageManaged')}</Tag>
                         : cli.kind === 'managed' ? (
-                          <Button size="sm" variant="secondary" isDisabled={!canInstall(cli) || busy(cli.id)} onPress={() => { void manager.start(cli.id, 'install'); }}>
-                            {running(cli.id) ? <ButtonSpinner /> : null}
-                            <ButtonText>{running(cli.id) ? t('cli.installingNow') : t('cli.install')}</ButtonText>
-                          </Button>
+                          <Button size="sm" variant="secondary" disabled={!canInstall(cli) || busy(cli.id)} onPress={() => { void manager.start(cli.id, 'install'); }} loading={running(cli.id)}>{running(cli.id) ? t('cli.installingNow') : t('cli.install')}</Button>
                         ) : <Tag>{t('cli.statusExternal')}</Tag>}
                     />
                   ))}

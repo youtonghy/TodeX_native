@@ -4,8 +4,8 @@ import Svg, { Circle } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
 /**
- * A circular progress mark (0–1) over the theme's muted colour, with an
- * optional label in the middle (what HeroUI Pro's ProgressCircle drew).
+ * A circular progress mark (0–1) over the theme's strong border colour, with an
+ * optional label in the middle.
  */
 export function ProgressRing({ value, size = 20, strokeWidth = 2.5, tone = 'primary', accessibilityLabel, children }: {
   value: number;
@@ -15,7 +15,7 @@ export function ProgressRing({ value, size = 20, strokeWidth = 2.5, tone = 'prim
   accessibilityLabel?: string;
   children?: ReactNode;
 }) {
-  const [track, fill] = useCSSVariable(['--color-muted', tone === 'warning' ? '--color-warning' : '--color-primary']);
+  const [track, fill] = useCSSVariable(['--color-border-strong', tone === 'warning' ? '--color-warning' : '--color-primary']);
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const progress = Math.min(1, Math.max(0, value));

@@ -6,7 +6,6 @@ import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { NotificationSettings } from '../../components/notifications/notification-settings';
 import { SettingsSection } from '../../components/settings/section';
 import { SelectMenu } from '../../components/settings/select-menu';
-import { Text } from '../../components/ui/text';
 import { useT, type MessageKey } from '../../i18n';
 import { appVersion } from '../../platform/app-version';
 import { backendLabelColor, isPaired, type BackendProfile } from '../../session/backends';
@@ -20,6 +19,7 @@ import {
 } from '../../session/preferences';
 import { useBackends } from '../../session/useBackends';
 import { useLinkStatus } from '../../session/useLinks';
+import { Text } from '../../components/text';
 
 type IconName = ComponentProps<typeof Icon>['name'];
 
@@ -30,10 +30,10 @@ function EntryRow({ icon, title, description, href }: { icon: IconName; title: s
   return (
     <ListGroupItem
       onPress={() => router.push(href)}
-      prefix={<Icon name={icon} size={20} className="text-muted-foreground" />}
+      prefix={<Icon name={icon} size={20} className="text-muted" />}
       title={title}
       description={description}
-      suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+      suffix={<Icon name="chevron-forward" size={16} className="text-muted" />}
     />
   );
 }
@@ -46,7 +46,7 @@ function BackendVersionRow({ profile }: { profile: BackendProfile }) {
       prefix={<View className="size-3 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />}
       title={profile.name}
       description={profile.serverUrl}
-      suffix={<Text size="sm" className="text-muted-foreground" selectable>{status.version?.version || t('about.notLoaded')}</Text>}
+      suffix={<Text size="sm" className="text-muted" selectable>{status.version?.version || t('about.notLoaded')}</Text>}
     />
   );
 }
@@ -117,7 +117,7 @@ export default function SettingsScreen() {
 
         <SettingsSection title={t('app.about')}>
           <ListGroup>
-            <ListGroupItem title={t('settingsPage.appVersion')} suffix={<Text size="sm" className="text-muted-foreground" selectable>{appVersion() || t('about.notLoaded')}</Text>} />
+            <ListGroupItem title={t('settingsPage.appVersion')} suffix={<Text size="sm" className="text-muted" selectable>{appVersion() || t('about.notLoaded')}</Text>} />
           </ListGroup>
         </SettingsSection>
         {profiles.some(isPaired) ? (

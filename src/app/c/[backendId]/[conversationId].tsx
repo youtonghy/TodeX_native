@@ -10,11 +10,8 @@ import { ChatComposer } from '../../../components/chat/chat-composer';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { LockedHistoryNotice } from '../../../components/history/locked-history-notice';
 import { GitSheet } from '../../../components/git/git-sheet';
-import { Icon } from '../../../components/icon';
+import { ionicon } from '../../../components/icon';
 import { Notice } from '../../../components/notice';
-import { Button } from '../../../components/ui/button';
-import { Spinner } from '../../../components/ui/spinner';
-import { Text } from '../../../components/ui/text';
 import { AgentBrowserLiveView } from '../../../components/agent-desktop/agent-browser-live-view';
 import { ComputerLiveView } from '../../../components/agent-desktop/computer-live-view';
 import { PermissionCard } from '../../../components/chat/permission-card';
@@ -38,6 +35,9 @@ import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
 import { useLinkStatus } from '../../../session/useLinks';
 import { WORKBENCH_MIN_WIDTH, fitWorkbenchWidth, workbenchLayout } from '../../../session/workbenchLayout';
+import { Button } from '../../../components/beui/beui/components/button';
+import { Spinner } from '../../../components/spinner';
+import { Text } from '../../../components/text';
 
 const NEW = 'new';
 
@@ -172,23 +172,12 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     headerRight: listed ? () => (
       <View className="flex-row items-center">
         {hasWorkbench ? (
-          <Button
-            size="icon"
-            variant="ghost"
-            accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')}
-            onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))}
-          >
-            <Icon name="albums-outline" size={20} className="text-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')} onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))} icon={ionicon('albums-outline')} />
         ) : null}
         {workspacePath ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('app.githubActions')} onPress={() => setGitOpen(true)}>
-            <Icon name="git-branch-outline" size={20} className="text-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('app.githubActions')} onPress={() => setGitOpen(true)} icon={ionicon('git-branch-outline')} />
         ) : null}
-        <Button size="icon" variant="ghost" accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)}>
-          <Icon name="ellipsis-horizontal" size={20} className="text-foreground" />
-        </Button>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)} icon={ionicon('ellipsis-horizontal')} />
       </View>
     ) : undefined,
   }), [listTitle, title, listed, hasWorkbench, besideChat, workbenchOpen, workspacePath, t]);
@@ -205,7 +194,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
           {state.opening && !items.length ? (
             <View className="flex-1 items-center justify-center gap-3">
               <Spinner />
-              {link.phase !== 'open' ? <Text className="text-muted-foreground">{t('conversations.notConnected')}</Text> : null}
+              {link.phase !== 'open' ? <Text className="text-muted">{t('conversations.notConnected')}</Text> : null}
             </View>
           ) : (
             <FlatList
@@ -219,7 +208,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               )}
               ListEmptyComponent={(
                 <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
-                  <Text className="text-muted-foreground">{t('chat.emptyHint')}</Text>
+                  <Text className="text-muted">{t('chat.emptyHint')}</Text>
                 </View>
               )}
               keyboardShouldPersistTaps="handled"

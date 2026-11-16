@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Field } from '../../components/field';
 import { Notice } from '../../components/notice';
-import { Button, ButtonSpinner, ButtonText } from '../../components/ui/button';
-import { Input, InputField } from '../../components/ui/input';
-import { Text } from '../../components/ui/text';
 import { useT } from '../../i18n';
 import { sshHosts } from '../../session';
+import { Button } from '../../components/beui/beui/components/button';
+import { Text } from '../../components/text';
+import { Input } from '../../components/beui/beui/components/input';
 
 /** `ssh <alias>` takes one word (the desktop's alias rule). */
 const ALIAS = /^[A-Za-z0-9._@-]+$/;
@@ -27,17 +27,7 @@ function TextField({ label, hint, value, onChange, error, placeholder, keyboardT
 }) {
   return (
     <Field label={label} hint={hint} error={error}>
-      <Input>
-        <InputField
-          value={value}
-          onChangeText={onChange}
-          accessibilityLabel={label}
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType={keyboardType}
-        />
-      </Input>
+      <Input value={value} onChangeText={onChange} accessibilityLabel={label} placeholder={placeholder} autoCapitalize="none" autoCorrect={false} keyboardType={keyboardType} />
     </Field>
   );
 }
@@ -112,22 +102,19 @@ export default function SshHostFormScreen() {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: authMethod === method }}
                 onPress={() => setAuthMethod(method)}
-                className={`rounded-full px-3 py-1.5 ${authMethod === method ? 'bg-primary' : 'bg-muted'}`}
+                className={`rounded-full px-3 py-1.5 ${authMethod === method ? 'bg-primary' : 'bg-surface'}`}
               >
-                <Text size="sm" className={authMethod === method ? 'text-primary-foreground' : 'text-foreground'}>
+                <Text size="sm" className={authMethod === method ? 'text-on-primary' : 'text-foreground'}>
                   {method === 'key' ? t('ssh.hostForm.authKey') : t('ssh.hostForm.authPassword')}
                 </Text>
               </Pressable>
             ))}
           </View>
-          {authMethod === 'password' ? <Text size="xs" className="text-muted-foreground">{t('ssh.hostForm.authPasswordHint')}</Text> : null}
+          {authMethod === 'password' ? <Text size="xs" className="text-muted">{t('ssh.hostForm.authPasswordHint')}</Text> : null}
         </View>
         {authMethod === 'key' ? <TextField label={t('ssh.hostForm.identityFile')} value={identityFile} onChange={setIdentityFile} placeholder="~/.ssh/id_ed25519" /> : null}
         <TextField label={t('ssh.hostForm.proxyJump')} hint={t('ssh.hostForm.proxyJumpHint')} value={proxyJump} onChange={setProxyJump} />
-        <Button onPress={() => { void save(); }} isDisabled={saving}>
-          {saving ? <ButtonSpinner /> : null}
-          <ButtonText>{t('common.save')}</ButtonText>
-        </Button>
+        <Button onPress={() => { void save(); }} disabled={saving} loading={saving}>{t('common.save')}</Button>
       </ScrollView>
     </>
   );

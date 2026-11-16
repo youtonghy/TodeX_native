@@ -10,8 +10,6 @@ import { ListGroup, ListGroupItem } from '../components/list-group';
 import { Notice } from '../components/notice';
 import { ScheduleTimePicker } from '../components/schedule/schedule-time-picker';
 import { SelectMenu } from '../components/settings/select-menu';
-import { Button, ButtonSpinner, ButtonText } from '../components/ui/button';
-import { Text } from '../components/ui/text';
 import { useThemeColors } from '../components/use-theme-colors';
 import { useT } from '../i18n';
 import { conversationList, kanbanTasks } from '../session';
@@ -24,6 +22,8 @@ import { createScheduledConversation, defaultScheduleTime, scheduleTimeProblem, 
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 import { useBackendConversations } from '../session/useConversations';
+import { Button } from '../components/beui/beui/components/button';
+import { Text } from '../components/text';
 
 /**
  * A new conversation or a scheduled one, from the home list's entries. The
@@ -100,7 +100,7 @@ export default function NewConversationScreen() {
     <>
       <Stack.Screen options={{ title: scheduled ? t('schedule.createTitle') : t('sidebar.newConversation') }} />
       <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        {scheduled ? <Text size="sm" className="text-muted-foreground">{t('schedule.hint')}</Text> : null}
+        {scheduled ? <Text size="sm" className="text-muted">{t('schedule.hint')}</Text> : null}
         {!paired.length ? <Notice status="warning" description={t('conversations.notConnected')} /> : null}
         {paired.length > 1 ? (
           <SelectMenu
@@ -111,13 +111,13 @@ export default function NewConversationScreen() {
           />
         ) : null}
         <View className="gap-2">
-          <Text size="sm" className="font-medium text-muted-foreground">{t('sidebar.workspaces')}</Text>
+          <Text size="sm" className="font-medium text-muted">{t('sidebar.workspaces')}</Text>
           <ListGroup>
             {workspaces.map((workspace) => (
               <ListGroupItem
                 key={workspace.id}
                 onPress={() => setPicked({ backendId, workspaceId: workspace.id })}
-                prefix={<Icon name={workspace.id === NONE_WORKSPACE_ID ? 'chatbubbles-outline' : 'folder-outline'} size={18} className="text-muted-foreground" />}
+                prefix={<Icon name={workspace.id === NONE_WORKSPACE_ID ? 'chatbubbles-outline' : 'folder-outline'} size={18} className="text-muted" />}
                 title={workspace.id === NONE_WORKSPACE_ID ? t('sidebar.noWorkspace') : workspace.name}
                 description={workspace.id === NONE_WORKSPACE_ID ? undefined : workspace.path}
                 suffix={workspace.id === workspaceId ? <Icon name="checkmark" size={18} className="text-primary" /> : undefined}
@@ -126,7 +126,7 @@ export default function NewConversationScreen() {
           </ListGroup>
         </View>
         <View className="gap-2">
-          <Text size="sm" className="font-medium text-muted-foreground">{t('schedule.agent')}</Text>
+          <Text size="sm" className="font-medium text-muted">{t('schedule.agent')}</Text>
           {usable.length ? (
             <View className="flex-row flex-wrap gap-2">
               {usable.map((item) => (
@@ -135,7 +135,7 @@ export default function NewConversationScreen() {
                   accessibilityRole="radio"
                   accessibilityState={{ checked: item.id === provider }}
                   onPress={() => setAgent(item.id)}
-                  className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${item.id === provider ? 'border-primary bg-accent' : 'border-border'}`}
+                  className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${item.id === provider ? 'border-primary bg-surface' : 'border-border'}`}
                 >
                   <ProviderIcon provider={item.id} color={iconColor} size={14} />
                   <Text size="sm">{item.displayName || providerDisplayName(item.id)}</Text>
@@ -148,19 +148,16 @@ export default function NewConversationScreen() {
         </View>
         {scheduled ? (
           <View className="gap-2">
-            <Text size="sm" className="font-medium text-muted-foreground">{t('schedule.at')}</Text>
+            <Text size="sm" className="font-medium text-muted">{t('schedule.at')}</Text>
             <ScheduleTimePicker value={at} onChange={setAt} timeZoneName={timeZone?.name} />
-            <Text size="xs" className="text-muted-foreground">
+            <Text size="xs" className="text-muted">
               {timeZone ? t('kanban.scheduleZone', { zone: timeZone.name ?? `UTC${timeZone.offsetMinutes >= 0 ? '+' : ''}${timeZone.offsetMinutes / 60}` }) : t('kanban.scheduleZoneUnknown')}
             </Text>
             {problem ? <Text size="sm" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
           </View>
         ) : null}
         {error ? <Notice status="danger" description={error} /> : null}
-        <Button onPress={() => { void confirm(); }} isDisabled={!provider || busy || problem !== null}>
-          {busy ? <ButtonSpinner /> : null}
-          <ButtonText>{scheduled ? t('schedule.confirm') : t('sidebar.newConversation')}</ButtonText>
-        </Button>
+        <Button onPress={() => { void confirm(); }} disabled={!provider || busy || problem !== null} loading={busy}>{scheduled ? t('schedule.confirm') : t('sidebar.newConversation')}</Button>
       </ScrollView>
     </>
   );

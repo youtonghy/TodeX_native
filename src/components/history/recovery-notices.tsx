@@ -4,12 +4,12 @@ import { View } from 'react-native';
 import { useT } from '../../i18n';
 import { Dialog } from '../dialog';
 import { Notice } from '../notice';
-import { Button, ButtonText } from '../ui/button';
 import { historyKeys } from '../../session';
 import type { BackendProfile } from '../../session/backends';
 import { recoveryMissing } from '../../session/historyKeys';
 import { useStore } from '../../session/store';
 import { useDismissedRecoveryNotices } from '../../session/useLinks';
+import { Button } from '../beui/beui/components/button';
 
 /** "No recovery key" reminders, one per connected backend without one, until set up or dismissed. */
 export function RecoveryNotices({ profiles }: { profiles: BackendProfile[] }) {
@@ -24,10 +24,8 @@ export function RecoveryNotices({ profiles }: { profiles: BackendProfile[] }) {
       {missing.map((profile) => (
         <Notice key={profile.id} status="warning" title={profile.name} description={t('history.recoveryNotice')}>
           <View className="flex-row gap-2">
-            <Button size="sm" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id, setup: 'recovery' } })}>
-              <ButtonText>{t('history.recoveryNoticeSetup')}</ButtonText>
-            </Button>
-            <Button size="sm" variant="ghost" onPress={() => setConfirming(profile.id)}><ButtonText>{t('history.recoveryNoticeDismiss')}</ButtonText></Button>
+            <Button size="sm" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id, setup: 'recovery' } })}>{t('history.recoveryNoticeSetup')}</Button>
+            <Button size="sm" variant="ghost" onPress={() => setConfirming(profile.id)}>{t('history.recoveryNoticeDismiss')}</Button>
           </View>
         </Notice>
       ))}
@@ -38,17 +36,11 @@ export function RecoveryNotices({ profiles }: { profiles: BackendProfile[] }) {
         description={t('history.recoveryNoticeDismissBodyMobile')}
         actions={
           <>
-            <Button variant="ghost" size="sm" onPress={() => setConfirming(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onPress={() => {
+            <Button variant="ghost" size="sm" onPress={() => setConfirming(null)}>{t('common.cancel')}</Button>
+            <Button variant="destructive" size="sm" onPress={() => {
                 if (confirming) historyKeys.dismissRecoveryNotice(confirming);
                 setConfirming(null);
-              }}
-            >
-              <ButtonText>{t('history.recoveryNoticeDismissConfirm')}</ButtonText>
-            </Button>
+              }}>{t('history.recoveryNoticeDismissConfirm')}</Button>
           </>
         }
       />

@@ -5,18 +5,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
-import { Icon } from '../../../components/icon';
+import { Icon, ionicon } from '../../../components/icon';
 import { ListGroup, ListGroupItem } from '../../../components/list-group';
 import { Notice } from '../../../components/notice';
 import { useNotify } from '../../../components/notify';
 import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from '../../../components/settings/backend-scope';
-import { Button, ButtonText } from '../../../components/ui/button';
-import { Input, InputField } from '../../../components/ui/input';
-import { Spinner } from '../../../components/ui/spinner';
-import { Text } from '../../../components/ui/text';
-import { Textarea, TextareaInput } from '../../../components/ui/textarea';
 import { useT } from '../../../i18n';
 import { cliDisplayName, presetSyncNotices } from '../../../session/cliSettings';
+import { Button } from '../../../components/beui/beui/components/button';
+import { Spinner } from '../../../components/spinner';
+import { Text } from '../../../components/text';
+import { Input } from '../../../components/beui/beui/components/input';
+import { TextArea } from '../../../components/text-area';
 
 /** Selection of a preset not created yet. */
 const NEW = '__new';
@@ -124,13 +124,13 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
     <>
       <Stack.Screen options={{ title: t('instructionPresets.title') }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        <Text size="sm" className="text-muted-foreground">{t('instructionPresets.description')}</Text>
+        <Text size="sm" className="text-muted">{t('instructionPresets.description')}</Text>
         <BackendScopeRow backend={backend} />
         <BackendGate backend={backend}>
           {loadError ? (
             <Notice status="danger" title={t('instructionPresets.readFailed')} description={loadError}>
               <View className="flex-row">
-                <Button size="sm" variant="secondary" onPress={() => { void load(); }}><ButtonText>{t('cliSettings.retry')}</ButtonText></Button>
+                <Button size="sm" variant="secondary" onPress={() => { void load(); }}>{t('cliSettings.retry')}</Button>
               </View>
             </Notice>
           ) : !presets ? (
@@ -138,29 +138,21 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
           ) : editing ? (
             <View className="gap-4">
               <Field label={t('cliInstructions.presetName')}>
-                <Input>
-                  <InputField value={name} onChangeText={setName} accessibilityLabel={t('cliInstructions.presetName')} autoFocus={isNew} />
-                </Input>
+                <Input value={name} onChangeText={setName} accessibilityLabel={t('cliInstructions.presetName')} autoFocus={isNew} />
               </Field>
               {current ? (
-                <Text size="sm" className="text-muted-foreground">
+                <Text size="sm" className="text-muted">
                   {current.usedBy.length > 0
                     ? t('instructionPresets.usedBy', { names: current.usedBy.map(cliDisplayName).join(', ') })
                     : t('instructionPresets.notUsed')}
                 </Text>
               ) : null}
-              <Textarea className="h-96">
-                <TextareaInput value={text} onChangeText={setText} accessibilityLabel={t('instructionPresets.content')} autoCapitalize="none" autoCorrect={false} className="font-mono text-sm" />
-              </Textarea>
+              <TextArea className="h-96" value={text} onChangeText={setText} accessibilityLabel={t('instructionPresets.content')} autoCapitalize="none" autoCorrect={false} inputClassName="font-mono text-sm" />
               <View className="flex-row flex-wrap gap-2">
-                <Button isDisabled={busy || !dirty || name.trim() === ''} onPress={() => { void save(); }}>
-                  <ButtonText>{isNew ? t('instructionPresets.create') : t('common.save')}</ButtonText>
-                </Button>
-                <Button variant="secondary" isDisabled={busy} onPress={() => select(undefined)}><ButtonText>{t('common.close')}</ButtonText></Button>
+                <Button disabled={busy || !dirty || name.trim() === ''} onPress={() => { void save(); }}>{isNew ? t('instructionPresets.create') : t('common.save')}</Button>
+                <Button variant="secondary" disabled={busy} onPress={() => select(undefined)}>{t('common.close')}</Button>
                 {current ? (
-                  <Button variant="outline" className="ml-auto border-destructive/40" isDisabled={busy} onPress={() => setConfirmDelete(true)}>
-                    <ButtonText className="text-destructive">{t('common.delete')}</ButtonText>
-                  </Button>
+                  <Button variant="outline" className="ml-auto" labelClassName="text-destructive" disabled={busy} onPress={() => setConfirmDelete(true)}>{t('common.delete')}</Button>
                 ) : null}
               </View>
             </View>
@@ -174,15 +166,12 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
                       title={item.name}
                       description={item.usedBy.length > 0 ? item.usedBy.map(cliDisplayName).join(', ') : t('instructionPresets.unused')}
                       onPress={() => select(item.id)}
-                      suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+                      suffix={<Icon name="chevron-forward" size={16} className="text-muted" />}
                     />
                   ))}
                 </ListGroup>
               ) : <Notice title={t('instructionPresets.emptyTitle')} description={t('instructionPresets.emptyHint')} />}
-              <Button variant="outline" onPress={() => select(NEW)}>
-                <Icon name="add" size={16} className="text-foreground" />
-                <ButtonText>{t('instructionPresets.new')}</ButtonText>
-              </Button>
+              <Button variant="outline" onPress={() => select(NEW)} startIcon={ionicon('add')}>{t('instructionPresets.new')}</Button>
             </>
           )}
         </BackendGate>
@@ -195,8 +184,8 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
         description={t('instructionPresets.confirmDeleteHint')}
         actions={
           <>
-            <Button variant="ghost" size="sm" onPress={() => setConfirmDelete(false)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button variant="destructive" size="sm" onPress={() => { setConfirmDelete(false); void remove(); }}><ButtonText>{t('common.delete')}</ButtonText></Button>
+            <Button variant="ghost" size="sm" onPress={() => setConfirmDelete(false)}>{t('common.cancel')}</Button>
+            <Button variant="destructive" size="sm" onPress={() => { setConfirmDelete(false); void remove(); }}>{t('common.delete')}</Button>
           </>
         }
       />

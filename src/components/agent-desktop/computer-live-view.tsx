@@ -4,15 +4,15 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
 import { pollFrames } from '../../session/framePoller';
 import { links } from '../../session/links';
-import { Icon } from '../icon';
+import { Icon, ionicon } from '../icon';
 import { useNotify } from '../notify';
 import { Tag } from '../tag';
-import { Button, ButtonSpinner, ButtonText } from '../ui/button';
-import { Card } from '../ui/card';
-import { Spinner } from '../ui/spinner';
-import { Text } from '../ui/text';
 import { LiveImage, latestShotId, useAgentShot } from './live-image';
 import { useForeground } from './use-foreground';
+import { Button } from '../beui/beui/components/button';
+import { Card } from '../card';
+import { Spinner } from '../spinner';
+import { Text } from '../text';
 
 /** How long "waiting for the host" may end without a session before the view says it did not start (the session event follows the grant). */
 const NOT_STARTED_DELAY_MS = 2000;
@@ -115,10 +115,7 @@ export function ComputerLiveView({ backendId, conversationId, state, variant }: 
   );
   const outcomeText = outcome === 'notStarted' ? t('computerLive.notStarted', { device }) : t('computerLive.ended', { device });
   const stopButton = active ? (
-    <Button size="sm" variant="outline" isDisabled={stopping} onPress={() => { void stop(); }}>
-      {stopping ? <ButtonSpinner /> : null}
-      <ButtonText>{t('computerLive.stop')}</ButtonText>
-    </Button>
+    <Button size="sm" variant="outline" disabled={stopping} onPress={() => { void stop(); }} loading={stopping}>{t('computerLive.stop')}</Button>
   ) : null;
   const subtitle = latest ? `${latest.summary}${latest.app ? ` · ${latest.app}` : ''}` : '';
   const view = frame ? <LiveImage uri={frame} label={t('computerLive.frame')} />
@@ -126,7 +123,7 @@ export function ComputerLiveView({ backendId, conversationId, state, variant }: 
       : active ? (
         <View className="flex-row items-center gap-2">
           <Spinner size="small" />
-          <Text size="sm" className="text-muted-foreground">{t('computerLive.waiting')}</Text>
+          <Text size="sm" className="text-muted">{t('computerLive.waiting')}</Text>
         </View>
       ) : null;
 
@@ -136,14 +133,14 @@ export function ComputerLiveView({ backendId, conversationId, state, variant }: 
         <View className="min-h-11 flex-row items-center gap-2 border-b border-border px-3 py-1.5">
           <View className="min-w-0 flex-1">
             <Text size="sm" numberOfLines={1}>{t('computerLive.title', { device })}</Text>
-            {subtitle ? <Text size="xs" numberOfLines={1} className="text-muted-foreground">{subtitle}</Text> : null}
+            {subtitle ? <Text size="xs" numberOfLines={1} className="text-muted">{subtitle}</Text> : null}
           </View>
           {frame ? <Tag tone="success">{t('computerLive.live')}</Tag> : null}
           {stopButton}
         </View>
         <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3">
           {awaiting ? awaitingRow : null}
-          {!active && !awaiting ? <Text size="sm" className="text-muted-foreground">{outcomeText}</Text> : null}
+          {!active && !awaiting ? <Text size="sm" className="text-muted">{outcomeText}</Text> : null}
           {view}
           {latest && !latest.ok && latest.error ? <Text size="xs" className="text-destructive" selectable>{latest.error.message}</Text> : null}
         </ScrollView>
@@ -156,11 +153,9 @@ export function ComputerLiveView({ backendId, conversationId, state, variant }: 
     if (!outcome) return null;
     return (
       <Card size="sm" className="flex-row items-center gap-2">
-        <Icon name={outcome === 'notStarted' ? 'alert-circle-outline' : 'checkmark-circle-outline'} size={16} className="text-muted-foreground" />
-        <Text size="sm" className="flex-1 text-muted-foreground">{outcomeText}</Text>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('computerLive.dismiss')} onPress={dismiss}>
-          <Icon name="close" size={16} className="text-muted-foreground" />
-        </Button>
+        <Icon name={outcome === 'notStarted' ? 'alert-circle-outline' : 'checkmark-circle-outline'} size={16} className="text-muted" />
+        <Text size="sm" className="flex-1 text-muted">{outcomeText}</Text>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('computerLive.dismiss')} onPress={dismiss} icon={ionicon('close')} />
       </Card>
     );
   }
@@ -175,10 +170,10 @@ export function ComputerLiveView({ backendId, conversationId, state, variant }: 
           onPress={() => setCollapsed((value) => !value)}
           className="min-w-0 flex-1 flex-row items-center gap-2"
         >
-          <Icon name={collapsed ? 'chevron-forward' : 'chevron-down'} size={14} className="text-muted-foreground" />
+          <Icon name={collapsed ? 'chevron-forward' : 'chevron-down'} size={14} className="text-muted" />
           <View className="min-w-0 flex-1">
             <Text size="sm" numberOfLines={1} className="font-medium">{t('computerLive.title', { device })}</Text>
-            {subtitle ? <Text size="xs" numberOfLines={1} className="text-muted-foreground">{subtitle}</Text> : null}
+            {subtitle ? <Text size="xs" numberOfLines={1} className="text-muted">{subtitle}</Text> : null}
           </View>
         </Pressable>
         {frame ? <Tag tone="success">{t('computerLive.live')}</Tag> : null}

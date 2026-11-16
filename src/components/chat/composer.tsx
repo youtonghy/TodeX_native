@@ -2,15 +2,15 @@ import { requireOptionalNativeModule } from 'expo';
 import type { PasteEventPayload } from 'expo-clipboard';
 import { TextInputWrapper, type PasteEventPayload as InputPasteEvent } from 'expo-paste-input';
 import type { ReactNode } from 'react';
-import { Platform, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
+import { Platform, TextInput, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
+import { useUniwind } from 'uniwind';
 import { ComposerKeys } from '../../../modules/composer-keys';
 import { useT } from '../../i18n';
 import type { ComposerAttachment } from '../../session/uploads';
-import { Icon } from '../icon';
-import { Button } from '../ui/button';
-import { Textarea, TextareaInput } from '../ui/textarea';
+import { ionicon } from '../icon';
 import { AttachmentStrip } from './attachment-strip';
 import { AttachMenu, type AttachKind } from './composer-controls';
+import { Button } from '../beui/beui/components/button';
 
 /** A build made before expo-paste-input was added has no native view; the input then takes text only. */
 const inputPasteAvailable = Platform.OS !== 'web' && requireOptionalNativeModule('ExpoPasteInput') != null;
@@ -63,35 +63,23 @@ export function Composer({
   skills?: ReactNode;
 }) {
   const t = useT();
+  const { theme } = useUniwind();
   const submit = () => {
     if (onReturn?.()) return;
     if (!running && !disabled && !sending && canSend) onSend();
   };
   const input = (
-    <Textarea className="h-auto max-h-48 min-h-10 rounded-none border-0 bg-transparent dark:bg-transparent data-[focus=true]:border-0 data-[disabled=true]:bg-transparent data-[disabled=true]:opacity-100">
-      <TextareaInput
-        className="p-0 text-base"
-        scrollEnabled
-        value={value}
-        onChangeText={onChange}
-        placeholder={t('chat.placeholder')}
-        editable={!disabled}
-        numberOfLines={1}
-        selection={selection}
-        onSelectionChange={(event: TextInputSelectionChangeEvent) => onSelectionChange(event.nativeEvent.selection)}
-        onKeyPress={Platform.OS === 'web' ? (event) => {
+    <TextInput multiline className="max-h-48 min-h-10 p-0 text-base text-foreground" placeholderTextColorClassName="accent-muted" cursorColorClassName="accent-foreground" selectionColorClassName="accent-primary" keyboardAppearance={theme} textAlignVertical="top" scrollEnabled value={value} onChangeText={onChange} placeholder={t('chat.placeholder')} editable={!disabled} numberOfLines={1} selection={selection} onSelectionChange={(event: TextInputSelectionChangeEvent) => onSelectionChange(event.nativeEvent.selection)} onKeyPress={Platform.OS === 'web' ? (event) => {
           if (!webReturnSends(event)) return;
           event.preventDefault();
           submit();
-        } : undefined}
-      />
-    </Textarea>
+        } : undefined} />
   );
   return (
     <View className="gap-2 bg-background px-3 pb-3 pt-1">
       {suggestions}
       {/* The desktop's composer card: the prompt on top, the controls under it. */}
-      <View className="gap-3 rounded-3xl border border-border bg-card p-2.5">
+      <View className="gap-3 rounded-[28px] border border-border-strong bg-background p-2.5">
         <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
         {skills}
         <View className="px-1.5 pt-1.5">
@@ -115,13 +103,9 @@ export function Composer({
           </View>
           <View className="shrink-0 flex-row items-center gap-2">
             {running ? (
-              <Button size="icon" variant="outline" className="rounded-full" accessibilityLabel={t('chat.stop')} onPress={onStop}>
-                <Icon name="stop" size={16} className="text-foreground" />
-              </Button>
+              <Button size="icon" variant="outline" className="rounded-full" accessibilityLabel={t('chat.stop')} onPress={onStop} icon={ionicon('stop')} />
             ) : null}
-            <Button size="icon" className="rounded-full" accessibilityLabel={t('chat.send')} isDisabled={running || disabled || sending || !canSend} onPress={onSend}>
-              <Icon name="arrow-up" size={20} className="text-primary-foreground" />
-            </Button>
+            <Button size="icon" className="rounded-full" accessibilityLabel={t('chat.send')} disabled={running || disabled || sending || !canSend} onPress={onSend} icon={ionicon('arrow-up')} />
           </View>
         </View>
       </View>

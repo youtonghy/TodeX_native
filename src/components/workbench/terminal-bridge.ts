@@ -69,7 +69,7 @@ export function useTerminalBridge(
   { stream, onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, find, fontSize }: TerminalViewProps,
   post: (message: string) => void,
 ) {
-  const [background, foreground, cursor, selection] = useThemeColors(['background', 'foreground', 'primary', 'ring']);
+  const [background, foreground, cursor, selection] = useThemeColors(['background', 'foreground', 'primary', 'border-strong']);
   const ready = useRef(false);
   const unsubscribe = useRef<(() => void) | null>(null);
   const handlers = useRef({ onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, post });

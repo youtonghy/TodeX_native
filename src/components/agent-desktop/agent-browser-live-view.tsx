@@ -8,12 +8,12 @@ import { useStore } from '../../session/store';
 import { Icon } from '../icon';
 import { useNotify } from '../notify';
 import { Tag } from '../tag';
-import { Button, ButtonSpinner, ButtonText } from '../ui/button';
-import { Card } from '../ui/card';
-import { Spinner } from '../ui/spinner';
-import { Text } from '../ui/text';
 import { LiveImage, latestShotId, useAgentShot } from './live-image';
 import { useForeground } from './use-foreground';
+import { Button } from '../beui/beui/components/button';
+import { Card } from '../card';
+import { Spinner } from '../spinner';
+import { Text } from '../text';
 
 /**
  * "Browser use": the agent's browser tab on the backend's computer, live
@@ -63,21 +63,18 @@ export function AgentBrowserLiveView({ backendId, conversationId, state, variant
   };
 
   const stopButton = state?.tabOpen ? (
-    <Button size="sm" variant="outline" isDisabled={stopping} onPress={() => { void stop(); }}>
-      {stopping ? <ButtonSpinner /> : null}
-      <ButtonText>{t('agentBrowser.stop')}</ButtonText>
-    </Button>
+    <Button size="sm" variant="outline" disabled={stopping} onPress={() => { void stop(); }} loading={stopping}>{t('agentBrowser.stop')}</Button>
   ) : null;
   const image = frame ? (
     <LiveImage uri={frame.uri} width={frame.width} height={frame.height} label={t('agentBrowser.frame')} />
   ) : shot ? (
     <LiveImage uri={shot} label={t('agentBrowser.screenshot')} />
   ) : !tabOpen ? (
-    <Text size="sm" className="text-muted-foreground">{t('agentBrowser.closed')}</Text>
+    <Text size="sm" className="text-muted">{t('agentBrowser.closed')}</Text>
   ) : (
     <View className="flex-row items-center gap-2">
       <Spinner size="small" />
-      <Text size="sm" className="text-muted-foreground">{t('agentBrowser.waiting')}</Text>
+      <Text size="sm" className="text-muted">{t('agentBrowser.waiting')}</Text>
     </View>
   );
 
@@ -94,10 +91,10 @@ export function AgentBrowserLiveView({ backendId, conversationId, state, variant
             onPress={() => setCollapsed((value) => !value)}
             className="min-w-0 flex-1 flex-row items-center gap-2"
           >
-            <Icon name={collapsed ? 'chevron-forward' : 'chevron-down'} size={14} className="text-muted-foreground" />
+            <Icon name={collapsed ? 'chevron-forward' : 'chevron-down'} size={14} className="text-muted" />
             <View className="min-w-0 flex-1">
               <Text size="sm" numberOfLines={1} className="font-medium">{page || t('agentBrowser.title')}</Text>
-              {latest ? <Text size="xs" numberOfLines={1} className={latest.ok ? 'text-muted-foreground' : 'text-destructive'}>{latest.summary}</Text> : null}
+              {latest ? <Text size="xs" numberOfLines={1} className={latest.ok ? 'text-muted' : 'text-destructive'}>{latest.summary}</Text> : null}
             </View>
           </Pressable>
           {frame ? <Tag tone="success">{t('agentBrowser.live')}</Tag> : null}
@@ -113,7 +110,7 @@ export function AgentBrowserLiveView({ backendId, conversationId, state, variant
       <View className="min-h-11 flex-row items-center gap-2 border-b border-border px-3 py-1.5">
         <View className="min-w-0 flex-1">
           <Text size="sm" numberOfLines={1}>{page || t('agentBrowser.title')}</Text>
-          {state?.deviceName ? <Text size="xs" numberOfLines={1} className="text-muted-foreground">{t('agentBrowser.host', { host: state.deviceName })}</Text> : null}
+          {state?.deviceName ? <Text size="xs" numberOfLines={1} className="text-muted">{t('agentBrowser.host', { host: state.deviceName })}</Text> : null}
         </View>
         {frame ? <Tag tone="success">{t('agentBrowser.live')}</Tag> : null}
         {stopButton}
@@ -121,11 +118,11 @@ export function AgentBrowserLiveView({ backendId, conversationId, state, variant
       <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3">
         {image}
         {latest ? (
-          <Text size="xs" className={latest.ok ? 'text-muted-foreground' : 'text-destructive'} selectable>
+          <Text size="xs" className={latest.ok ? 'text-muted' : 'text-destructive'} selectable>
             {[latest.summary, latest.error?.message].filter(Boolean).join(' · ')}
           </Text>
         ) : null}
-        {latest?.url && latest.url !== page ? <Text size="xs" className="font-mono text-muted-foreground" selectable>{latest.url}</Text> : null}
+        {latest?.url && latest.url !== page ? <Text size="xs" className="font-mono text-muted" selectable>{latest.url}</Text> : null}
       </ScrollView>
     </View>
   );

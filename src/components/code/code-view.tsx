@@ -23,9 +23,9 @@ const SCOPE_CLASSES: Record<string, string> = {
   built_in: 'text-destructive',
   deletion: 'text-destructive',
   'selector-class': 'text-destructive',
-  comment: 'text-muted-foreground italic',
-  quote: 'text-muted-foreground italic',
-  meta: 'text-muted-foreground',
+  comment: 'text-muted italic',
+  quote: 'text-muted italic',
+  meta: 'text-muted',
   title: 'font-semibold',
   section: 'font-semibold',
   name: 'font-semibold',
@@ -84,7 +84,7 @@ export const CodeView = memo(function CodeView({ code, language }: { code: strin
         windowSize={15}
         renderItem={({ item, index }) => (
           <View className="flex-row">
-            <Text className="pl-2 pr-3 text-right font-mono text-[12px] leading-[18px] text-muted-foreground" style={{ minWidth: gutter * 8 + 20 }}>
+            <Text className="pl-2 pr-3 text-right font-mono text-[12px] leading-[18px] text-muted" style={{ minWidth: gutter * 8 + 20 }}>
               {index + 1}
             </Text>
             <CodeLine tokens={item} />

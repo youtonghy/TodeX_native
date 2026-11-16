@@ -5,12 +5,12 @@ import { NONE_WORKSPACE_ID, conversationKey, type ConversationItem } from '../..
 import { sidebarTree } from '../../session/sidebar';
 import { folderStatuses, nodeWorkspaces, type GroupNode, type TagNode, type TreeNode, type WorkspaceNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
-import { Icon } from '../icon';
-import { Button, ButtonText } from '../ui/button';
-import { Text } from '../ui/text';
+import { Icon, ionicon } from '../icon';
 import { useThemeColors } from '../use-theme-colors';
 import { ConversationRow, TreeRow } from './conversation-row';
 import { STATUS_DOT_CLASS, WorkspaceGlyph, WorkspaceStatusRing } from './sidebar-icons';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
 
 const PAGE = 5;
 
@@ -39,17 +39,17 @@ const holdsSelected = (nodes: WorkspaceNode[], ctx: TreeContext) =>
   ctx.selected !== null && nodes.some((node) => node.conversations.some((item) => conversationKey(item.backendId, item.id) === ctx.selected));
 
 function Count({ value }: { value: number }) {
-  return <Text size="xs" className="min-w-4 text-center tabular-nums text-muted-foreground">{value}</Text>;
+  return <Text size="xs" className="min-w-4 text-center tabular-nums text-muted">{value}</Text>;
 }
 
 function Chevron({ open }: { open: boolean }) {
-  return <Icon name="chevron-down" size={14} className="text-muted-foreground" style={open ? undefined : { transform: [{ rotate: '-90deg' }] }} />;
+  return <Icon name="chevron-down" size={14} className="text-muted" style={open ? undefined : { transform: [{ rotate: '-90deg' }] }} />;
 }
 
 /** A workspace: its icon in the status ring, its name and count; it unfolds into its conversations, five at a time. */
 const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { node: WorkspaceNode; depth: number; ctx: TreeContext }) {
   const t = useT();
-  const [foreground, muted] = useThemeColors(['foreground', 'muted-foreground']);
+  const [foreground, muted] = useThemeColors(['foreground', 'muted']);
   const [shown, setShown] = useState(PAGE);
   const { workspace, conversations, status } = node;
   const key = foldKey(ctx.backendId, workspace.id);
@@ -72,18 +72,10 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
           {status ? <WorkspaceStatusRing status={status} ringStyle={workspace.record?.ringStyle} /> : null}
           <WorkspaceGlyph icon={workspace.record?.icon} color={iconColor} size={14} />
         </View>
-        <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>
+        <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted'}`}>
           {name}
         </Text>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-7 min-h-7 min-w-7"
-          accessibilityLabel={t('sidebar.newConversationIn', { name })}
-          onPress={() => ctx.onNew(workspace.id)}
-        >
-          <Icon name="add" size={16} className="text-muted-foreground" />
-        </Button>
+        <Button size="icon" variant="ghost" className="size-7 min-h-7 min-w-7" accessibilityLabel={t('sidebar.newConversationIn', { name })} onPress={() => ctx.onNew(workspace.id)} icon={ionicon('add')} />
         <Count value={conversations.length} />
         <Chevron open={open} />
       </TreeRow>
@@ -104,16 +96,16 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
             );
           })}
           {conversations.length === 0 ? (
-            <Text size="xs" className="py-2 text-muted-foreground" style={{ paddingLeft: 8 + (depth + 1) * 20 }}>
+            <Text size="xs" className="py-2 text-muted" style={{ paddingLeft: 8 + (depth + 1) * 20 }}>
               {t('sidebar.noConversations')}
             </Text>
           ) : null}
           {conversations.length > PAGE ? (
             <View className="flex-row justify-between" style={{ paddingLeft: (depth + 1) * 20 }}>
               {conversations.length > shown ? (
-                <Button size="sm" variant="ghost" onPress={() => setShown((count) => count + PAGE)}><ButtonText>{t('sidebar.showMore')}</ButtonText></Button>
+                <Button size="sm" variant="ghost" onPress={() => setShown((count) => count + PAGE)}>{t('sidebar.showMore')}</Button>
               ) : <View />}
-              {shown > PAGE ? <Button size="sm" variant="ghost" onPress={() => setShown(PAGE)}><ButtonText>{t('sidebar.collapse')}</ButtonText></Button> : null}
+              {shown > PAGE ? <Button size="sm" variant="ghost" onPress={() => setShown(PAGE)}>{t('sidebar.collapse')}</Button> : null}
             </View>
           ) : null}
         </>
@@ -142,12 +134,12 @@ const FolderBranch = memo(function FolderBranch({ node, depth, ctx }: { node: Gr
         onPress={() => sidebarTree.toggleFolded(key)}
       >
         <View className="size-6 items-center justify-center">
-          <Icon name={icon} size={15} className={selected ? 'text-foreground' : 'text-muted-foreground'} />
+          <Icon name={icon} size={15} className={selected ? 'text-foreground' : 'text-muted'} />
         </View>
         <Text
           size="sm"
           numberOfLines={1}
-          className={`flex-1 font-semibold ${selected || (node.kind === 'group' || node.tag !== null) ? 'text-foreground' : 'text-muted-foreground'}`}
+          className={`flex-1 font-semibold ${selected || (node.kind === 'group' || node.tag !== null) ? 'text-foreground' : 'text-muted'}`}
         >
           {name}
         </Text>

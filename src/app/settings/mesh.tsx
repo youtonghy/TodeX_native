@@ -6,18 +6,13 @@ import { isMeshAddress, isMeshJoinCode, type MeshRelayRole } from '@todex/protoc
 import { Dialog } from '../../components/dialog';
 import { Field } from '../../components/field';
 import { relativeTime } from '../../components/format';
-import { Icon } from '../../components/icon';
+import { Icon, ionicon } from '../../components/icon';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Notice } from '../../components/notice';
 import { useNotify } from '../../components/notify';
 import { SettingsSection } from '../../components/settings/section';
 import { SelectMenu } from '../../components/settings/select-menu';
 import { Tag, type TagTone } from '../../components/tag';
-import { Button, ButtonSpinner, ButtonText } from '../../components/ui/button';
-import { Input, InputField } from '../../components/ui/input';
-import { Switch } from '../../components/ui/switch';
-import { Text } from '../../components/ui/text';
-import { Textarea, TextareaInput } from '../../components/ui/textarea';
 import { useT, type MessageKey } from '../../i18n';
 import { meshGroups } from '../../session';
 import { isPaired } from '../../session/backends';
@@ -27,6 +22,11 @@ import { useBackends } from '../../session/useBackends';
 import { useMeshGroups } from '../../session/useMeshGroups';
 import { links } from '../../session/links';
 import { useStore } from '../../session/store';
+import { Button } from '../../components/beui/beui/components/button';
+import { Switch } from '../../components/beui/beui/components/switch';
+import { Text } from '../../components/text';
+import { Input } from '../../components/beui/beui/components/input';
+import { TextArea } from '../../components/text-area';
 
 // Settings → Backend groups, the desktop's MeshGroupSettings
 // (TodeX_backend docs/mesh-v1.md): create or join a group, approve devices
@@ -79,17 +79,13 @@ export default function MeshGroupsScreen() {
               {joinRequests.map((request) => (
                 <ListGroupItem
                   key={request.requestId}
-                  prefix={<Icon name="phone-portrait-outline" size={20} className="text-muted-foreground" />}
+                  prefix={<Icon name="phone-portrait-outline" size={20} className="text-muted" />}
                   title={request.deviceName}
                   description={`${request.verificationCode} · ${t('mesh.pendingDetail', { group: request.groupName, peer: request.peerAddress || '—' })}`}
                   suffix={(
                     <View className="flex-row gap-2">
-                      <Button size="sm" variant="outline" onPress={() => { void meshGroups.rejectJoin(request).catch(() => undefined); }}>
-                        <ButtonText>{t('mesh.reject')}</ButtonText>
-                      </Button>
-                      <Button size="sm" onPress={() => setDialog({ kind: 'approve', request })}>
-                        <ButtonText>{t('mesh.approve')}</ButtonText>
-                      </Button>
+                      <Button size="sm" variant="outline" onPress={() => { void meshGroups.rejectJoin(request).catch(() => undefined); }}>{t('mesh.reject')}</Button>
+                      <Button size="sm" onPress={() => setDialog({ kind: 'approve', request })}>{t('mesh.approve')}</Button>
                     </View>
                   )}
                 />
@@ -104,8 +100,8 @@ export default function MeshGroupsScreen() {
           <Notice title={t('mesh.emptyTitle')} description={t('mesh.emptyHint')} />
         ) : null}
         <View className="flex-row flex-wrap gap-2">
-          <Button variant="outline" onPress={() => setDialog({ kind: 'join' })}><ButtonText>{t('mesh.join')}</ButtonText></Button>
-          <Button variant="outline" onPress={() => setDialog({ kind: 'create' })}><ButtonText>{t('mesh.create')}</ButtonText></Button>
+          <Button variant="outline" onPress={() => setDialog({ kind: 'join' })}>{t('mesh.join')}</Button>
+          <Button variant="outline" onPress={() => setDialog({ kind: 'create' })}>{t('mesh.create')}</Button>
         </View>
 
         {groups.map((group) => (
@@ -115,12 +111,8 @@ export default function MeshGroupsScreen() {
             hint={group.pending ? t('mesh.pendingRoster') : t('mesh.groupHint', { version: group.version })}
           >
             <View className="flex-row flex-wrap gap-2">
-              <Button size="sm" variant="outline" isDisabled={group.pending || !group.invite} onPress={() => setDialog({ kind: 'invite', group })}>
-                <ButtonText>{t('mesh.invite')}</ButtonText>
-              </Button>
-              <Button size="sm" variant="outline" isDisabled={group.pending} onPress={() => setDialog({ kind: 'addBackend', group })}>
-                <ButtonText>{t('mesh.addBackend')}</ButtonText>
-              </Button>
+              <Button size="sm" variant="outline" disabled={group.pending || !group.invite} onPress={() => setDialog({ kind: 'invite', group })}>{t('mesh.invite')}</Button>
+              <Button size="sm" variant="outline" disabled={group.pending} onPress={() => setDialog({ kind: 'addBackend', group })}>{t('mesh.addBackend')}</Button>
             </View>
             <ListGroup>
               {group.members.map((member) => (
@@ -129,7 +121,7 @@ export default function MeshGroupsScreen() {
               <ListGroupItem
                 title={t('mesh.leave')}
                 description={t('mesh.leaveHint')}
-                suffix={<Button size="sm" variant="outline" onPress={() => setDialog({ kind: 'leave', group })}><ButtonText>{t('mesh.leave')}</ButtonText></Button>}
+                suffix={<Button size="sm" variant="outline" onPress={() => setDialog({ kind: 'leave', group })}>{t('mesh.leave')}</Button>}
               />
             </ListGroup>
           </SettingsSection>
@@ -141,7 +133,7 @@ export default function MeshGroupsScreen() {
               <ListGroupItem
                 title={t('mesh.useRelay')}
                 description={t('mesh.useRelayHint')}
-                suffix={<Switch accessibilityLabel={t('mesh.useRelay')} value={state.relay} onToggle={() => meshGroups.setRelayEnabled(!state.relay)} />}
+                suffix={<Switch accessibilityLabel={t('mesh.useRelay')} checked={state.relay} onCheckedChange={() => meshGroups.setRelayEnabled(!state.relay)} />}
               />
             </ListGroup>
           </SettingsSection>
@@ -165,7 +157,7 @@ export default function MeshGroupsScreen() {
           onClose={close}
           title={t('mesh.recoveryTitle')}
           description={t('mesh.recoveryHint')}
-          actions={<Button onPress={close}><ButtonText>{t('mesh.recoverySaved')}</ButtonText></Button>}
+          actions={<Button onPress={close}>{t('mesh.recoverySaved')}</Button>}
         >
           <Text selectable className="font-mono text-sm text-foreground">
             {dialog.words.map((word, index) => `${index + 1}. ${word}`).join('   ')}
@@ -200,16 +192,13 @@ export default function MeshGroupsScreen() {
           description={t('mesh.approveHint')}
           actions={(
             <>
-              <Button variant="outline" onPress={close}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-              <Button isDisabled={busy} onPress={() => run(() => meshGroups.approveJoin(dialog.request))}>
-                {busy ? <ButtonSpinner /> : null}
-                <ButtonText>{t('mesh.approve')}</ButtonText>
-              </Button>
+              <Button variant="outline" onPress={close}>{t('common.cancel')}</Button>
+              <Button disabled={busy} onPress={() => run(() => meshGroups.approveJoin(dialog.request))} loading={busy}>{t('mesh.approve')}</Button>
             </>
           )}
         >
           <Text selectable className="font-mono text-2xl font-semibold text-foreground">{dialog.request.verificationCode}</Text>
-          <Text size="sm" className="text-muted-foreground">{dialog.request.deviceId}</Text>
+          <Text size="sm" className="text-muted">{dialog.request.deviceId}</Text>
           {error ? <Notice status="danger" title={error} /> : null}
         </Dialog>
       ) : null}
@@ -223,17 +212,10 @@ export default function MeshGroupsScreen() {
             : t(dialog.group.members.filter((member) => member.kind === 'device').length <= 1 ? 'mesh.dissolveHint' : 'mesh.leaveConfirmHint')}
           actions={(
             <>
-              <Button variant="outline" onPress={close}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-              <Button
-                variant="destructive"
-                isDisabled={busy}
-                onPress={() => run(() => (dialog.kind === 'remove'
+              <Button variant="outline" onPress={close}>{t('common.cancel')}</Button>
+              <Button variant="destructive" disabled={busy} onPress={() => run(() => (dialog.kind === 'remove'
                   ? meshGroups.removeMember(dialog.group.groupId, dialog.member.id)
-                  : meshGroups.leaveGroup(dialog.group.groupId)))}
-              >
-                {busy ? <ButtonSpinner /> : null}
-                <ButtonText>{dialog.kind === 'remove' ? t('mesh.remove') : t('mesh.leave')}</ButtonText>
-              </Button>
+                  : meshGroups.leaveGroup(dialog.group.groupId)))} loading={busy}>{dialog.kind === 'remove' ? t('mesh.remove') : t('mesh.leave')}</Button>
             </>
           )}
         >
@@ -250,7 +232,7 @@ function MemberRow({ member, onSettings, onRemove }: { member: MeshMemberView; o
   const phase = PHASES[member.phase ?? 'idle'];
   return (
     <ListGroupItem
-      prefix={<Icon name={node ? 'server-outline' : 'phone-portrait-outline'} size={20} className="text-muted-foreground" />}
+      prefix={<Icon name={node ? 'server-outline' : 'phone-portrait-outline'} size={20} className="text-muted" />}
       title={member.self ? `${member.name} · ${t('mesh.thisDevice')}` : member.name}
       description={node ? (member.info?.urls[0] ?? member.id) : member.id}
       suffix={(
@@ -260,13 +242,9 @@ function MemberRow({ member, onSettings, onRemove }: { member: MeshMemberView; o
               {member.via ? <Tag tone="accent">{t('mesh.viaRelay', { name: member.via })}</Tag> : null}
               <Tag tone={member.profileId ? phase.tone : 'default'}>{member.profileId ? t(phase.key) : t('mesh.nodeUnknown')}</Tag>
               {member.profileId && (member.phase === 'error' || member.phase === 'closed') ? (
-                <Button size="sm" variant="outline" onPress={() => { if (member.profileId) meshGroups.retryNode(member.profileId); }}>
-                  <ButtonText>{t('mesh.retry')}</ButtonText>
-                </Button>
+                <Button size="sm" variant="outline" onPress={() => { if (member.profileId) meshGroups.retryNode(member.profileId); }}>{t('mesh.retry')}</Button>
               ) : null}
-              <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.nodeSettings', { name: member.name })} onPress={onSettings}>
-                <Icon name="settings-outline" size={18} className="text-muted-foreground" />
-              </Button>
+              <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.nodeSettings', { name: member.name })} onPress={onSettings} icon={ionicon('settings-outline')} />
             </>
           ) : (
             <Tag tone={member.online ? 'success' : 'default'}>
@@ -274,9 +252,7 @@ function MemberRow({ member, onSettings, onRemove }: { member: MeshMemberView; o
             </Tag>
           )}
           {member.self ? null : (
-            <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.removeMember', { name: member.name })} onPress={onRemove}>
-              <Icon name="trash-outline" size={18} className="text-muted-foreground" />
-            </Button>
+            <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.removeMember', { name: member.name })} onPress={onRemove} icon={ionicon('trash-outline')} />
           )}
         </View>
       )}
@@ -300,9 +276,7 @@ function JoinProgress() {
       description={progress.status === 'waiting' ? t('mesh.waitingApprovalHint') : undefined}
     >
       {progress.status === 'waiting' ? <Text selectable className="font-mono text-2xl font-semibold text-foreground">{progress.verificationCode}</Text> : null}
-      <Button size="sm" variant="outline" className="self-start" onPress={() => meshGroups.cancelJoin()}>
-        <ButtonText>{t('common.cancel')}</ButtonText>
-      </Button>
+      <Button size="sm" variant="outline" className="self-start" onPress={() => meshGroups.cancelJoin()}>{t('common.cancel')}</Button>
     </Notice>
   );
 }
@@ -319,18 +293,13 @@ function CreateDialog({ busy, error, onClose, onCreate }: { busy: boolean; error
       description={t('mesh.createHint')}
       actions={(
         <>
-          <Button variant="outline" onPress={onClose}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button isDisabled={!valid || busy} onPress={() => onCreate(name)}>
-            {busy ? <ButtonSpinner /> : null}
-            <ButtonText>{t('mesh.create')}</ButtonText>
-          </Button>
+          <Button variant="outline" onPress={onClose}>{t('common.cancel')}</Button>
+          <Button disabled={!valid || busy} onPress={() => onCreate(name)} loading={busy}>{t('mesh.create')}</Button>
         </>
       )}
     >
       <Field label={t('mesh.groupName')} error={error}>
-        <Input>
-          <InputField value={name} onChangeText={setName} accessibilityLabel={t('mesh.groupName')} placeholder={t('mesh.groupNamePlaceholder')} />
-        </Input>
+        <Input value={name} onChangeText={setName} accessibilityLabel={t('mesh.groupName')} placeholder={t('mesh.groupNamePlaceholder')} />
       </Field>
     </Dialog>
   );
@@ -347,14 +316,12 @@ function JoinDialog({ onClose, onJoin }: { onClose: () => void; onJoin: (invite:
       description={t('mesh.joinHint')}
       actions={(
         <>
-          <Button variant="outline" onPress={onClose}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button isDisabled={!invite.trim()} onPress={() => onJoin(invite)}><ButtonText>{t('mesh.join')}</ButtonText></Button>
+          <Button variant="outline" onPress={onClose}>{t('common.cancel')}</Button>
+          <Button disabled={!invite.trim()} onPress={() => onJoin(invite)}>{t('mesh.join')}</Button>
         </>
       )}
     >
-      <Textarea>
-        <TextareaInput value={invite} onChangeText={setInvite} accessibilityLabel={t('mesh.inviteLabel')} placeholder={t('mesh.invitePlaceholder')} autoCapitalize="none" autoCorrect={false} className="font-mono text-sm" />
-      </Textarea>
+      <TextArea value={invite} onChangeText={setInvite} accessibilityLabel={t('mesh.inviteLabel')} placeholder={t('mesh.invitePlaceholder')} autoCapitalize="none" autoCorrect={false} inputClassName="font-mono text-sm" />
     </Dialog>
   );
 }
@@ -370,10 +337,8 @@ function InviteDialog({ group, onClose }: { group: MeshGroupView; onClose: () =>
       description={t('mesh.inviteHint')}
       actions={(
         <>
-          <Button variant="outline" onPress={onClose}><ButtonText>{t('common.close')}</ButtonText></Button>
-          <Button onPress={() => { void Clipboard.setStringAsync(group.invite).then(() => notify({ status: 'success', title: t('common.copied') })); }}>
-            <ButtonText>{t('common.copy')}</ButtonText>
-          </Button>
+          <Button variant="outline" onPress={onClose}>{t('common.close')}</Button>
+          <Button onPress={() => { void Clipboard.setStringAsync(group.invite).then(() => notify({ status: 'success', title: t('common.copied') })); }}>{t('common.copy')}</Button>
         </>
       )}
     >
@@ -408,11 +373,8 @@ function AddBackendDialog({ busy, error, onClose, onAddPaired, onAddWithCode }: 
       description={mode === 'paired' ? t('mesh.addPairedHint') : t('mesh.addCodeHint')}
       actions={(
         <>
-          <Button variant="outline" onPress={onClose}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button isDisabled={!canAdd || busy} onPress={() => (mode === 'paired' ? onAddPaired(selected) : onAddWithCode(url.trim(), code))}>
-            {busy ? <ButtonSpinner /> : null}
-            <ButtonText>{busy ? t('mesh.adding') : t('mesh.addBackend')}</ButtonText>
-          </Button>
+          <Button variant="outline" onPress={onClose}>{t('common.cancel')}</Button>
+          <Button disabled={!canAdd || busy} onPress={() => (mode === 'paired' ? onAddPaired(selected) : onAddWithCode(url.trim(), code))} loading={busy}>{busy ? t('mesh.adding') : t('mesh.addBackend')}</Button>
         </>
       )}
     >
@@ -425,18 +387,14 @@ function AddBackendDialog({ busy, error, onClose, onAddPaired, onAddWithCode }: 
       {mode === 'paired' ? (
         paired.length ? (
           <SelectMenu label={t('mesh.addPaired')} value={selected} options={paired.map((profile) => ({ id: profile.id, label: profile.name }))} onChange={setSelected} />
-        ) : <Text size="sm" className="text-muted-foreground">{t('mesh.noPairedBackends')}</Text>
+        ) : <Text size="sm" className="text-muted">{t('mesh.noPairedBackends')}</Text>
       ) : (
         <>
           <Field label={t('settings.serverUrl')}>
-            <Input>
-              <InputField value={url} onChangeText={setUrl} accessibilityLabel={t('settings.serverUrl')} placeholder="http://192.168.1.20:7345" autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" />
-            </Input>
+            <Input value={url} onChangeText={setUrl} accessibilityLabel={t('settings.serverUrl')} placeholder="http://192.168.1.20:7345" autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" />
           </Field>
           <Field label={t('mesh.joinCode')} hint={t('mesh.joinCodeHint')}>
-            <Input>
-              <InputField value={code} onChangeText={setCode} accessibilityLabel={t('mesh.joinCode')} placeholder="XXXX-XXXX-XXXX-XXXX" autoCapitalize="characters" autoCorrect={false} />
-            </Input>
+            <Input value={code} onChangeText={setCode} accessibilityLabel={t('mesh.joinCode')} placeholder="XXXX-XXXX-XXXX-XXXX" autoCapitalize="characters" autoCorrect={false} />
           </Field>
         </>
       )}
@@ -467,11 +425,8 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
       description={t('mesh.nodeSettingsHint')}
       actions={(
         <>
-          <Button variant="outline" onPress={onClose}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button isDisabled={busy} onPress={() => onSave({ addresses, relay, relayTarget })}>
-            {busy ? <ButtonSpinner /> : null}
-            <ButtonText>{t('mesh.save')}</ButtonText>
-          </Button>
+          <Button variant="outline" onPress={onClose}>{t('common.cancel')}</Button>
+          <Button disabled={busy} onPress={() => onSave({ addresses, relay, relayTarget })} loading={busy}>{t('mesh.save')}</Button>
         </>
       )}
     >
@@ -479,24 +434,18 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
       {addresses.map((address) => (
         <View key={address} className="flex-row items-center gap-2">
           <Text size="sm" className="flex-1 font-mono text-foreground" selectable>{address}</Text>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.removeAddress', { address })} onPress={() => setAddresses(addresses.filter((item) => item !== address))}>
-            <Icon name="trash-outline" size={18} className="text-muted-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.removeAddress', { address })} onPress={() => setAddresses(addresses.filter((item) => item !== address))} icon={ionicon('trash-outline')} />
         </View>
       ))}
       <View className="flex-row items-center gap-2">
-        <Input className="flex-1">
-          <InputField value={draft} onChangeText={setDraft} accessibilityLabel={t('mesh.newAddress')} placeholder="https://nas.example.net:7345" autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" />
-        </Input>
-        <Button size="sm" variant="outline" isDisabled={!canAdd} onPress={() => { setAddresses([...addresses, candidate]); setDraft(''); }}>
-          <ButtonText>{t('mesh.addAddress')}</ButtonText>
-        </Button>
+        <Input className="flex-1" value={draft} onChangeText={setDraft} accessibilityLabel={t('mesh.newAddress')} placeholder="https://nas.example.net:7345" autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" />
+        <Button size="sm" variant="outline" disabled={!canAdd} onPress={() => { setAddresses([...addresses, candidate]); setDraft(''); }}>{t('mesh.addAddress')}</Button>
       </View>
-      <Text size="sm" className="text-muted-foreground">{t('mesh.pinnedAddressesHint')}</Text>
+      <Text size="sm" className="text-muted">{t('mesh.pinnedAddressesHint')}</Text>
       <View className="flex-row items-center gap-3">
         <View className="flex-1">
           <Text size="sm" className="font-medium text-foreground">{t('mesh.relayRole')}</Text>
-          <Text size="sm" className="text-muted-foreground">{t('mesh.relayRoleHint')}</Text>
+          <Text size="sm" className="text-muted">{t('mesh.relayRoleHint')}</Text>
         </View>
         <SelectMenu
           label={t('mesh.relayRole')}
@@ -508,9 +457,9 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
       <View className="flex-row items-center gap-3">
         <View className="flex-1">
           <Text size="sm" className="font-medium text-foreground">{t('mesh.relayTarget')}</Text>
-          <Text size="sm" className="text-muted-foreground">{t('mesh.relayTargetHint')}</Text>
+          <Text size="sm" className="text-muted">{t('mesh.relayTargetHint')}</Text>
         </View>
-        <Switch accessibilityLabel={t('mesh.relayTarget')} value={relayTarget} onToggle={() => setRelayTarget(!relayTarget)} />
+        <Switch accessibilityLabel={t('mesh.relayTarget')} checked={relayTarget} onCheckedChange={() => setRelayTarget(!relayTarget)} />
       </View>
       {error ? <Notice status="danger" title={error} /> : null}
     </Dialog>

@@ -17,16 +17,15 @@ import { ConnectionChip } from '../backends/connection-chip';
 import { GrantNotices } from '../history/grant-notices';
 import { RecoveryNotices } from '../history/recovery-notices';
 import { useOpenDetail } from '../layout/use-open-detail';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { useNotify } from '../notify';
 import { SearchInput } from '../search-input';
-import { Button, ButtonText } from '../ui/button';
-import { Heading } from '../ui/heading';
-import { Spinner } from '../ui/spinner';
-import { Text } from '../ui/text';
 import { AppSections } from '../layout/app-sections';
 import { ConversationActionsSheet } from './conversation-actions';
 import { TreeBranch, foldKey, type TreeContext } from './workspace-tree';
+import { Button } from '../beui/beui/components/button';
+import { Heading, Text } from '../text';
+import { Spinner } from '../spinner';
 
 /** Fold keys of the group and tag sections around the workspace that holds `selected`. */
 function revealPath(nodes: TreeNode[], selected: string): { workspaceId: string; folders: string[] } | null {
@@ -102,14 +101,12 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
         </View>
       ) : null}
       {!isPaired(profile) || link.phase === 'error' ? (
-        <Button size="sm" variant="secondary" className="self-start" onPress={() => router.push({ pathname: '/backends/[id]', params: { id: profile.id } })}>
-          <ButtonText>{isPaired(profile) ? t('pair.repair') : t('backends.pair')}</ButtonText>
-        </Button>
+        <Button size="sm" variant="secondary" className="self-start" onPress={() => router.push({ pathname: '/backends/[id]', params: { id: profile.id } })}>{isPaired(profile) ? t('pair.repair') : t('backends.pair')}</Button>
       ) : null}
       {data.loading && !data.loadedAt ? <Spinner size="small" className="self-start px-2" /> : null}
       {data.loadedAt ? tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />) : null}
       {data.loadedAt && (query ? !tree.length : empty) ? (
-        <Text size="sm" className="px-2 text-muted-foreground">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
+        <Text size="sm" className="px-2 text-muted">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
       ) : null}
     </View>
   );
@@ -166,16 +163,8 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} />
         {!query ? <AppSections /> : null}
         <View className="flex-row items-center gap-2 px-2">
-          <Text size="xs" className="flex-1 font-medium uppercase text-muted-foreground">{t('sidebar.workspaces')}</Text>
-          <Button
-            size="icon"
-            variant={tagView ? 'secondary' : 'ghost'}
-            accessibilityLabel={t('sidebar.groupByTags')}
-            accessibilityState={{ selected: tagView }}
-            onPress={() => sidebarTree.toggleTagView()}
-          >
-            <Icon name="pricetags-outline" size={16} className={tagView ? 'text-foreground' : 'text-muted-foreground'} />
-          </Button>
+          <Text size="xs" className="flex-1 font-medium uppercase text-muted">{t('sidebar.workspaces')}</Text>
+          <Button size="icon" variant={tagView ? 'secondary' : 'ghost'} accessibilityLabel={t('sidebar.groupByTags')} accessibilityState={{ selected: tagView }} onPress={() => sidebarTree.toggleTagView()} icon={ionicon('pricetags-outline')} />
         </View>
         <GrantNotices profiles={profiles} />
         <RecoveryNotices profiles={profiles} />
@@ -192,7 +181,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
           />
         ))}
         {__DEV__ ? (
-          <Button variant="ghost" onPress={() => router.push('/dev/diagnostics')}><ButtonText>{t('diagnostics.title')}</ButtonText></Button>
+          <Button variant="ghost" onPress={() => router.push('/dev/diagnostics')}>{t('diagnostics.title')}</Button>
         ) : null}
       </ScrollView>
       <ConversationActionsSheet item={actionsFor} onClose={() => setActionsFor(null)} onDeleted={deleted} />

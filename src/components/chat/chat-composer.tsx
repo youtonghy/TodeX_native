@@ -18,7 +18,6 @@ import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type Attachme
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon } from '../icon';
 import { useNotify } from '../notify';
-import { Text } from '../ui/text';
 import { useThemeColors } from '../use-theme-colors';
 import { Composer } from './composer';
 import { ProviderIcon } from '../conversations/sidebar-icons';
@@ -27,6 +26,7 @@ import { ComposerSuggestions } from './composer-suggestions';
 import { effortColors, ModelSheet } from './model-sheet';
 import { useComposerSuggestions } from './use-composer-suggestions';
 import { usePromptOptions } from './use-prompt-options';
+import { Text } from '../text';
 
 const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
   ask: 'chat.permissionAsk',
@@ -57,7 +57,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
 }) {
   const t = useT();
   const notify = useNotify();
-  const [mutedColor] = useThemeColors(['muted-foreground']);
+  const [mutedColor] = useThemeColors(['muted']);
   const state = useStore(session.state);
   const link = useLinkStatus(backendId);
   // Text another screen left for this conversation or draft (a plan task's prompt), taken once.
@@ -256,11 +256,11 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 accessibilityRole="button"
                 accessibilityLabel={t('chat.removeAttachment', { name: skill.name })}
                 onPress={() => setSkills((current) => current.filter((item) => item !== skill))}
-                className="flex-row items-center gap-1 rounded-md bg-secondary px-2 py-1 active:opacity-70"
+                className="flex-row items-center gap-1 rounded-md bg-surface px-2 py-1 active:opacity-70"
               >
-                <Icon name="sparkles-outline" size={12} className="text-muted-foreground" />
-                <Text size="xs" className="font-medium text-secondary-foreground">{skill.name}</Text>
-                <Icon name="close" size={12} className="text-muted-foreground" />
+                <Icon name="sparkles-outline" size={12} className="text-muted" />
+                <Text size="xs" className="font-medium text-foreground">{skill.name}</Text>
+                <Icon name="close" size={12} className="text-muted" />
               </Pressable>
             ))}
           </View>
@@ -285,12 +285,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 onPress={() => setPickingModel(true)}
               >
                 {/* The desktop's CPU mark takes the effort's colour. */}
-                <Icon name="hardware-chip-outline" size={18} className={effort ? effortColors(effort).text : 'text-muted-foreground'} />
+                <Icon name="hardware-chip-outline" size={18} className={effort ? effortColors(effort).text : 'text-muted'} />
               </ComposerControl>
             ) : null}
             {modes.length ? (
               <OptionMenu
-                icon={<Icon name="shield-outline" size={18} className="text-muted-foreground" />}
+                icon={<Icon name="shield-outline" size={18} className="text-muted" />}
                 title={t('chat.selectPermission')}
                 label={smartPhase === 'execute'
                   ? `${t(PERMISSION_LABELS[SMART_EXECUTE_PERMISSION])} (${t('chat.smartPermissionHint')})`
@@ -303,7 +303,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
             ) : null}
             {config?.supportsPlan ? (
               <OptionMenu
-                icon={<Icon name="list-outline" size={18} className="text-muted-foreground" />}
+                icon={<Icon name="list-outline" size={18} className="text-muted" />}
                 title={t('chat.selectWorkMode')}
                 label={workModeLabel}
                 options={workModeOptions}

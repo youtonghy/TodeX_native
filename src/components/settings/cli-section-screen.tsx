@@ -2,8 +2,8 @@ import { Stack } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ScrollView } from 'react-native';
 import { useT } from '../../i18n';
-import { Text } from '../ui/text';
 import { BackendGate, usePanelBackend, type PanelBackend } from './backend-scope';
+import { Text } from '../text';
 
 /**
  * The frame of one section of a CLI page: the title, the backend it acts on,
@@ -19,7 +19,7 @@ export function CliSectionScreen({ title, scroll = true, children }: {
   const backend = usePanelBackend();
   const body = (
     <>
-      {backend.profile ? <Text size="sm" className="text-muted-foreground">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
+      {backend.profile ? <Text size="sm" className="text-muted">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
       <BackendGate backend={backend}>{children(backend)}</BackendGate>
     </>
   );

@@ -5,10 +5,6 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
 import { Icon } from '../../../components/icon';
-import { Button, ButtonText } from '../../../components/ui/button';
-import { Card } from '../../../components/ui/card';
-import { Input, InputField } from '../../../components/ui/input';
-import { Text } from '../../../components/ui/text';
 import { useT } from '../../../i18n';
 import { BACKEND_LABEL_COLORS, backendLabelColor, backends, isPaired } from '../../../session/backends';
 import { links } from '../../../session/links';
@@ -18,6 +14,10 @@ import { ConnectionChip } from '../../../components/backends/connection-chip';
 import { Tag } from '../../../components/tag';
 import { todexBuildVersion } from '../../../platform/app-version';
 import { isVersionMismatch } from '../../../session/version';
+import { Button } from '../../../components/beui/beui/components/button';
+import { Card } from '../../../components/card';
+import { Text } from '../../../components/text';
+import { Input } from '../../../components/beui/beui/components/input';
 
 /** One backend: name, colour, address, pairing state, removal. */
 export default function BackendDetailScreen() {
@@ -45,15 +45,7 @@ export default function BackendDetailScreen() {
       <Stack.Screen options={{ title: profile.name }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
         <Field label={t('settings.name')}>
-          <Input>
-            <InputField
-              value={name}
-              onChangeText={setName}
-              accessibilityLabel={t('settings.name')}
-              onBlur={() => { if (name.trim() && name.trim() !== profile.name) run(() => backends.update(profile.id, { name: name.trim() })); }}
-              returnKeyType="done"
-            />
-          </Input>
+          <Input value={name} onChangeText={setName} accessibilityLabel={t('settings.name')} onBlur={() => { if (name.trim() && name.trim() !== profile.name) run(() => backends.update(profile.id, { name: name.trim() })); }} returnKeyType="done" />
         </Field>
 
         <View className="gap-2">
@@ -75,12 +67,10 @@ export default function BackendDetailScreen() {
         </View>
 
         <Field label={t('settings.serverUrl')} hint={urlChanged && paired ? t('backends.urlChangeWarning') : undefined}>
-          <Input>
-            <InputField value={url} onChangeText={setUrl} accessibilityLabel={t('settings.serverUrl')} autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" />
-          </Input>
+          <Input value={url} onChangeText={setUrl} accessibilityLabel={t('settings.serverUrl')} autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" />
         </Field>
         {urlChanged ? (
-          <Button variant="outline" onPress={() => run(() => backends.update(profile.id, { serverUrl: url.trim() }))}><ButtonText>{t('backends.saveAddress')}</ButtonText></Button>
+          <Button variant="outline" onPress={() => run(() => backends.update(profile.id, { serverUrl: url.trim() }))}>{t('backends.saveAddress')}</Button>
         ) : null}
 
         {paired ? (
@@ -92,7 +82,7 @@ export default function BackendDetailScreen() {
               </View>
               {link.version ? (
                 <View className="flex-row flex-wrap items-center gap-2">
-                  <Text size="sm" className="text-muted-foreground">{t('backends.version', { version: link.version.version })}</Text>
+                  <Text size="sm" className="text-muted">{t('backends.version', { version: link.version.version })}</Text>
                   {isVersionMismatch(todexBuildVersion(), link.version.version) ? <Tag tone="warning">{t('conn.versionMismatchShort')}</Tag> : null}
                 </View>
               ) : null}
@@ -101,20 +91,11 @@ export default function BackendDetailScreen() {
             <View className="flex-row flex-wrap gap-2">
               {/* The desktop's Connect / Disconnect: a disconnected backend stays closed until connected again. */}
               {connected ? (
-                <Button size="sm" variant="secondary" onPress={() => links.disconnect(profile.id)}><ButtonText>{t('settings.disconnect')}</ButtonText></Button>
+                <Button size="sm" variant="secondary" onPress={() => links.disconnect(profile.id)}>{t('settings.disconnect')}</Button>
               ) : !link.needsRepair ? (
-                <Button size="sm" variant="secondary" onPress={() => links.connect(profile.id)}>
-                  <ButtonText>{link.phase === 'error' || link.phase === 'closed' ? t('common.retry') : t('settings.connect')}</ButtonText>
-                </Button>
+                <Button size="sm" variant="secondary" onPress={() => links.connect(profile.id)}>{link.phase === 'error' || link.phase === 'closed' ? t('common.retry') : t('settings.connect')}</Button>
               ) : null}
-              <Button
-                size="sm"
-                variant="ghost"
-                isDisabled={link.phase !== 'open'}
-                onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id } })}
-              >
-                <ButtonText>{t('history.manage')}</ButtonText>
-              </Button>
+              <Button size="sm" variant="ghost" disabled={link.phase !== 'open'} onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id } })}>{t('history.manage')}</Button>
             </View>
           </Card>
         ) : null}
@@ -122,31 +103,24 @@ export default function BackendDetailScreen() {
         <Card className="gap-3">
           <View className="gap-2">
             <Text className="font-semibold">{t('pair.transportStatus')}</Text>
-            <Text size="sm" className="text-muted-foreground">
+            <Text size="sm" className="text-muted">
               {paired ? t('backends.transportVerifiedBy', { protocol: profile.encryptionProtocol }) : t('settings.backendUnpaired')}
             </Text>
             {paired ? (
               <View className="gap-1">
-                <Text size="sm" className="text-muted-foreground">{t('pair.transportFingerprint')}</Text>
+                <Text size="sm" className="text-muted">{t('pair.transportFingerprint')}</Text>
                 <Text size="sm" className="font-mono" selectable>{transportFingerprint(profile.encryptionProtocol, profile.encryptionPublicKey)}</Text>
               </View>
             ) : null}
           </View>
-          <Button
-            variant={!paired || link.needsRepair ? 'default' : 'secondary'}
-            onPress={() => router.push({ pathname: '/backends/[id]/pair', params: { id: profile.id } })}
-          >
-            <ButtonText>{paired ? t('pair.repair') : t('backends.pair')}</ButtonText>
-          </Button>
+          <Button variant={!paired || link.needsRepair ? 'primary' : 'secondary'} onPress={() => router.push({ pathname: '/backends/[id]/pair', params: { id: profile.id } })}>{paired ? t('pair.repair') : t('backends.pair')}</Button>
         </Card>
 
         {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
 
         <View className="gap-2">
-          <Button variant="outline" className="border-destructive/40" isDisabled={!backends.canRemove(profile.id)} onPress={() => setConfirmRemove(true)}>
-            <ButtonText className="text-destructive">{t('settings.removeBackend')}</ButtonText>
-          </Button>
-          {!backends.canRemove(profile.id) ? <Text size="sm" className="text-muted-foreground">{t('settings.removeBackendLast')}</Text> : null}
+          <Button variant="outline" labelClassName="text-destructive" disabled={!backends.canRemove(profile.id)} onPress={() => setConfirmRemove(true)}>{t('settings.removeBackend')}</Button>
+          {!backends.canRemove(profile.id) ? <Text size="sm" className="text-muted">{t('settings.removeBackendLast')}</Text> : null}
         </View>
       </ScrollView>
 
@@ -157,20 +131,14 @@ export default function BackendDetailScreen() {
         description={t('backends.removeBody')}
         actions={
           <>
-            <Button variant="ghost" size="sm" onPress={() => setConfirmRemove(false)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onPress={() => {
+            <Button variant="ghost" size="sm" onPress={() => setConfirmRemove(false)}>{t('common.cancel')}</Button>
+            <Button variant="destructive" size="sm" onPress={() => {
                 setConfirmRemove(false);
                 run(async () => {
                   await backends.remove(profile.id);
                   router.dismissTo('/backends');
                 });
-              }}
-            >
-              <ButtonText>{t('common.delete')}</ButtonText>
-            </Button>
+              }}>{t('common.delete')}</Button>
           </>
         }
       />

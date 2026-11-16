@@ -4,9 +4,9 @@ import { Icon } from '../../../../components/icon';
 import { ListGroup, ListGroupItem } from '../../../../components/list-group';
 import { BackendGate, usePanelBackend } from '../../../../components/settings/backend-scope';
 import { CLI_SECTION_ROUTES } from '../../../../components/settings/cli-section-routes';
-import { Text } from '../../../../components/ui/text';
 import { useT } from '../../../../i18n';
 import { cliSections } from '../../../../session/cliSections';
+import { Text } from '../../../../components/text';
 
 /**
  * One CLI's page (the desktop's `CliAgentPage`): its sections as a list, each
@@ -29,16 +29,16 @@ export default function CliPageScreen() {
     <>
       <Stack.Screen options={{ title }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4">
-        {backend.profile ? <Text size="sm" className="text-muted-foreground">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
+        {backend.profile ? <Text size="sm" className="text-muted">{t('settingsPage.onBackend', { name: backend.profile.name })}</Text> : null}
         <BackendGate backend={backend}>
           <ListGroup>
             {sections.map(({ id, route }) => (
               <ListGroupItem
                 key={id}
-                prefix={<Icon name={route.icon} size={20} className="text-muted-foreground" />}
+                prefix={<Icon name={route.icon} size={20} className="text-muted" />}
                 title={route.title(t, provider)}
                 onPress={() => router.push(route.href(provider, title))}
-                suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+                suffix={<Icon name="chevron-forward" size={16} className="text-muted" />}
               />
             ))}
           </ListGroup>

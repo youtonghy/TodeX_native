@@ -3,12 +3,11 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { runDiagnostics, type DiagnosticResult } from '../../dev/diagnostics';
 import { Tag } from '../../components/tag';
-import { Button, ButtonSpinner, ButtonText } from '../../components/ui/button';
-import { Card } from '../../components/ui/card';
-import { Heading } from '../../components/ui/heading';
-import { Text } from '../../components/ui/text';
 import { useT } from '../../i18n';
 import { appliedPolyfills } from '../../platform/polyfills';
+import { Button } from '../../components/beui/beui/components/button';
+import { Card } from '../../components/card';
+import { Heading, Text } from '../../components/text';
 
 /** Development-only: runs the runtime checks and shared protocol vectors on this device's engine. */
 export default function DiagnosticsScreen() {
@@ -32,14 +31,12 @@ export default function DiagnosticsScreen() {
     <>
       <Stack.Screen options={{ headerShown: true, title: t('diagnostics.title') }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
-        <Text className="text-muted-foreground">
+        <Text className="text-muted">
           {appliedPolyfills.length
             ? t('diagnostics.polyfills', { list: appliedPolyfills.join(', ') })
             : t('diagnostics.noPolyfills')}
         </Text>
-        <Button onPress={run} isDisabled={running}>
-          {running ? <ButtonSpinner /> : <ButtonText>{t('diagnostics.run')}</ButtonText>}
-        </Button>
+        <Button onPress={run} loading={running}>{t('diagnostics.run')}</Button>
         {results ? (
           <Heading size="lg">
             {failed ? t('diagnostics.failed', { failed, count: results.length }) : t('diagnostics.passed', { count: results.length })}
@@ -53,7 +50,7 @@ export default function DiagnosticsScreen() {
                 {result.durationMs !== undefined ? `${result.durationMs} ms` : result.ok ? 'OK' : 'FAIL'}
               </Tag>
             </View>
-            {result.detail ? <Text size="sm" className="text-muted-foreground">{result.detail}</Text> : null}
+            {result.detail ? <Text size="sm" className="text-muted">{result.detail}</Text> : null}
           </Card>
         ))}
       </ScrollView>

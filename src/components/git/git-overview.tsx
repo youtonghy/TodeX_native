@@ -11,8 +11,8 @@ import type { GitPanel, GitPanelState } from '../../session/gitPanel';
 import { relativeTime } from '../format';
 import { Icon } from '../icon';
 import { Tag, type TagTone } from '../tag';
-import { Spinner } from '../ui/spinner';
-import { Text } from '../ui/text';
+import { Spinner } from '../spinner';
+import { Text } from '../text';
 
 // The Git menu's read-only first tab, after the desktop's `GitStatusOverview`.
 
@@ -44,8 +44,8 @@ function Section({ icon, title, action, first = false, children }: { icon: IconN
     <View className={`gap-2 py-3 ${first ? '' : 'border-t border-border'}`}>
       <View className="min-h-8 flex-row items-center justify-between gap-2">
         <View className="flex-row items-center gap-1.5">
-          <Icon name={icon} size={14} className="text-muted-foreground" />
-          <Text size="xs" className="font-semibold text-muted-foreground">{title}</Text>
+          <Icon name={icon} size={14} className="text-muted" />
+          <Text size="xs" className="font-semibold text-muted">{title}</Text>
         </View>
         {action}
       </View>
@@ -56,9 +56,9 @@ function Section({ icon, title, action, first = false, children }: { icon: IconN
 
 function JumpButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={6} className="flex-row items-center gap-0.5 rounded-md px-2 py-1 active:bg-accent">
-      <Text size="xs" className="font-medium text-muted-foreground">{label}</Text>
-      <Icon name="chevron-forward" size={14} className="text-muted-foreground" />
+    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={6} className="flex-row items-center gap-0.5 rounded-md px-2 py-1 active:bg-surface">
+      <Text size="xs" className="font-medium text-muted">{label}</Text>
+      <Icon name="chevron-forward" size={14} className="text-muted" />
     </Pressable>
   );
 }
@@ -74,7 +74,7 @@ function Changes({ status, files, filesTruncated }: { status: GitStatusSummary; 
     return (
       <View className="flex-row flex-wrap items-baseline gap-2">
         <Text className="font-semibold">{t('git.cleanTree')}</Text>
-        <Text size="xs" className="text-muted-foreground">{t('git.cleanTreeHint')}</Text>
+        <Text size="xs" className="text-muted">{t('git.cleanTreeHint')}</Text>
       </View>
     );
   }
@@ -89,7 +89,7 @@ function Changes({ status, files, filesTruncated }: { status: GitStatusSummary; 
         <Text size="xs" className="font-semibold tabular-nums text-destructive">−{status.deletions}{more}</Text>
       </View>
       {total > 0 ? (
-        <View className="h-1 flex-row overflow-hidden rounded-full bg-muted">
+        <View className="h-1 flex-row overflow-hidden rounded-full bg-surface">
           <View className="bg-success" style={{ flex: status.additions }} />
           <View className="bg-destructive" style={{ flex: status.deletions }} />
         </View>
@@ -111,7 +111,7 @@ function Changes({ status, files, filesTruncated }: { status: GitStatusSummary; 
         );
       })}
       {hidden > 0 || filesTruncated ? (
-        <Text size="xs" className="text-muted-foreground">{t('git.moreFiles', { count: hidden })}{filesTruncated ? t('git.partialStats') : ''}</Text>
+        <Text size="xs" className="text-muted">{t('git.moreFiles', { count: hidden })}{filesTruncated ? t('git.partialStats') : ''}</Text>
       ) : null}
     </View>
   );
@@ -135,7 +135,7 @@ function RemoteTags({ status }: { status: GitStatusSummary }) {
   if (!tags.length) return null;
   return (
     <View className="flex-row flex-wrap items-center gap-1.5">
-      <Text size="xs" className="text-muted-foreground">{t('git.remoteLabel')}</Text>
+      <Text size="xs" className="text-muted">{t('git.remoteLabel')}</Text>
       {tags}
     </View>
   );
@@ -146,12 +146,12 @@ function CommitRow({ commit, head }: { commit: GitLogCommit; head: boolean }) {
   const unpushed = commit.pushed === false;
   return (
     <View className="flex-row items-start gap-2.5 py-1">
-      <View className={`mt-1 size-3 rounded-full border-2 ${unpushed ? 'border-warning bg-warning/20' : 'border-muted-foreground bg-background'}`} />
+      <View className={`mt-1 size-3 rounded-full border-2 ${unpushed ? 'border-warning bg-warning/20' : 'border-muted bg-background'}`} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text size="sm" numberOfLines={2} selectable>{commit.subject}</Text>
         <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <Text size="xs" className="font-mono text-syntax-keyword" selectable>{commit.sha.slice(0, 7)}</Text>
-          <Text size="xs" numberOfLines={1} className="shrink text-muted-foreground">{commit.authorName} · {relativeTime(commit.authoredAt * 1000)}</Text>
+          <Text size="xs" numberOfLines={1} className="shrink text-muted">{commit.authorName} · {relativeTime(commit.authoredAt * 1000)}</Text>
           {unpushed ? <Tag tone="warning">{t('git.unpushed')}</Tag> : null}
           {head ? <Tag>HEAD</Tag> : null}
         </View>
@@ -171,10 +171,10 @@ function CommitHistory({ commits, onMore }: { commits: GitPanelState['commits'];
     if (prefetch) void onMore();
   }, [prefetch, onMore]);
   if (!commits.items.length) {
-    if (commits.unsupported) return <Text size="xs" className="text-muted-foreground">{t('git.commitsUnsupported')}</Text>;
+    if (commits.unsupported) return <Text size="xs" className="text-muted">{t('git.commitsUnsupported')}</Text>;
     if (commits.loading) return <Spinner size="small" className="self-start" />;
     if (commits.error) return <SectionError error={commits.error} />;
-    return <Text size="xs" className="text-muted-foreground">{t('git.noCommits')}</Text>;
+    return <Text size="xs" className="text-muted">{t('git.noCommits')}</Text>;
   }
   const more = async () => {
     if (!reveal) return;
@@ -189,15 +189,15 @@ function CommitHistory({ commits, onMore }: { commits: GitPanelState['commits'];
       {reveal || visibleCount > 1 ? (
         <View className="flex-row gap-1 pt-1">
           {reveal ? (
-            <Pressable onPress={() => { void more(); }} disabled={loadingMore} accessibilityRole="button" className="flex-row items-center gap-1 rounded-md px-2 py-1 active:bg-accent">
+            <Pressable onPress={() => { void more(); }} disabled={loadingMore} accessibilityRole="button" className="flex-row items-center gap-1 rounded-md px-2 py-1 active:bg-surface">
               {loadingMore ? <Spinner size="small" /> : <Icon name="chevron-down" size={14} className="text-foreground" />}
               <Text size="xs" className="font-medium">{reveal.count === undefined ? t('git.showEarlierCommitsUncounted') : t('git.showEarlierCommits', { count: reveal.count })}</Text>
             </Pressable>
           ) : null}
           {visibleCount > 1 ? (
-            <Pressable onPress={() => setShown(1)} accessibilityRole="button" className="flex-row items-center gap-1 rounded-md px-2 py-1 active:bg-accent">
-              <Icon name="chevron-up" size={14} className="text-muted-foreground" />
-              <Text size="xs" className="font-medium text-muted-foreground">{t('git.collapse')}</Text>
+            <Pressable onPress={() => setShown(1)} accessibilityRole="button" className="flex-row items-center gap-1 rounded-md px-2 py-1 active:bg-surface">
+              <Icon name="chevron-up" size={14} className="text-muted" />
+              <Text size="xs" className="font-medium text-muted">{t('git.collapse')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -228,15 +228,15 @@ export function PullRequestCard({ pr }: { pr: GitPullRequest }) {
       disabled={!url}
       accessibilityRole="link"
       accessibilityLabel={t('git.openPrInBrowser', { number: pr.number, title: pr.title })}
-      className="gap-1.5 rounded-xl bg-muted p-3 active:opacity-70"
+      className="gap-1.5 rounded-xl bg-surface p-3 active:opacity-70"
     >
       <View className="flex-row items-center gap-1.5">
         <Icon name="git-pull-request-outline" size={16} className={pr.state === 'closed' ? 'text-destructive' : pr.state === 'merged' ? 'text-syntax-keyword' : 'text-success'} />
         <Text size="sm" className="font-mono font-medium">#{pr.number}</Text>
         <Text size="sm" numberOfLines={1} className="min-w-0 flex-1 font-medium">{pr.title}</Text>
-        {url ? <Icon name="open-outline" size={14} className="text-muted-foreground" /> : null}
+        {url ? <Icon name="open-outline" size={14} className="text-muted" /> : null}
       </View>
-      <Text size="xs" numberOfLines={1} className="font-mono text-muted-foreground">{pr.headRef} → {pr.baseRef}</Text>
+      <Text size="xs" numberOfLines={1} className="font-mono text-muted">{pr.headRef} → {pr.baseRef}</Text>
       <View className="flex-row flex-wrap gap-1.5">
         <Tag tone="accent">{prStateLabel(pr, t)}</Tag>
         {merge}
@@ -261,9 +261,9 @@ export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: 
   if (!status.initialized) {
     return (
       <View className="items-center gap-2 px-6 py-12">
-        <Icon name="folder-open-outline" size={32} className="text-muted-foreground" />
+        <Icon name="folder-open-outline" size={32} className="text-muted" />
         <Text className="font-semibold">{t('git.notRepoTitle')}</Text>
-        <Text size="sm" className="text-center text-muted-foreground">{t('git.notRepoHint')}</Text>
+        <Text size="sm" className="text-center text-muted">{t('git.notRepoHint')}</Text>
       </View>
     );
   }
@@ -283,7 +283,7 @@ export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: 
       <Section icon="git-pull-request-outline" title={t('git.sectionPullRequest')} action={<JumpButton label={pr ? t('git.jumpPrActions') : t('git.createPrTitle')} onPress={() => onJump('pull-requests')} />}>
         {pr ? <PullRequestCard pr={pr} />
           : state.pullRequest.error ? <SectionError error={state.pullRequest.error} />
-            : prSnapshot ? <Text size="xs" className="text-muted-foreground">{prSnapshot.branch ? t('git.noPrOnBranch', { branch: prSnapshot.branch }) : t('git.noPrDetached')}</Text>
+            : prSnapshot ? <Text size="xs" className="text-muted">{prSnapshot.branch ? t('git.noPrOnBranch', { branch: prSnapshot.branch }) : t('git.noPrDetached')}</Text>
               : <Spinner size="small" className="self-start" />}
       </Section>
       <Section icon="git-branch-outline" title={t('git.sectionBranches')} action={<JumpButton label={t('git.jumpBranchActions')} onPress={() => onJump('branches')} />}>
@@ -291,7 +291,7 @@ export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: 
           <Text className="font-mono font-semibold">{status.branch || t('git.noCommitDetached')}</Text>
           {status.worktreeKind ? <Tag tone={status.worktreeKind === 'linked' ? 'accent' : 'default'}>{status.worktreeKind === 'linked' ? t('git.linkedWorktree') : t('git.mainWorktree')}</Tag> : null}
           {snapshot ? (
-            <Text size="xs" className="text-muted-foreground">
+            <Text size="xs" className="text-muted">
               {t('git.branchCounts', { local: snapshot.branches.filter((branch) => !branch.remote).length, remote: snapshot.branches.filter((branch) => branch.remote).length, worktrees: worktrees.length })}
             </Text>
           ) : null}
@@ -299,8 +299,8 @@ export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: 
         {state.workspace.error ? <SectionError error={state.workspace.error} />
           : !snapshot ? <Spinner size="small" className="self-start" />
             : worktrees.length > 1 ? worktrees.map((tree) => (
-              <View key={tree.path} className={`flex-row items-start gap-2 rounded-lg px-2 py-1.5 ${tree.current ? 'bg-accent' : ''}`}>
-                <Icon name="layers-outline" size={14} className="mt-0.5 text-muted-foreground" />
+              <View key={tree.path} className={`flex-row items-start gap-2 rounded-lg px-2 py-1.5 ${tree.current ? 'bg-surface' : ''}`}>
+                <Icon name="layers-outline" size={14} className="mt-0.5 text-muted" />
                 <View className="min-w-0 flex-1 gap-0.5">
                   <View className="flex-row flex-wrap items-center gap-1">
                     <Text size="xs" numberOfLines={1} className="me-1 font-mono">{tree.branch || t('git.detachedHead')}</Text>
@@ -310,7 +310,7 @@ export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: 
                     {tree.locked ? <Tag>{t('git.locked')}</Tag> : null}
                     {!tree.accessible ? <Tag tone="danger">{t('git.worktreeInaccessible')}</Tag> : null}
                   </View>
-                  <Text size="xs" numberOfLines={1} ellipsizeMode="middle" className="font-mono text-muted-foreground">{tree.path}</Text>
+                  <Text size="xs" numberOfLines={1} ellipsizeMode="middle" className="font-mono text-muted">{tree.path}</Text>
                 </View>
               </View>
             )) : null}

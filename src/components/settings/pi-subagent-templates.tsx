@@ -11,20 +11,20 @@ import {
 } from '../../session/piSubagentTemplates';
 import { useStore } from '../../session/store';
 import { Field } from '../field';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { ListGroup } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { Tag } from '../tag';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Switch } from '../ui/switch';
-import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
-import { Text } from '../ui/text';
-import { Textarea, TextareaInput } from '../ui/textarea';
+import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
 import { ConfirmDialog, FieldGroups, LoadError, Loading, PathLine, usePiModels, useLoadOnFocus, useUnsavedGuard } from './plugin-parts';
 import { SettingsSection } from './section';
 import { SettingsFieldModels } from './settings-field';
+import { Button } from '../beui/beui/components/button';
+import { Switch } from '../beui/beui/components/switch';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
+import { TextArea } from '../text-area';
 
 /*
  * The `@tintinweb/pi-subagents` templates (the desktop's
@@ -50,10 +50,7 @@ export function PiSubagentTemplatesSection({ api, provider }: { api: () => V2Api
 
   if (unsupported) return null;
   const action = (
-    <Button size="sm" variant="secondary" isDisabled={!list} onPress={() => openEditor(provider)}>
-      <Icon name="add" size={16} className="text-secondary-foreground" />
-      <ButtonText>{t('piSubagentTemplates.create')}</ButtonText>
-    </Button>
+    <Button size="sm" variant="secondary" disabled={!list} onPress={() => openEditor(provider)} startIcon={ionicon('add')}>{t('piSubagentTemplates.create')}</Button>
   );
   const content = () => {
     if (loadError) return <LoadError title={t('piPlugins.readFailed')} error={loadError} onRetry={() => { void templates.load(); }} />;
@@ -68,14 +65,9 @@ export function PiSubagentTemplatesSection({ api, provider }: { api: () => V2Api
                 <Text size="sm" className="shrink font-mono font-medium" numberOfLines={1}>{builtIn.name}</Text>
                 <Tag>{t('piSubagentTemplates.builtIn')}</Tag>
                 <View className="flex-1" />
-                <Switch
-                  value={builtIn.state !== 'disabled'}
-                  disabled={builtIn.state === 'overridden' || Boolean(busy)}
-                  accessibilityLabel={t('piPlugins.enable', { name: builtIn.name })}
-                  onValueChange={(enabled) => { void templates.setBuiltIn(builtIn.name, enabled); }}
-                />
+                <Switch checked={builtIn.state !== 'disabled'} disabled={builtIn.state === 'overridden' || Boolean(busy)} accessibilityLabel={t('piPlugins.enable', { name: builtIn.name })} onCheckedChange={(enabled) => { void templates.setBuiltIn(builtIn.name, enabled); }} />
               </View>
-              <Text size="sm" className="text-muted-foreground">
+              <Text size="sm" className="text-muted">
                 {builtIn.state === 'overridden'
                   ? t('piSubagentTemplates.overriddenBy', { file: `${builtIn.file ?? builtIn.name}.md` })
                   : t(key(`piSubagentTemplates.builtInSummary.${builtIn.name}`))}
@@ -93,7 +85,7 @@ export function PiSubagentTemplatesSection({ api, provider }: { api: () => V2Api
             />
           ))}
         </ListGroup>
-        {list.templates.length === 0 ? <Text size="sm" className="text-muted-foreground">{t('piSubagentTemplates.empty')}</Text> : null}
+        {list.templates.length === 0 ? <Text size="sm" className="text-muted">{t('piSubagentTemplates.empty')}</Text> : null}
       </>
     );
   };
@@ -131,27 +123,18 @@ function TemplateRow({ template, busy, onEdit, onDelete, onToggle }: {
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1 gap-0.5">
           <Text size="sm" className="font-medium" numberOfLines={1}>{label}</Text>
-          <Text size="xs" className="font-mono text-muted-foreground" numberOfLines={1}>{template.file}.md</Text>
+          <Text size="xs" className="font-mono text-muted" numberOfLines={1}>{template.file}.md</Text>
         </View>
-        <Switch
-          value={template.enabled}
-          disabled={Boolean(template.parseError) || busy}
-          accessibilityLabel={t('piPlugins.enable', { name: template.file })}
-          onValueChange={onToggle}
-        />
+        <Switch checked={template.enabled} disabled={Boolean(template.parseError) || busy} accessibilityLabel={t('piPlugins.enable', { name: template.file })} onCheckedChange={onToggle} />
       </View>
-      {description ? <Text size="sm" className="text-muted-foreground" numberOfLines={3}>{description}</Text> : null}
+      {description ? <Text size="sm" className="text-muted" numberOfLines={3}>{description}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-1.5">
         {template.parseError ? <Tag tone="warning">{t('piSubagentTemplates.parseError')}</Tag> : null}
         {template.overridesBuiltIn ? <Tag tone="accent">{t('piSubagentTemplates.overridesBuiltIn')}</Tag> : null}
         {template.model ? <Tag>{template.model}</Tag> : null}
         <View className="flex-1" />
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.editOf', { name: template.file })} onPress={onEdit}>
-          <Icon name="create-outline" size={18} className="text-muted-foreground" />
-        </Button>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.deleteOf', { name: template.file })} isDisabled={busy} onPress={onDelete}>
-          <Icon name="trash-outline" size={18} className="text-muted-foreground" />
-        </Button>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.editOf', { name: template.file })} onPress={onEdit} icon={ionicon('create-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.deleteOf', { name: template.file })} disabled={busy} onPress={onDelete} icon={ionicon('trash-outline')} />
       </View>
     </View>
   );
@@ -178,32 +161,24 @@ export function PiSubagentTemplateEditorView({ api, file }: { api: () => V2ApiCl
 
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-muted-foreground">{t('piSubagentTemplates.editorHint')}</Text>
+      <Text size="sm" className="text-muted">{t('piSubagentTemplates.editorHint')}</Text>
       {state.doc ? <PathLine path={state.doc.path} /> : null}
       {creating ? (
         <Field label={t('piSubagentTemplates.fileName')} hint={t('piSubagentTemplates.fileNameHint')} error={fileInvalid ? t('piSubagentTemplates.fileNameHint') : undefined}>
-          <Input isInvalid={fileInvalid}>
-            <InputField
-              value={state.fileName}
-              onChangeText={(fileName) => editor.update((current) => ({ ...current, fileName: fileName.trim() }))}
-              accessibilityLabel={t('piSubagentTemplates.fileName')}
-              placeholder="auditor"
-              autoCapitalize="none"
-              autoCorrect={false}
-              className="font-mono"
-            />
-          </Input>
+          <Input error={fileInvalid} value={state.fileName} onChangeText={(fileName) => editor.update((current) => ({ ...current, fileName: fileName.trim() }))} accessibilityLabel={t('piSubagentTemplates.fileName')} placeholder="auditor" autoCapitalize="none" autoCorrect={false} classNames={{ input: "font-mono" }} />
         </Field>
       ) : null}
       {parseError ? <Notice status="warning" title={t('piSubagentTemplates.parseErrorTitle')} description={parseError} /> : null}
       {/* Each view saves its own edits; switching waits until they are saved or undone. */}
-      <Tabs value={state.mode} onValueChange={(mode) => editor.update((current) => ({ ...current, mode: mode === 'source' ? 'source' : 'form' }))}>
-        <TabsTrigger value="form" className="flex-1" disabled={Boolean(parseError) || (state.mode === 'source' && sourceDirty)}>
-          <TabsTriggerText>{t('piSubagentTemplates.formView')}</TabsTriggerText>
-        </TabsTrigger>
-        <TabsTrigger value="source" className="flex-1" disabled={state.mode === 'form' && formDirty}>
-          <TabsTriggerText>{t('piSubagentTemplates.sourceView')}</TabsTriggerText>
-        </TabsTrigger>
+      <Tabs value={state.mode} onValueChange={(mode) => editor.update((current) => ({ ...current, mode: mode === 'source' ? 'source' : 'form' }))} variant="segment">
+        <TabsList>
+          <TabsTrigger value="form" className="flex-1" disabled={Boolean(parseError) || (state.mode === 'source' && sourceDirty)}>
+            {t('piSubagentTemplates.formView')}
+          </TabsTrigger>
+          <TabsTrigger value="source" className="flex-1" disabled={state.mode === 'form' && formDirty}>
+            {t('piSubagentTemplates.sourceView')}
+          </TabsTrigger>
+        </TabsList>
       </Tabs>
       {state.mode === 'form' ? (
         <>
@@ -216,35 +191,16 @@ export function PiSubagentTemplateEditorView({ api, file }: { api: () => V2ApiCl
             />
           </SettingsFieldModels.Provider>
           <SettingsSection title={t('piSubagentTemplates.prompt')} hint={t('piSubagentTemplates.promptHint')}>
-            <Textarea className="min-h-48">
-              <TextareaInput
-                value={state.body}
-                onChangeText={(body) => editor.update((current) => ({ ...current, body }))}
-                accessibilityLabel={t('piSubagentTemplates.prompt')}
-                placeholder={t('piSubagentTemplates.promptPlaceholder')}
-              />
-            </Textarea>
+            <TextArea className="min-h-48" value={state.body} onChangeText={(body) => editor.update((current) => ({ ...current, body }))} accessibilityLabel={t('piSubagentTemplates.prompt')} placeholder={t('piSubagentTemplates.promptPlaceholder')} />
           </SettingsSection>
-          <Text size="sm" className="text-muted-foreground">{t('piSubagentTemplates.formHint')}</Text>
+          <Text size="sm" className="text-muted">{t('piSubagentTemplates.formHint')}</Text>
         </>
       ) : (
         <Field hint={t('piSubagentTemplates.sourceHint')}>
-          <Textarea className="min-h-96">
-            <TextareaInput
-              value={state.source}
-              onChangeText={(source) => editor.update((current) => ({ ...current, source }))}
-              accessibilityLabel={t('piSubagentTemplates.sourceView')}
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              className="font-mono text-xs"
-            />
-          </Textarea>
+          <TextArea className="min-h-96" value={state.source} onChangeText={(source) => editor.update((current) => ({ ...current, source }))} accessibilityLabel={t('piSubagentTemplates.sourceView')} autoCapitalize="none" autoCorrect={false} spellCheck={false} inputClassName="font-mono text-xs" />
         </Field>
       )}
-      <Button isDisabled={!editor.canSave(state)} onPress={() => { void editor.save(); }}>
-        <ButtonText>{state.saving ? t('settingsPage.saving') : t('common.save')}</ButtonText>
-      </Button>
+      <Button disabled={!editor.canSave(state)} onPress={() => { void editor.save(); }}>{state.saving ? t('settingsPage.saving') : t('common.save')}</Button>
       {guard.dialog}
     </View>
   );

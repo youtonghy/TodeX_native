@@ -7,8 +7,8 @@ import { isVersionMismatch } from '../../session/version';
 import { Icon } from '../icon';
 import { ListGroupItem } from '../list-group';
 import { Tag } from '../tag';
-import { Text } from '../ui/text';
 import { ConnectionChip } from './connection-chip';
+import { Text } from '../text';
 
 /**
  * A backend in a list: colour dot, name, address, and the desktop's chips
@@ -26,7 +26,7 @@ export function BackendRow({ profile, onPress }: { profile: BackendProfile; onPr
       title={profile.name}
       description={
         <View className="gap-1.5">
-          <Text size="sm" numberOfLines={1} className="text-muted-foreground">{profile.serverUrl}</Text>
+          <Text size="sm" numberOfLines={1} className="text-muted">{profile.serverUrl}</Text>
           <View className="flex-row flex-wrap gap-1.5">
             {mismatch ? <Tag tone="warning">{t('conn.versionMismatchShort')}</Tag> : null}
             {isPaired(profile) ? <Tag>{t('settings.backendPaired')}</Tag> : null}
@@ -34,7 +34,7 @@ export function BackendRow({ profile, onPress }: { profile: BackendProfile; onPr
           </View>
         </View>
       }
-      suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+      suffix={<Icon name="chevron-forward" size={16} className="text-muted" />}
     />
   );
 }

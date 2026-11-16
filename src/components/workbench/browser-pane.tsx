@@ -5,17 +5,17 @@ import { composerDrafts } from '../../session/composerDrafts';
 import { parsePort, previewServers, urlPort, type PreviewWebStorage } from '../../session/previewServers';
 import { useStore } from '../../session/store';
 import { workbenchTabs } from '../../session/workbenchTabs';
-import { Icon } from '../icon';
+import { Icon, ionicon } from '../icon';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { useThemeColors } from '../use-theme-colors';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Spinner } from '../ui/spinner';
-import { Text } from '../ui/text';
 import { browserNavigation, parseAddress } from './browser-navigation';
 import { parsePickedMessage, pickerScript } from './browser-picker';
 import type { BrowserWebViewHandle } from './browser-webview';
+import { Button } from '../beui/beui/components/button';
+import { Spinner } from '../spinner';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
 
 /**
  * A build made before react-native-webview or the local `preview-server`
@@ -179,61 +179,23 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
         {hasPage && canGoBack ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => webView.current?.goBack()}>
-            <Icon name="chevron-back" size={20} className="text-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => webView.current?.goBack()} icon={ionicon('chevron-back')} />
         ) : null}
-        <Input className="h-8 flex-1">
-          <InputField
-            value={draft ?? url ?? ''}
-            onChangeText={setDraft}
-            onBlur={() => setDraft(null)}
-            onSubmitEditing={() => navigate(draft ?? url ?? '')}
-            placeholder="http://127.0.0.1:..."
-            accessibilityLabel={t('workbench.address')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            returnKeyType="go"
-            className="text-xs"
-          />
-        </Input>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshPage')} isDisabled={!hasPage} onPress={() => webView.current?.reload()}>
-          <Icon name="refresh" size={18} className="text-foreground" />
-        </Button>
-        <Button size="icon" variant="ghost" accessibilityLabel={inspect ? t('workbench.exitInspect') : t('workbench.selectElement')} isDisabled={!hasPage} onPress={() => setInspect((current) => !current)}>
-          <Icon name="scan-outline" size={18} className={inspect ? 'text-primary' : 'text-foreground'} />
-        </Button>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.extraPorts')} onPress={() => setShowPorts((current) => !current)}>
-          <Icon name="git-network-outline" size={18} className={showPorts || extraPorts.length ? 'text-primary' : 'text-foreground'} />
-        </Button>
+        <Input className="flex-1" value={draft ?? url ?? ''} onChangeText={setDraft} onBlur={() => setDraft(null)} onSubmitEditing={() => navigate(draft ?? url ?? '')} placeholder="http://127.0.0.1:..." accessibilityLabel={t('workbench.address')} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go" classNames={{ input: "text-xs" }} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshPage')} disabled={!hasPage} onPress={() => webView.current?.reload()} icon={ionicon('refresh')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={inspect ? t('workbench.exitInspect') : t('workbench.selectElement')} disabled={!hasPage} onPress={() => setInspect((current) => !current)} icon={ionicon('scan-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.extraPorts')} onPress={() => setShowPorts((current) => !current)} icon={ionicon('git-network-outline')} />
       </View>
 
       {showPorts ? (
         <View className="gap-2 border-b border-border px-3 py-2">
-          <Text size="xs" className="text-muted-foreground">{t('workbench.extraPortsHint')}</Text>
+          <Text size="xs" className="text-muted">{t('workbench.extraPortsHint')}</Text>
           <View className="flex-row flex-wrap items-center gap-1.5">
             {extraPorts.map((port) => (
-              <Button key={port} size="sm" variant="outline" accessibilityLabel={t('workbench.removePort', { port: String(port) })} onPress={() => previewServers.setExtraPorts(backendId, extraPorts.filter((other) => other !== port))}>
-                <ButtonText>{String(port)}</ButtonText>
-                <Icon name="close" size={13} className="text-muted-foreground" />
-              </Button>
+              <Button key={port} size="sm" variant="outline" accessibilityLabel={t('workbench.removePort', { port: String(port) })} onPress={() => previewServers.setExtraPorts(backendId, extraPorts.filter((other) => other !== port))} endIcon={ionicon('close')}>{String(port)}</Button>
             ))}
-            <Input className="h-8 w-24">
-              <InputField
-                value={portDraft}
-                onChangeText={setPortDraft}
-                onSubmitEditing={addPort}
-                placeholder={t('workbench.portPlaceholder')}
-                accessibilityLabel={t('workbench.portPlaceholder')}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                className="text-xs"
-              />
-            </Input>
-            <Button size="sm" variant="ghost" onPress={addPort}>
-              <ButtonText>{t('workbench.addPort')}</ButtonText>
-            </Button>
+            <Input className="w-24" value={portDraft} onChangeText={setPortDraft} onSubmitEditing={addPort} placeholder={t('workbench.portPlaceholder')} accessibilityLabel={t('workbench.portPlaceholder')} keyboardType="number-pad" returnKeyType="done" classNames={{ input: "text-xs" }} />
+            <Button size="sm" variant="ghost" onPress={addPort}>{t('workbench.addPort')}</Button>
           </View>
         </View>
       ) : null}
@@ -243,13 +205,13 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
       ) : listener?.moved && running ? (
         <Notice status="warning" className="m-2" description={t('workbench.portMoved', { target: String(listener.targetPort), local: String(listener.localPort) })} />
       ) : null}
-      {inspect ? <Text size="xs" className="px-3 py-1.5 text-muted-foreground">{t('workbench.inspectHint')}</Text> : null}
+      {inspect ? <Text size="xs" className="px-3 py-1.5 text-muted">{t('workbench.inspectHint')}</Text> : null}
 
       {!url ? (
         <View className="flex-1 items-center justify-center gap-2 p-6">
-          <Icon name="globe-outline" size={28} className="text-muted-foreground" />
+          <Icon name="globe-outline" size={28} className="text-muted" />
           <Text className="font-medium text-foreground">{t('workbench.browserPreview')}</Text>
-          <Text size="sm" className="text-center text-muted-foreground">
+          <Text size="sm" className="text-center text-muted">
             {t('workbench.browserPreviewHint', { workspace: workspacePath || t('workbench.noWorkspace') })}
           </Text>
         </View>

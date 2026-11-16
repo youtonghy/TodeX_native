@@ -7,12 +7,12 @@ import { sidebar } from '../../session/sidebar';
 import { useStore } from '../../session/store';
 import { useBackends } from '../../session/useBackends';
 import { ConversationList } from '../conversations/conversation-list';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { SafeAreaView } from '../safe-area-view';
-import { Button } from '../ui/button';
-import { Heading } from '../ui/heading';
 import { AppNavButtons } from './app-nav';
 import { useWideLayout } from './use-wide-layout';
+import { Button } from '../beui/beui/components/button';
+import { Heading } from '../text';
 
 const SLIDE = { duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1) };
 
@@ -21,14 +21,7 @@ export function SidebarToggle() {
   const t = useT();
   const collapsed = useStore(sidebar.collapsed);
   return (
-    <Button
-      size="icon"
-      variant="ghost"
-      accessibilityLabel={collapsed ? t('app.expandSidebar') : t('app.collapseSidebar')}
-      onPress={() => sidebar.toggle()}
-    >
-      <Icon name="browsers-outline" size={20} className="text-foreground" />
-    </Button>
+    <Button size="icon" variant="ghost" accessibilityLabel={collapsed ? t('app.expandSidebar') : t('app.collapseSidebar')} onPress={() => sidebar.toggle()} icon={ionicon('browsers-outline')} />
   );
 }
 

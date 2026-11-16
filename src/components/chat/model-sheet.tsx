@@ -6,9 +6,9 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useT } from '../../i18n';
 import { displayedEffort, effortLabel, familyLabel, groupModels, modelFamily, type ModelChoice } from '../../session/models';
 import { Icon } from '../icon';
-import { BottomSheet, BottomSheetTextInput } from '../ui/bottomsheet';
-import { Slider, SliderFilledTrack, SliderThumb, SliderTrack } from '../ui/slider';
-import { Text } from '../ui/text';
+import { RangeSlider } from '../beui/beui/components/range-slider';
+import { BottomSheet, BottomSheetTextInput } from '../bottom-sheet';
+import { Text } from '../text';
 
 /** Effort → its colour on the model trigger and the slider fill (the desktop's `--effort-color`). */
 const EFFORT_COLORS: Record<string, { text: string; bg: string }> = {
@@ -89,7 +89,7 @@ function ModelTrigger({ name, effort, open, onPress }: { name: string; effort: s
         accessibilityRole="button"
         accessibilityLabel={t('chat.selectModel')}
         accessibilityState={{ expanded: open }}
-        className="max-w-full flex-row items-center gap-1 rounded-2xl bg-secondary py-1.5 pl-3 pr-2 active:opacity-70"
+        className="max-w-full flex-row items-center gap-1 rounded-2xl bg-surface py-1.5 pl-3 pr-2 active:opacity-70"
       >
         <View className="min-w-0 shrink flex-row items-baseline gap-1.5">
           <Text size="lg" numberOfLines={1} className="shrink font-semibold">{name}</Text>
@@ -99,7 +99,7 @@ function ModelTrigger({ name, effort, open, onPress }: { name: string; effort: s
             </Animated.View>
           ) : null}
         </View>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} className="text-muted-foreground" />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} className="text-muted" />
       </Pressable>
     </View>
   );
@@ -118,10 +118,10 @@ function PickerRow({ selected, highlighted, trailing, onPress, children }: {
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      className={`min-h-11 flex-row items-center gap-2 rounded-xl px-2.5 py-2 active:bg-accent ${highlighted || selected ? 'bg-accent' : ''}`}
+      className={`min-h-11 flex-row items-center gap-2 rounded-xl px-2.5 py-2 active:bg-surface ${highlighted || selected ? 'bg-surface' : ''}`}
     >
       <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">{children}</View>
-      <Icon name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} className={selected ? 'text-foreground' : 'text-muted-foreground'} />
+      <Icon name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} className={selected ? 'text-foreground' : 'text-muted'} />
       {trailing}
     </Pressable>
   );
@@ -163,10 +163,10 @@ function ModelPicker({ models, current, onPick }: {
           autoCorrect={false}
           className="rounded-lg pl-8 pr-8"
         />
-        <Icon name="search" size={16} className="absolute left-2.5 text-muted-foreground" pointerEvents="none" />
+        <Icon name="search" size={16} className="absolute left-2.5 text-muted" pointerEvents="none" />
         {query ? (
           <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel={t('sidebar.clearSearch')} hitSlop={8} className="absolute right-2.5">
-            <Icon name="close-circle" size={16} className="text-muted-foreground" />
+            <Icon name="close-circle" size={16} className="text-muted" />
           </Pressable>
         ) : null}
       </View>
@@ -176,7 +176,7 @@ function ModelPicker({ models, current, onPick }: {
           flat.length ? (
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-0.5">{flat.map(row)}</ScrollView>
           ) : (
-            <Text size="sm" className="py-6 text-center text-muted-foreground">{t('chat.noMatchingModels')}</Text>
+            <Text size="sm" className="py-6 text-center text-muted">{t('chat.noMatchingModels')}</Text>
           )
         ) : (
           <View className="flex-1 flex-row">
@@ -188,7 +188,7 @@ function ModelPicker({ models, current, onPick }: {
                   selected={group.family === currentFamily}
                   highlighted={group.family === active?.family}
                   onPress={() => setActiveFamily(group.family)}
-                  trailing={<Icon name="chevron-forward" size={14} className="text-muted-foreground" />}
+                  trailing={<Icon name="chevron-forward" size={14} className="text-muted" />}
                 >
                   <Text numberOfLines={1} className="shrink">{familyLabel(group.family)}</Text>
                 </PickerRow>
@@ -202,7 +202,7 @@ function ModelPicker({ models, current, onPick }: {
                     {model.id === active.family ? (
                       <>
                         <Text className="font-semibold">{t('chat.modelLatest')}</Text>
-                        {model.description ? <Text size="sm" numberOfLines={1} className="shrink text-muted-foreground">{model.description}</Text> : null}
+                        {model.description ? <Text size="sm" numberOfLines={1} className="shrink text-muted">{model.description}</Text> : null}
                       </>
                     ) : (
                       <Text numberOfLines={1} className="shrink">{model.displayName || model.id}</Text>
@@ -219,46 +219,29 @@ function ModelPicker({ models, current, onPick }: {
 }
 
 /**
- * Stepped effort slider after the desktop's (BoardUI EffortSlider), on
- * gluestack's Slider: the fill takes the effort's colour, dots mark the stops.
+ * Stepped effort slider after the desktop's (BoardUI EffortSlider), on beUI's
+ * RangeSlider: a dot marks each stop and the thumb glides between them; the
+ * effort's name is read out instead of its index.
  */
 function EffortSlider({ efforts, effort, onChange }: { efforts: readonly string[]; effort: string | null; onChange: (effort: string) => void }) {
   const t = useT();
-  const [width, setWidth] = useState(0);
-  if (!efforts.length) return <Text size="sm" className="py-1.5 text-center text-muted-foreground">{t('chat.effortUnsupported')}</Text>;
+  if (!efforts.length) return <Text size="sm" className="py-1.5 text-center text-muted">{t('chat.effortUnsupported')}</Text>;
   // A single stop has nothing to slide between; the trigger already shows it.
   if (efforts.length < 2) return null;
   const index = Math.max(0, efforts.indexOf(effort ?? ''));
   return (
-    <View className="h-8 justify-center px-2.5" onLayout={(event) => setWidth(event.nativeEvent.layout.width - 20)}>
-      <Slider
-        value={index}
-        minValue={0}
-        maxValue={efforts.length - 1}
-        step={1}
-        accessibilityLabel={t('chat.modelPopover')}
-        onChange={(value) => {
-          const next = efforts[Math.round(value)];
-          if (next && next !== effort) onChange(next);
-        }}
-      >
-        <SliderTrack className="h-2 bg-secondary">
-          <SliderFilledTrack className={effortColors(efforts[index]).bg} />
-        </SliderTrack>
-        {/* Stops: filled up to the thumb, faded past it. */}
-        <View pointerEvents="none" className="absolute inset-x-0 h-2">
-          {width
-            ? efforts.map((stop, stopIndex) => (
-              <View
-                key={stop}
-                className={`absolute top-0.5 size-1 rounded-full ${stopIndex <= index ? 'bg-white/70' : 'bg-muted-foreground/40'}`}
-                style={{ left: (width * stopIndex) / (efforts.length - 1) - 2 }}
-              />
-            ))
-            : null}
-        </View>
-        <SliderThumb className="size-6 border-border bg-background" />
-      </Slider>
-    </View>
+    <RangeSlider
+      value={index}
+      min={0}
+      max={efforts.length - 1}
+      step={1}
+      accessibilityLabel={t('chat.modelPopover')}
+      formatValueText={(value) => efforts[Math.round(value)] ?? ''}
+      onValueChange={(value) => {
+        const next = efforts[Math.round(value)];
+        if (next && next !== effort) onChange(next);
+      }}
+      className="px-1"
+    />
   );
 }

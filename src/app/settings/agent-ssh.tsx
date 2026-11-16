@@ -18,9 +18,9 @@ import { useNotify } from '../../components/notify';
 import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from '../../components/settings/backend-scope';
 import { SettingsSection } from '../../components/settings/section';
 import { SelectMenu } from '../../components/settings/select-menu';
-import { Button, ButtonText } from '../../components/ui/button';
-import { Switch } from '../../components/ui/switch';
 import { useT, type MessageKey } from '../../i18n';
+import { Button } from '../../components/beui/beui/components/button';
+import { Switch } from '../../components/beui/beui/components/switch';
 
 const CATEGORY_KEYS: Record<AgentOutputFilterCategory, { label: MessageKey; hint: MessageKey }> = {
   privateKey: { label: 'agentOutputFilter.privateKey', hint: 'agentOutputFilter.privateKeyHint' },
@@ -95,7 +95,7 @@ function LoadFailed({ message, onRetry }: { message: string; onRetry: () => void
   return (
     <Notice status="danger" description={message}>
       <View className="flex-row">
-        <Button size="sm" variant="secondary" onPress={onRetry}><ButtonText>{t('settings.retry')}</ButtonText></Button>
+        <Button size="sm" variant="secondary" onPress={onRetry}>{t('settings.retry')}</Button>
       </View>
     </Notice>
   );
@@ -142,12 +142,7 @@ function AgentSshSettings({ backend }: { backend: PanelBackend }) {
       title={t(CATEGORY_KEYS[category].label)}
       description={t(CATEGORY_KEYS[category].hint)}
       suffix={(
-        <Switch
-          accessibilityLabel={t(CATEGORY_KEYS[category].label)}
-          value={filterValue?.categories[category] === true}
-          isDisabled={!filterValue || filter.saving || !filterValue.enabled}
-          onToggle={() => { if (filterValue) void filter.save({ ...filterValue, categories: { ...filterValue.categories, [category]: filterValue.categories[category] !== true } }); }}
-        />
+        <Switch accessibilityLabel={t(CATEGORY_KEYS[category].label)} checked={filterValue?.categories[category] === true} disabled={!filterValue || filter.saving || !filterValue.enabled} onCheckedChange={() => { if (filterValue) void filter.save({ ...filterValue, categories: { ...filterValue.categories, [category]: filterValue.categories[category] !== true } }); }} />
       )}
     />
   );
@@ -167,12 +162,7 @@ function AgentSshSettings({ backend }: { backend: PanelBackend }) {
                     title={t('agentLocal.enabled')}
                     description={t('agentLocal.enabledHint')}
                     suffix={(
-                      <Switch
-                        accessibilityLabel={t('agentLocal.enabled')}
-                        value={localEnabled}
-                        isDisabled={!local.value || local.saving}
-                        onToggle={() => { if (local.value) void local.save({ ...local.value, enabled: !local.value.enabled }); }}
-                      />
+                      <Switch accessibilityLabel={t('agentLocal.enabled')} checked={localEnabled} disabled={!local.value || local.saving} onCheckedChange={() => { if (local.value) void local.save({ ...local.value, enabled: !local.value.enabled }); }} />
                     )}
                   />
                 </ListGroup>
@@ -189,12 +179,7 @@ function AgentSshSettings({ backend }: { backend: PanelBackend }) {
                     title={t('agentSshApproval.enabled')}
                     description={t('agentSshApproval.enabledHint')}
                     suffix={(
-                      <Switch
-                        accessibilityLabel={t('agentSshApproval.enabled')}
-                        value={approval.value?.enabled === true}
-                        isDisabled={!approval.value || approval.saving}
-                        onToggle={() => { if (approval.value) void approval.save({ ...approval.value, enabled: !approval.value.enabled }); }}
-                      />
+                      <Switch accessibilityLabel={t('agentSshApproval.enabled')} checked={approval.value?.enabled === true} disabled={!approval.value || approval.saving} onCheckedChange={() => { if (approval.value) void approval.save({ ...approval.value, enabled: !approval.value.enabled }); }} />
                     )}
                   />
                   {approval.value?.enabled ? (
@@ -225,12 +210,7 @@ function AgentSshSettings({ backend }: { backend: PanelBackend }) {
                     title={t('agentOutputFilter.enabled')}
                     description={t('agentOutputFilter.enabledHint')}
                     suffix={(
-                      <Switch
-                        accessibilityLabel={t('agentOutputFilter.enabled')}
-                        value={filterValue?.enabled === true}
-                        isDisabled={!filterValue || filter.saving}
-                        onToggle={() => { if (filterValue) void filter.save({ ...filterValue, enabled: !filterValue.enabled }); }}
-                      />
+                      <Switch accessibilityLabel={t('agentOutputFilter.enabled')} checked={filterValue?.enabled === true} disabled={!filterValue || filter.saving} onCheckedChange={() => { if (filterValue) void filter.save({ ...filterValue, enabled: !filterValue.enabled }); }} />
                     )}
                   />
                   {AGENT_OUTPUT_FILTER_STANDARD_CATEGORIES.filter(known).map(categoryRow)}

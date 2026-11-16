@@ -1,16 +1,18 @@
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { Divider } from './ui/divider';
-import { Text } from './ui/text';
+import { Text } from './text';
 
-/** Rows in one bordered card, divided by hairlines (what HeroUI's ListGroup drew). */
+/**
+ * Rows in one rounded, bordered card divided by hairlines, as beUI Pro's
+ * settings screen groups them.
+ */
 export function ListGroup({ children, className }: { children: ReactNode; className?: string }) {
   const rows = Children.toArray(children).filter(isValidElement);
   return (
-    <View className={`overflow-hidden rounded-xl border border-border bg-card ${className ?? ''}`}>
+    <View className={`overflow-hidden rounded-3xl border border-border bg-background ${className ?? ''}`}>
       {rows.map((row, index) => (
         <Fragment key={row.key ?? index}>
-          {index > 0 ? <Divider className="ml-4" /> : null}
+          {index > 0 ? <View className="h-px bg-border" /> : null}
           {row}
         </Fragment>
       ))}
@@ -18,7 +20,10 @@ export function ListGroup({ children, className }: { children: ReactNode; classN
   );
 }
 
-/** A row: leading icon, title and description, trailing content; pressable when `onPress` is given. */
+/**
+ * A row: leading icon, title and description, trailing content; the whole row
+ * is the touch target when `onPress` is given, tinted while pressed.
+ */
 export function ListGroupItem({ prefix, title, description, suffix, onPress, onLongPress, disabled, titleClassName, accessibilityLabel }: {
   prefix?: ReactNode;
   title: ReactNode;
@@ -34,13 +39,13 @@ export function ListGroupItem({ prefix, title, description, suffix, onPress, onL
     <>
       {prefix ? <View className="items-center justify-center">{prefix}</View> : null}
       <View className="min-w-0 flex-1 gap-0.5">
-        {typeof title === 'string' ? <Text size="md" numberOfLines={1} className={titleClassName}>{title}</Text> : title}
-        {typeof description === 'string' ? <Text size="sm" numberOfLines={2} className="text-muted-foreground">{description}</Text> : description}
+        {typeof title === 'string' ? <Text numberOfLines={1} className={`font-medium ${titleClassName ?? ''}`}>{title}</Text> : title}
+        {typeof description === 'string' ? <Text size="sm" numberOfLines={2} className="text-muted">{description}</Text> : description}
       </View>
       {suffix}
     </>
   );
-  const row = 'min-h-12 flex-row items-center gap-3 px-4 py-2.5';
+  const row = 'min-h-14 flex-row items-center gap-3.5 px-4 py-2.5';
   if (!onPress && !onLongPress) return <View className={row}>{body}</View>;
   return (
     <Pressable
@@ -50,7 +55,7 @@ export function ListGroupItem({ prefix, title, description, suffix, onPress, onL
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: Boolean(disabled) }}
-      className={`${row} active:bg-accent web:hover:bg-accent ${disabled ? 'opacity-40' : ''}`}
+      className={`${row} active:bg-surface web:hover:bg-surface ${disabled ? 'opacity-40' : ''}`}
     >
       {body}
     </Pressable>

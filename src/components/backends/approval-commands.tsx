@@ -1,9 +1,9 @@
 import * as Clipboard from 'expo-clipboard';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
-import { Icon } from '../icon';
-import { Button } from '../ui/button';
-import { Text } from '../ui/text';
+import { ionicon } from '../icon';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
 
 /** Default container name of `todexc up`, as on the desktop; the hint says to change it otherwise. */
 const CONTAINER_NAME = 'todex';
@@ -22,11 +22,9 @@ export function ApprovalCommands({ commands }: { commands: string[] }) {
   return (
     <View className="gap-2">
       {commands.map((command) => (
-        <View key={command} className="flex-row items-center gap-2 rounded-lg bg-muted px-3 py-2">
+        <View key={command} className="flex-row items-center gap-2 rounded-lg bg-surface px-3 py-2">
           <Text size="sm" className="flex-1 font-mono" selectable>{command}</Text>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('pair.copyCommand')} onPress={() => { void Clipboard.setStringAsync(command); }}>
-            <Icon name="copy-outline" size={16} className="text-muted-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('pair.copyCommand')} onPress={() => { void Clipboard.setStringAsync(command); }} icon={ionicon('copy-outline')} />
         </View>
       ))}
     </View>

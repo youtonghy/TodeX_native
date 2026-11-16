@@ -4,9 +4,9 @@ import { ConversationList } from '../components/conversations/conversation-list'
 import { Icon } from '../components/icon';
 import { AppNavButtons } from '../components/layout/app-nav';
 import { useWideLayout } from '../components/layout/use-wide-layout';
-import { Text } from '../components/ui/text';
 import { useT } from '../i18n';
 import { useBackends } from '../session/useBackends';
+import { Text } from '../components/text';
 
 /** The wide layout's detail pane before a conversation is chosen: the sidebar holds the list. */
 function NoConversation() {
@@ -14,8 +14,8 @@ function NoConversation() {
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
       <Stack.Screen options={{ title: '', headerTransparent: false, headerShadowVisible: false }} />
-      <Icon name="chatbubbles-outline" size={40} className="text-muted-foreground" />
-      <Text className="text-center text-muted-foreground">{t('app.noConversationSelected')}</Text>
+      <Icon name="chatbubbles-outline" size={40} className="text-muted" />
+      <Text className="text-center text-muted">{t('app.noConversationSelected')}</Text>
     </View>
   );
 }

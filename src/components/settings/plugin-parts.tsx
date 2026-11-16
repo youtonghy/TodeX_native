@@ -6,15 +6,15 @@ import { useT, type MessageKey } from '../../i18n';
 import { getAt, type FieldGroup, type SettingsObject, fieldId, setAt } from '../../session/cliSettings';
 import { piModelChoices } from '../../session/piPlugins';
 import { Dialog } from '../dialog';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { ListGroup } from '../list-group';
 import { Notice } from '../notice';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Spinner } from '../ui/spinner';
-import { Text } from '../ui/text';
 import { SettingsSection } from './section';
 import { SettingsField } from './settings-field';
+import { Button } from '../beui/beui/components/button';
+import { Spinner } from '../spinner';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
 
 /*
  * Pieces the plugin, MCP and template screens share: loading and error
@@ -34,7 +34,7 @@ export function LoadError({ title, error, onRetry }: { title: string; error: str
   return (
     <Notice status="danger" title={title} description={error}>
       <View className="flex-row">
-        <Button size="sm" variant="secondary" onPress={onRetry}><ButtonText>{t('cliSettings.retry')}</ButtonText></Button>
+        <Button size="sm" variant="secondary" onPress={onRetry}>{t('cliSettings.retry')}</Button>
       </View>
     </Notice>
   );
@@ -42,7 +42,7 @@ export function LoadError({ title, error, onRetry }: { title: string; error: str
 
 /** A path the page edits, selectable for copying. */
 export function PathLine({ path }: { path: string }) {
-  return <Text size="xs" className="font-mono text-muted-foreground" numberOfLines={2} selectable>{path}</Text>;
+  return <Text size="xs" className="font-mono text-muted" numberOfLines={2} selectable>{path}</Text>;
 }
 
 /** A source / spec input with its install button. */
@@ -57,21 +57,8 @@ export function InstallRow({ label, placeholder, actionLabel, value, onChange, o
 }) {
   return (
     <View className="flex-row items-center gap-2 px-4 py-3">
-      <Input className="flex-1" isDisabled={isDisabled}>
-        <InputField
-          value={value}
-          onChangeText={onChange}
-          accessibilityLabel={label}
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          className="font-mono"
-        />
-      </Input>
-      <Button size="sm" variant="secondary" isDisabled={isDisabled || !value.trim()} onPress={onInstall}>
-        <Icon name="add" size={16} className="text-secondary-foreground" />
-        <ButtonText>{actionLabel}</ButtonText>
-      </Button>
+      <Input className="flex-1" disabled={isDisabled} value={value} onChangeText={onChange} accessibilityLabel={label} placeholder={placeholder} autoCapitalize="none" autoCorrect={false} classNames={{ input: "font-mono" }} />
+      <Button size="sm" variant="secondary" disabled={isDisabled || !value.trim()} onPress={onInstall} startIcon={ionicon('add')}>{actionLabel}</Button>
     </View>
   );
 }
@@ -95,8 +82,8 @@ export function ConfirmDialog({ isOpen, title, description, confirmLabel, danger
       description={description}
       actions={(
         <>
-          <Button variant="ghost" size="sm" onPress={onCancel}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button size="sm" variant={danger ? 'destructive' : 'default'} onPress={onConfirm}><ButtonText>{confirmLabel}</ButtonText></Button>
+          <Button variant="ghost" size="sm" onPress={onCancel}>{t('common.cancel')}</Button>
+          <Button size="sm" variant={danger ? 'destructive' : 'primary'} onPress={onConfirm}>{confirmLabel}</Button>
         </>
       )}
     />

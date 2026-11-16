@@ -21,20 +21,20 @@ import {
 } from '../../session/piMcp';
 import { useStore } from '../../session/store';
 import { Field } from '../field';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { Tag } from '../tag';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Switch } from '../ui/switch';
-import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
-import { Text } from '../ui/text';
-import { Textarea, TextareaInput } from '../ui/textarea';
+import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
 import { ConfirmDialog, LoadError, Loading, PathLine, useLoadOnFocus, useUnsavedGuard } from './plugin-parts';
 import { SettingsSection } from './section';
 import { SelectMenu } from './select-menu';
+import { Button } from '../beui/beui/components/button';
+import { Switch } from '../beui/beui/components/switch';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
+import { TextArea } from '../text-area';
 
 /*
  * Pi's global `mcp.json` (the desktop's `PiMcpPanel`): every change is
@@ -64,14 +64,12 @@ export function PiMcpView({ api, provider }: { api: () => V2ApiClient | null; pr
 
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-muted-foreground">{t('piMcp.intro')}</Text>
+      <Text size="sm" className="text-muted">{t('piMcp.intro')}</Text>
       <PathLine path={doc.path} />
       {!doc.builtinEnabled ? (
         <Notice status="warning" title={t('piMcp.builtinOff')} description={t('piMcp.builtinOffHint')}>
           <View className="flex-row">
-            <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => { void mcp.enableBuiltin(); }}>
-              <ButtonText>{t('piMcp.enableBuiltin')}</ButtonText>
-            </Button>
+            <Button size="sm" variant="secondary" disabled={busy} onPress={() => { void mcp.enableBuiltin(); }}>{t('piMcp.enableBuiltin')}</Button>
           </View>
         </Notice>
       ) : null}
@@ -82,15 +80,12 @@ export function PiMcpView({ api, provider }: { api: () => V2ApiClient | null; pr
           <SettingsSection
             title={t('piMcp.servers')}
             action={(
-              <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => openServer(provider)}>
-                <Icon name="add" size={16} className="text-secondary-foreground" />
-                <ButtonText>{t('piMcp.add')}</ButtonText>
-              </Button>
+              <Button size="sm" variant="secondary" disabled={busy} onPress={() => openServer(provider)} startIcon={ionicon('add')}>{t('piMcp.add')}</Button>
             )}
           >
             <ListGroup>
               {servers.length === 0 ? (
-                <ListGroupItem title={t(doc.exists ? 'piMcp.empty' : 'piMcp.missing')} titleClassName="text-muted-foreground" />
+                <ListGroupItem title={t(doc.exists ? 'piMcp.empty' : 'piMcp.missing')} titleClassName="text-muted" />
               ) : servers.map(([name, entry]) => (
                 <ServerRow
                   key={name}
@@ -110,17 +105,12 @@ export function PiMcpView({ api, provider }: { api: () => V2ApiClient | null; pr
                 title={t('piMcp.autoCodemode')}
                 description={t('piMcp.autoCodemodeHint')}
                 suffix={(
-                  <Switch
-                    value={autoCodemode}
-                    disabled={busy}
-                    accessibilityLabel={t('piMcp.autoCodemode')}
-                    onValueChange={(enabled) => { void mcp.apply({ autoEnableCodemode: enabled ? null : false }); }}
-                  />
+                  <Switch checked={autoCodemode} disabled={busy} accessibilityLabel={t('piMcp.autoCodemode')} onCheckedChange={(enabled) => { void mcp.apply({ autoEnableCodemode: enabled ? null : false }); }} />
                 )}
               />
             </ListGroup>
           </SettingsSection>
-          <Text size="sm" className="text-muted-foreground">{t('piMcp.applies')}</Text>
+          <Text size="sm" className="text-muted">{t('piMcp.applies')}</Text>
         </>
       ) : null}
       <ConfirmDialog
@@ -158,20 +148,16 @@ function ServerRow({ name, entry, busy, onEdit, onRemove, onToggle }: {
     <View className="gap-1.5 px-4 py-3">
       <View className="flex-row items-center gap-3">
         <Text size="sm" className="min-w-0 flex-1 font-mono font-medium" numberOfLines={1}>{name}</Text>
-        <Switch value={entry.enabled !== false} disabled={busy} accessibilityLabel={t('piMcp.enable', { name })} onValueChange={onToggle} />
+        <Switch checked={entry.enabled !== false} disabled={busy} accessibilityLabel={t('piMcp.enable', { name })} onCheckedChange={onToggle} />
       </View>
-      {entry.description ? <Text size="sm" className="text-muted-foreground" numberOfLines={2}>{entry.description}</Text> : null}
-      {target ? <Text size="xs" className="font-mono text-muted-foreground" numberOfLines={2}>{target}</Text> : null}
+      {entry.description ? <Text size="sm" className="text-muted" numberOfLines={2}>{entry.description}</Text> : null}
+      {target ? <Text size="xs" className="font-mono text-muted" numberOfLines={2}>{target}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-1.5">
         <Tag>{piMcpTransport(entry) === 'http' ? 'HTTP' : 'stdio'}</Tag>
         {exposure && exposure !== 'codemode' ? <Tag tone="accent">{t(key(`piMcp.exposure.${exposure}`))}</Tag> : null}
         <View className="flex-1" />
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.editOf', { name })} isDisabled={busy} onPress={onEdit}>
-          <Icon name="create-outline" size={18} className="text-muted-foreground" />
-        </Button>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.removeOf', { name })} isDisabled={busy} onPress={onRemove}>
-          <Icon name="trash-outline" size={18} className="text-muted-foreground" />
-        </Button>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.editOf', { name })} disabled={busy} onPress={onEdit} icon={ionicon('create-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.removeOf', { name })} disabled={busy} onPress={onRemove} icon={ionicon('trash-outline')} />
       </View>
     </View>
   );
@@ -266,37 +252,35 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
     }
   };
 
-  const mono = { autoCapitalize: 'none', autoCorrect: false, className: 'font-mono' } as const;
+  const mono = { autoCapitalize: 'none', autoCorrect: false } as const;
   // env and headers may hold tokens (the backend serves them as stored): hidden until asked, like the raw file.
   const [revealed, setRevealed] = useState(false);
   const hidden = (value: string) => (!revealed && value.trim() !== '' ? (
     <View className="flex-row items-center gap-2 rounded-md border border-border px-3 py-2">
-      <Text size="sm" className="flex-1 text-muted-foreground">{t('cliSettings.rawHiddenTitle')}</Text>
-      <Button size="sm" variant="outline" onPress={() => setRevealed(true)}><ButtonText>{t('cliSettings.reveal')}</ButtonText></Button>
+      <Text size="sm" className="flex-1 text-muted">{t('cliSettings.rawHiddenTitle')}</Text>
+      <Button size="sm" variant="outline" onPress={() => setRevealed(true)}>{t('cliSettings.reveal')}</Button>
     </View>
   ) : null);
 
   return (
     <View className="gap-4">
-      <Tabs value={mode} onValueChange={(next) => switchMode(next === 'json' ? 'json' : 'form')}>
-        <TabsTrigger value="form" className="flex-1" disabled={mode === 'json' && !parsed}>
-          <TabsTriggerText>{t('piMcp.modeForm')}</TabsTriggerText>
-        </TabsTrigger>
-        <TabsTrigger value="json" className="flex-1" disabled={mode === 'form' && formError !== null && formError !== 'name' && formError !== 'nameTaken'}>
-          <TabsTriggerText>JSON</TabsTriggerText>
-        </TabsTrigger>
+      <Tabs value={mode} onValueChange={(next) => switchMode(next === 'json' ? 'json' : 'form')} variant="segment">
+        <TabsList>
+          <TabsTrigger value="form" className="flex-1" disabled={mode === 'json' && !parsed}>
+            {t('piMcp.modeForm')}
+          </TabsTrigger>
+          <TabsTrigger value="json" className="flex-1" disabled={mode === 'form' && formError !== null && formError !== 'name' && formError !== 'nameTaken'}>
+            JSON
+          </TabsTrigger>
+        </TabsList>
       </Tabs>
       <Field label={t('piMcp.name')} hint={nameError && form.name !== '' ? undefined : t('piMcp.nameHint')} error={nameError && form.name !== '' ? t(key(`piMcp.invalid.${nameError}`)) : undefined}>
-        <Input>
-          <InputField value={form.name} onChangeText={(value) => update({ name: value })} accessibilityLabel={t('piMcp.name')} placeholder="my-server" {...mono} />
-        </Input>
+        <Input value={form.name} onChangeText={(value) => update({ name: value })} accessibilityLabel={t('piMcp.name')} placeholder="my-server" {...mono} classNames={{ input: 'font-mono' }} />
       </Field>
       {mode === 'json' ? (
         <Field label={t('piMcp.json')} hint={parsed ? t('piMcp.jsonHint') : undefined} error={parsed ? undefined : t('piMcp.jsonInvalid')}>
           {hidden(json) ?? (
-            <Textarea className="min-h-80">
-              <TextareaInput value={json} onChangeText={setJson} accessibilityLabel={t('piMcp.json')} spellCheck={false} {...mono} className="font-mono text-xs" />
-            </Textarea>
+            <TextArea className="min-h-80" value={json} onChangeText={setJson} accessibilityLabel={t('piMcp.json')} spellCheck={false} {...mono} inputClassName="font-mono text-xs" />
           )}
         </Field>
       ) : (
@@ -322,61 +306,43 @@ function ServerEditor({ previousName, entry, others, onSubmit }: {
           {form.transport === 'stdio' ? (
             <>
               <Field label={t('piMcp.command')} hint={fieldError('command') ? undefined : t('piMcp.commandHint')} error={form.command !== '' ? fieldError('command') : undefined}>
-                <Input>
-                  <InputField value={form.command} onChangeText={(command) => update({ command })} accessibilityLabel={t('piMcp.command')} placeholder="npx" {...mono} />
-                </Input>
+                <Input value={form.command} onChangeText={(command) => update({ command })} accessibilityLabel={t('piMcp.command')} placeholder="npx" {...mono} classNames={{ input: 'font-mono' }} />
               </Field>
               <Field label={t('piMcp.args')} hint={t('piMcp.argsHint')}>
-                <Textarea>
-                  <TextareaInput value={form.args} onChangeText={(args) => update({ args })} accessibilityLabel={t('piMcp.args')} spellCheck={false} {...mono} className="font-mono text-xs" />
-                </Textarea>
+                <TextArea value={form.args} onChangeText={(args) => update({ args })} accessibilityLabel={t('piMcp.args')} spellCheck={false} {...mono} inputClassName="font-mono text-xs" />
               </Field>
               {/* Values may hold credentials: they are shown as stored, as on the desktop, since `${VAR}` references are the norm. */}
               <Field label={t('piMcp.env')} hint={fieldError('env') ? undefined : t('piMcp.keyValueHint')} error={fieldError('env')}>
                 {hidden(form.env) ?? (
-                  <Textarea>
-                    <TextareaInput value={form.env} onChangeText={(env) => update({ env })} accessibilityLabel={t('piMcp.env')} placeholder="API_KEY=..." spellCheck={false} {...mono} className="font-mono text-xs" />
-                  </Textarea>
+                  <TextArea value={form.env} onChangeText={(env) => update({ env })} accessibilityLabel={t('piMcp.env')} placeholder="API_KEY=..." spellCheck={false} {...mono} inputClassName="font-mono text-xs" />
                 )}
               </Field>
               <Field label={t('piMcp.cwd')}>
-                <Input>
-                  <InputField value={form.cwd} onChangeText={(cwd) => update({ cwd })} accessibilityLabel={t('piMcp.cwd')} {...mono} />
-                </Input>
+                <Input value={form.cwd} onChangeText={(cwd) => update({ cwd })} accessibilityLabel={t('piMcp.cwd')} {...mono} classNames={{ input: 'font-mono' }} />
               </Field>
             </>
           ) : (
             <>
               <Field label="URL" error={form.url !== '' ? fieldError('url') : undefined}>
-                <Input>
-                  <InputField value={form.url} onChangeText={(url) => update({ url })} accessibilityLabel="URL" placeholder="https://example.com/mcp" keyboardType="url" {...mono} />
-                </Input>
+                <Input value={form.url} onChangeText={(url) => update({ url })} accessibilityLabel="URL" placeholder="https://example.com/mcp" keyboardType="url" {...mono} classNames={{ input: 'font-mono' }} />
               </Field>
               <Field label={t('piMcp.headers')} hint={fieldError('headers') ? undefined : t('piMcp.keyValueHint')} error={fieldError('headers')}>
                 {hidden(form.headers) ?? (
-                  <Textarea>
-                    <TextareaInput value={form.headers} onChangeText={(headers) => update({ headers })} accessibilityLabel={t('piMcp.headers')} placeholder="Authorization=Bearer ${TOKEN}" spellCheck={false} {...mono} className="font-mono text-xs" />
-                  </Textarea>
+                  <TextArea value={form.headers} onChangeText={(headers) => update({ headers })} accessibilityLabel={t('piMcp.headers')} placeholder="Authorization=Bearer ${TOKEN}" spellCheck={false} {...mono} inputClassName="font-mono text-xs" />
                 )}
               </Field>
             </>
           )}
           <Field label={t('piMcp.description')}>
-            <Input>
-              <InputField value={form.description} onChangeText={(description) => update({ description })} accessibilityLabel={t('piMcp.description')} />
-            </Input>
+            <Input value={form.description} onChangeText={(description) => update({ description })} accessibilityLabel={t('piMcp.description')} />
           </Field>
           <Field label={t('piMcp.timeout')} error={fieldError('timeout')}>
-            <Input>
-              <InputField value={form.timeout} onChangeText={(timeout) => update({ timeout })} accessibilityLabel={t('piMcp.timeout')} placeholder="60" keyboardType="numeric" inputMode="decimal" />
-            </Input>
+            <Input value={form.timeout} onChangeText={(timeout) => update({ timeout })} accessibilityLabel={t('piMcp.timeout')} placeholder="60" keyboardType="numeric" inputMode="decimal" />
           </Field>
-          <Text size="sm" className="text-muted-foreground">{t('piMcp.advancedHint')}</Text>
+          <Text size="sm" className="text-muted">{t('piMcp.advancedHint')}</Text>
         </>
       )}
-      <Button isDisabled={!canSave} onPress={() => { void save(); }}>
-        <ButtonText>{saving ? t('settingsPage.saving') : t('common.save')}</ButtonText>
-      </Button>
+      <Button disabled={!canSave} onPress={() => { void save(); }}>{saving ? t('settingsPage.saving') : t('common.save')}</Button>
       {guard.dialog}
     </View>
   );

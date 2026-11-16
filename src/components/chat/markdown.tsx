@@ -6,11 +6,9 @@ import { ScrollView, Text as NativeText, View } from 'react-native';
 import { useT } from '../../i18n';
 import { CodeSnippet } from '../code/code-view';
 import { fenceLanguage } from '../code/highlight';
-import { Icon } from '../icon';
-import { Button } from '../ui/button';
-import { Divider } from '../ui/divider';
-import { Heading } from '../ui/heading';
-import { Text } from '../ui/text';
+import { ionicon } from '../icon';
+import { Button } from '../beui/beui/components/button';
+import { Divider, Heading, Text } from '../text';
 
 /** Only web links open (in the in-app browser); anything else stays text. */
 const openLink = (href: string) => {
@@ -24,7 +22,7 @@ function Inline({ text }: { text: string }) {
         const key = `${index}-${part.type}`;
         if (part.type === 'bold') return <NativeText key={key} className="font-semibold">{part.text}</NativeText>;
         if (part.type === 'italic') return <NativeText key={key} className="italic">{part.text}</NativeText>;
-        if (part.type === 'code') return <NativeText key={key} className="rounded bg-muted font-mono text-[13px]">{` ${part.text} `}</NativeText>;
+        if (part.type === 'code') return <NativeText key={key} className="rounded bg-surface font-mono text-[13px]">{` ${part.text} `}</NativeText>;
         if (part.type === 'link' && part.href) {
           return <NativeText key={key} className="text-foreground underline" accessibilityRole="link" onPress={() => openLink(part.href ?? '')}>{part.text}</NativeText>;
         }
@@ -37,12 +35,10 @@ function Inline({ text }: { text: string }) {
 function CodeBlock({ code, language }: { code: string; language?: string }) {
   const t = useT();
   return (
-    <View className="overflow-hidden rounded-lg border border-border bg-muted">
+    <View className="overflow-hidden rounded-lg border border-border bg-surface">
       <View className="flex-row items-center justify-between px-3 pt-1.5">
-        <Text size="xs" className="text-muted-foreground">{language || ' '}</Text>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('common.copyCode')} onPress={() => { void Clipboard.setStringAsync(code); }}>
-          <Icon name="copy-outline" size={14} className="text-muted-foreground" />
-        </Button>
+        <Text size="xs" className="text-muted">{language || ' '}</Text>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('common.copyCode')} onPress={() => { void Clipboard.setStringAsync(code); }} icon={ionicon('copy-outline')} />
       </View>
       <ScrollView horizontal contentContainerClassName="px-3 pb-3">
         <CodeSnippet code={code} language={fenceLanguage(language)} />
@@ -60,14 +56,14 @@ function Block({ block }: { block: MarkdownBlock }) {
     case 'ordered':
       return (
         <View className="flex-row gap-2 pl-1">
-          <Text className="text-muted-foreground">{block.type === 'ordered' ? `${block.ordinal}.` : '•'}</Text>
+          <Text className="text-muted">{block.type === 'ordered' ? `${block.ordinal}.` : '•'}</Text>
           <Text className="flex-1" selectable><Inline text={block.text} /></Text>
         </View>
       );
     case 'quote':
       return (
         <View className="border-l-2 border-border pl-3">
-          <Text className="text-muted-foreground" selectable><Inline text={block.text} /></Text>
+          <Text className="text-muted" selectable><Inline text={block.text} /></Text>
         </View>
       );
     case 'codeblock': return <CodeBlock code={block.code} language={block.language} />;
@@ -77,7 +73,7 @@ function Block({ block }: { block: MarkdownBlock }) {
         <ScrollView horizontal>
           <View className="rounded-lg border border-border">
             {[block.header, ...block.rows].map((row, rowIndex) => (
-              <View key={rowIndex} className={rowIndex ? 'flex-row border-t border-border' : 'flex-row bg-muted'}>
+              <View key={rowIndex} className={rowIndex ? 'flex-row border-t border-border' : 'flex-row bg-surface'}>
                 {row.map((cell, cellIndex) => (
                   <View key={cellIndex} className="w-36 px-2 py-1.5">
                     <Text size="sm" className={rowIndex ? undefined : 'font-semibold'} selectable><Inline text={cell} /></Text>

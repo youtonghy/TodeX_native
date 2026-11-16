@@ -1,7 +1,7 @@
 import type { NativeHistoryProvider, NativeHistorySession } from '@todex/protocol/v2';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { View, Pressable } from 'react-native';
 import { useT } from '../../i18n';
 import {
   AGE_OPTIONS,
@@ -20,20 +20,20 @@ import {
 } from '../../session/nativeHistory';
 import { useStore } from '../../session/store';
 import { Dialog } from '../dialog';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { SearchInput } from '../search-input';
 import { Tag } from '../tag';
-import { Button, ButtonText } from '../ui/button';
-import { Checkbox, CheckboxIcon, CheckboxIndicator, CheckboxLabel } from '../ui/checkbox';
-import { Spinner } from '../ui/spinner';
-import { Switch } from '../ui/switch';
-import { Text } from '../ui/text';
+import { Checkbox } from '../beui/beui/components/checkbox';
 import type { PanelBackend } from './backend-scope';
 import { SettingsSection } from './section';
 import { SelectMenu } from './select-menu';
+import { Button } from '../beui/beui/components/button';
+import { Spinner } from '../spinner';
+import { Switch } from '../beui/beui/components/switch';
+import { Text } from '../text';
 
 const OFF = 'off';
 const NATIVE_DEFAULT = 'default';
@@ -88,9 +88,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
   });
 
   const refreshButton = (
-    <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.refreshAria')} isDisabled={loading} onPress={() => { void model.refresh(); }}>
-      <Icon name="refresh" size={18} className="text-foreground" />
-    </Button>
+    <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.refreshAria')} disabled={loading} onPress={() => { void model.refresh(); }} icon={ionicon('refresh')} />
   );
 
   if (loading && !info && !sessions.length) return <View className="min-h-32 items-center justify-center"><Spinner accessibilityLabel={t('cap.loading')} /></View>;
@@ -114,10 +112,10 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
           <Stat label={t('cleanup.storage')} value={formatStorageBytes(totalBytes)} />
         </View>
         {capacity ? <CapacityBar used={totalBytes} capacity={capacity} /> : null}
-        {info?.root ? <Text size="xs" numberOfLines={2} selectable className="px-1 font-mono text-muted-foreground">{info.root}</Text> : null}
-        {provider === 'grok-build' ? <Text size="sm" className="px-1 text-muted-foreground">{t('cleanup.grokNote')}</Text> : null}
-        {provider === 'devin' ? <Text size="sm" className="px-1 text-muted-foreground">{t('cleanup.devinNote')}</Text> : null}
-        {measuredAt ? <Text size="xs" className="px-1 text-muted-foreground">{t('cleanup.measuredAt', { time: formatDateTime(measuredAt) })}</Text> : null}
+        {info?.root ? <Text size="xs" numberOfLines={2} selectable className="px-1 font-mono text-muted">{info.root}</Text> : null}
+        {provider === 'grok-build' ? <Text size="sm" className="px-1 text-muted">{t('cleanup.grokNote')}</Text> : null}
+        {provider === 'devin' ? <Text size="sm" className="px-1 text-muted">{t('cleanup.devinNote')}</Text> : null}
+        {measuredAt ? <Text size="xs" className="px-1 text-muted">{t('cleanup.measuredAt', { time: formatDateTime(measuredAt) })}</Text> : null}
       </SettingsSection>
 
       <SettingsSection title={t('cleanup.autoTitle')} hint={t('cleanup.agentAutoHint')}>
@@ -125,12 +123,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
           <ListGroupItem
             title={t('cleanup.autoTitle')}
             suffix={(
-              <Switch
-                accessibilityLabel={t('cleanup.autoTitle')}
-                value={policy?.enabled ?? false}
-                isDisabled={!policy || Boolean(busy) || !hasThreshold(policy)}
-                onToggle={() => { if (policy) void model.savePolicy({ enabled: !policy.enabled }); }}
-              />
+              <Switch accessibilityLabel={t('cleanup.autoTitle')} checked={policy?.enabled ?? false} disabled={!policy || Boolean(busy) || !hasThreshold(policy)} onCheckedChange={() => { if (policy) void model.savePolicy({ enabled: !policy.enabled }); }} />
             )}
           />
           <ListGroupItem
@@ -182,18 +175,16 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
         </ListGroup>
         <View className="flex-row flex-wrap items-center gap-3 px-1">
           <View className="min-w-0 flex-1 gap-0.5">
-            <Text size="sm" className="text-muted-foreground">
+            <Text size="sm" className="text-muted">
               {lastRun
                 ? lastRun.error
                   ? t('cleanup.lastRunFailed', { time: formatDateTime(lastRun.at), error: lastRun.error })
                   : t('cleanup.lastRun', { time: formatDateTime(lastRun.at), count: lastRun.deleted, size: formatStorageBytes(lastRun.freedBytes) })
                 : t('cleanup.neverRun')}
             </Text>
-            {policy?.enabled && policyState?.nextRunAt ? <Text size="sm" className="text-muted-foreground">{t('cleanup.nextRun', { time: formatDateTime(policyState.nextRunAt) })}</Text> : null}
+            {policy?.enabled && policyState?.nextRunAt ? <Text size="sm" className="text-muted">{t('cleanup.nextRun', { time: formatDateTime(policyState.nextRunAt) })}</Text> : null}
           </View>
-          <Button size="sm" variant="secondary" isDisabled={!hasThreshold(policy) || Boolean(busy)} onPress={() => setConfirm('run')}>
-            <ButtonText>{t('cleanup.runNow')}</ButtonText>
-          </Button>
+          <Button size="sm" variant="secondary" disabled={!hasThreshold(policy) || Boolean(busy)} onPress={() => setConfirm('run')}>{t('cleanup.runNow')}</Button>
         </View>
       </SettingsSection>
 
@@ -213,21 +204,16 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
         </View>
         <View className="flex-row flex-wrap items-center gap-3 px-1">
           <Checkbox
-            value="all"
-            isChecked={allSelected}
-            isIndeterminate={!allSelected && selectable.some((entry) => selected.has(entry.id))}
-            isDisabled={selectable.length === 0}
-            onChange={(on) => toggle(selectable.map((entry) => entry.id), on)}
-          >
-            <CheckboxIndicator><CheckboxIcon /></CheckboxIndicator>
-            <CheckboxLabel>{t('cleanup.selectAll')}</CheckboxLabel>
-          </Checkbox>
-          <Text size="sm" className="flex-1 tabular-nums text-muted-foreground">
+            checked={allSelected}
+            indeterminate={!allSelected && selectable.some((entry) => selected.has(entry.id))}
+            disabled={selectable.length === 0}
+            onCheckedChange={(on) => toggle(selectable.map((entry) => entry.id), on)}
+            label={t('cleanup.selectAll')}
+          />
+          <Text size="sm" className="flex-1 tabular-nums text-muted">
             {chosen.length ? (sizes ? t('cleanup.selectedSummary', { count: chosen.length, size: formatStorageBytes(chosenBytes) }) : t('cleanup.selectedCount', { count: chosen.length })) : ''}
           </Text>
-          <Button size="sm" variant="destructive" isDisabled={!chosen.length || Boolean(busy)} onPress={() => setConfirm('clean')}>
-            <ButtonText>{t('cleanup.cleanSelected')}</ButtonText>
-          </Button>
+          <Button size="sm" variant="destructive" disabled={!chosen.length || Boolean(busy)} onPress={() => setConfirm('clean')}>{t('cleanup.cleanSelected')}</Button>
         </View>
         {loading && !sessions.length ? <View className="min-h-24 items-center justify-center"><Spinner /></View>
           : visible.length ? (
@@ -242,7 +228,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
                 />
               ))}
             </ListGroup>
-          ) : <Text size="sm" className="py-6 text-center text-muted-foreground">{query ? t('cleanup.noMatches') : t('cleanup.noSessions')}</Text>}
+          ) : <Text size="sm" className="py-6 text-center text-muted">{query ? t('cleanup.noMatches') : t('cleanup.noSessions')}</Text>}
       </SettingsSection>
 
       <Dialog
@@ -253,18 +239,12 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
           : sizes ? t('cleanup.confirmSessionsBody', { size: formatStorageBytes(chosenBytes) }) : t('cleanup.confirmSessionsBodyNoSize')}
         actions={(
           <>
-            <Button variant="ghost" size="sm" onPress={() => setConfirm(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onPress={() => {
+            <Button variant="ghost" size="sm" onPress={() => setConfirm(null)}>{t('common.cancel')}</Button>
+            <Button variant="destructive" size="sm" onPress={() => {
                 setConfirm(null);
                 if (runConfirm) void model.runPolicy();
                 else void model.clean(chosen.map((entry) => entry.id)).then((cleaned) => { if (cleaned) setSelected(new Set()); });
-              }}
-            >
-              <ButtonText>{runConfirm ? t('cleanup.runNow') : t('cleanup.cleanSelected')}</ButtonText>
-            </Button>
+              }}>{runConfirm ? t('cleanup.runNow') : t('cleanup.cleanSelected')}</Button>
           </>
         )}
       />
@@ -274,8 +254,8 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <View className="flex-1 gap-1 rounded-xl border border-border bg-card px-4 py-3">
-      <Text size="sm" className="text-muted-foreground">{label}</Text>
+    <View className="flex-1 gap-1 rounded-xl border border-border bg-surface px-4 py-3">
+      <Text size="sm" className="text-muted">{label}</Text>
       <Text size="xl" className="font-semibold tabular-nums">{value}</Text>
     </View>
   );
@@ -288,14 +268,14 @@ function CapacityBar({ used, capacity }: { used: number; capacity: number }) {
   return (
     <View className="gap-1.5 px-1">
       <View className="flex-row items-center">
-        <Text size="sm" className="flex-1 text-muted-foreground">{t('cleanup.capacityLabel')}</Text>
-        <Text size="sm" className="tabular-nums text-muted-foreground">{`${formatStorageBytes(used)} / ${formatStorageBytes(capacity)}`}</Text>
+        <Text size="sm" className="flex-1 text-muted">{t('cleanup.capacityLabel')}</Text>
+        <Text size="sm" className="tabular-nums text-muted">{`${formatStorageBytes(used)} / ${formatStorageBytes(capacity)}`}</Text>
       </View>
       <View
         accessibilityRole="progressbar"
         accessibilityLabel={t('cleanup.capacityLabel')}
         accessibilityValue={{ min: 0, max: 100, now: Math.round(ratio * 100) }}
-        className="h-2 overflow-hidden rounded-full bg-muted"
+        className="h-2 overflow-hidden rounded-full bg-surface"
       >
         <View className={`h-full rounded-full ${ratio >= 0.9 ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${ratio * 100}%` }} />
       </View>
@@ -315,21 +295,29 @@ function SessionRow({ entry, checked, onToggle, onView }: {
   const where = entry.cwd ? pathName(entry.cwd) : t('cleanup.unknownWorkspace');
   return (
     <View className="flex-row items-center gap-2 py-1 pl-4 pr-1">
-      <Checkbox value={entry.id} isChecked={checked && !locked} isDisabled={locked} onChange={onToggle} accessibilityLabel={title} className="min-w-0 flex-1 py-1.5">
-        <CheckboxIndicator><CheckboxIcon /></CheckboxIndicator>
+      {/* The row is the control; the box only shows its state. */}
+      <Pressable
+        onPress={() => onToggle(!(checked && !locked))}
+        disabled={locked}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: checked && !locked, disabled: locked }}
+        accessibilityLabel={title}
+        className="min-w-0 flex-1 flex-row items-start gap-3 py-1.5"
+      >
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="mt-0.5">
+          <Checkbox checked={checked && !locked} disabled={locked} />
+        </View>
         <View className="min-w-0 flex-1 gap-0.5">
           <Text numberOfLines={1} className="font-medium">{title}</Text>
-          <Text size="xs" numberOfLines={1} className="text-muted-foreground">{`${where} · ${formatDateTime(entry.updatedAt)}`}</Text>
+          <Text size="xs" numberOfLines={1} className="text-muted">{`${where} · ${formatDateTime(entry.updatedAt)}`}</Text>
           <View className="flex-row items-center gap-1.5">
             {entry.running ? <Tag tone="warning">{t('cleanup.active')}</Tag> : entry.referencedBy.length ? <Tag tone="accent">{t('cleanup.inUseByTodex')}</Tag> : null}
-            <Text size="xs" className="tabular-nums text-muted-foreground">{entry.bytes == null ? '—' : formatStorageBytes(entry.bytes)}</Text>
+            <Text size="xs" className="tabular-nums text-muted">{entry.bytes == null ? '—' : formatStorageBytes(entry.bytes)}</Text>
           </View>
         </View>
-      </Checkbox>
+      </Pressable>
       {onView ? (
-        <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.view')} onPress={onView}>
-          <Icon name="eye-outline" size={18} className="text-muted-foreground" />
-        </Button>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.view')} onPress={onView} icon={ionicon('eye-outline')} />
       ) : null}
     </View>
   );

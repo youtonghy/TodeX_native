@@ -5,10 +5,10 @@ import { useT } from '../../i18n';
 import { formatScheduleTime, scheduleTimeLeft, scheduleTimeProblem } from '../../session/schedules';
 import { Dialog } from '../dialog';
 import { Icon } from '../icon';
-import { Button, ButtonSpinner, ButtonText } from '../ui/button';
-import { Card } from '../ui/card';
-import { Text } from '../ui/text';
 import { ScheduleTimePicker } from './schedule-time-picker';
+import { Button } from '../beui/beui/components/button';
+import { Card } from '../card';
+import { Text } from '../text';
 
 const MINUTE = 60_000;
 
@@ -42,14 +42,11 @@ export function RescheduleDialog({ open, initial, timeZoneName, onClose, onConfi
       title={t('schedule.rescheduleTitle')}
       actions={(
         <>
-          <Button variant="ghost" size="sm" onPress={onClose}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button size="sm" isDisabled={busy || problem !== null} onPress={() => {
+          <Button variant="ghost" size="sm" onPress={onClose}>{t('common.cancel')}</Button>
+          <Button size="sm" disabled={busy || problem !== null} onPress={() => {
             setBusy(true);
             void onConfirm(at).then((ok) => { setBusy(false); if (ok) onClose(); });
-          }}>
-            {busy ? <ButtonSpinner /> : null}
-            <ButtonText>{t('schedule.save')}</ButtonText>
-          </Button>
+          }} loading={busy}>{t('schedule.save')}</Button>
         </>
       )}
     >
@@ -92,22 +89,16 @@ export function ScheduleBar({ schedule, heldCount, timeZoneName, onSendNow, onRe
             {schedule.interrupted ? t('schedule.interrupted') : t('schedule.banner', { at: formatScheduleTime(at) })}
           </Text>
           {!schedule.interrupted ? (
-            <Text size="xs" className="text-muted-foreground">{`${t(left.key, left.params)} · ${t('schedule.held', { count: heldCount })}`}</Text>
+            <Text size="xs" className="text-muted">{`${t(left.key, left.params)} · ${t('schedule.held', { count: heldCount })}`}</Text>
           ) : null}
         </View>
       </View>
       <View className="flex-row flex-wrap justify-end gap-2">
         {!schedule.interrupted ? (
-          <Button size="sm" variant="secondary" isDisabled={busy || heldCount === 0} onPress={() => run(onSendNow)}>
-            <ButtonText>{t('schedule.sendNow')}</ButtonText>
-          </Button>
+          <Button size="sm" variant="secondary" disabled={busy || heldCount === 0} onPress={() => run(onSendNow)}>{t('schedule.sendNow')}</Button>
         ) : null}
-        <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => setRescheduling(true)}>
-          <ButtonText>{schedule.interrupted ? t('schedule.rearm') : t('schedule.reschedule')}</ButtonText>
-        </Button>
-        <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => run(onCancel)}>
-          <ButtonText>{t('schedule.cancel')}</ButtonText>
-        </Button>
+        <Button size="sm" variant="secondary" disabled={busy} onPress={() => setRescheduling(true)}>{schedule.interrupted ? t('schedule.rearm') : t('schedule.reschedule')}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onPress={() => run(onCancel)}>{t('schedule.cancel')}</Button>
       </View>
       {rescheduling ? (
         <RescheduleDialog

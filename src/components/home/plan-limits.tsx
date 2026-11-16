@@ -6,8 +6,8 @@ import { useT, type MessageKey } from '../../i18n';
 import { links } from '../../session/links';
 import type { BackendProfile } from '../../session/backends';
 import { ProviderIcon } from '../conversations/sidebar-icons';
-import { Text } from '../ui/text';
 import { useThemeColors } from '../use-theme-colors';
+import { Text } from '../text';
 
 /** How often the plan limits are read again while the page shows (the desktop's 60 s). */
 const QUOTA_REFRESH_MS = 60_000;
@@ -64,12 +64,12 @@ function WindowRow({ window, t, danger, warning }: { window: QuotaWindow; t: Ret
     <View className="gap-1">
       <View className="flex-row items-center justify-between gap-2">
         <Text size="xs">{key ? t(key) : window.id}</Text>
-        <Text size="xs" className="text-muted-foreground">{percent === null ? '—' : `${Math.round(percent)}%`}</Text>
+        <Text size="xs" className="text-muted">{percent === null ? '—' : `${Math.round(percent)}%`}</Text>
       </View>
-      <View className="h-1.5 overflow-hidden rounded-full bg-muted">
+      <View className="h-1.5 overflow-hidden rounded-full bg-surface">
         <View className={color ? 'h-full' : 'h-full bg-primary'} style={{ width: `${percent ?? 0}%`, ...(color ? { backgroundColor: color } : {}) }} />
       </View>
-      {window.resetsAt ? <Text size="xs" className="text-muted-foreground">{t('usage.quotaResets', { time: resetTime(window.resetsAt) })}</Text> : null}
+      {window.resetsAt ? <Text size="xs" className="text-muted">{t('usage.quotaResets', { time: resetTime(window.resetsAt) })}</Text> : null}
     </View>
   );
 }
@@ -77,8 +77,8 @@ function WindowRow({ window, t, danger, warning }: { window: QuotaWindow; t: Ret
 /** The plan limits card (the desktop's `AgentLimitsCard` per agent). */
 export function PlanLimits({ plans, showBackend }: { plans: Plan[] | null; showBackend: boolean }) {
   const t = useT();
-  const [iconColor, danger, warning] = useThemeColors(['muted-foreground', 'destructive', 'warning']);
-  if (!plans?.length) return <Text size="sm" className="text-muted-foreground">{t('home.limitsEmpty')}</Text>;
+  const [iconColor, danger, warning] = useThemeColors(['muted', 'destructive', 'warning']);
+  if (!plans?.length) return <Text size="sm" className="text-muted">{t('home.limitsEmpty')}</Text>;
   return (
     <View className="gap-4">
       {plans.map(({ backendId, backendName, snapshot }) => (

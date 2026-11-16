@@ -2,8 +2,8 @@ import { router, type Href } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
-import { Icon } from '../icon';
-import { Button } from '../ui/button';
+import { Icon, ionicon } from '../icon';
+import { Button } from '../beui/beui/components/button';
 
 type NavItem = { href: Href; icon: ComponentProps<typeof Icon>['name']; label: MessageKey };
 
@@ -18,9 +18,7 @@ export function AppNavButtons() {
   return (
     <View className="flex-row items-center">
       {NAV_ITEMS.map((item) => (
-        <Button key={item.label} size="icon" variant="ghost" accessibilityLabel={t(item.label)} onPress={() => router.push(item.href)}>
-          <Icon name={item.icon} size={20} className="text-foreground" />
-        </Button>
+        <Button key={item.label} size="icon" variant="ghost" accessibilityLabel={t(item.label)} onPress={() => router.push(item.href)} icon={ionicon(item.icon)} />
       ))}
     </View>
   );

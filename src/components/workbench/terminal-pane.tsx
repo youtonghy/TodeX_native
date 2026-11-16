@@ -5,14 +5,14 @@ import { terminals } from '../../session';
 import { useTerminalFontSize } from '../../session/preferences';
 import { useStore } from '../../session/store';
 import { IDLE_TERMINAL, terminalKey, type TerminalLaunch, type TerminalPhase } from '../../session/terminals';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { Tag } from '../tag';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Text } from '../ui/text';
 import type { TerminalFind } from './terminal-bridge';
 import { cdCommand, withControl } from './format';
 import { TerminalView } from './terminal-view';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
 
 const PHASES: Record<TerminalPhase, { key: MessageKey; color: 'default' | 'success' | 'warning' | 'danger' }> = {
   idle: { key: 'terminal.idle', color: 'default' },
@@ -109,94 +109,48 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-1 border-b border-border pl-3 pr-1">
         <Tag tone={phase.color}>{t(phase.key)}</Tag>
-        <Text size="xs" numberOfLines={1} className="ml-1 flex-1 text-muted-foreground">
+        <Text size="xs" numberOfLines={1} className="ml-1 flex-1 text-muted">
           {[sshHost, state.title || shellCwd].filter(Boolean).join(' · ')}
         </Text>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.find')} accessibilityState={{ selected: bar === 'find' }} onPress={() => toggle('find')}>
-          <Icon name="search" size={17} className={bar === 'find' ? 'text-primary' : 'text-foreground'} />
-        </Button>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.find')} accessibilityState={{ selected: bar === 'find' }} onPress={() => toggle('find')} icon={ionicon('search')} />
         {!sshHost ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.terminalPath')} accessibilityState={{ selected: bar === 'cd' }} isDisabled={!running} onPress={() => toggle('cd')}>
-            <Icon name="folder-open-outline" size={17} className={bar === 'cd' ? 'text-primary' : 'text-foreground'} />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.terminalPath')} accessibilityState={{ selected: bar === 'cd' }} disabled={!running} onPress={() => toggle('cd')} icon={ionicon('folder-open-outline')} />
         ) : null}
         {running ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.stopTerminal')} onPress={() => terminals.stop(backendId, terminalId)}>
-            <Icon name="stop-circle-outline" size={18} className="text-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.stopTerminal')} onPress={() => terminals.stop(backendId, terminalId)} icon={ionicon('stop-circle-outline')} />
         ) : null}
         {ended ? (
-          <Button
-            size="icon"
-            variant="ghost"
-            accessibilityLabel={t('workbench.restartTerminal')}
-            onPress={() => (onReconnect ? onReconnect() : terminals.restart(backendId, terminalId))}
-          >
-            <Icon name="refresh" size={18} className="text-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.restartTerminal')} onPress={() => (onReconnect ? onReconnect() : terminals.restart(backendId, terminalId))} icon={ionicon('refresh')} />
         ) : null}
-        <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.clear')} onPress={onClear}>
-          <Icon name="trash-bin-outline" size={18} className="text-foreground" />
-        </Button>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.clear')} onPress={onClear} icon={ionicon('trash-bin-outline')} />
       </View>
       {bar === 'find' ? (
         <View className="flex-row items-center gap-1 border-b border-border px-2 py-1.5">
-          <Input className="h-9 flex-1">
-            <InputField
-              value={query}
-              onChangeText={(text) => {
+          <Input className="flex-1" value={query} onChangeText={(text) => {
                 setQuery(text);
                 // Typing searches incrementally from the current match.
                 setFind((current) => ({ query: text, direction: 'next', nonce: (current?.nonce ?? 0) + 1, incremental: true }));
-              }}
-              placeholder={t('xterm.find')}
-              accessibilityLabel={t('xterm.find')}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoFocus
-              returnKeyType="search"
-              onSubmitEditing={() => search('next')}
-            />
-          </Input>
-          <Text size="xs" className="min-w-12 text-center text-muted-foreground">
+              }} placeholder={t('xterm.find')} accessibilityLabel={t('xterm.find')} autoCapitalize="none" autoCorrect={false} autoFocus returnKeyType="search" onSubmitEditing={() => search('next')} />
+          <Text size="xs" className="min-w-12 text-center text-muted">
             {query && result ? (result.count ? `${result.index + 1}/${result.count}` : t('xterm.noMatches')) : ''}
           </Text>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findPrevious')} isDisabled={!query} onPress={() => search('previous')}>
-            <Icon name="chevron-up" size={17} className="text-foreground" />
-          </Button>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findNext')} isDisabled={!query} onPress={() => search('next')}>
-            <Icon name="chevron-down" size={17} className="text-foreground" />
-          </Button>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.closeFind')} onPress={() => { closeFind(); setBar('none'); }}>
-            <Icon name="close" size={17} className="text-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findPrevious')} disabled={!query} onPress={() => search('previous')} icon={ionicon('chevron-up')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findNext')} disabled={!query} onPress={() => search('next')} icon={ionicon('chevron-down')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.closeFind')} onPress={() => { closeFind(); setBar('none'); }} icon={ionicon('close')} />
         </View>
       ) : null}
       {bar === 'cd' ? (
         <View className="flex-row items-center gap-1 border-b border-border px-2 py-1.5">
-          <Input className="h-9 flex-1">
-            <InputField
-              value={path}
-              onChangeText={setPath}
-              accessibilityLabel={t('workbench.terminalPath')}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoFocus
-              returnKeyType="go"
-              onSubmitEditing={() => {
+          <Input className="flex-1" value={path} onChangeText={setPath} accessibilityLabel={t('workbench.terminalPath')} autoCapitalize="none" autoCorrect={false} autoFocus returnKeyType="go" onSubmitEditing={() => {
                 if (!path.trim()) return;
                 send(cdCommand(path.trim()));
                 setBar('none');
-              }}
-            />
-          </Input>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('common.cancel')} onPress={() => setBar('none')}>
-            <Icon name="close" size={17} className="text-foreground" />
-          </Button>
+              }} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('common.cancel')} onPress={() => setBar('none')} icon={ionicon('close')} />
         </View>
       ) : null}
       {state.phase === 'exited' && state.exitCode !== null ? (
-        <Text size="xs" className="px-3 pt-2 text-muted-foreground">{t('workbench.terminalExited', { code: state.exitCode })}</Text>
+        <Text size="xs" className="px-3 pt-2 text-muted">{t('workbench.terminalExited', { code: state.exitCode })}</Text>
       ) : null}
       {state.phase === 'error' && state.error ? <Text size="xs" className="px-3 pt-2 text-destructive">{state.error}</Text> : null}
       <View className="flex-1 bg-background">
@@ -213,19 +167,9 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
         />
       </View>
       <ScrollView horizontal keyboardShouldPersistTaps="always" className="max-h-12 border-t border-border" contentContainerClassName="items-center gap-1.5 px-2 py-1.5">
-        <Button
-          size="sm"
-          variant={ctrl ? 'default' : 'secondary'}
-          accessibilityLabel={t('workbench.keyCtrl')}
-          accessibilityState={{ selected: ctrl }}
-          onPress={() => setCtrl((value) => !value)}
-        >
-          <ButtonText>Ctrl</ButtonText>
-        </Button>
+        <Button size="sm" variant={ctrl ? 'primary' : 'secondary'} accessibilityLabel={t('workbench.keyCtrl')} accessibilityState={{ selected: ctrl }} onPress={() => setCtrl((value) => !value)}>Ctrl</Button>
         {KEYS.map((key) => (
-          <Button key={key.label} size="sm" variant="secondary" accessibilityLabel={t(key.a11y)} onPress={() => send(key.data)}>
-            <ButtonText>{key.label}</ButtonText>
-          </Button>
+          <Button key={key.label} size="sm" variant="secondary" accessibilityLabel={t(key.a11y)} onPress={() => send(key.data)}>{key.label}</Button>
         ))}
       </ScrollView>
     </View>

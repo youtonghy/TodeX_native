@@ -2,13 +2,6 @@
 // TextDecoders and read crypto at load time.
 import '../platform/polyfills';
 
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
-} from '@expo-google-fonts/inter';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LogBox, StyleSheet } from 'react-native';
@@ -17,7 +10,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { useCSSVariable, useUniwind } from 'uniwind';
 import '../../global.css';
-import { GluestackUIProvider } from '../components/ui/gluestack-ui-provider';
+import { AppProviders } from '../components/app-providers';
 import { SidebarToggle, SplitLayout, useSidebarVisible } from '../components/layout/split-layout';
 import { NotificationBridge } from '../components/notifications/notification-bridge';
 import { MeshNoticeBridge } from '../components/mesh/mesh-notice-bridge';
@@ -32,7 +25,7 @@ import { homeLayout } from '../session/homeLayout';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 
-// @gorhom/bottom-sheet 5.2.14 (the latest, under components/ui/bottomsheet) passes
+// @gorhom/bottom-sheet 5.2.14 (the latest, under components/bottom-sheet.tsx) passes
 // dependency arrays to Reanimated hooks, which Reanimated 4 ignores on native
 // and warns about once per call site. Harmless; kept out of the LogBox overlay
 // (the console still prints it) until the sheet stops passing them.
@@ -93,19 +86,12 @@ export default function RootLayout() {
     void preferences.hydrate();
     void smartWorkMode.hydrate();
   }, []);
-  const [fontsLoaded] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-  });
-
-  if (!fontsLoaded || !hydrated) return null;
+  if (!hydrated) return null;
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
-        <GluestackUIProvider>
+        <AppProviders>
           <StatusBar style="auto" />
           <NavigationTheme>
             <SplitLayout>
@@ -114,7 +100,7 @@ export default function RootLayout() {
               <MeshNoticeBridge />
             </SplitLayout>
           </NavigationTheme>
-        </GluestackUIProvider>
+        </AppProviders>
       </KeyboardProvider>
     </GestureHandlerRootView>
   );

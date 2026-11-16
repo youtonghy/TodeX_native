@@ -2,14 +2,14 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Field } from '../../components/field';
-import { Icon } from '../../components/icon';
+import { ionicon } from '../../components/icon';
 import { Notice } from '../../components/notice';
-import { Button, ButtonSpinner, ButtonText } from '../../components/ui/button';
-import { Input, InputField } from '../../components/ui/input';
-import { Text } from '../../components/ui/text';
 import { useT } from '../../i18n';
 import { backends } from '../../session/backends';
 import { checkBackendReachable } from '../../session/reachability';
+import { Button } from '../../components/beui/beui/components/button';
+import { Text } from '../../components/text';
+import { Input } from '../../components/beui/beui/components/input';
 
 /** Add a backend: scan its pairing QR code or type its address, check it answers, then pair. */
 export default function AddBackendScreen() {
@@ -55,36 +55,16 @@ export default function AddBackendScreen() {
     <>
       <Stack.Screen options={{ title: t('settings.addBackend') }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        <Button variant="outline" onPress={() => router.push('/backends/scan')}>
-          <Icon name="qr-code-outline" size={18} className="text-foreground" />
-          <ButtonText>{t('backends.scanQr')}</ButtonText>
-        </Button>
-        <Text size="sm" className="text-muted-foreground">{t('backends.orEnter')}</Text>
+        <Button variant="outline" onPress={() => router.push('/backends/scan')} startIcon={ionicon('qr-code-outline')}>{t('backends.scanQr')}</Button>
+        <Text size="sm" className="text-muted">{t('backends.orEnter')}</Text>
         <Field label={t('settings.serverUrl')} error={error} isRequired>
-          <Input>
-            <InputField
-              value={url}
-              onChangeText={(value) => { setUrl(value); setError(''); }}
-              accessibilityLabel={t('settings.serverUrl')}
-              placeholder="http://192.168.1.20:7345"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              inputMode="url"
-              returnKeyType="next"
-            />
-          </Input>
+          <Input value={url} onChangeText={(value) => { setUrl(value); setError(''); }} accessibilityLabel={t('settings.serverUrl')} placeholder="http://192.168.1.20:7345" autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" returnKeyType="next" />
         </Field>
         <Field label={t('settings.name')}>
-          <Input>
-            <InputField value={name} onChangeText={setName} accessibilityLabel={t('settings.name')} placeholder={t('backends.namePlaceholder')} returnKeyType="done" />
-          </Input>
+          <Input value={name} onChangeText={setName} accessibilityLabel={t('settings.name')} placeholder={t('backends.namePlaceholder')} returnKeyType="done" />
         </Field>
         {checking ? <Notice status="accent" title={t('backends.checking')} /> : null}
-        <Button onPress={() => { void submit(); }} isDisabled={checking || !url.trim()}>
-          {checking ? <ButtonSpinner /> : null}
-          <ButtonText>{t('common.continue')}</ButtonText>
-        </Button>
+        <Button onPress={() => { void submit(); }} disabled={checking || !url.trim()} loading={checking}>{t('common.continue')}</Button>
       </ScrollView>
     </>
   );

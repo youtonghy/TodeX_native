@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
 import { Notice } from '../notice';
-import { Button, ButtonText } from '../ui/button';
 import { historyKeys } from '../../session';
 import { grantPending } from '../../session/historyKeys';
 import { useGrantWatch, useHistoryView } from '../../session/useLinks';
+import { Button } from '../beui/beui/components/button';
 
 /**
  * Above a conversation that shows locked history: ask an authorized device
@@ -39,12 +39,8 @@ export function LockedHistoryNotice({ backendId }: { backendId: string }) {
   return (
     <Notice status={error ? 'danger' : 'default'} description={error || t('history.lockedNotice')} onClose={() => setClosed(true)} closeLabel={t('common.close')}>
       <View className="flex-row flex-wrap gap-2">
-        <Button size="sm" variant="secondary" isDisabled={busy || pending} onPress={() => { void request(); }}>
-          <ButtonText>{pending ? t('history.requestPending') : t('history.requestAccess')}</ButtonText>
-        </Button>
-        <Button size="sm" variant="ghost" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: backendId } })}>
-          <ButtonText>{t('history.useRecoveryKey')}</ButtonText>
-        </Button>
+        <Button size="sm" variant="secondary" disabled={busy || pending} onPress={() => { void request(); }}>{pending ? t('history.requestPending') : t('history.requestAccess')}</Button>
+        <Button size="sm" variant="ghost" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: backendId } })}>{t('history.useRecoveryKey')}</Button>
       </View>
     </Notice>
   );

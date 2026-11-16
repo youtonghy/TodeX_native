@@ -9,18 +9,18 @@ import { SettingsSection } from '../../../components/settings/section';
 import { Tag } from '../../../components/tag';
 import { PendingGrants } from '../../../components/history/pending-grants';
 import { Notice } from '../../../components/notice';
-import { Button, ButtonText } from '../../../components/ui/button';
-import { Card } from '../../../components/ui/card';
-import { Checkbox, CheckboxIcon, CheckboxIndicator, CheckboxLabel } from '../../../components/ui/checkbox';
-import { Spinner } from '../../../components/ui/spinner';
-import { Text } from '../../../components/ui/text';
-import { Textarea, TextareaInput } from '../../../components/ui/textarea';
+import { Checkbox } from '../../../components/beui/beui/components/checkbox';
 import { RecoveryQrCode } from '../../../components/history/recovery-qr';
 import { useT } from '../../../i18n';
 import { historyKeys } from '../../../session';
 import { grantPending, recoveryMissing, type RecoveryKeyDraft } from '../../../session/historyKeys';
 import { useBackend } from '../../../session/useBackends';
 import { useGrantWatch, useHistoryView, useLinkStatus } from '../../../session/useLinks';
+import { Button } from '../../../components/beui/beui/components/button';
+import { Card } from '../../../components/card';
+import { Spinner } from '../../../components/spinner';
+import { Text } from '../../../components/text';
+import { TextArea } from '../../../components/text-area';
 
 type Confirm = { kind: 'revoke'; recipient: HistoryRecipient } | { kind: 'restore'; device: HistoryRevokedDevice } | null;
 
@@ -77,7 +77,7 @@ export default function HistoryScreen() {
     <>
       <Stack.Screen options={{ title: t('history.title') }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        <Text size="sm" className="text-muted-foreground">{t('history.hint')}</Text>
+        <Text size="sm" className="text-muted">{t('history.hint')}</Text>
 
         {!open ? (
           <Notice status="warning" description={t('history.connectFirst')} />
@@ -89,7 +89,7 @@ export default function HistoryScreen() {
         ) : view.status === 'unavailable' ? (
           <Notice status="danger" description={view.error ?? t('history.unavailable')}>
             <View className="flex-row">
-              <Button size="sm" variant="secondary" onPress={() => { void historyKeys.refresh(id, true); }}><ButtonText>{t('history.retry')}</ButtonText></Button>
+              <Button size="sm" variant="secondary" onPress={() => { void historyKeys.refresh(id, true); }}>{t('history.retry')}</Button>
             </View>
           </Notice>
         ) : null}
@@ -106,38 +106,28 @@ export default function HistoryScreen() {
                 <Text className="font-semibold">{draft ? t('history.recoveryTitle') : t('history.recipientRecovery')}</Text>
                 {draft ? (
                   <>
-                    <Text size="sm" className="text-muted-foreground">{t('history.recoveryHint')}</Text>
+                    <Text size="sm" className="text-muted">{t('history.recoveryHint')}</Text>
                     <View className="flex-row flex-wrap gap-2">
                       {draft.words.map((word, index) => (
-                        <View key={`${index}-${word}`} className="w-[30%] flex-row items-baseline gap-1 rounded-md bg-muted px-2 py-1.5">
-                          <Text size="xs" className="text-muted-foreground">{index + 1}</Text>
+                        <View key={`${index}-${word}`} className="w-[30%] flex-row items-baseline gap-1 rounded-md bg-surface px-2 py-1.5">
+                          <Text size="xs" className="text-muted">{index + 1}</Text>
                           <Text size="sm" className="font-medium" selectable>{word}</Text>
                         </View>
                       ))}
                     </View>
                     <RecoveryQrCode payload={draft.qrPayload} label={t('history.recoveryQr')} />
-                    <Checkbox value="saved" isChecked={saved} onChange={setSaved} className="items-start">
-                      <CheckboxIndicator className="mt-0.5">
-                        <CheckboxIcon />
-                      </CheckboxIndicator>
-                      <CheckboxLabel className="flex-1">{t('history.recoverySavedConfirm')}</CheckboxLabel>
-                    </Checkbox>
-                    <Button
-                      isDisabled={!saved || busy}
-                      onPress={() => {
+                    <Checkbox checked={saved} onCheckedChange={setSaved} label={t('history.recoverySavedConfirm')} />
+                    <Button disabled={!saved || busy} onPress={() => {
                         // The upload gets its own copy (zeroed there); clearing the draft zeroes this one.
                         const confirmed = { ...draft, seed: draft.seed.slice() };
                         setDraft(null);
                         void run(() => historyKeys.confirmRecoveryKey(id, confirmed), t('history.recoverySaved'));
-                      }}
-                    >
-                      <ButtonText>{t('history.confirmRecovery')}</ButtonText>
-                    </Button>
+                      }}>{t('history.confirmRecovery')}</Button>
                   </>
                 ) : (
                   <>
-                    <Text size="sm" className="text-muted-foreground">{t('history.recoveryMissing')}</Text>
-                    <Button onPress={startRecovery} variant={autoStart ? 'default' : 'secondary'}><ButtonText>{t('history.createRecovery')}</ButtonText></Button>
+                    <Text size="sm" className="text-muted">{t('history.recoveryMissing')}</Text>
+                    <Button onPress={startRecovery} variant={autoStart ? 'primary' : 'secondary'}>{t('history.createRecovery')}</Button>
                   </>
                 )}
               </Card>
@@ -147,42 +137,20 @@ export default function HistoryScreen() {
 
             <Card className="gap-3">
               <Text className="font-semibold">{t('history.unlockTitle')}</Text>
-              <Text size="sm" className="text-muted-foreground">{t('history.unlockBody')}</Text>
-              <Button
-                variant="secondary"
-                isDisabled={busy || grantPending(view)}
-                onPress={() => { void run(() => historyKeys.requestGrant(id), t('history.requested')); }}
-              >
-                <ButtonText>{grantPending(view) ? t('history.requestPending') : t('history.requestAccess')}</ButtonText>
-              </Button>
+              <Text size="sm" className="text-muted">{t('history.unlockBody')}</Text>
+              <Button variant="secondary" disabled={busy || grantPending(view)} onPress={() => { void run(() => historyKeys.requestGrant(id), t('history.requested')); }}>{grantPending(view) ? t('history.requestPending') : t('history.requestAccess')}</Button>
               <Field label={t('history.importRecovery')}>
-                <Textarea>
-                  <TextareaInput
-                    value={recoveryInput}
-                    onChangeText={setRecoveryInput}
-                    accessibilityLabel={t('history.importRecovery')}
-                    placeholder={t('history.importPlaceholder')}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    secureTextEntry={false}
-                    numberOfLines={4}
-                  />
-                </Textarea>
+                <TextArea value={recoveryInput} onChangeText={setRecoveryInput} accessibilityLabel={t('history.importRecovery')} placeholder={t('history.importPlaceholder')} autoCapitalize="none" autoCorrect={false} secureTextEntry={false} numberOfLines={4} />
               </Field>
-              {progress ? <Text size="sm" className="text-muted-foreground">{t('history.progress', { processed: progress.processed, added: progress.added, skipped: progress.skipped })}</Text> : null}
-              <Button
-                isDisabled={busy || !recoveryInput.trim()}
-                onPress={() => {
+              {progress ? <Text size="sm" className="text-muted">{t('history.progress', { processed: progress.processed, added: progress.added, skipped: progress.skipped })}</Text> : null}
+              <Button disabled={busy || !recoveryInput.trim()} onPress={() => {
                   const input = recoveryInput;
                   void run(async () => {
                     setProgress({ processed: 0, added: 0, skipped: 0 });
                     await historyKeys.importRecoveryKey(id, input, setProgress);
                     setRecoveryInput('');
                   }, t('history.imported'));
-                }}
-              >
-                <ButtonText>{t('history.importAction')}</ButtonText>
-              </Button>
+                }}>{t('history.importAction')}</Button>
             </Card>
           </>
         ) : null}
@@ -196,17 +164,15 @@ export default function HistoryScreen() {
                     <ListGroupItem
                       key={item.rid}
                       title={recipientLabel(item)}
-                      titleClassName={item.revokedAt ? 'text-muted-foreground line-through' : undefined}
+                      titleClassName={item.revokedAt ? 'text-muted line-through' : undefined}
                       suffix={item.revokedAt ? <Tag>{t('history.revoked')}</Tag>
                         : item.rid !== view.localRid ? (
-                          <Button size="sm" variant="secondary" isDisabled={locked} onPress={() => setConfirm({ kind: 'revoke', recipient: item })}>
-                            <ButtonText>{t('history.revoke')}</ButtonText>
-                          </Button>
+                          <Button size="sm" variant="secondary" disabled={locked} onPress={() => setConfirm({ kind: 'revoke', recipient: item })}>{t('history.revoke')}</Button>
                         ) : null}
                     />
                   ))}
                 </ListGroup>
-              ) : <Text size="sm" className="px-1 text-muted-foreground">{t('history.noRecipients')}</Text>}
+              ) : <Text size="sm" className="px-1 text-muted">{t('history.noRecipients')}</Text>}
             </SettingsSection>
 
             {view.state.revokedDevices.length ? (
@@ -218,9 +184,7 @@ export default function HistoryScreen() {
                       title={t('history.revokedDevice', { device: deviceLabel(device), time: device.revokedAt })}
                       // Only a device that still has access restores another.
                       suffix={view.accessRevoked ? null : (
-                        <Button size="sm" variant="secondary" isDisabled={locked} onPress={() => setConfirm({ kind: 'restore', device })}>
-                          <ButtonText>{t('history.restore')}</ButtonText>
-                        </Button>
+                        <Button size="sm" variant="secondary" disabled={locked} onPress={() => setConfirm({ kind: 'restore', device })}>{t('history.restore')}</Button>
                       )}
                     />
                   ))}
@@ -240,20 +204,13 @@ export default function HistoryScreen() {
           : undefined}
         actions={
           <>
-            <Button variant="ghost" size="sm" onPress={() => setConfirm(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button
-              variant={confirm?.kind === 'restore' ? 'default' : 'destructive'}
-              size="sm"
-              isDisabled={busy}
-              onPress={() => {
+            <Button variant="ghost" size="sm" onPress={() => setConfirm(null)}>{t('common.cancel')}</Button>
+            <Button variant={confirm?.kind === 'restore' ? 'primary' : 'destructive'} size="sm" disabled={busy} onPress={() => {
                 const current = confirm;
                 setConfirm(null);
                 if (current?.kind === 'restore') void run(() => historyKeys.restoreDevice(id, current.device.deviceId), t('history.restored'));
                 else if (current?.kind === 'revoke') void run(() => historyKeys.revokeRecipient(id, current.recipient.rid), t('history.revoked'));
-              }}
-            >
-              <ButtonText>{confirm?.kind === 'restore' ? t('history.restore') : t('history.revoke')}</ButtonText>
-            </Button>
+              }}>{confirm?.kind === 'restore' ? t('history.restore') : t('history.revoke')}</Button>
           </>
         }
       />

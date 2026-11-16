@@ -5,16 +5,16 @@ import type { PiPackage, PiPackageOperation, V2ApiClient } from '@todex/protocol
 import { useT, type MessageKey } from '../../i18n';
 import { PiPlugins, knownPiPlugin, piPackageName, piPackagesByCategory, type PiRpcSupport } from '../../session/piPlugins';
 import { useStore } from '../../session/store';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { Tag, type TagTone } from '../tag';
-import { Button } from '../ui/button';
-import { Switch } from '../ui/switch';
-import { Text } from '../ui/text';
 import { ConfirmDialog, InstallRow, LoadError, Loading, useLoadOnFocus } from './plugin-parts';
 import { SettingsSection } from './section';
+import { Button } from '../beui/beui/components/button';
+import { Switch } from '../beui/beui/components/switch';
+import { Text } from '../text';
 
 /*
  * Pi's Plugins section (the desktop's `PiPluginsPanel`): packages grouped by
@@ -52,13 +52,13 @@ export function PiPluginsView({ api, provider }: { api: () => V2ApiClient | null
 
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-muted-foreground">{t('piPlugins.intro', { count: list.packages.length })}</Text>
+      <Text size="sm" className="text-muted">{t('piPlugins.intro', { count: list.packages.length })}</Text>
       {list.parseError ? <Notice status="warning" title={t('piPlugins.parseError')} description={list.parseError} /> : null}
       {list.listError ? <Notice title={t('piPlugins.listError')} description={list.listError} /> : null}
       {running && operation ? (
         <Notice status="accent" title={t(operation.action === 'install' ? 'piPlugins.installing' : 'piPlugins.removing', { name: operation.source })} />
       ) : null}
-      {list.packages.length === 0 ? <Text size="sm" className="text-muted-foreground">{t('piPlugins.empty')}</Text> : null}
+      {list.packages.length === 0 ? <Text size="sm" className="text-muted">{t('piPlugins.empty')}</Text> : null}
       {piPackagesByCategory(list.packages).map(([category, packages]) => (
         <SettingsSection key={category} title={t(key(`piPlugins.category.${category}`))}>
           <ListGroup>
@@ -81,14 +81,9 @@ export function PiPluginsView({ api, provider }: { api: () => V2ApiClient | null
             <ListGroupItem
               key={builtin.id}
               title={t(key(`piPlugins.builtin.${builtin.id}`))}
-              description={<Text size="xs" className="font-mono text-muted-foreground">builtin:{builtin.id}</Text>}
+              description={<Text size="xs" className="font-mono text-muted">builtin:{builtin.id}</Text>}
               suffix={(
-                <Switch
-                  value={builtin.enabled}
-                  disabled={busy}
-                  accessibilityLabel={t('piPlugins.enable', { name: builtin.id })}
-                  onValueChange={(enabled) => { void plugins.toggle({ builtin: builtin.id }, enabled); }}
-                />
+                <Switch checked={builtin.enabled} disabled={busy} accessibilityLabel={t('piPlugins.enable', { name: builtin.id })} onCheckedChange={(enabled) => { void plugins.toggle({ builtin: builtin.id }, enabled); }} />
               )}
             />
           ))}
@@ -144,29 +139,20 @@ function PackageRow({ pkg, busy, onToggle, onRemove, onSettings }: {
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
           <Text size="sm" className="shrink font-mono font-medium" numberOfLines={1}>{name}</Text>
-          {pkg.version ? <Text size="xs" className="text-muted-foreground">{pkg.version}</Text> : null}
+          {pkg.version ? <Text size="xs" className="text-muted">{pkg.version}</Text> : null}
         </View>
-        <Switch
-          value={pkg.state !== 'disabled'}
-          disabled={pkg.state === 'filtered' || busy}
-          accessibilityLabel={t('piPlugins.enable', { name })}
-          onValueChange={onToggle}
-        />
+        <Switch checked={pkg.state !== 'disabled'} disabled={pkg.state === 'filtered' || busy} accessibilityLabel={t('piPlugins.enable', { name })} onCheckedChange={onToggle} />
       </View>
-      {summary ? <Text size="sm" className="text-muted-foreground">{summary}</Text> : null}
+      {summary ? <Text size="sm" className="text-muted">{summary}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-1.5">
         <Tag tone={RPC_TONE[rpc]}>{t(key(`piPlugins.rpc.${rpc}`))}</Tag>
         {pkg.state === 'filtered' ? <Tag tone="accent">{t('piPlugins.filtered')}</Tag> : null}
         {!pkg.installedPath ? <Tag tone="warning">{t('piPlugins.notInstalled')}</Tag> : null}
         <View className="flex-1" />
         {config ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('piPlugins.settingsOf', { name })} onPress={() => onSettings(config, name)}>
-            <Icon name="settings-outline" size={18} className="text-muted-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('piPlugins.settingsOf', { name })} onPress={() => onSettings(config, name)} icon={ionicon('settings-outline')} />
         ) : null}
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piPlugins.removeOf', { name })} isDisabled={busy} onPress={onRemove}>
-          <Icon name="trash-outline" size={18} className="text-muted-foreground" />
-        </Button>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piPlugins.removeOf', { name })} disabled={busy} onPress={onRemove} icon={ionicon('trash-outline')} />
       </View>
     </View>
   );

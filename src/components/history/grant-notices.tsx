@@ -2,11 +2,11 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
 import { Notice } from '../notice';
-import { Button, ButtonText } from '../ui/button';
 import { historyKeys } from '../../session';
 import type { BackendProfile } from '../../session/backends';
 import { incomingGrants } from '../../session/historyKeys';
 import { useStore } from '../../session/store';
+import { Button } from '../beui/beui/components/button';
 
 /** One reminder per backend where another device waits for this one to share older history; gone once handled. */
 export function GrantNotices({ profiles }: { profiles: BackendProfile[] }) {
@@ -19,9 +19,7 @@ export function GrantNotices({ profiles }: { profiles: BackendProfile[] }) {
       {waiting.map((profile) => (
         <Notice key={profile.id} status="accent" title={t('history.pendingGrants')} description={t('history.grantNotice', { backend: profile.name })}>
           <View className="flex-row">
-            <Button size="sm" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id } })}>
-              <ButtonText>{t('history.grantNoticeAction')}</ButtonText>
-            </Button>
+            <Button size="sm" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: profile.id } })}>{t('history.grantNoticeAction')}</Button>
           </View>
         </Notice>
       ))}

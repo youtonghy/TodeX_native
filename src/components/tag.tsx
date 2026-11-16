@@ -1,22 +1,21 @@
 import type { ReactNode } from 'react';
-import { Badge, BadgeText } from './ui/badge';
+import { AnimatedBadge, type AnimatedBadgeStatus } from './beui/beui/components/animated-badge';
 
 export type TagTone = 'default' | 'accent' | 'success' | 'warning' | 'danger';
 
-const TONES: Record<TagTone, { variant: 'default' | 'secondary' | 'destructive' | 'outline'; frame?: string; text?: string }> = {
-  default: { variant: 'secondary' },
-  accent: { variant: 'default' },
-  success: { variant: 'outline', frame: 'border-success/50', text: 'text-success' },
-  warning: { variant: 'outline', frame: 'border-warning/50', text: 'text-warning' },
-  danger: { variant: 'destructive' },
+const STATUS: Record<TagTone, AnimatedBadgeStatus> = {
+  default: 'neutral',
+  accent: 'info',
+  success: 'success',
+  warning: 'warning',
+  danger: 'danger',
 };
 
-/** A small status or count label on gluestack's Badge. */
+/** A small status or count label on beUI's AnimatedBadge; a changing count rolls. */
 export function Tag({ tone = 'default', children, className }: { tone?: TagTone; children: ReactNode; className?: string }) {
-  const { variant, frame, text } = TONES[tone];
   return (
-    <Badge variant={variant} className={`self-center ${frame ?? ''} ${className ?? ''}`}>
-      <BadgeText className={`normal-case ${text ?? ''}`} numberOfLines={1}>{children}</BadgeText>
-    </Badge>
+    <AnimatedBadge status={STATUS[tone]} size="sm" showIcon={false} className={`self-center ${className ?? ''}`}>
+      {children}
+    </AnimatedBadge>
   );
 }

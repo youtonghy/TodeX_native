@@ -20,15 +20,15 @@ import {
   type ProviderSource,
 } from '../../session/agentProviders';
 import { Field } from '../field';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { Notice } from '../notice';
-import { Button, ButtonSpinner, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
-import { Text } from '../ui/text';
-import { Textarea, TextareaInput } from '../ui/textarea';
+import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
 import { SecretInput } from './secret-input';
 import { SelectMenu } from './select-menu';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
+import { TextArea } from '../text-area';
 
 const modelLines = (text: string) => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))];
 
@@ -150,11 +150,10 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
   const modelFetch = (
     <View className="gap-2">
       <View className="flex-row items-center gap-2">
-        <Button size="sm" variant="secondary" isDisabled={fetching || !canFetch} onPress={() => { void runFetch(); }}>
-          {fetching ? <ButtonSpinner /> : <Icon name="refresh" size={16} className="text-foreground" />}
-          <ButtonText>{t('ap.fetchModels')}</ButtonText>
+        <Button size="sm" variant="secondary" disabled={!canFetch} loading={fetching} onPress={() => { void runFetch(); }} startIcon={ionicon('refresh')}>
+          {t('ap.fetchModels')}
         </Button>
-        <Text size="sm" className="flex-1 text-muted-foreground">
+        <Text size="sm" className="flex-1 text-muted">
           {!canFetch ? t('ap.modelFetchNeedsBaseUrl') : fetched ? (fetched.length ? t('ap.modelsFetched', { count: fetched.length }) : t('ap.noModels')) : ''}
         </Text>
       </View>
@@ -169,9 +168,9 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
                 accessibilityState={{ selected: chosen }}
                 accessibilityLabel={model.name || model.id}
                 onPress={() => pickModel(model.id)}
-                className={`rounded-full border px-2.5 py-1 ${chosen ? 'border-primary bg-primary' : 'border-border bg-card'}`}
+                className={`rounded-full border px-2.5 py-1 ${chosen ? 'border-primary bg-primary' : 'border-border bg-surface'}`}
               >
-                <Text size="xs" numberOfLines={1} className={chosen ? 'text-primary-foreground' : 'text-foreground'}>{model.id}</Text>
+                <Text size="xs" numberOfLines={1} className={chosen ? 'text-on-primary' : 'text-foreground'}>{model.id}</Text>
               </Pressable>
             );
           })}
@@ -184,37 +183,25 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
     <View className="gap-4">
       <View className="flex-row items-center gap-3">
         <Text className="flex-1 font-semibold">{kind === 'new' ? t('ap.add') : kind === 'adopt' ? t('ap.adopt') : t('ap.edit')}</Text>
-        <Tabs value={jsonMode ? 'json' : 'form'} onValueChange={switchMode}>
-          <TabsTrigger value="form"><TabsTriggerText>{t('ap.formMode')}</TabsTriggerText></TabsTrigger>
-          <TabsTrigger value="json"><TabsTriggerText>{t('ap.jsonMode')}</TabsTriggerText></TabsTrigger>
+        <Tabs value={jsonMode ? 'json' : 'form'} onValueChange={switchMode} variant="segment">
+          <TabsList>
+            <TabsTrigger value="form">{t('ap.formMode')}</TabsTrigger>
+            <TabsTrigger value="json">{t('ap.jsonMode')}</TabsTrigger>
+          </TabsList>
         </Tabs>
       </View>
-      {kind === 'adopt' ? <Text size="sm" className="text-muted-foreground">{t('ap.adoptParsed')}</Text> : null}
+      {kind === 'adopt' ? <Text size="sm" className="text-muted">{t('ap.adoptParsed')}</Text> : null}
       <Field label={t('ap.name')}>
-        <Input>
-          <InputField value={form.name} onChangeText={(name) => update({ name })} accessibilityLabel={t('ap.name')} />
-        </Input>
+        <Input value={form.name} onChangeText={(name) => update({ name })} accessibilityLabel={t('ap.name')} />
       </Field>
       <Field label={t('ap.providerId')} isDisabled={idLocked}>
-        <Input isDisabled={idLocked}>
-          <InputField value={id} onChangeText={setId} accessibilityLabel={t('ap.providerId')} placeholder="my-provider" autoCapitalize="none" autoCorrect={false} />
-        </Input>
+        <Input disabled={idLocked} value={id} onChangeText={setId} accessibilityLabel={t('ap.providerId')} placeholder="my-provider" autoCapitalize="none" autoCorrect={false} />
       </Field>
 
       {jsonMode ? (
         <>
           <Field label={t('ap.settingsConfig')} hint={stored ? t('ap.secretKept') : undefined}>
-            <Textarea className="h-72">
-              <TextareaInput
-                value={jsonText}
-                onChangeText={setJsonText}
-                accessibilityLabel={t('ap.settingsConfig')}
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                className="font-mono text-xs"
-              />
-            </Textarea>
+            <TextArea className="h-72" value={jsonText} onChangeText={setJsonText} accessibilityLabel={t('ap.settingsConfig')} autoCapitalize="none" autoCorrect={false} spellCheck={false} inputClassName="font-mono text-xs" />
           </Field>
           {unmanagedKeys.length ? <Notice status="warning" description={t('ap.unmanagedKeys', { count: unmanagedKeys.length, keys: unmanagedKeys.join(', ') })} /> : null}
         </>
@@ -233,21 +220,10 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
         </View>
       ) : null}
 
-      {grokSubscription ? <Text size="sm" className="text-muted-foreground">{t('ap.grokSubscriptionHint')}</Text> : (
+      {grokSubscription ? <Text size="sm" className="text-muted">{t('ap.grokSubscriptionHint')}</Text> : (
         <>
           <Field label={t('ap.baseUrl')} hint={isGrok ? t('ap.grokBaseUrlHint') : dshDeepseek ? t('ap.dshDeepseekBaseUrlHint') : undefined}>
-            <Input>
-              <InputField
-                value={form.baseUrl}
-                onChangeText={(baseUrl) => update({ baseUrl })}
-                accessibilityLabel={t('ap.baseUrl')}
-                placeholder="https://"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                inputMode="url"
-              />
-            </Input>
+            <Input value={form.baseUrl} onChangeText={(baseUrl) => update({ baseUrl })} accessibilityLabel={t('ap.baseUrl')} placeholder="https://" autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" />
           </Field>
           <Field label={t('ap.apiKey')} hint={stored ? t('settingsPage.secretKeptHint') : undefined}>
             <SecretInput
@@ -258,35 +234,22 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
             />
           </Field>
           {stored && form.apiKey === MASKED_SECRET ? (
-            <Button size="sm" variant="ghost" className="self-start" onPress={() => update({ apiKey: '' })}>
-              <ButtonText>{t('cliSettings.secretClear')}</ButtonText>
-            </Button>
+            <Button size="sm" variant="ghost" className="self-start" onPress={() => update({ apiKey: '' })}>{t('cliSettings.secretClear')}</Button>
           ) : null}
         </>
       )}
 
       {additive ? (
         <Field label={t('ap.models')} hint={t('settingsPage.modelIdsHint')}>
-          <Textarea>
-            <TextareaInput
-              value={modelsText}
-              onChangeText={(text) => {
+          <TextArea value={modelsText} onChangeText={(text) => {
                 setModelsText(text);
                 // Models already configured keep their details; new ids start empty.
                 update({ models: modelLines(text).map((modelId) => form.models.find((model) => model.id === modelId) ?? emptyModelEntry(modelId)) });
-              }}
-              accessibilityLabel={t('ap.models')}
-              autoCapitalize="none"
-              autoCorrect={false}
-              className="font-mono"
-            />
-          </Textarea>
+              }} accessibilityLabel={t('ap.models')} autoCapitalize="none" autoCorrect={false} inputClassName="font-mono" />
         </Field>
       ) : (
         <Field label={t('ap.model')} hint={grokSubscription ? t('ap.grokModelHint') : undefined}>
-          <Input>
-            <InputField value={form.model} onChangeText={(model) => update({ model })} accessibilityLabel={t('ap.model')} autoCapitalize="none" autoCorrect={false} />
-          </Input>
+          <Input value={form.model} onChangeText={(model) => update({ model })} accessibilityLabel={t('ap.model')} autoCapitalize="none" autoCorrect={false} />
         </Field>
       )}
 
@@ -308,8 +271,8 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
 
       {error ? <Notice status="danger" description={error} /> : null}
       <View className="flex-row gap-2">
-        <Button isDisabled={busy} onPress={save}><ButtonText>{t('ap.save')}</ButtonText></Button>
-        <Button variant="secondary" onPress={onCancel}><ButtonText>{t('ap.cancel')}</ButtonText></Button>
+        <Button disabled={busy} onPress={save}>{t('ap.save')}</Button>
+        <Button variant="secondary" onPress={onCancel}>{t('ap.cancel')}</Button>
       </View>
     </View>
   );

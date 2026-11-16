@@ -3,17 +3,15 @@ import { Stack, router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Dialog } from '../../components/dialog';
-import { Icon } from '../../components/icon';
+import { Icon, ionicon } from '../../components/icon';
 import { PickerMenu } from '../../components/kanban/picker-menu';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Notice } from '../../components/notice';
 import { useNotify } from '../../components/notify';
 import { SshPasswordDialog, type EnteredPassword } from '../../components/ssh/password-dialog';
 import { Tag } from '../../components/tag';
-import { Button, ButtonText } from '../../components/ui/button';
-import { Menu, MenuItem, MenuItemLabel } from '../../components/ui/menu';
-import { Spinner } from '../../components/ui/spinner';
-import { Text } from '../../components/ui/text';
+import { Menu, MenuContent, MenuItem } from '../../components/beui/beui/components/menu';
+import { MenuButton } from '../../components/menu-button';
 import { useT, type MessageKey } from '../../i18n';
 import { sshHosts, sshTerminalList, terminals } from '../../session';
 import { isPaired } from '../../session/backends';
@@ -23,6 +21,9 @@ import { useStore } from '../../session/store';
 import { IDLE_TERMINAL, terminalKey, type TerminalPhase } from '../../session/terminals';
 import { useBackends } from '../../session/useBackends';
 import { useLinkStatus } from '../../session/useLinks';
+import { Button } from '../../components/beui/beui/components/button';
+import { Spinner } from '../../components/spinner';
+import { Text } from '../../components/text';
 
 const FAILURE_LABEL_KEYS: Record<SshFailureKind, MessageKey> = {
   hostKeyUnverified: 'ssh.failure.hostKeyUnverified',
@@ -47,21 +48,13 @@ type HostAction = { key: string; label: string; icon: React.ComponentProps<typeo
 
 function HostMenu({ actions, label }: { actions: HostAction[]; label: string }) {
   return (
-    <Menu
-      placement="bottom right"
-      className="min-w-52"
-      trigger={(triggerProps) => (
-        <Button {...triggerProps} size="icon" variant="ghost" accessibilityLabel={label}>
-          <Icon name="ellipsis-horizontal" size={18} className="text-foreground" />
-        </Button>
-      )}
-    >
-      {actions.map((action) => (
-        <MenuItem key={action.key} textValue={action.label} onPress={action.onPress} className="min-w-0 gap-2.5 px-3 py-2.5">
-          <Icon name={action.icon} size={17} className={action.destructive ? 'text-destructive' : 'text-foreground'} />
-          <MenuItemLabel className={`text-sm ${action.destructive ? 'text-destructive' : ''}`}>{action.label}</MenuItemLabel>
-        </MenuItem>
-      ))}
+    <Menu>
+      <MenuButton size="icon" variant="ghost" accessibilityLabel={label} icon={ionicon('ellipsis-horizontal')} />
+      <MenuContent align="end" width={220}>
+        {actions.map((action) => (
+          <MenuItem key={action.key} icon={ionicon(action.icon)} destructive={action.destructive} onSelect={action.onPress}>{action.label}</MenuItem>
+        ))}
+      </MenuContent>
     </Menu>
   );
 }
@@ -73,23 +66,16 @@ function OpenTerminalRow({ backendId, entry, onOpen }: { backendId: string; entr
   return (
     <ListGroupItem
       onPress={onOpen}
-      prefix={<Icon name="terminal-outline" size={18} className="text-muted-foreground" />}
+      prefix={<Icon name="terminal-outline" size={18} className="text-muted" />}
       title={label}
       description={new Date(entry.openedAt).toLocaleString()}
       suffix={(
         <View className="flex-row items-center gap-1">
           {phase !== 'idle' ? <Tag tone={phase === 'running' ? 'success' : phase === 'error' ? 'danger' : 'default'}>{t(PHASE_KEYS[phase])}</Tag> : null}
-          <Button
-            size="icon"
-            variant="ghost"
-            accessibilityLabel={t('ssh.connections.close')}
-            onPress={() => {
+          <Button size="icon" variant="ghost" accessibilityLabel={t('ssh.connections.close')} onPress={() => {
               terminals.close(backendId, entry.id);
               sshTerminalList.remove(backendId, entry.id);
-            }}
-          >
-            <Icon name="close" size={17} className="text-foreground" />
-          </Button>
+            }} icon={ionicon('close')} />
         </View>
       )}
     />
@@ -179,9 +165,7 @@ export default function TerminalScreen() {
         options={{
           title: t('ssh.title'),
           headerRight: () => (
-            <Button size="icon" variant="ghost" accessibilityLabel={t('ssh.hosts.add')} isDisabled={!open} onPress={() => router.push({ pathname: '/terminal/host', params: { backendId } })}>
-              <Icon name="add" size={22} className="text-foreground" />
-            </Button>
+            <Button className="self-center" size="icon" variant="ghost" accessibilityLabel={t('ssh.hosts.add')} disabled={!open} onPress={() => router.push({ pathname: '/terminal/host', params: { backendId } })} icon={ionicon('add')} />
           ),
         }}
       />
@@ -197,7 +181,7 @@ export default function TerminalScreen() {
 
         {openTerminals?.length ? (
           <View className="gap-2">
-            <Text size="sm" className="px-1 font-medium text-muted-foreground">{t('ssh.connections.terminalsTitle')}</Text>
+            <Text size="sm" className="px-1 font-medium text-muted">{t('ssh.connections.terminalsTitle')}</Text>
             <ListGroup>
               {openTerminals.map((entry) => (
                 <OpenTerminalRow
@@ -212,23 +196,23 @@ export default function TerminalScreen() {
         ) : null}
 
         <View className="gap-2">
-          <Text size="sm" className="px-1 font-medium text-muted-foreground">{t('ssh.hosts.title')}</Text>
+          <Text size="sm" className="px-1 font-medium text-muted">{t('ssh.hosts.title')}</Text>
           {state?.status === 'loading' && !hosts.length ? <Spinner /> : null}
           <ListGroup>
             {state?.localTerminal ? (
               <ListGroupItem
                 onPress={() => connect(LOCAL_TERMINAL_HOST, false)}
-                prefix={<Icon name="desktop-outline" size={18} className="text-muted-foreground" />}
+                prefix={<Icon name="desktop-outline" size={18} className="text-muted" />}
                 title={t('ssh.hosts.localChip')}
                 description={t('ssh.hosts.localHint')}
-                suffix={<Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+                suffix={<Icon name="chevron-forward" size={16} className="text-muted" />}
               />
             ) : null}
             {hosts.map((host) => (
               <ListGroupItem
                 key={host.alias}
                 onPress={() => connect(host.alias, isPasswordHost(host))}
-                prefix={<Icon name="server-outline" size={18} className="text-muted-foreground" />}
+                prefix={<Icon name="server-outline" size={18} className="text-muted" />}
                 title={host.alias}
                 description={[sshHostEndpoint(host), host.resolved?.proxyJump ? t('ssh.hosts.via', { jump: host.resolved.proxyJump }) : '', host.resolveError ?? '']
                   .filter(Boolean).join(' · ')}
@@ -245,9 +229,9 @@ export default function TerminalScreen() {
           {state?.status === 'ready' && !hosts.length ? (
             <View className="items-center gap-1 py-4">
               <Text className="font-medium">{t('ssh.hosts.emptyTitle')}</Text>
-              <Text size="sm" className="text-center text-muted-foreground">{t('ssh.hosts.emptyHint')}</Text>
+              <Text size="sm" className="text-center text-muted">{t('ssh.hosts.emptyHint')}</Text>
             </View>
-          ) : hosts.length ? <Text size="xs" className="px-1 text-muted-foreground">{t('ssh.hosts.listHint')}</Text> : null}
+          ) : hosts.length ? <Text size="xs" className="px-1 text-muted">{t('ssh.hosts.listHint')}</Text> : null}
         </View>
       </ScrollView>
       <SshPasswordDialog
@@ -266,7 +250,7 @@ export default function TerminalScreen() {
         description={t('ssh.hosts.deleteBody', { alias: deleting?.alias ?? '' })}
         actions={(
           <>
-            <Button variant="ghost" size="sm" onPress={() => setDeleting(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
+            <Button variant="ghost" size="sm" onPress={() => setDeleting(null)}>{t('common.cancel')}</Button>
             <Button variant="destructive" size="sm" onPress={() => {
               const host = deleting;
               setDeleting(null);
@@ -274,9 +258,7 @@ export default function TerminalScreen() {
               sshHosts.remove(backendId, host.alias)
                 .then(() => sshPasswords.forget(backendId, host.alias))
                 .catch((error: unknown) => notify({ status: 'danger', title: t('ssh.deleteFailed'), description: errorText(error) }));
-            }}>
-              <ButtonText>{t('common.delete')}</ButtonText>
-            </Button>
+            }}>{t('common.delete')}</Button>
           </>
         )}
       />

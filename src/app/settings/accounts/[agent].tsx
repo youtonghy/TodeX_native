@@ -10,17 +10,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
-import { Icon } from '../../../components/icon';
+import { Icon, ionicon } from '../../../components/icon';
 import { ListGroup } from '../../../components/list-group';
 import { Notice } from '../../../components/notice';
 import { useNotify } from '../../../components/notify';
 import { BackendGate, BackendScopeRow, usePanelBackend } from '../../../components/settings/backend-scope';
 import { ProviderEditor } from '../../../components/settings/provider-editor';
 import { Tag } from '../../../components/tag';
-import { Button, ButtonText } from '../../../components/ui/button';
-import { Spinner } from '../../../components/ui/spinner';
-import { Text } from '../../../components/ui/text';
-import { Textarea, TextareaInput } from '../../../components/ui/textarea';
 import { useT } from '../../../i18n';
 import { pickTextFile, shareText } from '../../../platform/text-file';
 import {
@@ -35,6 +31,10 @@ import {
   transferJson,
 } from '../../../session/agentProviders';
 import { useStore } from '../../../session/store';
+import { Button } from '../../../components/beui/beui/components/button';
+import { Spinner } from '../../../components/spinner';
+import { Text } from '../../../components/text';
+import { TextArea } from '../../../components/text-area';
 
 type Editor = { kind: 'new' } | { kind: 'edit'; profile: AgentProviderProfile } | { kind: 'adopt'; nodeId: string } | { kind: 'import' } | null;
 type Confirm =
@@ -129,12 +129,12 @@ export default function AgentAccountsScreen() {
       return (
         <Notice status="danger" title={t('ap.readFailed')} description={state.error}>
           <View className="flex-row">
-            <Button size="sm" variant="secondary" onPress={() => { void accounts.refresh(); }}><ButtonText>{t('cliSettings.retry')}</ButtonText></Button>
+            <Button size="sm" variant="secondary" onPress={() => { void accounts.refresh(); }}>{t('cliSettings.retry')}</Button>
           </View>
         </Notice>
       );
     }
-    if (!bucket) return <Text size="sm" className="text-muted-foreground">{t('ap.unsupported')}</Text>;
+    if (!bucket) return <Text size="sm" className="text-muted">{t('ap.unsupported')}</Text>;
     if (editor?.kind === 'import') {
       return <ImportPanel agent={agent} busy={busy} onCancel={() => setEditor(null)} onImport={(transfer) => setConfirm({ action: 'import', transfer })} />;
     }
@@ -157,17 +157,13 @@ export default function AgentAccountsScreen() {
     return (
       <>
         <View className="flex-row items-start gap-2">
-          <Text size="sm" className="flex-1 text-muted-foreground">{t(isAdditiveAgent(agent) ? 'ap.globalNoteAdditive' : 'ap.globalNote')}</Text>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('ap.refresh')} isDisabled={state.loading} onPress={() => { void accounts.refresh(); }}>
-            <Icon name="refresh" size={18} className="text-foreground" />
-          </Button>
+          <Text size="sm" className="flex-1 text-muted">{t(isAdditiveAgent(agent) ? 'ap.globalNoteAdditive' : 'ap.globalNote')}</Text>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('ap.refresh')} disabled={state.loading} onPress={() => { void accounts.refresh(); }} icon={ionicon('refresh')} />
         </View>
         {liveMismatch ? (
           <Notice status="warning" description={t('ap.liveMismatch')}>
             <View className="flex-row">
-              <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => { void accounts.importLive(agent); }}>
-                <ButtonText>{t('ap.importLive')}</ButtonText>
-              </Button>
+              <Button size="sm" variant="secondary" disabled={busy} onPress={() => { void accounts.importLive(agent); }}>{t('ap.importLive')}</Button>
             </View>
           </Notice>
         ) : null}
@@ -187,7 +183,7 @@ export default function AgentAccountsScreen() {
                         {isCurrent ? <Tag tone="success">{t('ap.active')}</Tag> : null}
                         {isDefault ? <Tag tone="success">{t('ap.default')}</Tag> : null}
                       </View>
-                      <Text size="sm" numberOfLines={1} className="text-muted-foreground">{providerBaseUrl(agent, profile.settingsConfig) || profile.id}</Text>
+                      <Text size="sm" numberOfLines={1} className="text-muted">{providerBaseUrl(agent, profile.settingsConfig) || profile.id}</Text>
                     </View>
                     {working ? <Spinner size="small" /> : null}
                   </View>
@@ -198,21 +194,13 @@ export default function AgentAccountsScreen() {
                   ) : null}
                   <View className="flex-row flex-wrap gap-2">
                     {agent === 'deepseek-harness' && !isDefault ? (
-                      <Button size="sm" variant="secondary" isDisabled={Boolean(state.busy)} onPress={() => { void accounts.activate(agent, profile.id); }}>
-                        <ButtonText>{t('ap.setDefault')}</ButtonText>
-                      </Button>
+                      <Button size="sm" variant="secondary" disabled={Boolean(state.busy)} onPress={() => { void accounts.activate(agent, profile.id); }}>{t('ap.setDefault')}</Button>
                     ) : null}
                     {!additive && !isCurrent ? (
-                      <Button size="sm" isDisabled={Boolean(state.busy)} onPress={() => setConfirm({ action: 'activate', profile })}>
-                        <ButtonText>{t('ap.activate')}</ButtonText>
-                      </Button>
+                      <Button size="sm" disabled={Boolean(state.busy)} onPress={() => setConfirm({ action: 'activate', profile })}>{t('ap.activate')}</Button>
                     ) : null}
-                    <Button size="sm" variant="outline" isDisabled={Boolean(state.busy)} onPress={() => setEditor({ kind: 'edit', profile })}>
-                      <ButtonText>{t('ap.edit')}</ButtonText>
-                    </Button>
-                    <Button size="sm" variant="ghost" isDisabled={Boolean(state.busy)} accessibilityLabel={t('ap.delete')} onPress={() => setConfirm({ action: 'delete', profile })}>
-                      <Icon name="trash-outline" size={16} className="text-destructive" />
-                    </Button>
+                    <Button size="sm" variant="outline" disabled={Boolean(state.busy)} onPress={() => setEditor({ kind: 'edit', profile })}>{t('ap.edit')}</Button>
+                    <Button size="icon" variant="ghost" disabled={Boolean(state.busy)} accessibilityLabel={t('ap.delete')} onPress={() => setConfirm({ action: 'delete', profile })} icon={<Icon name="trash-outline" size={16} className="text-destructive" />} />
                   </View>
                 </View>
               );
@@ -234,11 +222,9 @@ export default function AgentAccountsScreen() {
                         <Tag>{t('ap.unmanaged')}</Tag>
                         {isDefault ? <Tag tone="success">{t('ap.default')}</Tag> : null}
                       </View>
-                      {baseUrl ? <Text size="sm" numberOfLines={1} className="text-muted-foreground">{baseUrl}</Text> : null}
+                      {baseUrl ? <Text size="sm" numberOfLines={1} className="text-muted">{baseUrl}</Text> : null}
                     </View>
-                    <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => setEditor({ kind: 'adopt', nodeId })}>
-                      <ButtonText>{t('ap.adopt')}</ButtonText>
-                    </Button>
+                    <Button size="sm" variant="secondary" disabled={busy} onPress={() => setEditor({ kind: 'adopt', nodeId })}>{t('ap.adopt')}</Button>
                   </View>
                   {providerModelIds(agent, node).length ? (
                     <View className="flex-row flex-wrap gap-1">
@@ -252,18 +238,9 @@ export default function AgentAccountsScreen() {
         ) : null}
         {!bucket.providers.length && !unmanaged.length ? <Notice description={t('ap.noProviders')} /> : null}
         <View className="flex-row flex-wrap gap-2">
-          <Button variant="outline" onPress={() => setEditor({ kind: 'new' })}>
-            <Icon name="add" size={16} className="text-foreground" />
-            <ButtonText>{t('ap.add')}</ButtonText>
-          </Button>
-          <Button variant="outline" isDisabled={busy || !bucket.providers.length} onPress={() => setConfirm({ action: 'export' })}>
-            <Icon name="share-outline" size={16} className="text-foreground" />
-            <ButtonText>{t('ap.export')}</ButtonText>
-          </Button>
-          <Button variant="outline" isDisabled={busy} onPress={() => setEditor({ kind: 'import' })}>
-            <Icon name="download-outline" size={16} className="text-foreground" />
-            <ButtonText>{t('ap.import')}</ButtonText>
-          </Button>
+          <Button variant="outline" onPress={() => setEditor({ kind: 'new' })} startIcon={ionicon('add')}>{t('ap.add')}</Button>
+          <Button variant="outline" disabled={busy || !bucket.providers.length} onPress={() => setConfirm({ action: 'export' })} startIcon={ionicon('share-outline')}>{t('ap.export')}</Button>
+          <Button variant="outline" disabled={busy} onPress={() => setEditor({ kind: 'import' })} startIcon={ionicon('download-outline')}>{t('ap.import')}</Button>
         </View>
       </>
     );
@@ -286,18 +263,12 @@ export default function AgentAccountsScreen() {
         description={confirm ? confirmBody(confirm) : undefined}
         actions={
           <>
-            <Button variant="ghost" size="sm" onPress={() => setConfirm(null)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button
-              size="sm"
-              variant={confirm?.action === 'delete' ? 'destructive' : 'default'}
-              onPress={() => {
+            <Button variant="ghost" size="sm" onPress={() => setConfirm(null)}>{t('common.cancel')}</Button>
+            <Button size="sm" variant={confirm?.action === 'delete' ? 'destructive' : 'primary'} onPress={() => {
                 const current = confirm;
                 setConfirm(null);
                 if (current) runConfirmed(current);
-              }}
-            >
-              <ButtonText>{t(confirm?.action === 'delete' ? 'ap.delete' : confirm?.action === 'export' ? 'ap.export' : confirm?.action === 'import' ? 'ap.import' : 'ap.activate')}</ButtonText>
-            </Button>
+              }}>{t(confirm?.action === 'delete' ? 'ap.delete' : confirm?.action === 'export' ? 'ap.export' : confirm?.action === 'import' ? 'ap.import' : 'ap.activate')}</Button>
           </>
         }
       />
@@ -345,36 +316,23 @@ function ImportPanel({ agent, busy, onCancel, onImport }: {
   return (
     <View className="gap-4">
       <Text className="font-semibold">{t('ap.import')}</Text>
-      <Text size="sm" className="text-muted-foreground">{t('ap.importHint')}</Text>
+      <Text size="sm" className="text-muted">{t('ap.importHint')}</Text>
       {file ? (
         <Notice description={file.name}>
           <View className="flex-row">
-            <Button size="sm" variant="secondary" onPress={() => setFile(null)}><ButtonText>{t('ap.importPaste')}</ButtonText></Button>
+            <Button size="sm" variant="secondary" onPress={() => setFile(null)}>{t('ap.importPaste')}</Button>
           </View>
         </Notice>
       ) : (
         <Field label={t('ap.importJson')}>
-          <Textarea className="h-48">
-            <TextareaInput
-              value={text}
-              onChangeText={setText}
-              accessibilityLabel={t('ap.importJson')}
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              className="font-mono text-xs"
-            />
-          </Textarea>
+          <TextArea className="h-48" value={text} onChangeText={setText} accessibilityLabel={t('ap.importJson')} autoCapitalize="none" autoCorrect={false} spellCheck={false} inputClassName="font-mono text-xs" />
         </Field>
       )}
-      <Button size="sm" variant="secondary" className="self-start" onPress={() => { void pick(); }}>
-        <Icon name="document-outline" size={16} className="text-foreground" />
-        <ButtonText>{t('ap.importChooseFile')}</ButtonText>
-      </Button>
+      <Button size="sm" variant="secondary" className="self-start" onPress={() => { void pick(); }} startIcon={ionicon('document-outline')}>{t('ap.importChooseFile')}</Button>
       {error ? <Notice status="danger" description={error} /> : null}
       <View className="flex-row gap-2">
-        <Button isDisabled={busy || (!file && !text.trim())} onPress={submit}><ButtonText>{t('ap.import')}</ButtonText></Button>
-        <Button variant="secondary" onPress={onCancel}><ButtonText>{t('ap.cancel')}</ButtonText></Button>
+        <Button disabled={busy || (!file && !text.trim())} onPress={submit}>{t('ap.import')}</Button>
+        <Button variant="secondary" onPress={onCancel}>{t('ap.cancel')}</Button>
       </View>
     </View>
   );

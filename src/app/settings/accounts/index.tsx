@@ -9,13 +9,13 @@ import { Notice } from '../../../components/notice';
 import { useNotify } from '../../../components/notify';
 import { BackendGate, BackendScopeRow, usePanelBackend } from '../../../components/settings/backend-scope';
 import { Tag } from '../../../components/tag';
-import { Button, ButtonText } from '../../../components/ui/button';
-import { Spinner } from '../../../components/ui/spinner';
-import { Text } from '../../../components/ui/text';
 import { useThemeColors } from '../../../components/use-theme-colors';
 import { useT } from '../../../i18n';
 import { AgentProviderAccounts, isAdditiveAgent } from '../../../session/agentProviders';
 import { useStore } from '../../../session/store';
+import { Button } from '../../../components/beui/beui/components/button';
+import { Spinner } from '../../../components/spinner';
+import { Text } from '../../../components/text';
 
 /** Each agent's provider accounts on the picked backend, with the one in use. */
 export default function AccountsScreen() {
@@ -44,7 +44,7 @@ export default function AccountsScreen() {
           ) : state.error ? (
             <Notice status="danger" title={t('ap.readFailed')} description={state.error}>
               <View className="flex-row">
-                <Button size="sm" variant="secondary" onPress={() => { void accounts.refresh(); }}><ButtonText>{t('cliSettings.retry')}</ButtonText></Button>
+                <Button size="sm" variant="secondary" onPress={() => { void accounts.refresh(); }}>{t('cliSettings.retry')}</Button>
               </View>
             </Notice>
           ) : listed.length ? (
@@ -65,14 +65,14 @@ export default function AccountsScreen() {
                     suffix={(
                       <View className="flex-row items-center gap-1.5">
                         {bucket?.providers.length ? <Tag>{bucket.providers.length}</Tag> : null}
-                        <Icon name="chevron-forward" size={16} className="text-muted-foreground" />
+                        <Icon name="chevron-forward" size={16} className="text-muted" />
                       </View>
                     )}
                   />
                 );
               })}
             </ListGroup>
-          ) : <Text size="sm" className="text-muted-foreground">{t('ap.unsupported')}</Text>}
+          ) : <Text size="sm" className="text-muted">{t('ap.unsupported')}</Text>}
         </BackendGate>
       </ScrollView>
     </>

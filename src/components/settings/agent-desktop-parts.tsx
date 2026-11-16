@@ -12,10 +12,10 @@ import { ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { Tag } from '../tag';
-import { Button, ButtonText } from '../ui/button';
-import { Text } from '../ui/text';
 import type { PanelBackend } from './backend-scope';
 import { SelectMenu } from './select-menu';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
 
 export type AgentDesktopSettingsState = {
   /** `undefined` while loading; `null` on a backend without desktop tools (404). */
@@ -113,7 +113,7 @@ export function SettingsStatus({ state }: { state: AgentDesktopSettingsState }) 
     return (
       <Notice status="danger" description={state.loadError}>
         <View className="flex-row">
-          <Button size="sm" variant="secondary" onPress={state.retry}><ButtonText>{t('settings.retry')}</ButtonText></Button>
+          <Button size="sm" variant="secondary" onPress={state.retry}>{t('settings.retry')}</Button>
         </View>
       </Notice>
     );
@@ -123,7 +123,7 @@ export function SettingsStatus({ state }: { state: AgentDesktopSettingsState }) 
 
 /** A row's full description; `ListGroupItem` cuts string descriptions at two lines. */
 export function RowHint({ children, tone }: { children: string; tone?: 'danger' }) {
-  return <Text size="sm" className={tone === 'danger' ? 'text-destructive' : 'text-muted-foreground'}>{children}</Text>;
+  return <Text size="sm" className={tone === 'danger' ? 'text-destructive' : 'text-muted'}>{children}</Text>;
 }
 
 export function SummaryTag({ summary }: { summary: ToolSummary }) {

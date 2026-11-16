@@ -3,11 +3,10 @@ import { useState, type ComponentProps, type ReactNode } from 'react';
 import { View, type PressableProps } from 'react-native';
 import { useT } from '../../i18n';
 import { systemPasteAvailable } from '../../platform/attachments';
-import { Icon } from '../icon';
-import { Button } from '../ui/button';
-import { Menu, MenuItem, MenuItemLabel, MenuSeparator } from '../ui/menu';
-import { Text } from '../ui/text';
+import { Icon, ionicon } from '../icon';
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from '../beui/beui/components/menu';
 import { useThemeColors } from '../use-theme-colors';
+import { ButtonRoot } from '../beui/beui/components/button';
 
 type IconName = ComponentProps<typeof Icon>['name'];
 export type MenuOption<T extends string> = { id: T; label: string };
@@ -28,37 +27,38 @@ export function OptionMenu<T extends string>({ icon, title, label, options, valu
   isDisabled?: boolean;
 }) {
   const fixed = options.length < 2;
-  const control = (
-    <ComposerControl label={`${title}: ${label}`} isDisabled={isDisabled || fixed}>
-      {icon}
-    </ComposerControl>
-  );
   // With nothing to pick the control only names the value.
-  if (isDisabled || fixed) return control;
+  if (isDisabled || fixed) {
+    return (
+      <ComposerControl label={`${title}: ${label}`} isDisabled>
+        {icon}
+      </ComposerControl>
+    );
+  }
   return (
-    <Menu
-      placement="top left"
-      className="w-60"
-      trigger={(triggerProps) => (
-        <ComposerControl {...triggerProps} label={`${title}: ${label}`}>
-          {icon}
-        </ComposerControl>
-      )}
-    >
-      <MenuItem key="title" textValue={title} disabled className="min-w-0 px-3 pb-1 pt-2 data-[disabled=true]:opacity-100">
-        <Text size="xs" className="font-medium text-muted-foreground">{title}</Text>
-      </MenuItem>
-      {options.map((option) => (
-        <MenuItem key={option.id} textValue={option.label} onPress={() => onChange(option.id)} className="min-w-0 gap-2 px-3 py-2.5">
-          <View className="size-4 items-center justify-center">
-            {option.id === value ? <Icon name="checkmark" size={16} className="text-foreground" /> : null}
-          </View>
-          <MenuItemLabel className="flex-1 text-sm">{option.label}</MenuItemLabel>
-        </MenuItem>
-      ))}
+    <Menu>
+      <MenuTrigger accessibilityLabel={`${title}: ${label}`} className={CONTROL}>
+        {icon}
+      </MenuTrigger>
+      <MenuContent side="top" width={240}>
+        <MenuLabel>{title}</MenuLabel>
+        <MenuRadioGroup
+          value={value ?? undefined}
+          onValueChange={(next) => {
+            const picked = options.find((option) => option.id === next);
+            if (picked) onChange(picked.id);
+          }}
+        >
+          {options.map((option) => (
+            <MenuRadioItem key={option.id} value={option.id}>{option.label}</MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuContent>
     </Menu>
   );
 }
+
+const CONTROL = 'h-8 w-8 items-center justify-center rounded-full active:bg-surface web:hover:bg-surface';
 
 /** The round, icon-only button the composer's toolbar controls share. */
 export function ComposerControl({ label, isDisabled, children, ...props }: Omit<PressableProps, 'children' | 'style' | 'disabled'> & {
@@ -67,9 +67,9 @@ export function ComposerControl({ label, isDisabled, children, ...props }: Omit<
   children: ReactNode;
 }) {
   return (
-    <Button {...props} size="icon" variant="ghost" className="rounded-full" accessibilityLabel={label} isDisabled={isDisabled}>
+    <ButtonRoot {...props} size="icon" variant="ghost" className="rounded-full" accessibilityLabel={label} disabled={isDisabled}>
       {children}
-    </Button>
+    </ButtonRoot>
   );
 }
 
@@ -87,49 +87,40 @@ export function AttachMenu({ onPick, onPaste, isDisabled }: {
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [surface, foreground] = useThemeColors(['secondary', 'secondary-foreground']);
+  const [surface, foreground] = useThemeColors(['surface', 'foreground']);
   const items: { kind: AttachKind; icon: IconName; label: string }[] = [
     { kind: 'photos', icon: 'images-outline', label: t('chat.attachPhotos') },
     { kind: 'files', icon: 'document-outline', label: t('chat.attachFiles') },
     ...(systemPasteAvailable ? [] : [{ kind: 'clipboard' as const, icon: 'clipboard-outline' as const, label: t('chat.attachClipboard') }]),
   ];
   return (
-    <Menu
-      isOpen={open}
-      onOpen={() => setOpen(true)}
-      onClose={() => setOpen(false)}
-      placement="top left"
-      className="w-56"
-      trigger={(triggerProps) => (
-        <Button {...triggerProps} size="icon" variant="secondary" className="me-1 rounded-full" accessibilityLabel={t('chat.addAttachment')} isDisabled={isDisabled}>
-          <Icon name="attach" size={20} className="text-foreground" />
-        </Button>
-      )}
-    >
-      {items.map((item) => (
-        <MenuItem key={item.kind} textValue={item.label} onPress={() => onPick(item.kind)} className="min-w-0 gap-2.5 px-3 py-2.5">
-          <Icon name={item.icon} size={18} className="text-foreground" />
-          <MenuItemLabel className="text-sm">{item.label}</MenuItemLabel>
-        </MenuItem>
-      ))}
-      {systemPasteAvailable ? <MenuSeparator key="separator" className="my-1" /> : null}
-      {systemPasteAvailable ? (
-        // The system Paste control takes its own taps; the row only holds it, and the menu closes once it pastes.
-        <MenuItem key="paste" textValue={t('chat.attachClipboard')} closeOnSelect={false} className="min-w-0 px-2 py-1.5 data-[active=true]:bg-transparent data-[hover=true]:bg-transparent">
-          <ClipboardPasteButton
-            style={{ height: 40, width: 188 }}
-            backgroundColor={surface}
-            foregroundColor={foreground}
-            cornerStyle="medium"
-            acceptedContentTypes={['plain-text', 'image']}
-            imageOptions={{ format: 'png' }}
-            onPress={(payload) => {
-              setOpen(false);
-              onPaste(payload);
-            }}
-          />
-        </MenuItem>
-      ) : null}
+    <Menu open={open} onOpenChange={setOpen}>
+      <MenuTrigger accessibilityLabel={t('chat.addAttachment')} disabled={isDisabled} className={`me-1 ${CONTROL} border border-border bg-surface ${isDisabled ? 'opacity-50' : ''}`}>
+        <Icon name="attach" size={18} className="text-foreground" />
+      </MenuTrigger>
+      <MenuContent side="top" width={224}>
+        {items.map((item) => (
+          <MenuItem key={item.kind} icon={ionicon(item.icon)} onSelect={() => onPick(item.kind)}>{item.label}</MenuItem>
+        ))}
+        {systemPasteAvailable ? <MenuSeparator /> : null}
+        {systemPasteAvailable ? (
+          // The system Paste control takes its own taps; the row only holds it, and the menu closes once it pastes.
+          <View className="px-2 py-1.5">
+            <ClipboardPasteButton
+              style={{ height: 40, width: 188 }}
+              backgroundColor={surface}
+              foregroundColor={foreground}
+              cornerStyle="medium"
+              acceptedContentTypes={['plain-text', 'image']}
+              imageOptions={{ format: 'png' }}
+              onPress={(payload) => {
+                setOpen(false);
+                onPaste(payload);
+              }}
+            />
+          </View>
+        ) : null}
+      </MenuContent>
     </Menu>
   );
 }

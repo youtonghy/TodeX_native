@@ -16,10 +16,10 @@ import { BackendGate, usePanelBackend, type PanelBackend } from '../../../compon
 import { SettingsSection } from '../../../components/settings/section';
 import { SelectMenu } from '../../../components/settings/select-menu';
 import { Tag } from '../../../components/tag';
-import { Button, ButtonText } from '../../../components/ui/button';
-import { Switch } from '../../../components/ui/switch';
 import { useT } from '../../../i18n';
 import { percent } from '../../../session/agentDesktopSettings';
+import { Button } from '../../../components/beui/beui/components/button';
+import { Switch } from '../../../components/beui/beui/components/switch';
 
 type IconName = ComponentProps<typeof Icon>['name'];
 
@@ -61,16 +61,11 @@ function ComputerUseSettings({ backend }: { backend: PanelBackend }) {
             <>
               <ListGroup>
                 <ListGroupItem
-                  prefix={<Icon name="desktop-outline" size={20} className="text-muted-foreground" />}
+                  prefix={<Icon name="desktop-outline" size={20} className="text-muted" />}
                   title={t('computerSettings.enable', { host: status.host })}
                   description={<RowHint>{t('computerSettings.enableHint')}</RowHint>}
                   suffix={(
-                    <Switch
-                      accessibilityLabel={t('computerSettings.enable', { host: status.host })}
-                      value={settings.computerEnabled}
-                      isDisabled={saving || !status.supported}
-                      onToggle={() => { void save((api) => api.setAgentComputerEnabled(!settings.computerEnabled)); }}
-                    />
+                    <Switch accessibilityLabel={t('computerSettings.enable', { host: status.host })} checked={settings.computerEnabled} disabled={saving || !status.supported} onCheckedChange={() => { void save((api) => api.setAgentComputerEnabled(!settings.computerEnabled)); }} />
                   )}
                 />
                 {status.reason && !(missing && status.supported) ? <ListGroupItem title={<RowHint>{status.reason}</RowHint>} /> : null}
@@ -120,7 +115,7 @@ function ComputerUseSettings({ backend }: { backend: PanelBackend }) {
                     {permissions.map((permission) => (
                       <ListGroupItem
                         key={permission.key}
-                        prefix={<Icon name={permission.icon} size={20} className="text-muted-foreground" />}
+                        prefix={<Icon name={permission.icon} size={20} className="text-muted" />}
                         title={permission.title}
                         description={permission.description}
                         suffix={permission.granted ? (
@@ -130,9 +125,7 @@ function ComputerUseSettings({ backend }: { backend: PanelBackend }) {
                             {status.permissionRequest === permission.key
                               ? <Tag>{t('computerSettings.waiting')}</Tag>
                               : <Tag tone="warning">{t('computerSettings.notGranted')}</Tag>}
-                            <Button size="sm" variant="secondary" isDisabled={saving} onPress={() => requestPermission(permission.key)}>
-                              <ButtonText>{t('computerSettings.grant')}</ButtonText>
-                            </Button>
+                            <Button size="sm" variant="secondary" disabled={saving} onPress={() => requestPermission(permission.key)}>{t('computerSettings.grant')}</Button>
                           </View>
                         )}
                       />
@@ -165,7 +158,7 @@ function AgentDesktopEngineRow({ engine, saving, onRetry }: { engine: AgentDeskt
         ) : (
           <View className="items-end gap-1.5">
             <Tag tone={failed ? 'danger' : 'warning'}>{t(failed ? 'computerSettings.engineFailed' : 'computerSettings.engineMissing')}</Tag>
-            <Button size="sm" variant="secondary" isDisabled={saving} onPress={onRetry}><ButtonText>{t('computerSettings.engineRetry')}</ButtonText></Button>
+            <Button size="sm" variant="secondary" disabled={saving} onPress={onRetry}>{t('computerSettings.engineRetry')}</Button>
           </View>
         )}
       />

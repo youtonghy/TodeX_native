@@ -6,7 +6,7 @@ import { preferences, useNotificationPreferences } from '../../session/preferenc
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { SettingsSection } from '../settings/section';
-import { Switch } from '../ui/switch';
+import { Switch } from '../beui/beui/components/switch';
 
 const REFUSED_TEXT = {
   denied: 'settings.notifyDenied',
@@ -41,19 +41,14 @@ export function NotificationSettings() {
         <ListGroupItem
           title={t('settings.notifyTaskDone')}
           description={t('settings.notifyTaskDoneHint')}
-          suffix={<Switch accessibilityLabel={t('settings.notifyTaskDone')} value={enabled} isDisabled={busy} onToggle={toggle} />}
+          suffix={<Switch accessibilityLabel={t('settings.notifyTaskDone')} checked={enabled} disabled={busy} onCheckedChange={toggle} />}
         />
         {background ? (
           <ListGroupItem
             title={t('settingsPage.notifyBackground')}
             description={t('settingsPage.notifyBackgroundHint')}
             suffix={(
-              <Switch
-                accessibilityLabel={t('settingsPage.notifyBackground')}
-                value={enabled && backgroundDelivery}
-                isDisabled={!enabled}
-                onToggle={() => preferences.setBackgroundDelivery(!backgroundDelivery)}
-              />
+              <Switch accessibilityLabel={t('settingsPage.notifyBackground')} checked={enabled && backgroundDelivery} disabled={!enabled} onCheckedChange={() => preferences.setBackgroundDelivery(!backgroundDelivery)} />
             )}
           />
         ) : null}

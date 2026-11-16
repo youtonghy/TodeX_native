@@ -13,20 +13,19 @@ import { useStore } from '../../session/store';
 import { useLinkStatus } from '../../session/useLinks';
 import { usePromptOptions } from '../chat/use-prompt-options';
 import { ProviderIcon } from '../conversations/sidebar-icons';
-import { Icon } from '../icon';
+import { Icon, ionicon } from '../icon';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { SafeAreaView } from '../safe-area-view';
 import { SearchInput } from '../search-input';
 import { Tag } from '../tag';
-import { Button } from '../ui/button';
-import { Heading } from '../ui/heading';
-import { Spinner } from '../ui/spinner';
-import { Tabs, TabsTrigger, TabsTriggerText } from '../ui/tabs';
-import { Text } from '../ui/text';
+import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
 import { useThemeColors } from '../use-theme-colors';
 import { GitActionView } from './git-action-view';
 import { GitOverview } from './git-overview';
+import { Button } from '../beui/beui/components/button';
+import { Heading, Text } from '../text';
+import { Spinner } from '../spinner';
 
 export type GitSheetProps = {
   visible: boolean;
@@ -82,7 +81,7 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
   const [sendError, setSendError] = useState('');
   const list = useRef<ScrollViewInstance>(null);
   const groupOffsets = useRef(new Map<GitActionGroupId, number>());
-  const [foreground] = useThemeColors(['muted-foreground']);
+  const [foreground] = useThemeColors(['muted']);
 
   useEffect(() => {
     if (connected) void panel.load();
@@ -149,9 +148,7 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
     <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
       <View className="flex-row items-start gap-3 px-4 pb-2 pt-4">
         {view ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('git.backToMenu')} isDisabled={Boolean(state.pending)} onPress={() => { setView(null); panel.resetAction(); }}>
-            <Icon name="chevron-back" size={20} className="text-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('git.backToMenu')} disabled={Boolean(state.pending)} onPress={() => { setView(null); panel.resetAction(); }} icon={ionicon('chevron-back')} />
         ) : null}
         <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row items-center gap-2">
@@ -159,16 +156,12 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
             <Heading size="md" numberOfLines={1} className="shrink">{viewTitle ? t(viewTitle) : t('git.operations')}</Heading>
           </View>
           {view ? null : <Text size="sm" numberOfLines={1}>{workspaceName || t('git.noWorkspace')}</Text>}
-          <Text size="xs" numberOfLines={1} ellipsizeMode="middle" className="text-muted-foreground">{view ? state.repoPath : workspacePath}</Text>
+          <Text size="xs" numberOfLines={1} ellipsizeMode="middle" className="text-muted">{view ? state.repoPath : workspacePath}</Text>
         </View>
         {view ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('git.refreshStatus')} isDisabled={Boolean(state.pending)} onPress={() => { void panel.refresh(PR_VIEW_ACTIONS.has(view) ? 'pullRequest' : 'workspace'); }}>
-            <Icon name="refresh" size={18} className="text-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('git.refreshStatus')} disabled={Boolean(state.pending)} onPress={() => { void panel.refresh(PR_VIEW_ACTIONS.has(view) ? 'pullRequest' : 'workspace'); }} icon={ionicon('refresh')} />
         ) : null}
-        <Button size="icon" variant="ghost" accessibilityLabel={t('git.closeOperations')} onPress={onClose}>
-          <Icon name="close" size={20} className="text-foreground" />
-        </Button>
+        <Button size="icon" variant="ghost" accessibilityLabel={t('git.closeOperations')} onPress={onClose} icon={ionicon('close')} />
       </View>
 
       {!view && state.repoOptions.length > 1 ? (
@@ -178,13 +171,13 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
             accessibilityRole="button"
             accessibilityLabel={t('git.selectRepository')}
             accessibilityState={{ expanded: choosingRepo }}
-            className="flex-row items-center gap-2 rounded-lg border border-border px-3 py-2 active:bg-accent"
+            className="flex-row items-center gap-2 rounded-lg border border-border px-3 py-2 active:bg-surface"
           >
-            <Icon name="git-network-outline" size={16} className="text-muted-foreground" />
+            <Icon name="git-network-outline" size={16} className="text-muted" />
             <Text size="sm" numberOfLines={1} className="flex-1">
               {selectedRepo ? `${selectedRepo.name}${selectedRepo.uninitialized ? ` · ${t('git.repoUninitialized')}` : selectedRepo.containing ? ` · ${t('git.containingRepo')}` : ''}` : state.repoPath}
             </Text>
-            <Icon name={choosingRepo ? 'chevron-up' : 'chevron-down'} size={16} className="text-muted-foreground" />
+            <Icon name={choosingRepo ? 'chevron-up' : 'chevron-down'} size={16} className="text-muted" />
           </Pressable>
           {choosingRepo ? (
             <View className="mt-1 overflow-hidden rounded-lg border border-border">
@@ -194,10 +187,10 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
                   onPress={() => { setChoosingRepo(false); void panel.selectRepo(repo.path); }}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: repo.path === state.repoPath }}
-                  className={`gap-0.5 px-3 py-2 active:bg-accent ${repo.path === state.repoPath ? 'bg-accent' : ''}`}
+                  className={`gap-0.5 px-3 py-2 active:bg-surface ${repo.path === state.repoPath ? 'bg-surface' : ''}`}
                 >
                   <Text size="sm" numberOfLines={1}>{repo.name}{repo.uninitialized ? ` · ${t('git.repoUninitialized')}` : repo.containing ? ` · ${t('git.containingRepo')}` : ''}</Text>
-                  <Text size="xs" numberOfLines={1} className="text-muted-foreground">
+                  <Text size="xs" numberOfLines={1} className="text-muted">
                     {repo.uninitialized || repo.error ? repo.error || repo.path : `${repo.branch || t('git.noCommitDetached')} · ${t('git.changedFiles', { count: repo.changedFiles })} +${repo.additions} −${repo.deletions}`}
                   </Text>
                 </Pressable>
@@ -226,16 +219,15 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
       ) : (
         <>
           <View className="px-4 pb-2">
-            <Tabs value={tab} onValueChange={(next) => setTab(next === 'operations' ? 'operations' : 'status')}>
-              <TabsTrigger value="status" className="flex-1">
-                <Icon name="pulse-outline" size={14} className="text-foreground" />
-                <TabsTriggerText>{t('git.tabStatus')}</TabsTriggerText>
-                {changedFiles ? <Tag>{String(changedFiles)}</Tag> : null}
-              </TabsTrigger>
-              <TabsTrigger value="operations" className="flex-1">
-                <Icon name="flash-outline" size={14} className="text-foreground" />
-                <TabsTriggerText>{t('git.tabOperations')}</TabsTriggerText>
-              </TabsTrigger>
+            <Tabs value={tab} onValueChange={(next) => setTab(next === 'operations' ? 'operations' : 'status')} variant="segment">
+              <TabsList>
+                <TabsTrigger value="status" className="flex-1" icon={ionicon('pulse-outline')}>
+                  {changedFiles ? `${t('git.tabStatus')} ${changedFiles}` : t('git.tabStatus')}
+                </TabsTrigger>
+                <TabsTrigger value="operations" className="flex-1" icon={ionicon('flash-outline')}>
+                  {t('git.tabOperations')}
+                </TabsTrigger>
+              </TabsList>
             </Tabs>
           </View>
           {tab === 'status' ? (
@@ -247,7 +239,7 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
               <View className="gap-2 px-4 pb-2">
                 <View className="flex-row items-center gap-2">
                   <ProviderIcon provider={provider} color={foreground} size={16} />
-                  <Text size="xs" numberOfLines={1} className="flex-1 text-muted-foreground">{t('git.sendTo', { provider: link.providers.find((item) => item.id === provider)?.displayName || provider, title: conversationTitle })}</Text>
+                  <Text size="xs" numberOfLines={1} className="flex-1 text-muted">{t('git.sendTo', { provider: link.providers.find((item) => item.id === provider)?.displayName || provider, title: conversationTitle })}</Text>
                 </View>
                 {status?.initialized ? (
                   <View className="flex-row flex-wrap gap-1.5">
@@ -264,7 +256,7 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
               <ScrollView ref={list} className="flex-1" contentContainerClassName="px-2 pb-8" keyboardShouldPersistTaps="handled">
                 {groups.length ? groups.map((group) => (
                   <View key={group.id} className="pb-2" onLayout={(event) => groupOffsets.current.set(group.id, event.nativeEvent.layout.y)}>
-                    <Text size="xs" className="px-2 pb-1 pt-2 font-semibold text-muted-foreground">{t(group.title)}</Text>
+                    <Text size="xs" className="px-2 pb-1 pt-2 font-semibold text-muted">{t(group.title)}</Text>
                     {group.actions.map((action) => {
                       const disabled = unavailable || Boolean(sending) || (action.mode === 'agent' && running) || (writingBlocked && (action.id === 'init' || action.id === 'push'));
                       return (
@@ -274,23 +266,23 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
                           disabled={disabled}
                           accessibilityRole="button"
                           accessibilityState={{ disabled }}
-                          className={`min-h-14 flex-row items-center gap-3 rounded-lg px-2 py-2 active:bg-accent ${disabled ? 'opacity-40' : ''}`}
+                          className={`min-h-14 flex-row items-center gap-3 rounded-lg px-2 py-2 active:bg-surface ${disabled ? 'opacity-40' : ''}`}
                         >
                           <Icon
                             name={group.id.startsWith('pr') || group.id === 'pull-requests' ? 'git-pull-request-outline' : action.id === 'push' || action.id === 'commit-and-push' ? 'cloud-upload-outline' : group.id === 'worktrees' ? 'layers-outline' : group.id === 'branches' ? 'git-branch-outline' : 'git-commit-outline'}
                             size={18}
-                            className="text-muted-foreground"
+                            className="text-muted"
                           />
                           <View className="min-w-0 flex-1 gap-0.5">
                             <Text size="sm" className="font-medium">{t(action.title)}</Text>
-                            <Text size="xs" className="text-muted-foreground">{t(action.description)} · {action.mode === 'agent' ? 'Agent' : t('git.modeDirect')}</Text>
+                            <Text size="xs" className="text-muted">{t(action.description)} · {action.mode === 'agent' ? 'Agent' : t('git.modeDirect')}</Text>
                           </View>
-                          {sending === action.id ? <Spinner size="small" /> : <Icon name="chevron-forward" size={16} className="text-muted-foreground" />}
+                          {sending === action.id ? <Spinner size="small" /> : <Icon name="chevron-forward" size={16} className="text-muted" />}
                         </Pressable>
                       );
                     })}
                   </View>
-                )) : <Text size="sm" className="py-8 text-center text-muted-foreground">{t('git.noMatch')}</Text>}
+                )) : <Text size="sm" className="py-8 text-center text-muted">{t('git.noMatch')}</Text>}
               </ScrollView>
             </View>
           )}

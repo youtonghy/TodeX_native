@@ -19,20 +19,20 @@ import {
   type SettingsObject,
 } from '../../session/cliSettings';
 import { Dialog } from '../dialog';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { ListGroup } from '../list-group';
 import { Field } from '../field';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Spinner } from '../ui/spinner';
-import { Text } from '../ui/text';
-import { Textarea, TextareaInput } from '../ui/textarea';
 import { SecretInput } from './secret-input';
 import { SettingsSection } from './section';
 import { SettingsField } from './settings-field';
 import { useUnsavedGuard } from './unsaved-guard';
+import { Button } from '../beui/beui/components/button';
+import { Spinner } from '../spinner';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
+import { TextArea } from '../text-area';
 
 type EnvRow = { key: number; name: string; value: string };
 
@@ -132,7 +132,7 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
     return (
       <Notice status="danger" title={t('cliSettings.readFailed')} description={loadError}>
         <View className="flex-row">
-          <Button size="sm" variant="secondary" onPress={retry}><ButtonText>{t('cliSettings.retry')}</ButtonText></Button>
+          <Button size="sm" variant="secondary" onPress={retry}>{t('cliSettings.retry')}</Button>
         </View>
       </Notice>
     );
@@ -143,21 +143,19 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
 
   return (
     <View className="gap-5">
-      <Text size="sm" className="font-mono text-muted-foreground" numberOfLines={2} selectable>{doc.path}</Text>
+      <Text size="sm" className="font-mono text-muted" numberOfLines={2} selectable>{doc.path}</Text>
       {/* A file that does not parse is edited as text in Raw file. */}
       {!saved ? (
         <Notice status="warning" title={t('cliSettings.parseError', { file: doc.path.split(/[\\/]/).pop() ?? doc.path })} description={doc.parseError}>
           <View className="flex-row">
-            <Button size="sm" variant="secondary" onPress={() => router.push({ pathname: '/settings/cli/[provider]/raw', params: { provider, name: schema.name } })}>
-              <ButtonText>{t('cliSettings.tabRaw')}</ButtonText>
-            </Button>
+            <Button size="sm" variant="secondary" onPress={() => router.push({ pathname: '/settings/cli/[provider]/raw', params: { provider, name: schema.name } })}>{t('cliSettings.tabRaw')}</Button>
           </View>
         </Notice>
       ) : null}
 
       {saved && view === 'form' ? (
         <>
-          <Text size="sm" className="text-muted-foreground">{doc.exists ? t(schema.hints.scope) : t('cliSettings.missingHint')}</Text>
+          <Text size="sm" className="text-muted">{doc.exists ? t(schema.hints.scope) : t('cliSettings.missingHint')}</Text>
           {schema.groups.map((group) => (
             <SettingsSection key={group.id} title={t(key(`${schema.keyPrefix}.group.${group.id}`))}>
               <ListGroup>
@@ -173,7 +171,7 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
               </ListGroup>
             </SettingsSection>
           ))}
-          <Text size="sm" className="text-muted-foreground">{t(schema.hints.moreInRaw)}</Text>
+          <Text size="sm" className="text-muted">{t(schema.hints.moreInRaw)}</Text>
         </>
       ) : null}
 
@@ -186,32 +184,17 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
                 return (
                   <View key={row.key} className="gap-2 px-4 py-3">
                     <View className="flex-row items-center gap-2">
-                      <Input isInvalid={invalid} className="flex-1">
-                        <InputField
-                          value={row.name}
-                          onChangeText={(name) => updateRow(row.key, { name })}
-                          accessibilityLabel={t('cliSettings.envName')}
-                          placeholder="NAME"
-                          autoCapitalize="characters"
-                          autoCorrect={false}
-                          className="font-mono"
-                        />
-                      </Input>
-                      <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.removeEnv', { name: row.name })} onPress={() => setEnv((rows) => rows.filter((item) => item.key !== row.key))}>
-                        <Icon name="trash-outline" size={18} className="text-muted-foreground" />
-                      </Button>
+                      <Input error={invalid} className="flex-1" value={row.name} onChangeText={(name) => updateRow(row.key, { name })} accessibilityLabel={t('cliSettings.envName')} placeholder="NAME" autoCapitalize="characters" autoCorrect={false} classNames={{ input: "font-mono" }} />
+                      <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.removeEnv', { name: row.name })} onPress={() => setEnv((rows) => rows.filter((item) => item.key !== row.key))} icon={ionicon('trash-outline')} />
                     </View>
                     {invalid ? <Text size="sm" className="text-destructive">{t('cliSettings.envNameInvalid')}</Text>
-                      : profileActive && isClaudeManagedKey('env', row.name.trim()) ? <Text size="sm" className="text-muted-foreground">{t('cliSettings.envManagedByProfile')}</Text> : null}
+                      : profileActive && isClaudeManagedKey('env', row.name.trim()) ? <Text size="sm" className="text-muted">{t('cliSettings.envManagedByProfile')}</Text> : null}
                     <SecretInput value={row.value} onChangeText={(value) => updateRow(row.key, { value })} label={t('cliSettings.envValue', { name: row.name })} />
                   </View>
                 );
               }),
               <View key="add" className="px-2 py-1.5">
-                <Button size="sm" variant="ghost" className="self-start" onPress={() => setEnv((rows) => [...rows, { key: nextKey.current++, name: '', value: '' }])}>
-                  <Icon name="add" size={16} className="text-foreground" />
-                  <ButtonText>{t('cliSettings.addEnv')}</ButtonText>
-                </Button>
+                <Button size="sm" variant="ghost" className="self-start" onPress={() => setEnv((rows) => [...rows, { key: nextKey.current++, name: '', value: '' }])} startIcon={ionicon('add')}>{t('cliSettings.addEnv')}</Button>
               </View>,
             ]}
           </ListGroup>
@@ -219,9 +202,7 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
       ) : null}
 
       {saved ? (
-        <Button isDisabled={!canSave} onPress={() => setConfirming(true)}>
-          <ButtonText>{saving ? t('settingsPage.saving') : t('common.save')}</ButtonText>
-        </Button>
+        <Button disabled={!canSave} onPress={() => setConfirming(true)}>{saving ? t('settingsPage.saving') : t('common.save')}</Button>
       ) : null}
 
       <Dialog
@@ -231,8 +212,8 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
         description={t('settingsPage.confirmSaveBody', { path: doc.path })}
         actions={
           <>
-            <Button variant="ghost" size="sm" onPress={() => setConfirming(false)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button size="sm" onPress={() => { setConfirming(false); void save(); }}><ButtonText>{t('common.save')}</ButtonText></Button>
+            <Button variant="ghost" size="sm" onPress={() => setConfirming(false)}>{t('common.cancel')}</Button>
+            <Button size="sm" onPress={() => { setConfirming(false); void save(); }}>{t('common.save')}</Button>
           </>
         }
       />
@@ -304,7 +285,7 @@ export function CliRawEditor({ schema, api }: { schema: CliSettingsSchema; api: 
     return (
       <Notice status="danger" title={t('cliSettings.readFailed')} description={loadError}>
         <View className="flex-row">
-          <Button size="sm" variant="secondary" onPress={() => { setLoadError(undefined); setAttempt((count) => count + 1); }}><ButtonText>{t('cliSettings.retry')}</ButtonText></Button>
+          <Button size="sm" variant="secondary" onPress={() => { setLoadError(undefined); setAttempt((count) => count + 1); }}>{t('cliSettings.retry')}</Button>
         </View>
       </Notice>
     );
@@ -314,35 +295,20 @@ export function CliRawEditor({ schema, api }: { schema: CliSettingsSchema; api: 
 
   return (
     <View className="gap-4">
-      <Text size="sm" className="font-mono text-muted-foreground" numberOfLines={2} selectable>{doc.path}</Text>
+      <Text size="sm" className="font-mono text-muted" numberOfLines={2} selectable>{doc.path}</Text>
       {doc.parseError ? <Notice status="warning" title={t('cliSettings.parseError', { file })} description={doc.parseError} /> : null}
       {revealed || !doc.exists ? (
         <Field label={file} hint={error ? undefined : t(rawHint(doc.format))} error={error ?? undefined}>
-          <Textarea isInvalid={Boolean(error)} className="h-[480px]">
-            <TextareaInput
-              value={text}
-              onChangeText={setText}
-              accessibilityLabel={file}
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              className="font-mono text-xs"
-            />
-          </Textarea>
+          <TextArea invalid={Boolean(error)} className="h-[480px]" value={text} onChangeText={setText} accessibilityLabel={file} autoCapitalize="none" autoCorrect={false} spellCheck={false} inputClassName="font-mono text-xs" />
         </Field>
       ) : (
         <Notice title={t('cliSettings.rawHiddenTitle')} description={t(RAW_HIDDEN_HINT[provider])}>
           <View className="flex-row">
-            <Button size="sm" variant="secondary" onPress={() => setRevealed(true)}>
-              <Icon name="eye-outline" size={16} className="text-foreground" />
-              <ButtonText>{t('cliSettings.reveal')}</ButtonText>
-            </Button>
+            <Button size="sm" variant="secondary" onPress={() => setRevealed(true)} startIcon={ionicon('eye-outline')}>{t('cliSettings.reveal')}</Button>
           </View>
         </Notice>
       )}
-      <Button isDisabled={!canSave} onPress={() => setConfirming(true)}>
-        <ButtonText>{saving ? t('settingsPage.saving') : t('common.save')}</ButtonText>
-      </Button>
+      <Button disabled={!canSave} onPress={() => setConfirming(true)}>{saving ? t('settingsPage.saving') : t('common.save')}</Button>
       <Dialog
         isOpen={confirming}
         onClose={() => setConfirming(false)}
@@ -350,8 +316,8 @@ export function CliRawEditor({ schema, api }: { schema: CliSettingsSchema; api: 
         description={t('settingsPage.confirmSaveBody', { path: doc.path })}
         actions={
           <>
-            <Button variant="ghost" size="sm" onPress={() => setConfirming(false)}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-            <Button size="sm" onPress={() => { setConfirming(false); void save(); }}><ButtonText>{t('common.save')}</ButtonText></Button>
+            <Button variant="ghost" size="sm" onPress={() => setConfirming(false)}>{t('common.cancel')}</Button>
+            <Button size="sm" onPress={() => { setConfirming(false); void save(); }}>{t('common.save')}</Button>
           </>
         }
       />

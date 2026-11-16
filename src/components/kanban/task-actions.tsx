@@ -7,12 +7,13 @@ import { kanbanTaskDraftText, kanbanTaskStatuses, type KanbanTask } from '../../
 import { links } from '../../session/links';
 import { newConversationAgent } from '../../session/models';
 import { Dialog } from '../dialog';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { useOpenDetail } from '../layout/use-open-detail';
 import { useNotify } from '../notify';
-import { Button, ButtonText } from '../ui/button';
-import { Menu, MenuItem, MenuItemLabel, MenuSeparator } from '../ui/menu';
+import { Menu, MenuContent, MenuItem, MenuSeparator } from '../beui/beui/components/menu';
+import { MenuButton } from '../menu-button';
 import { STATUS_LABEL } from './kanban-data';
+import { Button } from '../beui/beui/components/button';
 
 /** Opens a task's linked conversation in the detail pane (or pushed on a phone). */
 export function useOpenTaskConversation(backendId: string): (conversationId: string) => void {
@@ -67,43 +68,21 @@ export function TaskActionsMenu({ backendId, task, canShift, onDelete }: {
 }) {
   const t = useT();
   return (
-    <Menu
-      placement="bottom right"
-      className="w-56"
-      trigger={(triggerProps) => (
-        <Button {...triggerProps} size="icon" variant="ghost" className="-my-1.5 -mr-1.5" accessibilityLabel={t('kanban.taskActions')}>
-          <Icon name="ellipsis-horizontal" size={18} className="text-muted-foreground" />
-        </Button>
-      )}
-    >
-      {kanbanTaskStatuses.filter((status) => status !== task.status).map((status) => (
-        <MenuItem key={status} textValue={t('kanban.moveTo', { status: t(STATUS_LABEL[status]) })} onPress={() => kanbanTasks.setStatus(backendId, task.id, status)} className="min-w-0 gap-2.5 px-3 py-2.5">
-          <Icon name="arrow-forward" size={16} className="text-foreground" />
-          <MenuItemLabel className="text-sm">{t('kanban.moveTo', { status: t(STATUS_LABEL[status]) })}</MenuItemLabel>
-        </MenuItem>
-      ))}
-      {canShift ? <MenuSeparator key="shift-separator" className="my-1" /> : null}
-      {canShift ? (
-        <MenuItem key="up" textValue={t('kanban.moveUp')} onPress={() => kanbanTasks.shift(backendId, task.id, -1)} className="min-w-0 gap-2.5 px-3 py-2.5">
-          <Icon name="arrow-up" size={16} className="text-foreground" />
-          <MenuItemLabel className="text-sm">{t('kanban.moveUp')}</MenuItemLabel>
-        </MenuItem>
-      ) : null}
-      {canShift ? (
-        <MenuItem key="down" textValue={t('kanban.moveDown')} onPress={() => kanbanTasks.shift(backendId, task.id, 1)} className="min-w-0 gap-2.5 px-3 py-2.5">
-          <Icon name="arrow-down" size={16} className="text-foreground" />
-          <MenuItemLabel className="text-sm">{t('kanban.moveDown')}</MenuItemLabel>
-        </MenuItem>
-      ) : null}
-      <MenuSeparator key="edit-separator" className="my-1" />
-      <MenuItem key="edit" textValue={t('kanban.edit')} onPress={() => openTaskForm({ backendId, taskId: task.id })} className="min-w-0 gap-2.5 px-3 py-2.5">
-        <Icon name="create-outline" size={16} className="text-foreground" />
-        <MenuItemLabel className="text-sm">{t('kanban.edit')}</MenuItemLabel>
-      </MenuItem>
-      <MenuItem key="delete" textValue={t('kanban.delete')} onPress={() => onDelete(task)} className="min-w-0 gap-2.5 px-3 py-2.5">
-        <Icon name="trash-outline" size={16} className="text-destructive" />
-        <MenuItemLabel className="text-sm text-destructive">{t('kanban.delete')}</MenuItemLabel>
-      </MenuItem>
+    <Menu>
+      <MenuButton size="icon" variant="ghost" className="-my-1.5 -mr-1.5" accessibilityLabel={t('kanban.taskActions')} icon={ionicon('ellipsis-horizontal')} />
+      <MenuContent align="end" width={224}>
+        {kanbanTaskStatuses.filter((status) => status !== task.status).map((status) => (
+          <MenuItem key={status} icon={ionicon('arrow-forward')} onSelect={() => kanbanTasks.setStatus(backendId, task.id, status)}>
+            {t('kanban.moveTo', { status: t(STATUS_LABEL[status]) })}
+          </MenuItem>
+        ))}
+        {canShift ? <MenuSeparator /> : null}
+        {canShift ? <MenuItem icon={ionicon('arrow-up')} onSelect={() => kanbanTasks.shift(backendId, task.id, -1)}>{t('kanban.moveUp')}</MenuItem> : null}
+        {canShift ? <MenuItem icon={ionicon('arrow-down')} onSelect={() => kanbanTasks.shift(backendId, task.id, 1)}>{t('kanban.moveDown')}</MenuItem> : null}
+        <MenuSeparator />
+        <MenuItem icon={ionicon('create-outline')} onSelect={() => openTaskForm({ backendId, taskId: task.id })}>{t('kanban.edit')}</MenuItem>
+        <MenuItem icon={ionicon('trash-outline')} destructive onSelect={() => onDelete(task)}>{t('kanban.delete')}</MenuItem>
+      </MenuContent>
     </Menu>
   );
 }
@@ -124,18 +103,12 @@ export function DeleteTaskDialog({ backendId, task, onClose, onDeleted }: {
       description={task ? t('kanban.deleteConfirm', { title: task.title }) : undefined}
       actions={(
         <>
-          <Button variant="ghost" size="sm" onPress={onClose}><ButtonText>{t('common.cancel')}</ButtonText></Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onPress={() => {
+          <Button variant="ghost" size="sm" onPress={onClose}>{t('common.cancel')}</Button>
+          <Button variant="destructive" size="sm" onPress={() => {
               if (task) kanbanTasks.remove(backendId, task.id);
               onClose();
               onDeleted?.();
-            }}
-          >
-            <ButtonText>{t('common.delete')}</ButtonText>
-          </Button>
+            }}>{t('common.delete')}</Button>
         </>
       )}
     />

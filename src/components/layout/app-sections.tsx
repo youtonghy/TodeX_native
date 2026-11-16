@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { TreeRow } from '../conversations/conversation-row';
 import { Icon } from '../icon';
-import { Text } from '../ui/text';
+import { Text } from '../text';
 
 type Entry = { key: string; href: Href; icon: ComponentProps<typeof Icon>['name']; label: MessageKey; segment: string; mode?: string };
 
@@ -34,9 +34,9 @@ export function AppSections() {
         return (
           <TreeRow key={entry.key} depth={0} selected={selected} onPress={() => router.push(entry.href)} accessibilityLabel={t(entry.label)}>
             <View className="size-5 items-center justify-center">
-              <Icon name={entry.icon} size={18} className={selected ? 'text-foreground' : 'text-muted-foreground'} />
+              <Icon name={entry.icon} size={18} className={selected ? 'text-foreground' : 'text-muted'} />
             </View>
-            <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>{t(entry.label)}</Text>
+            <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted'}`}>{t(entry.label)}</Text>
           </TreeRow>
         );
       })}

@@ -16,12 +16,12 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { Field } from '../field';
-import { Icon } from '../icon';
+import { Icon, ionicon } from '../icon';
 import { Tag } from '../tag';
-import { Button, ButtonText } from '../ui/button';
-import { Input, InputField } from '../ui/input';
-import { Text } from '../ui/text';
-import { Textarea, TextareaInput } from '../ui/textarea';
+import { Button } from '../beui/beui/components/button';
+import { Text } from '../text';
+import { Input } from '../beui/beui/components/input';
+import { TextArea } from '../text-area';
 
 // Answer forms of the permission card, after the desktop's
 // `ConversationRunStatus` (`PermissionResponseForm`, `UserInputQuestions`):
@@ -76,9 +76,7 @@ function answerOf(form: PermissionForm, values: Record<string, string>, others: 
 function RejectButtons({ request, onSelect, disabled }: { request: PendingRequest; onSelect: PermissionSelect; disabled: boolean }) {
   const t = useT();
   return permissionActions(request).filter(isRejectPermissionOption).map((option) => (
-    <Button key={optionKey(option)} size="sm" variant="ghost" isDisabled={disabled} onPress={() => onSelect(option)}>
-      <ButtonText className="text-destructive">{optionLabel(option, t)}</ButtonText>
-    </Button>
+    <Button key={optionKey(option)} size="sm" variant="ghost" labelClassName="text-destructive" disabled={disabled} onPress={() => onSelect(option)}>{optionLabel(option, t)}</Button>
   ));
 }
 
@@ -92,13 +90,13 @@ function ChoiceRow({ label, description, selected, multiple, onPress }: {
       accessibilityRole={multiple ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: selected }}
       onPress={onPress}
-      className={`min-h-11 flex-row items-center gap-3 rounded-xl border px-3 py-2 ${selected ? 'border-primary bg-accent' : 'border-border active:bg-accent'}`}
+      className={`min-h-11 flex-row items-center gap-3 rounded-xl border px-3 py-2 ${selected ? 'border-primary bg-surface' : 'border-border active:bg-surface'}`}
     >
       <View className="min-w-0 flex-1">
         <Text size="sm" className="font-medium">{label}</Text>
-        {description ? <Text size="xs" className="text-muted-foreground">{description}</Text> : null}
+        {description ? <Text size="xs" className="text-muted">{description}</Text> : null}
       </View>
-      <Icon name={mark} size={18} className={selected ? 'text-primary' : 'text-muted-foreground'} />
+      <Icon name={mark} size={18} className={selected ? 'text-primary' : 'text-muted'} />
     </Pressable>
   );
 }
@@ -163,10 +161,10 @@ export function QuestionDeck({ request, form, onSelect, busy }: {
               accessibilityRole="button"
               accessibilityState={{ selected: position === index }}
               onPress={() => setIndex(position)}
-              className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${position === index ? 'bg-primary' : 'bg-muted'}`}
+              className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${position === index ? 'bg-primary' : 'bg-surface'}`}
             >
-              {answered[position] ? <Icon name="checkmark" size={13} className={position === index ? 'text-primary-foreground' : 'text-success'} /> : null}
-              <Text size="xs" className={`font-medium ${position === index ? 'text-primary-foreground' : 'text-foreground'}`}>{headerOf(item, position)}</Text>
+              {answered[position] ? <Icon name="checkmark" size={13} className={position === index ? 'text-on-primary' : 'text-success'} /> : null}
+              <Text size="xs" className={`font-medium ${position === index ? 'text-on-primary' : 'text-foreground'}`}>{headerOf(item, position)}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -174,10 +172,10 @@ export function QuestionDeck({ request, form, onSelect, busy }: {
       <View className="gap-1">
         <View className="flex-row items-center gap-2">
           <Tag tone="accent">{headerOf(field, index)}</Tag>
-          <Text size="xs" className="text-muted-foreground">
+          <Text size="xs" className="text-muted">
             {!field.choices ? t('runStatus.freeAnswer') : field.multiple ? t('runStatus.multiChoice') : t('runStatus.singleChoice')}
           </Text>
-          {fields.length > 1 ? <Text size="xs" className="ml-auto text-muted-foreground">{`${index + 1} / ${fields.length}`}</Text> : null}
+          {fields.length > 1 ? <Text size="xs" className="ml-auto text-muted">{`${index + 1} / ${fields.length}`}</Text> : null}
         </View>
         <Text className="font-medium" selectable>{field.label}</Text>
       </View>
@@ -194,55 +192,25 @@ export function QuestionDeck({ request, form, onSelect, busy }: {
             />
           ))}
           {field.other ? (
-            <Input className={otherSelected ? 'border-primary' : undefined}>
-              <InputField
-                value={otherText}
-                onChangeText={setOther}
-                accessibilityLabel={t('runStatus.customAnswer')}
-                placeholder={field.multiple ? t('runStatus.customAnswerExtra') : t('runStatus.customAnswerPlaceholder')}
-                autoCorrect={false}
-              />
-            </Input>
+            <Input className={otherSelected ? 'border-primary' : undefined} value={otherText} onChangeText={setOther} accessibilityLabel={t('runStatus.customAnswer')} placeholder={field.multiple ? t('runStatus.customAnswerExtra') : t('runStatus.customAnswerPlaceholder')} autoCorrect={false} />
           ) : null}
         </View>
       ) : field.secret ? (
-        <Input>
-          <InputField
-            value={values[field.id] ?? ''}
-            onChangeText={(text) => { setError(''); setValues((previous) => ({ ...previous, [field.id]: text })); }}
-            accessibilityLabel={field.label}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-        </Input>
+        <Input value={values[field.id] ?? ''} onChangeText={(text) => { setError(''); setValues((previous) => ({ ...previous, [field.id]: text })); }} accessibilityLabel={field.label} secureTextEntry autoCapitalize="none" autoCorrect={false} />
       ) : (
-        <Textarea>
-          <TextareaInput
-            value={values[field.id] ?? ''}
-            onChangeText={(text) => { setError(''); setValues((previous) => ({ ...previous, [field.id]: text })); }}
-            accessibilityLabel={field.label}
-            placeholder={t('runStatus.freeAnswerPlaceholder')}
-          />
-        </Textarea>
+        <TextArea value={values[field.id] ?? ''} onChangeText={(text) => { setError(''); setValues((previous) => ({ ...previous, [field.id]: text })); }} accessibilityLabel={field.label} placeholder={t('runStatus.freeAnswerPlaceholder')} />
       )}
       {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-2">
         <RejectButtons request={request} onSelect={onSelect} disabled={busy} />
         <View className="ml-auto flex-row gap-2">
           {fields.length > 1 ? (
-            <Button size="sm" variant="secondary" isDisabled={index === 0} onPress={() => setIndex(index - 1)}>
-              <ButtonText>{t('runStatus.prevQuestion')}</ButtonText>
-            </Button>
+            <Button size="sm" variant="secondary" disabled={index === 0} onPress={() => setIndex(index - 1)}>{t('runStatus.prevQuestion')}</Button>
           ) : null}
           {!last ? (
-            <Button size="sm" isDisabled={!answered[index]} onPress={advance}>
-              <ButtonText>{t('runStatus.nextQuestion')}</ButtonText>
-            </Button>
+            <Button size="sm" disabled={!answered[index]} onPress={advance}>{t('runStatus.nextQuestion')}</Button>
           ) : submit ? (
-            <Button size="sm" isDisabled={busy || !answered.every(Boolean)} onPress={advance}>
-              <ButtonText>{t('runStatus.submitAnswer')}</ButtonText>
-            </Button>
+            <Button size="sm" disabled={busy || !answered.every(Boolean)} onPress={advance}>{t('runStatus.submitAnswer')}</Button>
           ) : null}
         </View>
       </View>
@@ -293,16 +261,13 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
     <View className="gap-3">
       {url ? (
         <View className="items-start gap-1">
-          <Button size="sm" variant="outline" onPress={() => { void WebBrowser.openBrowserAsync(url); }}>
-            <ButtonText>{t('runStatus.openVerify')}</ButtonText>
-            <Icon name="open-outline" size={14} className="text-foreground" />
-          </Button>
+          <Button size="sm" variant="outline" onPress={() => { void WebBrowser.openBrowserAsync(url); }} endIcon={ionicon('open-outline')}>{t('runStatus.openVerify')}</Button>
           {/* The agent picks this address: show where it leads before it opens. */}
-          <Text size="xs" className="text-muted-foreground">{new URL(url).host}</Text>
-          <Text size="sm" className="text-muted-foreground">{t('runStatus.verifyHint')}</Text>
+          <Text size="xs" className="text-muted">{new URL(url).host}</Text>
+          <Text size="sm" className="text-muted">{t('runStatus.verifyHint')}</Text>
         </View>
       ) : null}
-      {form.unsupported ? <Text size="sm" className="text-muted-foreground">{t('runStatus.unsupportedForm')}</Text> : null}
+      {form.unsupported ? <Text size="sm" className="text-muted">{t('runStatus.unsupportedForm')}</Text> : null}
       {form.fields.map((field) => {
         const value = values[field.id] ?? field.initial ?? '';
         const label = fieldLabel(field, form, t);
@@ -311,21 +276,9 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
             {field.choices || field.type === 'boolean' ? (
               <BooleanOrChoices field={field} value={value} onChange={(next) => update(field.id, next)} t={t} />
             ) : field.multiline ? (
-              <Textarea>
-                <TextareaInput value={value} onChangeText={(text) => update(field.id, text)} accessibilityLabel={label} />
-              </Textarea>
+              <TextArea value={value} onChangeText={(text) => update(field.id, text)} accessibilityLabel={label} />
             ) : (
-              <Input>
-                <InputField
-                  value={value}
-                  onChangeText={(text) => update(field.id, text)}
-                  accessibilityLabel={label}
-                  secureTextEntry={field.secret}
-                  keyboardType={field.type === 'number' || field.type === 'integer' ? 'decimal-pad' : 'default'}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-              </Input>
+              <Input value={value} onChangeText={(text) => update(field.id, text)} accessibilityLabel={label} secureTextEntry={field.secret} keyboardType={field.type === 'number' || field.type === 'integer' ? 'decimal-pad' : 'default'} autoCapitalize="none" autoCorrect={false} />
             )}
           </Field>
         );
@@ -333,9 +286,7 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
       {error ? <Text size="sm" className="text-destructive">{error}</Text> : null}
       <View className="flex-row flex-wrap gap-2">
         {submit ? (
-          <Button size="sm" isDisabled={busy || form.unsupported} onPress={send}>
-            <ButtonText>{form.mode === 'url' ? t('runStatus.urlDone') : t('runStatus.submitAnswer')}</ButtonText>
-          </Button>
+          <Button size="sm" disabled={busy || form.unsupported} onPress={send}>{form.mode === 'url' ? t('runStatus.urlDone') : t('runStatus.submitAnswer')}</Button>
         ) : null}
         <RejectButtons request={request} onSelect={onSelect} disabled={busy} />
       </View>
@@ -364,9 +315,7 @@ export function PermissionButtons({ request, onSelect, busy }: { request: Pendin
     <View className="gap-2">
       {feedbackOption ? (
         <Field label={t('runStatus.feedbackLabel')}>
-          <Textarea>
-            <TextareaInput value={feedback} onChangeText={setFeedback} placeholder={t('runStatus.feedbackPlaceholder')} accessibilityLabel={t('runStatus.feedbackLabel')} />
-          </Textarea>
+          <TextArea value={feedback} onChangeText={setFeedback} placeholder={t('runStatus.feedbackPlaceholder')} accessibilityLabel={t('runStatus.feedbackLabel')} />
         </Field>
       ) : null}
       <View className="flex-row flex-wrap gap-2">
@@ -378,12 +327,12 @@ export function PermissionButtons({ request, onSelect, busy }: { request: Pendin
             <Button
               key={optionKey(option)}
               size="sm"
-              variant={reject ? (typeof option !== 'boolean' && option.kind === 'abort_turn' ? 'destructive' : 'secondary') : 'default'}
-              isDisabled={busy}
+              variant={reject ? (typeof option !== 'boolean' && option.kind === 'abort_turn' ? 'destructive' : 'secondary') : 'primary'}
+              disabled={busy}
               onPress={() => onSelect(option, withFeedback ? { feedback: feedback.trim() } : undefined)}
+              startIcon={allow ? ionicon('checkmark') : undefined}
             >
-              {allow ? <Icon name="checkmark" size={14} className="text-primary-foreground" /> : null}
-              <ButtonText>{label(option, allow)}</ButtonText>
+              {label(option, allow)}
             </Button>
           );
         })}

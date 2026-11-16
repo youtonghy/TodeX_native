@@ -5,17 +5,17 @@ import type { DshPackage, DshPluginRow, V2ApiClient } from '@todex/protocol/v2';
 import { useT, type MessageKey } from '../../i18n';
 import { DshPlugins, groupDshRows, isDshPluginConfigId, type DshConfirm } from '../../session/dshPlugins';
 import { useStore } from '../../session/store';
-import { Icon } from '../icon';
+import { ionicon } from '../icon';
 import { ListGroup } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { SearchInput } from '../search-input';
 import { Tag } from '../tag';
-import { Button, ButtonText } from '../ui/button';
-import { Switch } from '../ui/switch';
-import { Text } from '../ui/text';
 import { ConfirmDialog, InstallRow, LoadError, Loading, useLoadOnFocus } from './plugin-parts';
 import { SettingsSection } from './section';
+import { Button } from '../beui/beui/components/button';
+import { Switch } from '../beui/beui/components/switch';
+import { Text } from '../text';
 
 /*
  * DeepSeek Harness's Plugins section (the desktop's `DshPluginsPanel`): plugin
@@ -55,8 +55,8 @@ export function DshPluginsView({ api, provider, scopeHint }: { api: () => V2ApiC
 
   return (
     <View className="gap-5">
-      <Text size="sm" className="text-muted-foreground">{scopeHint}</Text>
-      <Text size="sm" className="text-muted-foreground">{t('dshPlugins.intro', { version: list.runtimeVersion ?? '?' })}</Text>
+      <Text size="sm" className="text-muted">{scopeHint}</Text>
+      <Text size="sm" className="text-muted">{t('dshPlugins.intro', { version: list.runtimeVersion ?? '?' })}</Text>
       {list.composeError ? <LoadError title={t('dshPlugins.composeError')} error={list.composeError} onRetry={() => { void plugins.load(); }} /> : null}
       {list.parseError ? <Notice status="warning" title={t('dshPlugins.parseError')} description={list.parseError} /> : null}
 
@@ -97,12 +97,8 @@ export function DshPluginsView({ api, provider, scopeHint }: { api: () => V2ApiC
           description={operation?.error}
         >
           <View className="flex-row flex-wrap gap-2">
-            <Button size="sm" variant="secondary" onPress={() => setConfirm({ action: 'allow-version', source: item.package, runtimeVersion: item.runtimeVersion })}>
-              <ButtonText>{t('dshPlugins.allowAction')}</ButtonText>
-            </Button>
-            <Button size="sm" variant="ghost" onPress={() => plugins.operation.clear()}>
-              <ButtonText>{t('common.close')}</ButtonText>
-            </Button>
+            <Button size="sm" variant="secondary" onPress={() => setConfirm({ action: 'allow-version', source: item.package, runtimeVersion: item.runtimeVersion })}>{t('dshPlugins.allowAction')}</Button>
+            <Button size="sm" variant="ghost" onPress={() => plugins.operation.clear()}>{t('common.close')}</Button>
           </View>
         </Notice>
       ))}
@@ -114,12 +110,9 @@ export function DshPluginsView({ api, provider, scopeHint }: { api: () => V2ApiC
               <View key={`${exemption.package}@${runtimeVersion}`} className="flex-row items-center gap-3 px-4 py-3">
                 <View className="min-w-0 flex-1 gap-0.5">
                   <Text size="sm" className="font-mono font-medium" numberOfLines={1}>{exemption.package}</Text>
-                  <Text size="sm" className="text-muted-foreground">{t('dshPlugins.exemptionFor', { version: runtimeVersion })}</Text>
+                  <Text size="sm" className="text-muted">{t('dshPlugins.exemptionFor', { version: runtimeVersion })}</Text>
                 </View>
-                <Button size="sm" variant="ghost" isDisabled={running}
-                  onPress={() => setConfirm({ action: 'revoke-version', source: exemption.package, runtimeVersion })}>
-                  <ButtonText>{t('dshPlugins.revokeAction')}</ButtonText>
-                </Button>
+                <Button size="sm" variant="ghost" disabled={running} onPress={() => setConfirm({ action: 'revoke-version', source: exemption.package, runtimeVersion })}>{t('dshPlugins.revokeAction')}</Button>
               </View>
             )))}
           </ListGroup>
@@ -144,7 +137,7 @@ export function DshPluginsView({ api, provider, scopeHint }: { api: () => V2ApiC
           </ListGroup>
         </SettingsSection>
       ))}
-      <Text size="sm" className="text-muted-foreground">{t('dshPlugins.applies')}</Text>
+      <Text size="sm" className="text-muted">{t('dshPlugins.applies')}</Text>
 
       <ConfirmDialog
         isOpen={Boolean(confirm)}
@@ -173,24 +166,17 @@ function PackageRow({ pkg, busy, onToggle, onRemove }: { pkg: DshPackage; busy: 
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
           <Text size="sm" className="shrink font-mono font-medium" numberOfLines={1}>{pkg.name}</Text>
-          {pkg.version ? <Text size="xs" className="text-muted-foreground">{pkg.version}</Text> : null}
+          {pkg.version ? <Text size="xs" className="text-muted">{pkg.version}</Text> : null}
         </View>
-        <Switch
-          value={pkg.selected}
-          disabled={pkg.builtin || !pkg.bundle || busy}
-          accessibilityLabel={t('dshPlugins.enable', { name: pkg.name })}
-          onValueChange={onToggle}
-        />
+        <Switch checked={pkg.selected} disabled={pkg.builtin || !pkg.bundle || busy} accessibilityLabel={t('dshPlugins.enable', { name: pkg.name })} onCheckedChange={onToggle} />
       </View>
-      {description ? <Text size="sm" className="text-muted-foreground">{description}</Text> : null}
+      {description ? <Text size="sm" className="text-muted">{description}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-1.5">
         {pkg.builtin ? <Tag>{t('dshPlugins.builtin')}</Tag> : null}
         {!pkg.builtin && !pkg.bundle ? <Tag tone="warning">{t('dshPlugins.notBundle')}</Tag> : null}
         <View className="flex-1" />
         {pkg.builtin ? null : (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('dshPlugins.removeOf', { name: pkg.name })} isDisabled={busy} onPress={onRemove}>
-            <Icon name="trash-outline" size={18} className="text-muted-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('dshPlugins.removeOf', { name: pkg.name })} disabled={busy} onPress={onRemove} icon={ionicon('trash-outline')} />
         )}
       </View>
     </View>
@@ -213,19 +199,12 @@ function RowItem({ row, busy, onToggle, onSettings }: {
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1 gap-0.5">
           <Text size="sm" className="font-mono font-medium" numberOfLines={1}>{label}</Text>
-          <Text size="xs" className="font-mono text-muted-foreground" numberOfLines={1}>{row.name}</Text>
+          <Text size="xs" className="font-mono text-muted" numberOfLines={1}>{row.name}</Text>
         </View>
         {configId ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('dshPlugins.settingsOf', { name: label })} onPress={() => onSettings(configId)}>
-            <Icon name="settings-outline" size={18} className="text-muted-foreground" />
-          </Button>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('dshPlugins.settingsOf', { name: label })} onPress={() => onSettings(configId)} icon={ionicon('settings-outline')} />
         ) : null}
-        <Switch
-          value={row.state.kind === 'enabled'}
-          disabled={!row.toggleable || busy || id === undefined}
-          accessibilityLabel={t('dshPlugins.enable', { name: label })}
-          onValueChange={(enabled) => { if (id !== undefined) onToggle(id, enabled); }}
-        />
+        <Switch checked={row.state.kind === 'enabled'} disabled={!row.toggleable || busy || id === undefined} accessibilityLabel={t('dshPlugins.enable', { name: label })} onCheckedChange={(enabled) => { if (id !== undefined) onToggle(id, enabled); }} />
       </View>
       {tags ? (
         <View className="flex-row flex-wrap items-center gap-1.5">
@@ -234,7 +213,7 @@ function RowItem({ row, busy, onToggle, onSettings }: {
           {row.state.kind === 'conditional' ? <Tag>{t('dshPlugins.conditional')}</Tag> : null}
         </View>
       ) : null}
-      {row.state.kind === 'conditional' ? <Text size="xs" className="font-mono text-muted-foreground" numberOfLines={2}>{row.state.expression}</Text> : null}
+      {row.state.kind === 'conditional' ? <Text size="xs" className="font-mono text-muted" numberOfLines={2}>{row.state.expression}</Text> : null}
     </View>
   );
 }

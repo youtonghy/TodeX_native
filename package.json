@@ -13,12 +13,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@expo-google-fonts/inter": "^0.4.1",
-    "@expo/html-elements": "^58.0.3",
     "@expo/metro-runtime": "~58.0.17",
     "@expo/vector-icons": "^15.1.1",
-    "@gluestack-ui/core": "^5.0.15",
-    "@gluestack-ui/utils": "^5.0.6",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@noble/ciphers": "^2.4.0",
     "@noble/curves": "^2.4.0",
@@ -53,7 +49,6 @@
     "expo-web-browser": "~58.0.8",
     "fflate": "^0.8.3",
     "highlight.js": "^11.12.0",
-    "prettier-plugin-tailwindcss": "^0.5.11",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -97,7 +92,7 @@
       "^@/(.*)$": "<rootDir>/$1"
     },
     "transformIgnorePatterns": [
-      "node_modules/(?!(\\.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@gluestack-ui/.*|uniwind|@noble/.*))"
+      "node_modules/(?!(\\.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|react-navigation|@react-navigation/.*|uniwind|@noble/.*))"
     ],
     "moduleDirectories": [
       "node_modules",

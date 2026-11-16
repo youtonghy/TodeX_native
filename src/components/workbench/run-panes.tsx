@@ -5,9 +5,9 @@ import { ScrollView, Text as NativeText, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { Markdown } from '../chat/markdown';
 import { Tag, type TagTone } from '../tag';
-import { Accordion, AccordionChevron, AccordionContent, AccordionHeader, AccordionItem, AccordionTrigger } from '../ui/accordion';
-import { Text } from '../ui/text';
+import { Collapsible } from '../collapsible';
 import { formatMs, usageStats } from './format';
+import { Text } from '../text';
 
 // Run cards follow the desktop's SubagentsPanel, AgentCallsPanel and
 // SshExecPane: collapsed by default, status and timing in the header.
@@ -43,8 +43,8 @@ function duration(startedAt?: string, finishedAt?: string): string {
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <View className="gap-1 rounded-xl bg-muted px-3 py-2">
-      <Text size="xs" className="text-muted-foreground">{label}</Text>
+    <View className="gap-1 rounded-xl bg-surface px-3 py-2">
+      <Text size="xs" className="text-muted">{label}</Text>
       {children}
     </View>
   );
@@ -54,7 +54,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   if (!value) return null;
   return (
     <View className="flex-row items-center justify-between gap-3 py-1">
-      <Text size="xs" className="text-muted-foreground">{label}</Text>
+      <Text size="xs" className="text-muted">{label}</Text>
       <Text size="xs" selectable numberOfLines={1} className="flex-1 text-right">{value}</Text>
     </View>
   );
@@ -65,10 +65,10 @@ function RunHeader({ title, meta, chip, footer }: { title: string; meta: string;
     <View className="flex-1 gap-1">
       <View className="flex-row items-center gap-2">
         <Text size="sm" numberOfLines={2} className="flex-1 text-left">{title}</Text>
-        {meta ? <Text size="xs" className="text-muted-foreground">{meta}</Text> : null}
+        {meta ? <Text size="xs" className="text-muted">{meta}</Text> : null}
         <Tag tone={chip.color}>{chip.label}</Tag>
       </View>
-      {footer ? <Text size="xs" numberOfLines={1} className="text-muted-foreground">{footer}</Text> : null}
+      {footer ? <Text size="xs" numberOfLines={1} className="text-muted">{footer}</Text> : null}
     </View>
   );
 }
@@ -77,9 +77,9 @@ function RunList({ empty, children, count }: { empty: string; children: ReactNod
   return (
     <ScrollView className="flex-1" contentContainerClassName="p-3">
       {count ? (
-        <Accordion type="multiple" className="gap-2">{children}</Accordion>
+        <View className="gap-2">{children}</View>
       ) : (
-        <Text size="sm" className="text-muted-foreground">{empty}</Text>
+        <Text size="sm" className="text-muted">{empty}</Text>
       )}
     </ScrollView>
   );
@@ -97,14 +97,9 @@ export function SubagentsPane({ runs }: { runs: readonly SubagentRun[] }) {
         const activity = run.status === 'running' && typeof run.metadata?.activity === 'string' ? run.metadata.activity.trim() : '';
         const stats = usageStats(run.usage, t);
         return (
-          <AccordionItem className="rounded-xl border border-border bg-card px-3" key={run.id} value={run.id}>
-            <AccordionHeader>
-              <AccordionTrigger>
+          <Collapsible key={run.id} header={(
               <RunHeader title={run.title || run.agentKind || run.id} meta={duration(run.startedAt, run.finishedAt)} chip={{ label: t(status.key), color: status.color }} footer={activity} />
-              <AccordionChevron />
-              </AccordionTrigger>
-            </AccordionHeader>
-            <AccordionContent>
+            )}>
               <View className="gap-2 pb-2">
                 {run.task ? <Section label={t('aside.subagentTask')}><Markdown text={run.task} /></Section> : null}
                 {resultText ? <Section label={t('aside.subagentResult')}><Markdown text={resultText} /></Section> : null}
@@ -123,8 +118,7 @@ export function SubagentsPane({ runs }: { runs: readonly SubagentRun[] }) {
                   </Section>
                 ) : null}
               </View>
-            </AccordionContent>
-          </AccordionItem>
+            </Collapsible>
         );
       })}
     </RunList>
@@ -138,18 +132,13 @@ export function AgentCallsPane({ calls }: { calls: readonly AgentCallSession[] }
       {calls.map((call) => {
         const status = AGENT_CALL_STATUS[call.status];
         return (
-          <AccordionItem className="rounded-xl border border-border bg-card px-3" key={call.childConversationId} value={call.childConversationId}>
-            <AccordionHeader>
-              <AccordionTrigger>
+          <Collapsible key={call.childConversationId} header={(
               <RunHeader
                 title={call.title || call.agent || t('agentCalls.unknownAgent')}
                 meta={call.turns.length > 1 ? t('agentCalls.turns', { count: call.turns.length }) : ''}
                 chip={{ label: t(status.key), color: status.color }}
               />
-              <AccordionChevron />
-              </AccordionTrigger>
-            </AccordionHeader>
-            <AccordionContent>
+            )}>
               <View className="gap-2 pb-2">
                 {call.turns.map((turn) => (
                   <View key={turn.childTurnId} className="gap-2">
@@ -159,8 +148,7 @@ export function AgentCallsPane({ calls }: { calls: readonly AgentCallSession[] }
                   </View>
                 ))}
               </View>
-            </AccordionContent>
-          </AccordionItem>
+            </Collapsible>
         );
       })}
     </RunList>
