@@ -2,7 +2,6 @@ import type { UsageRecord } from '@todex/protocol/mobileParity';
 import type { ConversationManifest } from '@todex/protocol/v2';
 import type { KeyValueStore } from '../platform/storage';
 import type { ConversationItem, ConversationStatus } from './conversations';
-import { DEFAULT_HOME_LAYOUT, HomeLayout, normalizeHomeLayout } from './homeLayout';
 import { homeSummary } from './homeSummary';
 import { UsageLog } from './usageLog';
 
@@ -67,23 +66,3 @@ test('the usage log keeps changed records per backend, skips private ones and su
   expect(reloaded.byBackend.get().b.map((record) => record.id)).toEqual(['u1']);
 });
 
-test('home cards move among the shown ones, resize, hide, come back at the end and reset', async () => {
-  const kv = memory();
-  const layout = new HomeLayout(kv);
-  layout.move('running-count', -1);
-  expect(layout.layout.get()).toEqual(DEFAULT_HOME_LAYOUT);
-  layout.hide('waiting-count');
-  layout.move('running-count', 1);
-  expect(layout.layout.get().slice(0, 3).map((item) => item.id)).toEqual(['today-count', 'waiting-count', 'running-count']);
-  layout.setSpan('today', 9);
-  layout.show('waiting-count');
-  const shown = layout.layout.get();
-  expect(shown[shown.length - 1]).toEqual({ id: 'waiting-count', span: 1 });
-  expect(shown.find((entry) => entry.id === 'today')?.span).toBe(4);
-  const reloaded = new HomeLayout(kv);
-  await reloaded.hydrate();
-  expect(reloaded.layout.get()).toEqual(shown);
-  reloaded.reset();
-  expect(reloaded.layout.get()).toEqual(DEFAULT_HOME_LAYOUT);
-  expect(normalizeHomeLayout([{ id: 'nope' }, { id: 'today', span: 0 }])[0]).toEqual({ id: 'today', span: 1 });
-});

@@ -1,34 +1,28 @@
 import { providerDisplayName } from '@todex/protocol/v2';
 import { Stack } from 'expo-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { View } from 'react-native';
+import { AgentInbox, type AgentInboxCopy, type AgentTask } from '../components/beui/premium/screens/agent-inbox';
+import { UsageBudget, type UsageBudgetCopy, type UsagePeriod } from '../components/beui/premium/blocks/usage-budget';
+import { Card } from '../components/card';
 import { ProviderIcon } from '../components/conversations/sidebar-icons';
+import { relativeTime } from '../components/format';
 import { PlanLimits, usePlanLimits } from '../components/home/plan-limits';
-import { ionicon } from '../components/icon';
 import { useOpenDetail } from '../components/layout/use-open-detail';
 import { useWideLayout } from '../components/layout/use-wide-layout';
-import { Tag } from '../components/tag';
+import { Text } from '../components/text';
 import { useThemeColors } from '../components/use-theme-colors';
-import { useT, type MessageKey } from '../i18n';
+import { useT } from '../i18n';
 import { conversationList, usageLog } from '../session';
 import { isPaired } from '../session/backends';
-import type { ConversationItem } from '../session/conversations';
-import { HOME_COLUMNS, homeLayout, type HomeWidgetId } from '../session/homeLayout';
-import { homeSummary, type WaitingReason } from '../session/homeSummary';
+import { conversationKey, listedConversation, type ConversationItem } from '../session/conversations';
+import { homeSummary } from '../session/homeSummary';
 import { useStore } from '../session/store';
+import { usagePeriod } from '../session/usagePeriods';
 import { useBackends } from '../session/useBackends';
 import { useSeen } from '../session/useConversations';
-import { Button, ButtonRoot } from '../components/beui/beui/components/button';
-import { Card } from '../components/card';
-import { Text } from '../components/text';
 
 const MINUTE = 60_000;
-
-const WAITING_KEYS: Record<WaitingReason, MessageKey> = {
-  permission: 'home.waitPermission',
-  issue: 'sidebar.statusIssue',
-  unread: 'sidebar.statusUnread',
-};
 
 /** `1.2k`, `3.4M`: token counts as the desktop's home tiles show them. */
 function formatTokens(count: number): string {
@@ -37,69 +31,23 @@ function formatTokens(count: number): string {
   return String(count);
 }
 
-function Stat({ value }: { value: string }) {
-  return <Text className="text-3xl font-semibold">{value}</Text>;
-}
-
-/** One conversation of a list card: its agent, title, where it runs, and a trailing status. */
-function ConversationLine({ item, subtitle, trailing, onOpen }: { item: ConversationItem; subtitle: string; trailing?: ReactNode; onOpen: () => void }) {
-  const t = useT();
-  const [iconColor] = useThemeColors(['muted']);
-  const title = item.title === null ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
+function StatCard({ title, value }: { title: string; value: string }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onOpen} className="min-h-11 flex-row items-center gap-2.5 rounded-lg px-1 py-1.5 active:bg-surface">
-      <ProviderIcon provider={item.provider} color={iconColor} size={18} />
-      <View className="min-w-0 flex-1">
-        <Text size="sm" numberOfLines={1} className="font-medium">{title}</Text>
-        {subtitle ? <Text size="xs" numberOfLines={1} className="text-muted">{subtitle}</Text> : null}
-      </View>
-      {trailing}
-    </Pressable>
-  );
-}
-
-/** A card's frame; while customizing it carries move, width and remove controls. */
-function WidgetFrame({ title, editing, canUp, canDown, span, onUp, onDown, onWidth, onRemove, children }: {
-  title: string;
-  editing: boolean;
-  canUp: boolean;
-  canDown: boolean;
-  span: number;
-  onUp: () => void;
-  onDown: () => void;
-  onWidth: () => void;
-  onRemove: () => void;
-  children: ReactNode;
-}) {
-  const t = useT();
-  return (
-    <Card size="sm" className={`gap-2 ${editing ? 'border-dashed border-primary/60' : ''}`}>
-      {/* In a narrow card the edit controls wrap under the title rather than squeezing it. */}
-      <View className="flex-row flex-wrap items-center gap-1">
-        <Text size="sm" numberOfLines={1} className="shrink grow basis-24 font-medium text-muted">{title}</Text>
-        {editing ? (
-          <>
-            <Button size="icon" variant="ghost" disabled={!canUp} accessibilityLabel={t('home.move', { name: title })} onPress={onUp} icon={ionicon('arrow-up')} />
-            <Button size="icon" variant="ghost" disabled={!canDown} accessibilityLabel={t('home.move', { name: title })} onPress={onDown} icon={ionicon('arrow-down')} />
-            <ButtonRoot size="icon" variant="ghost" accessibilityLabel={t('home.resize', { name: title })} onPress={onWidth}>
-              <Text size="xs" className="font-semibold text-muted">{`${span}/${HOME_COLUMNS}`}</Text>
-            </ButtonRoot>
-            <Button size="icon" variant="ghost" accessibilityLabel={t('home.remove', { name: title })} onPress={onRemove} icon={ionicon('close')} />
-          </>
-        ) : null}
-      </View>
-      {children}
+    <Card size="sm" className="gap-1">
+      <Text size="sm" numberOfLines={1} className="font-medium text-muted">{title}</Text>
+      <Text className="text-3xl font-semibold">{value}</Text>
     </Card>
   );
 }
 
 /**
- * The home page (the desktop's `HomePanel`): counts of running and waiting
- * conversations, today's conversations and tokens, the running and waiting
- * lists, plan limits and today's list, in cards the user reorders, resizes,
- * removes and adds back (per device). Two columns on a phone, four on a
- * wide window. Tokens count only conversations opened on this device: the
- * backend keeps no usage totals.
+ * The home page (the desktop's `HomePanel`) on beUI Pro's agent inbox: the
+ * counts of running and waiting conversations, today's conversations and
+ * tokens, the usage card (beUI Pro's usage budget, in tokens and without a
+ * budget) and plan limits, then every backend's running, waiting and today's
+ * conversations, filtered by the inbox's tabs; a row opens its conversation.
+ * Tokens count only conversations opened on this device: the backend keeps
+ * no usage totals.
  */
 export default function HomeScreen() {
   const t = useT();
@@ -110,9 +58,8 @@ export default function HomeScreen() {
   const all = useStore(conversationList.byBackend);
   const seen = useSeen();
   const usage = useStore(usageLog.byBackend);
-  const layout = useStore(homeLayout.layout);
   const plans = usePlanLimits(paired);
-  const [editing, setEditing] = useState(false);
+  const [iconColor, ...palette] = useThemeColors(['foreground', 'primary', 'success', 'warning', 'destructive', 'muted']);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), MINUTE);
@@ -126,119 +73,129 @@ export default function HomeScreen() {
     for (const [backendId, data] of Object.entries(all)) for (const workspace of data.workspaces) names.set(`${backendId}:${workspace.id}`, workspace.name);
     return names;
   }, [all]);
-  const subtitle = (item: ConversationItem) => [
-    workspaceNames.get(`${item.backendId}:${item.workspaceId}`) ?? '',
-    providerDisplayName(item.provider),
-    paired.length > 1 ? paired.find((profile) => profile.id === item.backendId)?.name ?? '' : '',
-  ].filter(Boolean).join(' · ');
-  const open = (item: ConversationItem) => openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: item.backendId, conversationId: item.id } });
-  const empty = (key: MessageKey) => <Text size="sm" className="text-muted">{t(key)}</Text>;
 
-  const widgets: Record<HomeWidgetId, { title: string; body: ReactNode }> = {
-    'running-count': { title: t('home.running'), body: <Stat value={String(summary.running.length)} /> },
-    'waiting-count': { title: t('home.waiting'), body: <Stat value={String(summary.waiting.length)} /> },
-    'today-count': { title: t('home.todayConversations'), body: <Stat value={String(summary.today.length)} /> },
-    'today-tokens': { title: t('home.todayTokens'), body: <Stat value={formatTokens(summary.todayTokens)} /> },
-    running: {
-      title: t('home.running'),
-      body: summary.running.length
-        ? summary.running.map((item) => <ConversationLine key={`${item.backendId}:${item.id}`} item={item} subtitle={subtitle(item)} trailing={<Tag tone="accent">{t('sidebar.running')}</Tag>} onOpen={() => open(item)} />)
-        : empty('home.runningEmpty'),
-    },
-    waiting: {
-      title: t('home.waiting'),
-      body: summary.waiting.length
-        ? summary.waiting.map(({ item, reason }) => (
-          <ConversationLine
-            key={`${item.backendId}:${item.id}`}
-            item={item}
-            subtitle={subtitle(item)}
-            trailing={<Tag tone={reason === 'unread' ? 'default' : 'warning'}>{t(WAITING_KEYS[reason])}</Tag>}
-            onOpen={() => open(item)}
-          />
-        ))
-        : empty('home.waitingEmpty'),
-    },
-    limits: { title: t('home.limits'), body: <PlanLimits plans={plans} showBackend={paired.length > 1} /> },
-    today: {
-      title: t('home.todayList'),
-      body: summary.today.length
-        ? summary.today.map((row) => (
-          <ConversationLine
-            key={`${row.item.backendId}:${row.item.id}`}
-            item={row.item}
-            subtitle={subtitle(row.item)}
-            trailing={(
-              <View className="items-end">
-                <Text size="xs" className="text-muted">{t('home.turns', { count: row.turns })}</Text>
-                <Text size="xs" className="text-muted">{formatTokens(row.tokens)}</Text>
-              </View>
-            )}
-            onOpen={() => open(row.item)}
-          />
-        ))
-        : empty('home.todayEmpty'),
-    },
+  const tasks = useMemo(() => {
+    const byKey = new Map<string, ConversationItem>();
+    const subtitle = (item: ConversationItem) => [
+      // A workspace named by its path shows the last folder; the line is short.
+      (workspaceNames.get(`${item.backendId}:${item.workspaceId}`) ?? '').split('/').filter(Boolean).pop() ?? '',
+      providerDisplayName(item.provider),
+      paired.length > 1 ? paired.find((profile) => profile.id === item.backendId)?.name ?? '' : '',
+    ].filter(Boolean).join(' · ');
+    const task = (item: ConversationItem, status: AgentTask['status'], line: string): AgentTask => {
+      const key = conversationKey(item.backendId, item.id);
+      byKey.set(key, item);
+      return {
+        id: key,
+        title: item.title === null ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation'),
+        kind: 'code',
+        glyph: <ProviderIcon provider={item.provider} color={iconColor} size={17} />,
+        status,
+        ...(status === 'running' ? { step: line } : { result: line }),
+        updated: relativeTime(item.updatedAt, now),
+      };
+    };
+    const list: AgentTask[] = [
+      ...summary.running.map((item) => task(item, 'running', subtitle(item))),
+      ...summary.waiting.map(({ item, reason }) => (reason === 'permission'
+        ? task(item, 'approval', subtitle(item))
+        : task(item, reason === 'issue' ? 'failed' : 'done', `${t(reason === 'issue' ? 'sidebar.statusIssue' : 'sidebar.statusUnread')} · ${subtitle(item)}`))),
+    ];
+    const listed = new Set(list.map((item) => item.id));
+    for (const row of summary.today) {
+      if (listed.has(conversationKey(row.item.backendId, row.item.id))) continue;
+      list.push(task(row.item, 'done', [row.turns ? t('home.turns', { count: row.turns }) : '', row.tokens ? formatTokens(row.tokens) : '', subtitle(row.item)].filter(Boolean).join(' · ')));
+    }
+    return { list, byKey };
+  }, [summary, workspaceNames, paired, iconColor, now, t]);
+
+  const periods = useMemo((): UsagePeriod[] => {
+    const listedKeys = new Set(conversations.filter((item) => listedConversation(item) && !item.ephemeral).map((item) => conversationKey(item.backendId, item.id)));
+    const include = (backendId: string, conversationId: string) => listedKeys.has(conversationKey(backendId, conversationId));
+    return ([['week', 7, t('home.usageWeek')], ['month', 30, t('home.usageMonth')]] as const).map(([id, days, label]) => {
+      const totals = usagePeriod(usage, now, days, include);
+      return {
+        id, label, budget: 0, step: 0, resets: '',
+        days: totals.days.map((day) => {
+          const date = new Date(day.start);
+          return { label: String(date.getDate()), name: `${date.getMonth() + 1}/${date.getDate()}`, cost: day.tokens };
+        }),
+        models: totals.models.slice(0, 6).map((model, index) => ({
+          id: model.model, name: model.model, color: palette[index % palette.length] ?? iconColor, cost: model.tokens, tokens: model.turns,
+        })),
+      };
+    });
+  }, [conversations, usage, now, palette, iconColor, t]);
+
+  const inboxCopy = useMemo<AgentInboxCopy>(() => ({
+    // The native header carries the title, the count cards the summary.
+    title: '',
+    summary: '',
+    filters: { all: t('home.filterAll'), running: t('home.running'), approval: t('home.filterApproval'), done: t('home.filterDone') },
+    status: { queued: t('home.queued'), running: t('sidebar.running'), approval: t('home.waitPermission'), done: t('home.filterDone'), failed: t('sidebar.statusIssue') },
+    review: t('home.review'),
+    retry: '',
+    stop: '',
+    archive: '',
+    empty: t('home.inboxEmpty'),
+    newTask: '',
+  }), [t]);
+  const usageCopy = useMemo<UsageBudgetCopy>(() => ({
+    title: t('home.usage'),
+    of: () => '',
+    used: () => '',
+    near: '',
+    over: '',
+    today: t('home.todayTokens'),
+    byModel: t('home.usageByModel'),
+    limit: '',
+    lower: '',
+    raise: '',
+    // Each model row's second line: the turns it ran.
+    tokens: (count) => t('home.turns', { count: Number(count) }),
+  }), [t]);
+
+  const open = (task: AgentTask) => {
+    const item = tasks.byKey.get(task.id);
+    if (item) openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: item.backendId, conversationId: item.id } });
   };
-
-  const columns = wide ? HOME_COLUMNS : 2;
-  const shown = layout.filter((item) => !item.hidden);
-  const removed = layout.filter((item) => item.hidden);
+  const stats = [
+    { title: t('home.running'), value: String(summary.running.length) },
+    { title: t('home.waiting'), value: String(summary.waiting.length) },
+    { title: t('home.todayConversations'), value: String(summary.today.length) },
+    { title: t('home.todayTokens'), value: formatTokens(summary.todayTokens) },
+  ];
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: t('sidebar.home'),
-          headerRight: () => (
-            <Button className="self-center" size="sm" variant={editing ? 'primary' : 'ghost'} onPress={() => setEditing((value) => !value)}>{editing ? t('common.done') : t('home.customize')}</Button>
-          ),
-        }}
-      />
-      <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="p-2.5 pb-10">
-        {editing ? (
-          <View className="gap-2 px-1.5 pb-2">
-            <Text size="sm" className="text-muted">{t('home.editHintPhone')}</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {removed.length ? <Text size="sm" className="self-center font-medium">{t('home.addCards')}</Text> : null}
-              {removed.map((item) => (
-                <Button key={item.id} size="sm" variant="outline" onPress={() => homeLayout.show(item.id)} startIcon={ionicon('add')}>{item.id.endsWith('-count') ? t('home.countCard', { name: widgets[item.id].title }) : widgets[item.id].title}</Button>
+      <Stack.Screen options={{ title: t('sidebar.home') }} />
+      <AgentInbox
+        tasks={tasks.list}
+        onTaskPress={open}
+        onReview={open}
+        copy={inboxCopy}
+        scrollProps={{ contentInsetAdjustmentBehavior: 'automatic' }}
+        header={(
+          <View className="gap-3 px-4 pb-4">
+            <View className="flex-row flex-wrap" style={{ marginHorizontal: -6 }}>
+              {stats.map((stat) => (
+                <View key={stat.title} className="p-1.5" style={{ width: wide ? '25%' : '50%' }}>
+                  <StatCard title={stat.title} value={stat.value} />
+                </View>
               ))}
-              <Button size="sm" variant="ghost" onPress={() => homeLayout.reset()}>{t('home.reset')}</Button>
             </View>
+            {/* beUI's usage card is drawn on the page background. */}
+            <View className="rounded-3xl border border-border bg-background p-4">
+              <UsageBudget periods={periods} budgeted={false} formatMoney={formatTokens} copy={usageCopy} />
+            </View>
+            <Card className="gap-2">
+              <Text size="sm" className="font-medium text-muted">{t('home.limits')}</Text>
+              <PlanLimits plans={plans} showBackend={paired.length > 1} />
+            </Card>
+            <Text size="xs" className="px-1 text-muted">{t('home.tokensHint')}</Text>
           </View>
-        ) : null}
-        {!shown.length ? (
-          <View className="items-center gap-1 py-10">
-            <Text className="font-medium">{t('home.emptyTitle')}</Text>
-            <Text size="sm" className="text-muted">{t('home.emptyHint')}</Text>
-          </View>
-        ) : null}
-        <View className="flex-row flex-wrap">
-          {shown.map((item, index) => {
-            const span = Math.min(item.span, columns);
-            const next = item.span >= HOME_COLUMNS ? 1 : item.span * 2 > HOME_COLUMNS ? HOME_COLUMNS : item.span * 2;
-            return (
-              <View key={item.id} className="p-1.5" style={{ width: `${(span / columns) * 100}%` }}>
-                <WidgetFrame
-                  title={widgets[item.id].title}
-                  editing={editing}
-                  canUp={index > 0}
-                  canDown={index < shown.length - 1}
-                  span={item.span}
-                  onUp={() => homeLayout.move(item.id, -1)}
-                  onDown={() => homeLayout.move(item.id, 1)}
-                  onWidth={() => homeLayout.setSpan(item.id, next)}
-                  onRemove={() => homeLayout.hide(item.id)}
-                >
-                  {widgets[item.id].body}
-                </WidgetFrame>
-              </View>
-            );
-          })}
-        </View>
-        <Text size="xs" className="px-1.5 pt-2 text-muted">{t('home.tokensHint')}</Text>
-      </ScrollView>
+        )}
+      />
     </>
   );
 }
