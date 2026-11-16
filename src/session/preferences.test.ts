@@ -36,7 +36,7 @@ test('"system" follows the system language', async () => {
 test('junk reads as the defaults, sizes are clamped, and an early change wins', async () => {
   const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big' } });
   await junk.prefs.hydrate();
-  expect(junk.prefs.state.get()).toEqual({ language: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, notifications: false, backgroundDelivery: true, browserLiveView: 'workbench', computerLiveView: 'composer' });
+  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, notifications: false, backgroundDelivery: true, browserLiveView: 'workbench', computerLiveView: 'composer' });
   junk.prefs.setTerminalFontSize(99);
   expect(junk.prefs.state.get().terminalFontSize).toBe(TERMINAL_FONT_SIZE_MAX);
 
@@ -69,4 +69,17 @@ test('live view placements default to the workbench (browser) and the composer (
   const second = store(Object.fromEntries(first.saved));
   await second.prefs.hydrate();
   expect(second.prefs.state.get()).toMatchObject({ browserLiveView: 'composer', computerLiveView: 'workbench' });
+});
+
+test('the appearance follows the system until picked, survives a restart, and junk reads as the system', async () => {
+  const first = store();
+  await first.prefs.hydrate();
+  expect(first.prefs.state.get().appearance).toBe('system');
+  first.prefs.setAppearance('dark');
+  const second = store(Object.fromEntries(first.saved));
+  await second.prefs.hydrate();
+  expect(second.prefs.state.get().appearance).toBe('dark');
+  const junk = store({ 'preferences.v1': { appearance: 'sepia' } });
+  await junk.prefs.hydrate();
+  expect(junk.prefs.state.get().appearance).toBe('system');
 });

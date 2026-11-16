@@ -1,11 +1,11 @@
 import { Stack, router, type Href } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { useMemo, useState, type ComponentProps } from 'react';
 import { ScrollView, View } from 'react-native';
+import { SettingsScreen as SettingsTemplate, type SettingsGroup, type SettingsScreenCopy } from '../../components/beui/premium/screens/settings-screen';
 import { Icon } from '../../components/icon';
-import { ListGroup, ListGroupItem } from '../../components/list-group';
-import { NotificationSettings } from '../../components/notifications/notification-settings';
-import { SettingsSection } from '../../components/settings/section';
-import { SelectMenu } from '../../components/settings/select-menu';
+import { useNotificationSettings } from '../../components/notifications/notification-settings';
+import { OptionSheet } from '../../components/settings/option-sheet';
+import { Text } from '../../components/text';
 import { useT, type MessageKey } from '../../i18n';
 import { appVersion } from '../../platform/app-version';
 import { backendLabelColor, isPaired, type BackendProfile } from '../../session/backends';
@@ -13,121 +13,147 @@ import {
   TERMINAL_FONT_SIZE_MAX,
   TERMINAL_FONT_SIZE_MIN,
   preferences,
+  useAppearancePreference,
   useLanguagePreference,
   useTerminalFontSize,
   type LanguagePreference,
 } from '../../session/preferences';
 import { useBackends } from '../../session/useBackends';
-import { useLinkStatus } from '../../session/useLinks';
-import { Text } from '../../components/text';
+import { links } from '../../session/links';
+import { useStore } from '../../session/store';
 
 type IconName = ComponentProps<typeof Icon>['name'];
 
 const FONT_SIZES = Array.from({ length: TERMINAL_FONT_SIZE_MAX - TERMINAL_FONT_SIZE_MIN + 1 }, (_, index) => String(TERMINAL_FONT_SIZE_MIN + index));
 
-/** A row that opens another settings page. */
-function EntryRow({ icon, title, description, href }: { icon: IconName; title: string; description?: string; href: Href }) {
-  return (
-    <ListGroupItem
-      onPress={() => router.push(href)}
-      prefix={<Icon name={icon} size={20} className="text-muted" />}
-      title={title}
-      description={description}
-      suffix={<Icon name="chevron-forward" size={16} className="text-muted" />}
-    />
-  );
-}
+const glyph = (name: IconName) => <Icon name={name} size={18} className="text-foreground" />;
+const dot = (profile: BackendProfile) => <View className="size-3 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />;
 
-function BackendVersionRow({ profile }: { profile: BackendProfile }) {
-  const t = useT();
-  const status = useLinkStatus(profile.id);
-  return (
-    <ListGroupItem
-      prefix={<View className="size-3 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />}
-      title={profile.name}
-      description={profile.serverUrl}
-      suffix={<Text size="sm" className="text-muted" selectable>{status.version?.version || t('about.notLoaded')}</Text>}
-    />
-  );
-}
+const APPEARANCE_LABELS = { system: 'settings.themeSystem', light: 'settings.themeLight', dark: 'settings.themeDark' } as const;
+
+/** Rows that open another settings page, by row id. */
+const LINKS: Record<string, Href> = {
+  backends: '/backends',
+  mesh: '/settings/mesh',
+  appearance: '/settings/appearance',
+  cli: '/settings/cli',
+  accounts: '/settings/accounts',
+  smart: '/settings/smart-work-mode',
+  agentSsh: '/settings/agent-ssh',
+  agentDesktop: '/settings/agent-desktop',
+};
 
 /**
- * The app's settings (the desktop's `SettingsPanel`, grouped the same way):
- * per-device preferences, the backend connections, the agent pages that act
- * on a backend, and versions.
+ * The app's settings (the desktop's `SettingsPanel`, grouped the same way)
+ * on beUI Pro's settings screen: a search that filters the rows, then
+ * per-device preferences, notifications, the backend connections, the agent
+ * pages that act on a backend, and versions. Language and the terminal font
+ * size open a sheet of their choices.
  */
 export default function SettingsScreen() {
   const t = useT();
   const language = useLanguagePreference();
   const fontSize = useTerminalFontSize();
+  const appearance = useAppearancePreference();
   const { profiles } = useBackends();
+  const statuses = useStore(links.statuses);
+  const notify = useNotificationSettings();
+  const [picking, setPicking] = useState<'language' | 'fontSize' | null>(null);
   const languages: { id: LanguagePreference; label: string }[] = [
     { id: 'system', label: t('common.language.auto') },
     { id: 'en', label: 'English' },
     { id: 'zh-CN', label: '简体中文' },
   ];
-  const agents: { icon: IconName; title: MessageKey; description: MessageKey; href: Href }[] = [
-    { icon: 'terminal-outline', title: 'app.cliManager', description: 'settingsPage.cliHint', href: '/settings/cli' },
-    { icon: 'key-outline', title: 'cliPage.tabAccounts', description: 'settingsPage.accountsHint', href: '/settings/accounts' },
-    { icon: 'sparkles-outline', title: 'smart.title', description: 'settingsPage.smartWorkModeHint', href: '/settings/smart-work-mode' },
-    { icon: 'shield-checkmark-outline', title: 'settingsPage.agentSsh', description: 'settingsPage.agentSshHint', href: '/settings/agent-ssh' },
-    { icon: 'desktop-outline', title: 'agentDesktop.title', description: 'settingsPage.agentDesktopHint', href: '/settings/agent-desktop' },
+  const agents: { id: string; icon: IconName; title: MessageKey; description: MessageKey }[] = [
+    { id: 'cli', icon: 'terminal-outline', title: 'app.cliManager', description: 'settingsPage.cliHint' },
+    { id: 'accounts', icon: 'key-outline', title: 'cliPage.tabAccounts', description: 'settingsPage.accountsHint' },
+    { id: 'smart', icon: 'sparkles-outline', title: 'smart.title', description: 'settingsPage.smartWorkModeHint' },
+    { id: 'agentSsh', icon: 'shield-checkmark-outline', title: 'settingsPage.agentSsh', description: 'settingsPage.agentSshHint' },
+    { id: 'agentDesktop', icon: 'desktop-outline', title: 'agentDesktop.title', description: 'settingsPage.agentDesktopHint' },
   ];
+  const paired = profiles.filter(isPaired);
+  // A row's hint is not shown; it is what a search also matches.
+  const words = (key: MessageKey) => [t(key).toLowerCase()];
+  const groups: SettingsGroup[] = [
+    {
+      id: 'general',
+      title: t('settings.general'),
+      rows: [
+        { id: 'language', kind: 'value', icon: 'globe', glyph: glyph('language-outline'), title: t('common.language'), value: languages.find((item) => item.id === language)?.label ?? language, keywords: words('settingsPage.languageHint') },
+        { id: 'appearance', kind: 'value', icon: 'moon', glyph: glyph('contrast-outline'), title: t('settings.appearance'), value: t(APPEARANCE_LABELS[appearance]), keywords: words('settings.themeHint') },
+        { id: 'fontSize', kind: 'value', icon: 'globe', glyph: glyph('text-outline'), title: t('settingsPage.terminalFontSize'), value: String(fontSize) },
+      ],
+    },
+    {
+      id: 'notifications',
+      title: t('settings.notifications'),
+      rows: [
+        { id: 'notify', kind: 'switch', icon: 'bell', glyph: glyph('notifications-outline'), title: t('settings.notifyTaskDone'), on: notify.enabled, disabled: notify.busy, keywords: words('settings.notifyTaskDoneHint') },
+        ...(notify.background ? [{ id: 'notifyBackground', kind: 'switch' as const, icon: 'bell' as const, glyph: glyph('radio-outline'), title: t('settingsPage.notifyBackground'), on: notify.backgroundOn, disabled: !notify.enabled, keywords: words('settingsPage.notifyBackgroundHint') }] : []),
+      ],
+    },
+    {
+      id: 'connections',
+      title: t('settings.groupConnections'),
+      rows: [
+        { id: 'backends', kind: 'link', icon: 'cloud', glyph: glyph('server-outline'), title: t('settings.backendConnections'), keywords: words('settings.backendListHint') },
+        { id: 'mesh', kind: 'link', icon: 'cloud', glyph: glyph('people-outline'), title: t('mesh.title'), keywords: words('mesh.emptyHint') },
+      ],
+    },
+    {
+      id: 'agents',
+      title: t('settings.groupAgents'),
+      rows: agents.map((item) => ({ id: item.id, kind: 'link' as const, icon: 'star' as const, glyph: glyph(item.icon), title: t(item.title), keywords: words(item.description) })),
+    },
+    {
+      id: 'about',
+      title: t('app.about'),
+      rows: [
+        { id: 'appVersion', kind: 'value', readOnly: true, icon: 'help', glyph: glyph('information-circle-outline'), title: t('settingsPage.appVersion'), value: appVersion() || t('about.notLoaded') },
+        ...paired.map((profile) => ({
+          id: `backend:${profile.id}`, kind: 'value' as const, readOnly: true, icon: 'cloud' as const, glyph: dot(profile),
+          title: profile.name, value: statuses[profile.id]?.version?.version || t('about.notLoaded'), keywords: [profile.serverUrl.toLowerCase()],
+        })),
+      ],
+    },
+  ];
+  const copy = useMemo<SettingsScreenCopy>(() => ({
+    // The native header carries the title.
+    title: '',
+    search: t('settingsPage.search'),
+    clearSearch: t('sidebar.clearSearch'),
+    accountHint: '',
+    empty: (query) => t('settingsPage.noMatch', { query }),
+    emptyHint: t('settingsPage.noMatchHint'),
+    logOut: '',
+    version: '',
+  }), [t]);
   return (
     <>
       <Stack.Screen options={{ title: t('app.settings') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-6 p-4">
-        <SettingsSection title={t('settings.general')}>
-          <ListGroup>
-            <ListGroupItem
-              title={t('common.language')}
-              description={t('settingsPage.languageHint')}
-              suffix={<SelectMenu label={t('common.language')} value={language} options={languages} onChange={(next) => preferences.setLanguage(next)} />}
-            />
-            <ListGroupItem
-              title={t('settingsPage.terminalFontSize')}
-              suffix={(
-                <SelectMenu
-                  label={t('settingsPage.terminalFontSize')}
-                  value={String(fontSize)}
-                  options={FONT_SIZES.map((size) => ({ id: size, label: size }))}
-                  onChange={(next) => preferences.setTerminalFontSize(Number(next))}
-                />
-              )}
-            />
-          </ListGroup>
-        </SettingsSection>
-
-        <NotificationSettings />
-
-        <SettingsSection title={t('settings.groupConnections')}>
-          <ListGroup>
-            <EntryRow icon="server-outline" title={t('settings.backendConnections')} description={t('settings.backendListHint')} href="/backends" />
-            <EntryRow icon="people-outline" title={t('mesh.title')} description={t('mesh.emptyHint')} href="/settings/mesh" />
-          </ListGroup>
-        </SettingsSection>
-
-        <SettingsSection title={t('settings.groupAgents')}>
-          <ListGroup>
-            {agents.map((item) => (
-              <EntryRow key={item.title} icon={item.icon} title={t(item.title)} description={t(item.description)} href={item.href} />
-            ))}
-          </ListGroup>
-        </SettingsSection>
-
-        <SettingsSection title={t('app.about')}>
-          <ListGroup>
-            <ListGroupItem title={t('settingsPage.appVersion')} suffix={<Text size="sm" className="text-muted" selectable>{appVersion() || t('about.notLoaded')}</Text>} />
-          </ListGroup>
-        </SettingsSection>
-        {profiles.some(isPaired) ? (
-          <SettingsSection title={t('about.backendVersion')}>
-            <ListGroup>
-              {profiles.filter(isPaired).map((profile) => <BackendVersionRow key={profile.id} profile={profile} />)}
-            </ListGroup>
-          </SettingsSection>
-        ) : null}
+      <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" className="flex-1 bg-background" contentContainerClassName="gap-4 p-4 pb-10">
+        <SettingsTemplate
+          account={null}
+          groups={groups}
+          copy={copy}
+          onToggle={(id) => {
+            if (id === 'notify') notify.toggle();
+            else if (id === 'notifyBackground') notify.toggleBackground();
+          }}
+          onRowPress={(id) => {
+            if (id === 'language' || id === 'fontSize') setPicking(id);
+            else if (LINKS[id]) router.push(LINKS[id]);
+          }}
+        />
+        {notify.refusal}
+        {notify.hint ? <Text size="xs" className="px-1 text-muted">{notify.hint}</Text> : null}
       </ScrollView>
+      {picking === 'language' ? (
+        <OptionSheet title={t('common.language')} value={language} options={languages} onChange={(next) => preferences.setLanguage(next)} onClose={() => setPicking(null)} />
+      ) : null}
+      {picking === 'fontSize' ? (
+        <OptionSheet title={t('settingsPage.terminalFontSize')} value={String(fontSize)} options={FONT_SIZES.map((size) => ({ id: size, label: size }))} onChange={(next) => preferences.setTerminalFontSize(Number(next))} onClose={() => setPicking(null)} />
+      ) : null}
     </>
   );
 }

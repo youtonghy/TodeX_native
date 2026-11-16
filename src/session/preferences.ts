@@ -6,6 +6,9 @@ import { createStore, useStore, type Store } from './store';
 /** The app's language: the system's, or one picked in Settings. */
 export type LanguagePreference = 'system' | Locale;
 
+/** Light or dark: the system's, or one picked in Settings → Appearance. */
+export type AppearancePreference = 'system' | 'light' | 'dark';
+
 /** Terminal font sizes offered, as on the desktop (`session/terminalPreferences.ts`). */
 export const TERMINAL_FONT_SIZE_MIN = 11;
 export const TERMINAL_FONT_SIZE_MAX = 20;
@@ -21,6 +24,7 @@ export type LiveViewTool = 'browser' | 'computer';
 
 export type AppPreferences = {
   language: LanguagePreference;
+  appearance: AppearancePreference;
   terminalFontSize: number;
   /** Conversation alerts on this device (the desktop's `completionNotifications`); off until the user turns them on and the system allows them. */
   notifications: boolean;
@@ -34,6 +38,7 @@ export type AppPreferences = {
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   language: 'system',
+  appearance: 'system',
   terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT,
   notifications: false,
   backgroundDelivery: true,
@@ -42,10 +47,14 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
 };
 
 const PREFERENCES_KEY = 'preferences.v1';
-const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'terminalFontSize', 'notifications', 'backgroundDelivery', 'browserLiveView', 'computerLiveView'];
+const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'notifications', 'backgroundDelivery', 'browserLiveView', 'computerLiveView'];
 
 function readPlacement(value: unknown, fallback: LiveViewPlacement): LiveViewPlacement {
   return value === 'workbench' || value === 'composer' ? value : fallback;
+}
+
+function readAppearance(value: unknown): AppearancePreference {
+  return value === 'light' || value === 'dark' ? value : 'system';
 }
 
 function readLanguage(value: unknown): LanguagePreference {
@@ -61,7 +70,7 @@ export function clampTerminalFontSize(value: unknown): number {
 
 /**
  * Per-device app preferences, never synced: the language (applied with
- * `setLocale`), the terminal font size, the notification switches and where
+ * `setLocale`), light or dark (applied by `AppProviders`), the terminal font size, the notification switches and where
  * the agent's live views show. Saved on every change; a value
  * changed before the saved ones loaded wins over them.
  */
@@ -82,6 +91,7 @@ export class PreferenceStore {
       const saved = Object.fromEntries(Object.entries(value));
       const loaded: AppPreferences = {
         language: readLanguage(saved.language),
+        appearance: readAppearance(saved.appearance),
         terminalFontSize: clampTerminalFontSize(saved.terminalFontSize),
         notifications: saved.notifications === true,
         backgroundDelivery: saved.backgroundDelivery !== false,
@@ -90,6 +100,7 @@ export class PreferenceStore {
       };
       this.state.set((current) => ({
         language: this.changed.has('language') ? current.language : loaded.language,
+        appearance: this.changed.has('appearance') ? current.appearance : loaded.appearance,
         terminalFontSize: this.changed.has('terminalFontSize') ? current.terminalFontSize : loaded.terminalFontSize,
         notifications: this.changed.has('notifications') ? current.notifications : loaded.notifications,
         backgroundDelivery: this.changed.has('backgroundDelivery') ? current.backgroundDelivery : loaded.backgroundDelivery,
@@ -103,6 +114,10 @@ export class PreferenceStore {
   setLanguage(language: LanguagePreference): void {
     this.update({ language });
     this.applyLanguage();
+  }
+
+  setAppearance(appearance: AppearancePreference): void {
+    this.update({ appearance });
   }
 
   setTerminalFontSize(size: number): void {
@@ -144,6 +159,10 @@ export const preferences = new PreferenceStore();
 
 export function useLanguagePreference(): LanguagePreference {
   return useStore(preferences.state, (state) => state.language);
+}
+
+export function useAppearancePreference(): AppearancePreference {
+  return useStore(preferences.state, (state) => state.appearance);
 }
 
 /** The terminal font size picked in Settings (points). */
