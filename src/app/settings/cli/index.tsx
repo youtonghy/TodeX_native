@@ -3,7 +3,7 @@ import { Stack, router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ProviderIcon } from '../../../components/conversations/sidebar-icons';
-import { Icon, ionicon } from '../../../components/icon';
+import { Icon, iconSource } from '../../../components/icon';
 import { ListGroup, ListGroupItem } from '../../../components/list-group';
 import { Notice } from '../../../components/notice';
 import { useNotify } from '../../../components/notify';
@@ -140,7 +140,7 @@ export default function CliManagerScreen() {
                 accessibilityLabel={t('cli.antigravityRemoveIntegration')}
                 loading={removingIntegration}
                 onPress={() => { void removeAntigravityIntegration(); }}
-                icon={ionicon('trash-outline')}
+                icon={iconSource('trash-outline')}
               />
             ) : null}
             {hasPage(cli, providers) ? <Icon name="chevron-forward" size={16} className="text-muted" /> : null}
@@ -179,7 +179,7 @@ export default function CliManagerScreen() {
             title={backend.profile?.name}
             hint={Number.isNaN(checked) ? undefined : t('cli.checkedAt', { time: clockTime(checked) })}
             action={(
-              <Button size="icon" variant="ghost" accessibilityLabel={t('cli.refreshAria')} disabled={state.loading} onPress={() => { void manager.refresh({ force: true }); }} icon={ionicon('refresh')} />
+              <Button size="icon" variant="ghost" accessibilityLabel={t('cli.refreshAria')} disabled={state.loading} onPress={() => { void manager.refresh({ force: true }); }} icon={iconSource('refresh')} />
             )}
           >
             {state.loading ? (

@@ -15,7 +15,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text as NativeText, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { createStore, useStore } from '../../session/store';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { useNotify } from '../notify';
 import { Tag, type TagTone } from '../tag';
 import {
@@ -322,8 +322,8 @@ export function SshExecPane({ conversationId, runs }: { conversationId: string; 
               () => notify({ status: 'success', title: t('sshExec.allCopied') }),
               () => notify({ status: 'danger', title: t('sshExec.copyFailed') }),
             );
-          }} icon={ionicon('copy-outline')} />
-        <Button size="icon" variant="ghost" accessibilityLabel={t('sshExec.clearView')} disabled={!shown.length} onPress={() => clears.set((all) => ({ ...all, [conversationId]: sshExecClearOf(runs) }))} icon={ionicon('trash-outline')} />
+          }} icon={iconSource('copy-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('sshExec.clearView')} disabled={!shown.length} onPress={() => clears.set((all) => ({ ...all, [conversationId]: sshExecClearOf(runs) }))} icon={iconSource('trash-outline')} />
       </View>
       {shown.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="max-h-11 grow-0" contentContainerClassName="items-center gap-1.5 px-3 py-2">
@@ -359,7 +359,7 @@ export function SshExecPane({ conversationId, runs }: { conversationId: string; 
         />
         {behind ? (
           <View className="absolute bottom-3 left-0 right-0 items-center" pointerEvents="box-none">
-            <Button size="sm" className="rounded-full" onPress={toBottom} startIcon={ionicon('arrow-down')}>{t('sshExec.newResults')}</Button>
+            <Button size="sm" className="rounded-full" onPress={toBottom} startIcon={iconSource('arrow-down')}>{t('sshExec.newResults')}</Button>
           </View>
         ) : null}
       </View>

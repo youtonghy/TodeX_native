@@ -10,7 +10,7 @@ import { ChatComposer } from '../../../components/chat/chat-composer';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { LockedHistoryNotice } from '../../../components/history/locked-history-notice';
 import { GitSheet } from '../../../components/git/git-sheet';
-import { ionicon } from '../../../components/icon';
+import { iconSource } from '../../../components/icon';
 import { Notice } from '../../../components/notice';
 import { AgentBrowserLiveView } from '../../../components/agent-desktop/agent-browser-live-view';
 import { ComputerLiveView } from '../../../components/agent-desktop/computer-live-view';
@@ -174,12 +174,12 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     headerRight: listed ? () => (
       <View className="flex-row items-center">
         {hasWorkbench ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')} onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))} icon={ionicon('albums-outline')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')} onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))} icon={iconSource('albums-outline')} />
         ) : null}
         {workspacePath ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('app.githubActions')} onPress={() => setGitOpen(true)} icon={ionicon('git-branch-outline')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('app.githubActions')} onPress={() => setGitOpen(true)} icon={iconSource('git-branch-outline')} />
         ) : null}
-        <Button size="icon" variant="ghost" accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)} icon={ionicon('ellipsis-horizontal')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('conversations.actions')} onPress={() => setMenuOpen(true)} icon={iconSource('ellipsis-horizontal')} />
       </View>
     ) : undefined,
   }), [listTitle, title, listed, hasWorkbench, besideChat, workbenchOpen, workspacePath, t]);

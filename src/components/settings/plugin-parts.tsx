@@ -6,7 +6,7 @@ import { useT, type MessageKey } from '../../i18n';
 import { getAt, type FieldGroup, type SettingsObject, fieldId, setAt } from '../../session/cliSettings';
 import { piModelChoices } from '../../session/piPlugins';
 import { Dialog } from '../dialog';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { ListGroup } from '../list-group';
 import { Notice } from '../notice';
 import { SettingsSection } from './section';
@@ -58,7 +58,7 @@ export function InstallRow({ label, placeholder, actionLabel, value, onChange, o
   return (
     <View className="flex-row items-center gap-2 px-4 py-3">
       <Input className="flex-1" disabled={isDisabled} value={value} onChangeText={onChange} accessibilityLabel={label} placeholder={placeholder} autoCapitalize="none" autoCorrect={false} classNames={{ input: "font-mono" }} />
-      <Button size="sm" variant="secondary" disabled={isDisabled || !value.trim()} onPress={onInstall} startIcon={ionicon('add')}>{actionLabel}</Button>
+      <Button size="sm" variant="secondary" disabled={isDisabled || !value.trim()} onPress={onInstall} startIcon={iconSource('add')}>{actionLabel}</Button>
     </View>
   );
 }

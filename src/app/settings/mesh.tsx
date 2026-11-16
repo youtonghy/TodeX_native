@@ -6,7 +6,7 @@ import { isMeshAddress, isMeshJoinCode, parseMeshInvite, type MeshInvite, type M
 import { Dialog } from '../../components/dialog';
 import { Field } from '../../components/field';
 import { relativeTime } from '../../components/format';
-import { Icon, ionicon } from '../../components/icon';
+import { Icon, iconSource } from '../../components/icon';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Notice } from '../../components/notice';
 import { QrCode } from '../../components/qr-code';
@@ -292,7 +292,7 @@ function MemberRow({ member, onSettings, onRemove }: { member: MeshMemberView; o
               {member.profileId && (member.phase === 'error' || member.phase === 'closed') ? (
                 <Button size="sm" variant="outline" onPress={() => { if (member.profileId) meshGroups.retryNode(member.profileId); }}>{t('mesh.retry')}</Button>
               ) : null}
-              <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.nodeSettings', { name: member.name })} onPress={onSettings} icon={ionicon('settings-outline')} />
+              <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.nodeSettings', { name: member.name })} onPress={onSettings} icon={iconSource('settings-outline')} />
             </>
           ) : (
             <Tag tone={member.online ? 'success' : 'default'}>
@@ -300,7 +300,7 @@ function MemberRow({ member, onSettings, onRemove }: { member: MeshMemberView; o
             </Tag>
           )}
           {member.self ? null : (
-            <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.removeMember', { name: member.name })} onPress={onRemove} icon={ionicon('trash-outline')} />
+            <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.removeMember', { name: member.name })} onPress={onRemove} icon={iconSource('trash-outline')} />
           )}
         </View>
       )}
@@ -369,7 +369,7 @@ function JoinDialog({ error, onClose, onJoin, onScan }: { error: string; onClose
         </>
       )}
     >
-      <Button variant="outline" onPress={onScan} startIcon={ionicon('qr-code-outline')}>{t('mesh.scanInvite')}</Button>
+      <Button variant="outline" onPress={onScan} startIcon={iconSource('qr-code-outline')}>{t('mesh.scanInvite')}</Button>
       <Text size="sm" className="text-muted">{t('mesh.orPasteInvite')}</Text>
       <TextArea value={invite} onChangeText={setInvite} accessibilityLabel={t('mesh.inviteLabel')} placeholder={t('mesh.invitePlaceholder')} autoCapitalize="none" autoCorrect={false} inputClassName="font-mono text-sm" />
       {error ? <Notice status="danger" title={error} /> : null}
@@ -491,7 +491,7 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
       {addresses.map((address) => (
         <View key={address} className="flex-row items-center gap-2">
           <Text size="sm" className="flex-1 font-mono text-foreground" selectable>{address}</Text>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.removeAddress', { address })} onPress={() => setAddresses(addresses.filter((item) => item !== address))} icon={ionicon('trash-outline')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.removeAddress', { address })} onPress={() => setAddresses(addresses.filter((item) => item !== address))} icon={iconSource('trash-outline')} />
         </View>
       ))}
       <View className="flex-row items-center gap-2">

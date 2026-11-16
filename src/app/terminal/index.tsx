@@ -3,7 +3,7 @@ import { Stack, router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Dialog } from '../../components/dialog';
-import { Icon, ionicon } from '../../components/icon';
+import { Icon, iconSource } from '../../components/icon';
 import { PickerMenu } from '../../components/kanban/picker-menu';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Notice } from '../../components/notice';
@@ -49,10 +49,10 @@ type HostAction = { key: string; label: string; icon: React.ComponentProps<typeo
 function HostMenu({ actions, label }: { actions: HostAction[]; label: string }) {
   return (
     <Menu>
-      <MenuButton size="icon" variant="ghost" accessibilityLabel={label} icon={ionicon('ellipsis-horizontal')} />
+      <MenuButton size="icon" variant="ghost" accessibilityLabel={label} icon={iconSource('ellipsis-horizontal')} />
       <MenuContent align="end" width={220}>
         {actions.map((action) => (
-          <MenuItem key={action.key} icon={ionicon(action.icon)} destructive={action.destructive} onSelect={action.onPress}>{action.label}</MenuItem>
+          <MenuItem key={action.key} icon={iconSource(action.icon)} destructive={action.destructive} onSelect={action.onPress}>{action.label}</MenuItem>
         ))}
       </MenuContent>
     </Menu>
@@ -75,7 +75,7 @@ function OpenTerminalRow({ backendId, entry, onOpen }: { backendId: string; entr
           <Button size="icon" variant="ghost" accessibilityLabel={t('ssh.connections.close')} onPress={() => {
               terminals.close(backendId, entry.id);
               sshTerminalList.remove(backendId, entry.id);
-            }} icon={ionicon('close')} />
+            }} icon={iconSource('close')} />
         </View>
       )}
     />
@@ -165,7 +165,7 @@ export default function TerminalScreen() {
         options={{
           title: t('ssh.title'),
           headerRight: () => (
-            <Button className="self-center" size="icon" variant="ghost" accessibilityLabel={t('ssh.hosts.add')} disabled={!open} onPress={() => router.push({ pathname: '/terminal/host', params: { backendId } })} icon={ionicon('add')} />
+            <Button className="self-center" size="icon" variant="ghost" accessibilityLabel={t('ssh.hosts.add')} disabled={!open} onPress={() => router.push({ pathname: '/terminal/host', params: { backendId } })} icon={iconSource('add')} />
           ),
         }}
       />

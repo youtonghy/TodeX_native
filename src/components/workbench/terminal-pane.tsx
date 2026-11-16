@@ -5,7 +5,7 @@ import { terminals } from '../../session';
 import { useTerminalFontSize } from '../../session/preferences';
 import { useStore } from '../../session/store';
 import { IDLE_TERMINAL, terminalKey, type TerminalLaunch, type TerminalPhase } from '../../session/terminals';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { Tag } from '../tag';
 import type { TerminalFind } from './terminal-bridge';
 import { cdCommand, withControl } from './format';
@@ -112,17 +112,17 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
         <Text size="xs" numberOfLines={1} className="ml-1 flex-1 text-muted">
           {[sshHost, state.title || shellCwd].filter(Boolean).join(' · ')}
         </Text>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.find')} accessibilityState={{ selected: bar === 'find' }} onPress={() => toggle('find')} icon={ionicon('search')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.find')} accessibilityState={{ selected: bar === 'find' }} onPress={() => toggle('find')} icon={iconSource('search')} />
         {!sshHost ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.terminalPath')} accessibilityState={{ selected: bar === 'cd' }} disabled={!running} onPress={() => toggle('cd')} icon={ionicon('folder-open-outline')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.terminalPath')} accessibilityState={{ selected: bar === 'cd' }} disabled={!running} onPress={() => toggle('cd')} icon={iconSource('folder-open-outline')} />
         ) : null}
         {running ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.stopTerminal')} onPress={() => terminals.stop(backendId, terminalId)} icon={ionicon('stop-circle-outline')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.stopTerminal')} onPress={() => terminals.stop(backendId, terminalId)} icon={iconSource('stop-circle-outline')} />
         ) : null}
         {ended ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.restartTerminal')} onPress={() => (onReconnect ? onReconnect() : terminals.restart(backendId, terminalId))} icon={ionicon('refresh')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.restartTerminal')} onPress={() => (onReconnect ? onReconnect() : terminals.restart(backendId, terminalId))} icon={iconSource('refresh')} />
         ) : null}
-        <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.clear')} onPress={onClear} icon={ionicon('trash-bin-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.clear')} onPress={onClear} icon={iconSource('trash-bin-outline')} />
       </View>
       {bar === 'find' ? (
         <View className="flex-row items-center gap-1 border-b border-border px-2 py-1.5">
@@ -134,9 +134,9 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
           <Text size="xs" className="min-w-12 text-center text-muted">
             {query && result ? (result.count ? `${result.index + 1}/${result.count}` : t('xterm.noMatches')) : ''}
           </Text>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findPrevious')} disabled={!query} onPress={() => search('previous')} icon={ionicon('chevron-up')} />
-          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findNext')} disabled={!query} onPress={() => search('next')} icon={ionicon('chevron-down')} />
-          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.closeFind')} onPress={() => { closeFind(); setBar('none'); }} icon={ionicon('close')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findPrevious')} disabled={!query} onPress={() => search('previous')} icon={iconSource('chevron-up')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.findNext')} disabled={!query} onPress={() => search('next')} icon={iconSource('chevron-down')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('xterm.closeFind')} onPress={() => { closeFind(); setBar('none'); }} icon={iconSource('close')} />
         </View>
       ) : null}
       {bar === 'cd' ? (
@@ -146,7 +146,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
                 send(cdCommand(path.trim()));
                 setBar('none');
               }} />
-          <Button size="icon" variant="ghost" accessibilityLabel={t('common.cancel')} onPress={() => setBar('none')} icon={ionicon('close')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('common.cancel')} onPress={() => setBar('none')} icon={iconSource('close')} />
         </View>
       ) : null}
       {state.phase === 'exited' && state.exitCode !== null ? (

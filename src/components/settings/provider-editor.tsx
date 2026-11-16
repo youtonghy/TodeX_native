@@ -20,7 +20,7 @@ import {
   type ProviderSource,
 } from '../../session/agentProviders';
 import { Field } from '../field';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { Notice } from '../notice';
 import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
 import { SecretInput } from './secret-input';
@@ -150,7 +150,7 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
   const modelFetch = (
     <View className="gap-2">
       <View className="flex-row items-center gap-2">
-        <Button size="sm" variant="secondary" disabled={!canFetch} loading={fetching} onPress={() => { void runFetch(); }} startIcon={ionicon('refresh')}>
+        <Button size="sm" variant="secondary" disabled={!canFetch} loading={fetching} onPress={() => { void runFetch(); }} startIcon={iconSource('refresh')}>
           {t('ap.fetchModels')}
         </Button>
         <Text size="sm" className="flex-1 text-muted">

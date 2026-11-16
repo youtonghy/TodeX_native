@@ -7,7 +7,7 @@ import { kanbanTaskDraftText, kanbanTaskStatuses, type KanbanTask } from '../../
 import { links } from '../../session/links';
 import { newConversationAgent } from '../../session/models';
 import { Dialog } from '../dialog';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { useOpenDetail } from '../layout/use-open-detail';
 import { useNotify } from '../notify';
 import { Menu, MenuContent, MenuItem, MenuSeparator } from '../beui/beui/components/menu';
@@ -69,19 +69,19 @@ export function TaskActionsMenu({ backendId, task, canShift, onDelete }: {
   const t = useT();
   return (
     <Menu>
-      <MenuButton size="icon" variant="ghost" className="-my-1.5 -mr-1.5" accessibilityLabel={t('kanban.taskActions')} icon={ionicon('ellipsis-horizontal')} />
+      <MenuButton size="icon" variant="ghost" className="-my-1.5 -mr-1.5" accessibilityLabel={t('kanban.taskActions')} icon={iconSource('ellipsis-horizontal')} />
       <MenuContent align="end" width={224}>
         {kanbanTaskStatuses.filter((status) => status !== task.status).map((status) => (
-          <MenuItem key={status} icon={ionicon('arrow-forward')} onSelect={() => kanbanTasks.setStatus(backendId, task.id, status)}>
+          <MenuItem key={status} icon={iconSource('arrow-forward')} onSelect={() => kanbanTasks.setStatus(backendId, task.id, status)}>
             {t('kanban.moveTo', { status: t(STATUS_LABEL[status]) })}
           </MenuItem>
         ))}
         {canShift ? <MenuSeparator /> : null}
-        {canShift ? <MenuItem icon={ionicon('arrow-up')} onSelect={() => kanbanTasks.shift(backendId, task.id, -1)}>{t('kanban.moveUp')}</MenuItem> : null}
-        {canShift ? <MenuItem icon={ionicon('arrow-down')} onSelect={() => kanbanTasks.shift(backendId, task.id, 1)}>{t('kanban.moveDown')}</MenuItem> : null}
+        {canShift ? <MenuItem icon={iconSource('arrow-up')} onSelect={() => kanbanTasks.shift(backendId, task.id, -1)}>{t('kanban.moveUp')}</MenuItem> : null}
+        {canShift ? <MenuItem icon={iconSource('arrow-down')} onSelect={() => kanbanTasks.shift(backendId, task.id, 1)}>{t('kanban.moveDown')}</MenuItem> : null}
         <MenuSeparator />
-        <MenuItem icon={ionicon('create-outline')} onSelect={() => openTaskForm({ backendId, taskId: task.id })}>{t('kanban.edit')}</MenuItem>
-        <MenuItem icon={ionicon('trash-outline')} destructive onSelect={() => onDelete(task)}>{t('kanban.delete')}</MenuItem>
+        <MenuItem icon={iconSource('create-outline')} onSelect={() => openTaskForm({ backendId, taskId: task.id })}>{t('kanban.edit')}</MenuItem>
+        <MenuItem icon={iconSource('trash-outline')} destructive onSelect={() => onDelete(task)}>{t('kanban.delete')}</MenuItem>
       </MenuContent>
     </Menu>
   );

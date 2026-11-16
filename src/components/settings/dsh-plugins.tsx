@@ -5,7 +5,7 @@ import type { DshPackage, DshPluginRow, V2ApiClient } from '@todex/protocol/v2';
 import { useT, type MessageKey } from '../../i18n';
 import { DshPlugins, groupDshRows, isDshPluginConfigId, type DshConfirm } from '../../session/dshPlugins';
 import { useStore } from '../../session/store';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { ListGroup } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
@@ -176,7 +176,7 @@ function PackageRow({ pkg, busy, onToggle, onRemove }: { pkg: DshPackage; busy: 
         {!pkg.builtin && !pkg.bundle ? <Tag tone="warning">{t('dshPlugins.notBundle')}</Tag> : null}
         <View className="flex-1" />
         {pkg.builtin ? null : (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('dshPlugins.removeOf', { name: pkg.name })} disabled={busy} onPress={onRemove} icon={ionicon('trash-outline')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('dshPlugins.removeOf', { name: pkg.name })} disabled={busy} onPress={onRemove} icon={iconSource('trash-outline')} />
         )}
       </View>
     </View>
@@ -202,7 +202,7 @@ function RowItem({ row, busy, onToggle, onSettings }: {
           <Text size="xs" className="font-mono text-muted" numberOfLines={1}>{row.name}</Text>
         </View>
         {configId ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('dshPlugins.settingsOf', { name: label })} onPress={() => onSettings(configId)} icon={ionicon('settings-outline')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('dshPlugins.settingsOf', { name: label })} onPress={() => onSettings(configId)} icon={iconSource('settings-outline')} />
         ) : null}
         <Switch checked={row.state.kind === 'enabled'} disabled={!row.toggleable || busy || id === undefined} accessibilityLabel={t('dshPlugins.enable', { name: label })} onCheckedChange={(enabled) => { if (id !== undefined) onToggle(id, enabled); }} />
       </View>

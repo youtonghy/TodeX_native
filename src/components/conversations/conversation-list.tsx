@@ -17,7 +17,7 @@ import { ConnectionChip } from '../backends/connection-chip';
 import { GrantNotices } from '../history/grant-notices';
 import { RecoveryNotices } from '../history/recovery-notices';
 import { useOpenDetail } from '../layout/use-open-detail';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { useNotify } from '../notify';
 import { SearchInput } from '../search-input';
 import { AppSections } from '../layout/app-sections';
@@ -164,7 +164,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         {!query ? <AppSections /> : null}
         <View className="flex-row items-center gap-2 px-2">
           <Text size="xs" className="flex-1 font-medium uppercase text-muted">{t('sidebar.workspaces')}</Text>
-          <Button size="icon" variant={tagView ? 'secondary' : 'ghost'} accessibilityLabel={t('sidebar.groupByTags')} accessibilityState={{ selected: tagView }} onPress={() => sidebarTree.toggleTagView()} icon={ionicon('pricetags-outline')} />
+          <Button size="icon" variant={tagView ? 'secondary' : 'ghost'} accessibilityLabel={t('sidebar.groupByTags')} accessibilityState={{ selected: tagView }} onPress={() => sidebarTree.toggleTagView()} icon={iconSource('pricetags-outline')} />
         </View>
         <GrantNotices profiles={profiles} />
         <RecoveryNotices profiles={profiles} />

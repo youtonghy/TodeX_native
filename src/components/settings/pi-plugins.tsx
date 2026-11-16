@@ -5,7 +5,7 @@ import type { PiPackage, PiPackageOperation, V2ApiClient } from '@todex/protocol
 import { useT, type MessageKey } from '../../i18n';
 import { PiPlugins, knownPiPlugin, piPackageName, piPackagesByCategory, type PiRpcSupport } from '../../session/piPlugins';
 import { useStore } from '../../session/store';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
@@ -150,9 +150,9 @@ function PackageRow({ pkg, busy, onToggle, onRemove, onSettings }: {
         {!pkg.installedPath ? <Tag tone="warning">{t('piPlugins.notInstalled')}</Tag> : null}
         <View className="flex-1" />
         {config ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('piPlugins.settingsOf', { name })} onPress={() => onSettings(config, name)} icon={ionicon('settings-outline')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('piPlugins.settingsOf', { name })} onPress={() => onSettings(config, name)} icon={iconSource('settings-outline')} />
         ) : null}
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piPlugins.removeOf', { name })} disabled={busy} onPress={onRemove} icon={ionicon('trash-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piPlugins.removeOf', { name })} disabled={busy} onPress={onRemove} icon={iconSource('trash-outline')} />
       </View>
     </View>
   );

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
-import { Icon, ionicon } from '../../../components/icon';
+import { Icon, iconSource } from '../../../components/icon';
 import { ListGroup, ListGroupItem } from '../../../components/list-group';
 import { Notice } from '../../../components/notice';
 import { useNotify } from '../../../components/notify';
@@ -171,7 +171,7 @@ function PresetsEditor({ backend }: { backend: PanelBackend }) {
                   ))}
                 </ListGroup>
               ) : <Notice title={t('instructionPresets.emptyTitle')} description={t('instructionPresets.emptyHint')} />}
-              <Button variant="outline" onPress={() => select(NEW)} startIcon={ionicon('add')}>{t('instructionPresets.new')}</Button>
+              <Button variant="outline" onPress={() => select(NEW)} startIcon={iconSource('add')}>{t('instructionPresets.new')}</Button>
             </>
           )}
         </BackendGate>

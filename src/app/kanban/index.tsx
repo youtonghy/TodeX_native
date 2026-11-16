@@ -1,7 +1,7 @@
 import { Stack, router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Icon, ionicon } from '../../components/icon';
+import { Icon, iconSource } from '../../components/icon';
 import { BOARD_SORTS, STATUS_LABEL, boardWorkspaces, buildBoardColumns, type BoardColumn, type BoardSort } from '../../components/kanban/kanban-data';
 import { PickerMenu } from '../../components/kanban/picker-menu';
 import { DeleteTaskDialog, openTaskForm } from '../../components/kanban/task-actions';
@@ -125,10 +125,10 @@ export default function KanbanScreen() {
                 variant="ghost"
                 accessibilityLabel={view === 'board' ? t('kanban.viewCalendar') : t('kanban.viewBoard')}
                 onPress={() => setView((current) => (current === 'board' ? 'calendar' : 'board'))}
-                icon={ionicon(view === 'board' ? 'calendar-outline' : 'albums-outline')}
+                icon={iconSource(view === 'board' ? 'calendar-outline' : 'albums-outline')}
               />
               {workspaces.length && view === 'board' ? (
-                <Button size="icon" variant="ghost" accessibilityLabel={t('kanban.newTask')} onPress={() => create(side ? undefined : current?.id)} icon={ionicon('add')} />
+                <Button size="icon" variant="ghost" accessibilityLabel={t('kanban.newTask')} onPress={() => create(side ? undefined : current?.id)} icon={iconSource('add')} />
               ) : null}
             </View>
           ),
@@ -175,7 +175,7 @@ export default function KanbanScreen() {
             onChange={setSort}
             active={sort !== 'manual'}
           />
-          <Button size="sm" variant={showDone ? 'secondary' : 'outline'} accessibilityState={{ selected: showDone }} onPress={() => setShowDone((value) => !value)} startIcon={ionicon(showDone ? 'checkbox-outline' : 'square-outline')}>{t('kanban.showDone')}</Button>
+          <Button size="sm" variant={showDone ? 'secondary' : 'outline'} accessibilityState={{ selected: showDone }} onPress={() => setShowDone((value) => !value)} startIcon={iconSource(showDone ? 'checkbox-outline' : 'square-outline')}>{t('kanban.showDone')}</Button>
           <Text size="xs" className="ml-auto text-muted">{t('kanban.taskCount', { count: total })}</Text>
         </View>
 
@@ -195,7 +195,7 @@ export default function KanbanScreen() {
                 <View className="flex-row items-center gap-2 px-1">
                   <Text size="sm" className="font-semibold text-foreground">{t(STATUS_LABEL[column.id])}</Text>
                   <Text size="xs" className="flex-1 tabular-nums text-muted">{column.tasks.length}</Text>
-                  <Button size="icon" variant="ghost" className="-my-1" accessibilityLabel={t('kanban.newTask')} onPress={() => create(column.id)} icon={ionicon('add')} />
+                  <Button size="icon" variant="ghost" className="-my-1" accessibilityLabel={t('kanban.newTask')} onPress={() => create(column.id)} icon={iconSource('add')} />
                 </View>
                 <Column column={column} {...columnProps} />
               </View>

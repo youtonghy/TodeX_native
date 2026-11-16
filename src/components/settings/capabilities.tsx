@@ -20,7 +20,7 @@ import {
 } from '../../session/capabilities';
 import { useStore } from '../../session/store';
 import { Dialog } from '../dialog';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { ListGroup } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
@@ -129,10 +129,10 @@ function CatalogView({ caps, backend, page, choice }: { caps: BackendCapabilitie
             <TabsTrigger value="mcp" className="flex-1">MCPs</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refresh')} disabled={loading} onPress={refresh} icon={ionicon('refresh')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refresh')} disabled={loading} onPress={refresh} icon={iconSource('refresh')} />
       </View>
       {canCreate ? (
-        <Button size="sm" variant="secondary" className="self-start" onPress={() => (view === 'skills' ? skillEditor(page) : mcpEditor(page))} startIcon={ionicon('add')}>{view === 'skills' ? t('cap.newSkill') : t('cap.newMcp')}</Button>
+        <Button size="sm" variant="secondary" className="self-start" onPress={() => (view === 'skills' ? skillEditor(page) : mcpEditor(page))} startIcon={iconSource('add')}>{view === 'skills' ? t('cap.newSkill') : t('cap.newMcp')}</Button>
       ) : null}
       {errors ? <Notice status="danger" description={errors} /> : null}
 
@@ -242,7 +242,7 @@ function SourceText({ title, text, onCopy }: { title: string; text: string; onCo
       <View className="flex-row items-center gap-2">
         <Text size="xs" numberOfLines={1} className="min-w-0 flex-1 font-medium text-muted">{title}</Text>
         {onCopy ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('common.copy')} onPress={onCopy} icon={ionicon('copy-outline')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('common.copy')} onPress={onCopy} icon={iconSource('copy-outline')} />
         ) : null}
       </View>
       <Text size="xs" selectable className="font-mono text-foreground">{text}</Text>
@@ -290,9 +290,9 @@ function SkillRow({ caps, entry, onEdit, onDelete }: { caps: BackendCapabilities
       ) : <Text size="sm" className="text-muted">{t('cap.noPreview')}</Text>}
       {editable ? (
         <View className="flex-row justify-end gap-2">
-          <Button size="sm" variant="secondary" onPress={onDelete} startIcon={ionicon('trash-outline')}>{t('common.delete')}</Button>
+          <Button size="sm" variant="secondary" onPress={onDelete} startIcon={iconSource('trash-outline')}>{t('common.delete')}</Button>
           {/* A valid skill opens with its text, so it waits for the preview. */}
-          <Button size="sm" variant="secondary" disabled={!preview && skill.valid} onPress={onEdit} startIcon={ionicon('create-outline')}>{t('cap.edit')}</Button>
+          <Button size="sm" variant="secondary" disabled={!preview && skill.valid} onPress={onEdit} startIcon={iconSource('create-outline')}>{t('cap.edit')}</Button>
         </View>
       ) : null}
     </CapabilityRow>
@@ -353,8 +353,8 @@ function McpRow({ caps, entry, onEdit, onDelete }: { caps: BackendCapabilities; 
           {config.format === 'native' ? <Text size="sm" className="text-muted">{t('cap.mcpNativeManaged')}</Text>
             : editable ? (
               <View className="flex-row justify-end gap-2">
-                <Button size="sm" variant="secondary" onPress={onDelete} startIcon={ionicon('trash-outline')}>{t('common.delete')}</Button>
-                <Button size="sm" variant="secondary" onPress={onEdit} startIcon={ionicon('create-outline')}>{t('cap.edit')}</Button>
+                <Button size="sm" variant="secondary" onPress={onDelete} startIcon={iconSource('trash-outline')}>{t('common.delete')}</Button>
+                <Button size="sm" variant="secondary" onPress={onEdit} startIcon={iconSource('create-outline')}>{t('cap.edit')}</Button>
               </View>
             ) : null}
         </>

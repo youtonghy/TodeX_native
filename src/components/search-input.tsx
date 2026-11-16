@@ -1,7 +1,7 @@
 import { Pressable } from 'react-native';
 import { useT } from '../i18n';
 import { Input } from './beui/beui/components/input';
-import { Icon, ionicon } from './icon';
+import { Icon, iconSource } from './icon';
 
 /** A search field on beUI's Input: magnifier, the query, and a clear button while there is one. */
 export function SearchInput({ value, onChangeText, placeholder, className }: {
@@ -21,7 +21,7 @@ export function SearchInput({ value, onChangeText, placeholder, className }: {
       autoCorrect={false}
       returnKeyType="search"
       clearButtonMode="never"
-      leftIcon={ionicon('search')}
+      leftIcon={iconSource('search')}
       rightIcon={value ? (
         <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel={t('sidebar.clearSearch')} hitSlop={8}>
           <Icon name="close-circle" size={16} className="text-muted" />

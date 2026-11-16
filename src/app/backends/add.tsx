@@ -2,7 +2,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Field } from '../../components/field';
-import { ionicon } from '../../components/icon';
+import { iconSource } from '../../components/icon';
 import { Notice } from '../../components/notice';
 import { useT } from '../../i18n';
 import { backends } from '../../session/backends';
@@ -55,7 +55,7 @@ export default function AddBackendScreen() {
     <>
       <Stack.Screen options={{ title: t('settings.addBackend') }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        <Button variant="outline" onPress={() => router.push('/backends/scan')} startIcon={ionicon('qr-code-outline')}>{t('backends.scanQr')}</Button>
+        <Button variant="outline" onPress={() => router.push('/backends/scan')} startIcon={iconSource('qr-code-outline')}>{t('backends.scanQr')}</Button>
         <Text size="sm" className="text-muted">{t('backends.orEnter')}</Text>
         <Field label={t('settings.serverUrl')} error={error} isRequired>
           <Input value={url} onChangeText={(value) => { setUrl(value); setError(''); }} accessibilityLabel={t('settings.serverUrl')} placeholder="http://192.168.1.20:7345" autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" returnKeyType="next" />

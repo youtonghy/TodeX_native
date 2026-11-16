@@ -7,7 +7,7 @@ import { sidebar } from '../../session/sidebar';
 import { useStore } from '../../session/store';
 import { useHasBackendsOrGroups } from '../../session/useMeshGroups';
 import { ConversationList } from '../conversations/conversation-list';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { SafeAreaView } from '../safe-area-view';
 import { AppNavButtons } from './app-nav';
 import { useWideLayout } from './use-wide-layout';
@@ -21,7 +21,7 @@ export function SidebarToggle() {
   const t = useT();
   const collapsed = useStore(sidebar.collapsed);
   return (
-    <Button size="icon" variant="ghost" accessibilityLabel={collapsed ? t('app.expandSidebar') : t('app.collapseSidebar')} onPress={() => sidebar.toggle()} icon={ionicon('browsers-outline')} />
+    <Button size="icon" variant="ghost" accessibilityLabel={collapsed ? t('app.expandSidebar') : t('app.collapseSidebar')} onPress={() => sidebar.toggle()} icon={iconSource('browsers-outline')} />
   );
 }
 

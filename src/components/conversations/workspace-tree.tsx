@@ -5,7 +5,7 @@ import { NONE_WORKSPACE_ID, conversationKey, type ConversationItem } from '../..
 import { sidebarTree } from '../../session/sidebar';
 import { folderStatuses, nodeWorkspaces, type GroupNode, type TagNode, type TreeNode, type WorkspaceNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { useThemeColors } from '../use-theme-colors';
 import { ConversationRow, TreeRow } from './conversation-row';
 import { STATUS_DOT_CLASS, WorkspaceGlyph, WorkspaceStatusRing } from './sidebar-icons';
@@ -75,7 +75,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
         <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted'}`}>
           {name}
         </Text>
-        <Button size="icon" variant="ghost" className="size-7 min-h-7 min-w-7" accessibilityLabel={t('sidebar.newConversationIn', { name })} onPress={() => ctx.onNew(workspace.id)} icon={ionicon('add')} />
+        <Button size="icon" variant="ghost" className="size-7 min-h-7 min-w-7" accessibilityLabel={t('sidebar.newConversationIn', { name })} onPress={() => ctx.onNew(workspace.id)} icon={iconSource('add')} />
         <Count value={conversations.length} />
         <Chevron open={open} />
       </TreeRow>

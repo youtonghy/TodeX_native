@@ -20,7 +20,7 @@ import {
 } from '../../session/nativeHistory';
 import { useStore } from '../../session/store';
 import { Dialog } from '../dialog';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
@@ -88,7 +88,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
   });
 
   const refreshButton = (
-    <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.refreshAria')} disabled={loading} onPress={() => { void model.refresh(); }} icon={ionicon('refresh')} />
+    <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.refreshAria')} disabled={loading} onPress={() => { void model.refresh(); }} icon={iconSource('refresh')} />
   );
 
   if (loading && !info && !sessions.length) return <View className="min-h-32 items-center justify-center"><Spinner accessibilityLabel={t('cap.loading')} /></View>;
@@ -317,7 +317,7 @@ function SessionRow({ entry, checked, onToggle, onView }: {
         </View>
       </Pressable>
       {onView ? (
-        <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.view')} onPress={onView} icon={ionicon('eye-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('cleanup.view')} onPress={onView} icon={iconSource('eye-outline')} />
       ) : null}
     </View>
   );

@@ -2,7 +2,7 @@ import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ProviderIcon } from '../../components/conversations/sidebar-icons';
-import { Icon, ionicon } from '../../components/icon';
+import { Icon, iconSource } from '../../components/icon';
 import { ChoiceChips } from '../../components/kanban/choice-chips';
 import { PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, keptConversationIds, linkedConversations, localDate, scheduleText, scheduleTone } from '../../components/kanban/kanban-data';
 import { DeleteTaskDialog, TaskActionsMenu, useOpenTaskConversation, useStartTaskConversation } from '../../components/kanban/task-actions';
@@ -141,9 +141,9 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
       ) : null}
       <View className="flex-row flex-wrap gap-2">
         {canStart ? (
-          <Button onPress={() => startConversation(task)} startIcon={ionicon('chatbubble-outline')}>{t('kanban.startConversation')}</Button>
+          <Button onPress={() => startConversation(task)} startIcon={iconSource('chatbubble-outline')}>{t('kanban.startConversation')}</Button>
         ) : null}
-        <Button variant={linking ? 'secondary' : 'outline'} accessibilityState={{ expanded: linking }} onPress={() => setLinking((value) => !value)} startIcon={ionicon('link-outline')}>{t('kanban.attach')}</Button>
+        <Button variant={linking ? 'secondary' : 'outline'} accessibilityState={{ expanded: linking }} onPress={() => setLinking((value) => !value)} startIcon={iconSource('link-outline')}>{t('kanban.attach')}</Button>
       </View>
       {linking ? (
         linkable.length ? (

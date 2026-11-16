@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { Field } from '../field';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { Tag } from '../tag';
 import { Button } from '../beui/beui/components/button';
 import { Text } from '../text';
@@ -261,7 +261,7 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
     <View className="gap-3">
       {url ? (
         <View className="items-start gap-1">
-          <Button size="sm" variant="outline" onPress={() => { void WebBrowser.openBrowserAsync(url); }} endIcon={ionicon('open-outline')}>{t('runStatus.openVerify')}</Button>
+          <Button size="sm" variant="outline" onPress={() => { void WebBrowser.openBrowserAsync(url); }} endIcon={iconSource('open-outline')}>{t('runStatus.openVerify')}</Button>
           {/* The agent picks this address: show where it leads before it opens. */}
           <Text size="xs" className="text-muted">{new URL(url).host}</Text>
           <Text size="sm" className="text-muted">{t('runStatus.verifyHint')}</Text>
@@ -330,7 +330,7 @@ export function PermissionButtons({ request, onSelect, busy }: { request: Pendin
               variant={reject ? (typeof option !== 'boolean' && option.kind === 'abort_turn' ? 'destructive' : 'secondary') : 'primary'}
               disabled={busy}
               onPress={() => onSelect(option, withFeedback ? { feedback: feedback.trim() } : undefined)}
-              startIcon={allow ? ionicon('checkmark') : undefined}
+              startIcon={allow ? iconSource('checkmark') : undefined}
             >
               {label(option, allow)}
             </Button>

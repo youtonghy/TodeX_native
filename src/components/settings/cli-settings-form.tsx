@@ -19,7 +19,7 @@ import {
   type SettingsObject,
 } from '../../session/cliSettings';
 import { Dialog } from '../dialog';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { ListGroup } from '../list-group';
 import { Field } from '../field';
 import { Notice } from '../notice';
@@ -185,7 +185,7 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
                   <View key={row.key} className="gap-2 px-4 py-3">
                     <View className="flex-row items-center gap-2">
                       <Input error={invalid} className="flex-1" value={row.name} onChangeText={(name) => updateRow(row.key, { name })} accessibilityLabel={t('cliSettings.envName')} placeholder="NAME" autoCapitalize="characters" autoCorrect={false} classNames={{ input: "font-mono" }} />
-                      <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.removeEnv', { name: row.name })} onPress={() => setEnv((rows) => rows.filter((item) => item.key !== row.key))} icon={ionicon('trash-outline')} />
+                      <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.removeEnv', { name: row.name })} onPress={() => setEnv((rows) => rows.filter((item) => item.key !== row.key))} icon={iconSource('trash-outline')} />
                     </View>
                     {invalid ? <Text size="sm" className="text-destructive">{t('cliSettings.envNameInvalid')}</Text>
                       : profileActive && isClaudeManagedKey('env', row.name.trim()) ? <Text size="sm" className="text-muted">{t('cliSettings.envManagedByProfile')}</Text> : null}
@@ -194,7 +194,7 @@ export function CliSettingsForm({ schema, api, view }: { schema: CliSettingsSche
                 );
               }),
               <View key="add" className="px-2 py-1.5">
-                <Button size="sm" variant="ghost" className="self-start" onPress={() => setEnv((rows) => [...rows, { key: nextKey.current++, name: '', value: '' }])} startIcon={ionicon('add')}>{t('cliSettings.addEnv')}</Button>
+                <Button size="sm" variant="ghost" className="self-start" onPress={() => setEnv((rows) => [...rows, { key: nextKey.current++, name: '', value: '' }])} startIcon={iconSource('add')}>{t('cliSettings.addEnv')}</Button>
               </View>,
             ]}
           </ListGroup>
@@ -304,7 +304,7 @@ export function CliRawEditor({ schema, api }: { schema: CliSettingsSchema; api: 
       ) : (
         <Notice title={t('cliSettings.rawHiddenTitle')} description={t(RAW_HIDDEN_HINT[provider])}>
           <View className="flex-row">
-            <Button size="sm" variant="secondary" onPress={() => setRevealed(true)} startIcon={ionicon('eye-outline')}>{t('cliSettings.reveal')}</Button>
+            <Button size="sm" variant="secondary" onPress={() => setRevealed(true)} startIcon={iconSource('eye-outline')}>{t('cliSettings.reveal')}</Button>
           </View>
         </Notice>
       )}

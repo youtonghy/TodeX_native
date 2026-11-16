@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem } from '../beui/beui/components/menu';
 import { MenuButton } from '../menu-button';
 
@@ -20,7 +20,7 @@ export function PickerMenu<T extends string>({ icon, title, value, options, onCh
   const label = options.find((option) => option.id === value)?.label ?? '';
   return (
     <Menu>
-        <MenuButton size="sm" variant={active ? 'secondary' : 'outline'} className="max-w-56" accessibilityLabel={`${title}: ${label}`} startIcon={ionicon(icon)} endIcon={ionicon('chevron-down')} numberOfLines={1}>{label}</MenuButton>
+        <MenuButton size="sm" variant={active ? 'secondary' : 'outline'} className="max-w-56" accessibilityLabel={`${title}: ${label}`} startIcon={iconSource(icon)} endIcon={iconSource('chevron-down')} numberOfLines={1}>{label}</MenuButton>
       <MenuContent width={260}>
         <MenuRadioGroup value={value} onValueChange={(next) => { const picked = options.find((option) => option.id === next); if (picked) onChange(picked.id); }}>
           {options.map((option) => <MenuRadioItem key={option.id} value={option.id}>{option.label}</MenuRadioItem>)}

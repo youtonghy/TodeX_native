@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
-import { Icon, ionicon } from '../../../components/icon';
+import { Icon, iconSource } from '../../../components/icon';
 import { ListGroup } from '../../../components/list-group';
 import { Notice } from '../../../components/notice';
 import { useNotify } from '../../../components/notify';
@@ -158,7 +158,7 @@ export default function AgentAccountsScreen() {
       <>
         <View className="flex-row items-start gap-2">
           <Text size="sm" className="flex-1 text-muted">{t(isAdditiveAgent(agent) ? 'ap.globalNoteAdditive' : 'ap.globalNote')}</Text>
-          <Button size="icon" variant="ghost" accessibilityLabel={t('ap.refresh')} disabled={state.loading} onPress={() => { void accounts.refresh(); }} icon={ionicon('refresh')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('ap.refresh')} disabled={state.loading} onPress={() => { void accounts.refresh(); }} icon={iconSource('refresh')} />
         </View>
         {liveMismatch ? (
           <Notice status="warning" description={t('ap.liveMismatch')}>
@@ -238,9 +238,9 @@ export default function AgentAccountsScreen() {
         ) : null}
         {!bucket.providers.length && !unmanaged.length ? <Notice description={t('ap.noProviders')} /> : null}
         <View className="flex-row flex-wrap gap-2">
-          <Button variant="outline" onPress={() => setEditor({ kind: 'new' })} startIcon={ionicon('add')}>{t('ap.add')}</Button>
-          <Button variant="outline" disabled={busy || !bucket.providers.length} onPress={() => setConfirm({ action: 'export' })} startIcon={ionicon('share-outline')}>{t('ap.export')}</Button>
-          <Button variant="outline" disabled={busy} onPress={() => setEditor({ kind: 'import' })} startIcon={ionicon('download-outline')}>{t('ap.import')}</Button>
+          <Button variant="outline" onPress={() => setEditor({ kind: 'new' })} startIcon={iconSource('add')}>{t('ap.add')}</Button>
+          <Button variant="outline" disabled={busy || !bucket.providers.length} onPress={() => setConfirm({ action: 'export' })} startIcon={iconSource('share-outline')}>{t('ap.export')}</Button>
+          <Button variant="outline" disabled={busy} onPress={() => setEditor({ kind: 'import' })} startIcon={iconSource('download-outline')}>{t('ap.import')}</Button>
         </View>
       </>
     );
@@ -328,7 +328,7 @@ function ImportPanel({ agent, busy, onCancel, onImport }: {
           <TextArea className="h-48" value={text} onChangeText={setText} accessibilityLabel={t('ap.importJson')} autoCapitalize="none" autoCorrect={false} spellCheck={false} inputClassName="font-mono text-xs" />
         </Field>
       )}
-      <Button size="sm" variant="secondary" className="self-start" onPress={() => { void pick(); }} startIcon={ionicon('document-outline')}>{t('ap.importChooseFile')}</Button>
+      <Button size="sm" variant="secondary" className="self-start" onPress={() => { void pick(); }} startIcon={iconSource('document-outline')}>{t('ap.importChooseFile')}</Button>
       {error ? <Notice status="danger" description={error} /> : null}
       <View className="flex-row gap-2">
         <Button disabled={busy || (!file && !text.trim())} onPress={submit}>{t('ap.import')}</Button>

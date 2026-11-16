@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { ModelSheet } from '../../components/chat/model-sheet';
-import { ionicon } from '../../components/icon';
+import { iconSource } from '../../components/icon';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Notice } from '../../components/notice';
 import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from '../../components/settings/backend-scope';
@@ -185,7 +185,7 @@ function StageModelPicker({ label, stage, models, isDisabled, onChange }: {
 
   return (
     <>
-      <Button size="sm" variant="outline" className="max-w-48 gap-1.5" accessibilityLabel={label} disabled={isDisabled || !models.length} onPress={() => setOpen(true)} startIcon={ionicon('hardware-chip-outline')} numberOfLines={1}>{display}</Button>
+      <Button size="sm" variant="outline" className="max-w-48 gap-1.5" accessibilityLabel={label} disabled={isDisabled || !models.length} onPress={() => setOpen(true)} startIcon={iconSource('hardware-chip-outline')} numberOfLines={1}>{display}</Button>
       <ModelSheet
         isOpen={open}
         onOpenChange={setOpen}

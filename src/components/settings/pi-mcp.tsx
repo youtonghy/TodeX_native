@@ -21,7 +21,7 @@ import {
 } from '../../session/piMcp';
 import { useStore } from '../../session/store';
 import { Field } from '../field';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
@@ -80,7 +80,7 @@ export function PiMcpView({ api, provider }: { api: () => V2ApiClient | null; pr
           <SettingsSection
             title={t('piMcp.servers')}
             action={(
-              <Button size="sm" variant="secondary" disabled={busy} onPress={() => openServer(provider)} startIcon={ionicon('add')}>{t('piMcp.add')}</Button>
+              <Button size="sm" variant="secondary" disabled={busy} onPress={() => openServer(provider)} startIcon={iconSource('add')}>{t('piMcp.add')}</Button>
             )}
           >
             <ListGroup>
@@ -156,8 +156,8 @@ function ServerRow({ name, entry, busy, onEdit, onRemove, onToggle }: {
         <Tag>{piMcpTransport(entry) === 'http' ? 'HTTP' : 'stdio'}</Tag>
         {exposure && exposure !== 'codemode' ? <Tag tone="accent">{t(key(`piMcp.exposure.${exposure}`))}</Tag> : null}
         <View className="flex-1" />
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.editOf', { name })} disabled={busy} onPress={onEdit} icon={ionicon('create-outline')} />
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.removeOf', { name })} disabled={busy} onPress={onRemove} icon={ionicon('trash-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.editOf', { name })} disabled={busy} onPress={onEdit} icon={iconSource('create-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piMcp.removeOf', { name })} disabled={busy} onPress={onRemove} icon={iconSource('trash-outline')} />
       </View>
     </View>
   );

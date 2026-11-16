@@ -1,5 +1,4 @@
-import type { Ionicons } from '@expo/vector-icons';
-import { useEffect, type ComponentProps } from 'react';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, {
   Easing,
@@ -16,10 +15,8 @@ import Animated, {
 import Svg, { Circle, Path, SvgXml } from 'react-native-svg';
 import { PROVIDER_ICONS, type ProviderIconKey } from '../../platform/provider-icons';
 import type { WorkspaceStatus } from '../../session/sidebarTree';
-import { Icon } from '../icon';
+import { Icon, type IconName } from '../icon';
 import { useThemeColors } from '../use-theme-colors';
-
-type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /** The desktop ProviderIcon's brand match. */
 function brandOf(provider: string): ProviderIconKey | null {
@@ -43,7 +40,7 @@ export function ProviderIcon({ provider, color, size = 16 }: { provider: string;
   return <SvgXml xml={PROVIDER_ICONS[brand]} width={size} height={size} color={color} />;
 }
 
-/** The desktop's workspace icon keys (`WorkspaceRecord.icon`) in Ionicons; unknown keys get the folder. */
+/** The desktop's workspace icon keys (`WorkspaceRecord.icon`) as line icons; unknown keys get the folder. */
 const WORKSPACE_ICONS: Record<string, IconName> = {
   folder: 'folder-outline',
   'folder-open': 'folder-open-outline',

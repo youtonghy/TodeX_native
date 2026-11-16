@@ -22,7 +22,7 @@ import {
   type LimitMode,
   type RuleRow,
 } from '../../session/settingsFields';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { SecretInput } from './secret-input';
 import { SelectMenu } from './select-menu';
 import { Button } from '../beui/beui/components/button';
@@ -296,16 +296,16 @@ function RulesField({ frame, field, actionLabel, value, onChange }: {
                 onChange={(action) => update(row.key, { action: withRuleAction(field, row.action, action) })}
               />
               <View className="flex-1" />
-              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveUp')} disabled={index === 0} onPress={() => commit(moveRule(rows, index, -1))} icon={ionicon('arrow-up')} />
-              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveDown')} disabled={index === rows.length - 1} onPress={() => commit(moveRule(rows, index, 1))} icon={ionicon('arrow-down')} />
-              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleRemove')} onPress={() => commit(rows.filter((item) => item.key !== row.key))} icon={ionicon('trash-outline')} />
+              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveUp')} disabled={index === 0} onPress={() => commit(moveRule(rows, index, -1))} icon={iconSource('arrow-up')} />
+              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleMoveDown')} disabled={index === rows.length - 1} onPress={() => commit(moveRule(rows, index, 1))} icon={iconSource('arrow-down')} />
+              <Button size="icon" variant="ghost" accessibilityLabel={t('cliSettings.ruleRemove')} onPress={() => commit(rows.filter((item) => item.key !== row.key))} icon={iconSource('trash-outline')} />
             </View>
             {reason ? <Text size="xs" className="text-muted">{t('cliSettings.ruleReason', { reason })}</Text> : null}
           </View>
         );
       })}
       <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <Button size="sm" variant="ghost" onPress={() => commit([...rows, { key: newRuleKey(), pattern: '', action: field.actions[0] ?? '' }])} startIcon={ionicon('add')}>{t('cliSettings.ruleAdd')}</Button>
+        <Button size="sm" variant="ghost" onPress={() => commit([...rows, { key: newRuleKey(), pattern: '', action: field.actions[0] ?? '' }])} startIcon={iconSource('add')}>{t('cliSettings.ruleAdd')}</Button>
         {rows.length > 1 ? <Text size="xs" className="flex-1 text-right text-muted">{t('cliSettings.ruleOrderHint')}</Text> : null}
       </View>
     </FieldFrame>

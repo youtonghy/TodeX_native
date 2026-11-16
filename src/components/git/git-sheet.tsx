@@ -13,7 +13,7 @@ import { useStore } from '../../session/store';
 import { useLinkStatus } from '../../session/useLinks';
 import { usePromptOptions } from '../chat/use-prompt-options';
 import { ProviderIcon } from '../conversations/sidebar-icons';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { SafeAreaView } from '../safe-area-view';
@@ -148,7 +148,7 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
     <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
       <View className="flex-row items-start gap-3 px-4 pb-2 pt-4">
         {view ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('git.backToMenu')} disabled={Boolean(state.pending)} onPress={() => { setView(null); panel.resetAction(); }} icon={ionicon('chevron-back')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('git.backToMenu')} disabled={Boolean(state.pending)} onPress={() => { setView(null); panel.resetAction(); }} icon={iconSource('chevron-back')} />
         ) : null}
         <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row items-center gap-2">
@@ -159,9 +159,9 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
           <Text size="xs" numberOfLines={1} ellipsizeMode="middle" className="text-muted">{view ? state.repoPath : workspacePath}</Text>
         </View>
         {view ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('git.refreshStatus')} disabled={Boolean(state.pending)} onPress={() => { void panel.refresh(PR_VIEW_ACTIONS.has(view) ? 'pullRequest' : 'workspace'); }} icon={ionicon('refresh')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('git.refreshStatus')} disabled={Boolean(state.pending)} onPress={() => { void panel.refresh(PR_VIEW_ACTIONS.has(view) ? 'pullRequest' : 'workspace'); }} icon={iconSource('refresh')} />
         ) : null}
-        <Button size="icon" variant="ghost" accessibilityLabel={t('git.closeOperations')} onPress={onClose} icon={ionicon('close')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('git.closeOperations')} onPress={onClose} icon={iconSource('close')} />
       </View>
 
       {!view && state.repoOptions.length > 1 ? (
@@ -221,10 +221,10 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
           <View className="px-4 pb-2">
             <Tabs value={tab} onValueChange={(next) => setTab(next === 'operations' ? 'operations' : 'status')} variant="segment">
               <TabsList>
-                <TabsTrigger value="status" className="flex-1" icon={ionicon('pulse-outline')}>
+                <TabsTrigger value="status" className="flex-1" icon={iconSource('pulse-outline')}>
                   {changedFiles ? `${t('git.tabStatus')} ${changedFiles}` : t('git.tabStatus')}
                 </TabsTrigger>
-                <TabsTrigger value="operations" className="flex-1" icon={ionicon('flash-outline')}>
+                <TabsTrigger value="operations" className="flex-1" icon={iconSource('flash-outline')}>
                   {t('git.tabOperations')}
                 </TabsTrigger>
               </TabsList>

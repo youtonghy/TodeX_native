@@ -8,7 +8,7 @@ import { modelCatalog } from '../../session';
 import { providerNoticeText, providerTriggerText } from '../../session/chatItems';
 import { useStore } from '../../session/store';
 import { useLinkStatus } from '../../session/useLinks';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { Markdown } from './markdown';
 import { Button } from '../beui/beui/components/button';
 import { Spinner } from '../spinner';
@@ -37,7 +37,7 @@ function Reply({ entry, lastOfTurn }: { entry: TimelineEntry; lastOfTurn: boolea
     <View className="gap-1">
       <Markdown text={text} />
       {lastOfTurn ? (
-        <Button size="icon" variant="ghost" className="self-start" accessibilityLabel={t('chat.copyReply')} onPress={() => { void Clipboard.setStringAsync(text); }} icon={ionicon('copy-outline')} />
+        <Button size="icon" variant="ghost" className="self-start" accessibilityLabel={t('chat.copyReply')} onPress={() => { void Clipboard.setStringAsync(text); }} icon={iconSource('copy-outline')} />
       ) : null}
     </View>
   );

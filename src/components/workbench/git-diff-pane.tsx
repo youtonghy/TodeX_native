@@ -6,7 +6,7 @@ import { gitRepoChoices } from '../../session/gitPanel';
 import { links } from '../../session/links';
 import { readGitWorkingTreeDiff, type GitWorkingTreeDiff } from '../../session/workspaceData';
 import { useLinkStatus } from '../../session/useLinks';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { Notice } from '../notice';
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem } from '../beui/beui/components/menu';
 import { MenuButton } from '../menu-button';
@@ -84,7 +84,7 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
       <View className="h-11 flex-row items-center gap-2 border-b border-border px-3">
         {repos.length > 1 ? (
           <Menu>
-            <MenuButton size="sm" variant="outline" accessibilityLabel={t('git.selectRepository')} className="max-w-40" startIcon={ionicon('git-branch-outline')}>
+            <MenuButton size="sm" variant="outline" accessibilityLabel={t('git.selectRepository')} className="max-w-40" startIcon={iconSource('git-branch-outline')}>
               {currentRepo?.name ?? repoPath}
             </MenuButton>
             <MenuContent width={300}>
@@ -99,7 +99,7 @@ export function GitDiffPane({ backendId, workspacePath }: { backendId: string; w
         <Text size="xs" numberOfLines={1} className="flex-1 text-muted">
           {baseLabel || state.diff?.repositoryPath || repoPath || workspacePath}
         </Text>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshGitDiff')} disabled={!open || state.status === 'loading'} onPress={() => { void load(); }} icon={ionicon('refresh')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshGitDiff')} disabled={!open || state.status === 'loading'} onPress={() => { void load(); }} icon={iconSource('refresh')} />
       </View>
       {!workspacePath ? (
         <Text size="sm" className="p-4 text-muted">{t('workbench.noWorkspace')}</Text>

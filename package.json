@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
-    "@expo/vector-icons": "^15.1.1",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@noble/ciphers": "^2.4.0",
     "@noble/curves": "^2.4.0",
@@ -76,6 +75,7 @@
     "eslint-config-expo": "~58.0.4",
     "jest": "^30.5.2",
     "jest-expo": "~58.0.14",
+    "lucide-static": "^1.73.0",
     "typescript": "~6.0.3"
   },
   "private": true,

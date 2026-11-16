@@ -4,7 +4,7 @@ import type { OmpPluginOperation, V2ApiClient } from '@todex/protocol/v2';
 import { useT } from '../../i18n';
 import { OMP_RUNNING, OmpPlugins } from '../../session/ompPlugins';
 import { useStore } from '../../session/store';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
@@ -62,8 +62,8 @@ export function OmpPluginsView({ api }: { api: () => V2ApiClient | null }) {
                     <Tag>{t('ompPlugins.features', { count: (plugin.enabledFeatures ?? plugin.features).length, total: plugin.features.length })}</Tag>
                   ) : null}
                   <View className="flex-1" />
-                  <Button size="icon" variant="ghost" accessibilityLabel={t('ompPlugins.upgradeOf', { name: plugin.name })} disabled={busy} onPress={() => { void plugins.start('upgrade', plugin.name); }} icon={ionicon('arrow-up-circle-outline')} />
-                  <Button size="icon" variant="ghost" accessibilityLabel={t('ompPlugins.uninstallOf', { name: plugin.name })} disabled={busy} onPress={() => setConfirm({ action: 'uninstall', spec: plugin.name })} icon={ionicon('trash-outline')} />
+                  <Button size="icon" variant="ghost" accessibilityLabel={t('ompPlugins.upgradeOf', { name: plugin.name })} disabled={busy} onPress={() => { void plugins.start('upgrade', plugin.name); }} icon={iconSource('arrow-up-circle-outline')} />
+                  <Button size="icon" variant="ghost" accessibilityLabel={t('ompPlugins.uninstallOf', { name: plugin.name })} disabled={busy} onPress={() => setConfirm({ action: 'uninstall', spec: plugin.name })} icon={iconSource('trash-outline')} />
                 </View>
               </View>
             ))}

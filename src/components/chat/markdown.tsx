@@ -6,7 +6,7 @@ import { ScrollView, Text as NativeText, View } from 'react-native';
 import { useT } from '../../i18n';
 import { CodeSnippet } from '../code/code-view';
 import { fenceLanguage } from '../code/highlight';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { Button } from '../beui/beui/components/button';
 import { Divider, Heading, Text } from '../text';
 
@@ -38,7 +38,7 @@ function CodeBlock({ code, language }: { code: string; language?: string }) {
     <View className="overflow-hidden rounded-lg border border-border bg-surface">
       <View className="flex-row items-center justify-between px-3 pt-1.5">
         <Text size="xs" className="text-muted">{language || ' '}</Text>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('common.copyCode')} onPress={() => { void Clipboard.setStringAsync(code); }} icon={ionicon('copy-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('common.copyCode')} onPress={() => { void Clipboard.setStringAsync(code); }} icon={iconSource('copy-outline')} />
       </View>
       <ScrollView horizontal contentContainerClassName="px-3 pb-3">
         <CodeSnippet code={code} language={fenceLanguage(language)} />

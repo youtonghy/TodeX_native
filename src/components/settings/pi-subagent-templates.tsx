@@ -11,7 +11,7 @@ import {
 } from '../../session/piSubagentTemplates';
 import { useStore } from '../../session/store';
 import { Field } from '../field';
-import { ionicon } from '../icon';
+import { iconSource } from '../icon';
 import { ListGroup } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
@@ -50,7 +50,7 @@ export function PiSubagentTemplatesSection({ api, provider }: { api: () => V2Api
 
   if (unsupported) return null;
   const action = (
-    <Button size="sm" variant="secondary" disabled={!list} onPress={() => openEditor(provider)} startIcon={ionicon('add')}>{t('piSubagentTemplates.create')}</Button>
+    <Button size="sm" variant="secondary" disabled={!list} onPress={() => openEditor(provider)} startIcon={iconSource('add')}>{t('piSubagentTemplates.create')}</Button>
   );
   const content = () => {
     if (loadError) return <LoadError title={t('piPlugins.readFailed')} error={loadError} onRetry={() => { void templates.load(); }} />;
@@ -133,8 +133,8 @@ function TemplateRow({ template, busy, onEdit, onDelete, onToggle }: {
         {template.overridesBuiltIn ? <Tag tone="accent">{t('piSubagentTemplates.overridesBuiltIn')}</Tag> : null}
         {template.model ? <Tag>{template.model}</Tag> : null}
         <View className="flex-1" />
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.editOf', { name: template.file })} onPress={onEdit} icon={ionicon('create-outline')} />
-        <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.deleteOf', { name: template.file })} disabled={busy} onPress={onDelete} icon={ionicon('trash-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.editOf', { name: template.file })} onPress={onEdit} icon={iconSource('create-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('piSubagentTemplates.deleteOf', { name: template.file })} disabled={busy} onPress={onDelete} icon={iconSource('trash-outline')} />
       </View>
     </View>
   );

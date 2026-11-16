@@ -3,7 +3,7 @@ import { useState, type ComponentProps, type ReactNode } from 'react';
 import { View, type PressableProps } from 'react-native';
 import { useT } from '../../i18n';
 import { systemPasteAvailable } from '../../platform/attachments';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from '../beui/beui/components/menu';
 import { useThemeColors } from '../use-theme-colors';
 import { ButtonRoot } from '../beui/beui/components/button';
@@ -100,7 +100,7 @@ export function AttachMenu({ onPick, onPaste, isDisabled }: {
       </MenuTrigger>
       <MenuContent side="top" width={224}>
         {items.map((item) => (
-          <MenuItem key={item.kind} icon={ionicon(item.icon)} onSelect={() => onPick(item.kind)}>{item.label}</MenuItem>
+          <MenuItem key={item.kind} icon={iconSource(item.icon)} onSelect={() => onPick(item.kind)}>{item.label}</MenuItem>
         ))}
         {systemPasteAvailable ? <MenuSeparator /> : null}
         {systemPasteAvailable ? (

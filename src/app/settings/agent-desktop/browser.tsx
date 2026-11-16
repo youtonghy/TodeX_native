@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
-import { Icon, ionicon } from '../../../components/icon';
+import { Icon, iconSource } from '../../../components/icon';
 import { ListGroup, ListGroupItem } from '../../../components/list-group';
 import { Notice } from '../../../components/notice';
 import { useNotify } from '../../../components/notify';
@@ -167,7 +167,7 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
                         await client.createAgentBrowserProfile(t('agentDesktop.partitionDefaultName', { n: profiles.profiles.length + 1 }));
                         setProfiles(await client.getAgentBrowserProfiles());
                       });
-                    }} startIcon={ionicon('add')}>{t('agentDesktop.partitionNew')}</Button>
+                    }} startIcon={iconSource('add')}>{t('agentDesktop.partitionNew')}</Button>
                 )}
               >
                 <ListGroup>
@@ -181,8 +181,8 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
                         description={used.length ? used.join(', ') : t('agentDesktop.partitionUnused')}
                         suffix={(
                           <>
-                            <Button size="icon" variant="ghost" disabled={busy} accessibilityLabel={t('agentDesktop.partitionRename')} onPress={() => setRenaming(profile)} icon={ionicon('create-outline')} />
-                            <Button size="icon" variant="ghost" disabled={busy} accessibilityLabel={t('agentDesktop.partitionDelete')} onPress={() => setDeleting(profile)} icon={ionicon('trash-outline')} />
+                            <Button size="icon" variant="ghost" disabled={busy} accessibilityLabel={t('agentDesktop.partitionRename')} onPress={() => setRenaming(profile)} icon={iconSource('create-outline')} />
+                            <Button size="icon" variant="ghost" disabled={busy} accessibilityLabel={t('agentDesktop.partitionDelete')} onPress={() => setDeleting(profile)} icon={iconSource('trash-outline')} />
                           </>
                         )}
                       />

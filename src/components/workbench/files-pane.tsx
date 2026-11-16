@@ -11,7 +11,7 @@ import { Markdown } from '../chat/markdown';
 import { CodeView } from '../code/code-view';
 import { codeLanguage, isMarkdownFile } from '../code/highlight';
 import { Dialog } from '../dialog';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
@@ -207,7 +207,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
     return (
       <View className="flex-1">
         <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => leaving(() => setFile(null))} icon={ionicon('chevron-back')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => leaving(() => setFile(null))} icon={iconSource('chevron-back')} />
           <Text size="sm" numberOfLines={1} className="flex-1">{dirty ? `${name} •` : name}</Text>
           {edit ? (
             <>
@@ -225,10 +225,10 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
                 </Tabs>
               ) : null}
               {onAddToChat && file.status === 'ready' ? (
-                <Button size="icon" variant="ghost" accessibilityLabel={t('filePreview.addToChat')} onPress={() => onAddToChat(file.path)} icon={ionicon('chatbox-ellipses-outline')} />
+                <Button size="icon" variant="ghost" accessibilityLabel={t('filePreview.addToChat')} onPress={() => onAddToChat(file.path)} icon={iconSource('chatbox-ellipses-outline')} />
               ) : null}
               {canEdit ? (
-                <Button size="icon" variant="ghost" accessibilityLabel={t('filePreview.edit')} disabled={tooLarge || !open} onPress={() => setEdit({ base: text, text, saving: false })} icon={ionicon('create-outline')} />
+                <Button size="icon" variant="ghost" accessibilityLabel={t('filePreview.edit')} disabled={tooLarge || !open} onPress={() => setEdit({ base: text, text, saving: false })} icon={iconSource('create-outline')} />
               ) : null}
             </>
           )}
@@ -276,15 +276,15 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
   return (
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
-        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} disabled={directory === root} onPress={() => setDirectory(parentOf(directory, root))} icon={ionicon('chevron-back')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} disabled={directory === root} onPress={() => setDirectory(parentOf(directory, root))} icon={iconSource('chevron-back')} />
         <Text size="xs" numberOfLines={1} className="flex-1 text-muted">
           {root.slice(root.lastIndexOf('/') + 1) || root}{relative}
         </Text>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.pathLabel')} onPress={() => setPathDraft(pathDraft === null ? directory : null)} icon={ionicon('navigate-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.pathLabel')} onPress={() => setPathDraft(pathDraft === null ? directory : null)} icon={iconSource('navigate-outline')} />
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshDir')} disabled={!open} onPress={() => {
           setListing((current) => ({ ...current, status: 'loading' }));
           setReload((count) => count + 1);
-        }} icon={ionicon('refresh')} />
+        }} icon={iconSource('refresh')} />
       </View>
       {pathDraft !== null ? (
         <View className="flex-row items-center gap-1 border-b border-border px-2 py-1.5">
@@ -297,7 +297,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
                 setDirectory(absolute);
                 setPathDraft(null);
               }} />
-          <Button size="icon" variant="ghost" accessibilityLabel={t('common.cancel')} onPress={() => setPathDraft(null)} icon={ionicon('close')} />
+          <Button size="icon" variant="ghost" accessibilityLabel={t('common.cancel')} onPress={() => setPathDraft(null)} icon={iconSource('close')} />
         </View>
       ) : null}
       {shown.status === 'error' ? (

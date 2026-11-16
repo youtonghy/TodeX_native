@@ -4,7 +4,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
 import { pollFrames } from '../../session/framePoller';
 import { links } from '../../session/links';
-import { Icon, ionicon } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { useNotify } from '../notify';
 import { Tag } from '../tag';
 import { LiveImage, latestShotId, useAgentShot } from './live-image';
@@ -155,7 +155,7 @@ export function ComputerLiveView({ backendId, conversationId, state, variant }: 
       <Card size="sm" className="flex-row items-center gap-2">
         <Icon name={outcome === 'notStarted' ? 'alert-circle-outline' : 'checkmark-circle-outline'} size={16} className="text-muted" />
         <Text size="sm" className="flex-1 text-muted">{outcomeText}</Text>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('computerLive.dismiss')} onPress={dismiss} icon={ionicon('close')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('computerLive.dismiss')} onPress={dismiss} icon={iconSource('close')} />
       </Card>
     );
   }
