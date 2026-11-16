@@ -21,9 +21,9 @@ import { useNotify } from '../notify';
 import { useThemeColors } from '../use-theme-colors';
 import { Composer } from './composer';
 import { ProviderIcon } from '../conversations/sidebar-icons';
-import { ComposerControl, OptionMenu, type AttachKind } from './composer-controls';
+import { OptionMenu, type AttachKind } from './composer-controls';
 import { ComposerSuggestions } from './composer-suggestions';
-import { effortColors, ModelSheet } from './model-sheet';
+import { ModelSheet } from './model-sheet';
 import { useComposerSuggestions } from './use-composer-suggestions';
 import { usePromptOptions } from './use-prompt-options';
 import { Text } from '../text';
@@ -265,6 +265,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
             ))}
           </View>
         ) : null}
+        // The template's model pill names the model and its effort; Smart work mode picks them itself.
+        model={models.length ? {
+          label: modelLabel,
+          detail: smartPhase ? t('chat.smartModelHint') : effort ? effortLabel(effort) : undefined,
+          onPress: smartPhase === null ? () => setPickingModel(true) : undefined,
+        } : undefined}
         controls={(
           <>
             <OptionMenu
@@ -276,18 +282,6 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
               onChange={(next) => onProviderChange?.(next)}
               isDisabled={!onProviderChange || state.sending}
             />
-            {models.length ? (
-              <ComposerControl
-                label={smartPhase
-                  ? `${t('chat.selectModel')}: ${modelLabel}${effort ? ` · ${effortLabel(effort)}` : ''} (${t('chat.smartModelHint')})`
-                  : `${t('chat.selectModel')}: ${modelLabel}${effort ? ` · ${effortLabel(effort)}` : ''}`}
-                isDisabled={smartPhase !== null}
-                onPress={() => setPickingModel(true)}
-              >
-                {/* The desktop's CPU mark takes the effort's colour. */}
-                <Icon name="hardware-chip-outline" size={18} className={effort ? effortColors(effort).text : 'text-muted'} />
-              </ComposerControl>
-            ) : null}
             {modes.length ? (
               <OptionMenu
                 icon={<Icon name="shield-outline" size={18} className="text-muted" />}

@@ -1,16 +1,15 @@
 import { requireOptionalNativeModule } from 'expo';
 import type { PasteEventPayload } from 'expo-clipboard';
 import { TextInputWrapper, type PasteEventPayload as InputPasteEvent } from 'expo-paste-input';
-import type { ReactNode } from 'react';
-import { Platform, TextInput, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
+import { useMemo, type ReactNode } from 'react';
+import { Platform, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
 import { useUniwind } from 'uniwind';
 import { ComposerKeys } from '../../../modules/composer-keys';
 import { useT } from '../../i18n';
 import type { ComposerAttachment } from '../../session/uploads';
-import { ionicon } from '../icon';
 import { AttachmentStrip } from './attachment-strip';
 import { AttachMenu, type AttachKind } from './composer-controls';
-import { Button } from '../beui/beui/components/button';
+import { PromptComposer, type PromptComposerCopy } from '../beui/premium/blocks/prompt-composer';
 
 /** A build made before expo-paste-input was added has no native view; the input then takes text only. */
 const inputPasteAvailable = Platform.OS !== 'web' && requireOptionalNativeModule('ExpoPasteInput') != null;
@@ -22,17 +21,19 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
 }
 
 /**
- * Message input in the desktop's composer card: attachments and the prompt
- * on top, the toolbar below (attach, then the icon-only agent / model /
- * permission / mode controls, then stop while a turn runs, and send). No queueing while a turn runs. With a
- * hardware keyboard Return sends and Shift+Return starts a new line; the
- * on-screen keyboard's Return starts a new line. Images pasted into the
- * input become attachments. `suggestions` (the `@` / `/` menu) sits above
- * the input; while it shows, `onReturn` may take the Return key instead.
+ * Message input on beUI Pro's prompt composer, with the desktop composer's
+ * behaviour: a pill that opens into a card holding the attachments and skill
+ * chips, the prompt, and the toolbar (attach, the model pill, the agent /
+ * permission / mode controls, then send, which turns into stop while a turn
+ * runs; no queueing while a turn runs). With a hardware keyboard Return
+ * sends and Shift+Return starts a new line; the on-screen keyboard's Return
+ * starts a new line. Images pasted into the input become attachments.
+ * `suggestions` (the `@` / `/` menu) sits above it; while it shows,
+ * `onReturn` may take the Return key instead.
  */
 export function Composer({
   value, onChange, onSend, onStop, running, sending, disabled, canSend,
-  attachments, canAttach, onAttach, onPaste, onPasteImages, onRetryAttachment, onRemoveAttachment, controls,
+  attachments, canAttach, onAttach, onPaste, onPasteImages, onRetryAttachment, onRemoveAttachment, controls, model,
   selection, onSelectionChange, suggestions, onReturn, skills,
 }: {
   value: string;
@@ -51,8 +52,10 @@ export function Composer({
   onPasteImages: (uris: string[]) => void;
   onRetryAttachment: (id: string) => void;
   onRemoveAttachment: (id: string) => void;
-  /** Toolbar controls (agent, model, permission, mode). */
+  /** Toolbar controls after the model pill (agent, permission, mode). */
   controls: ReactNode;
+  /** The model pill: the model, its effort, and what tapping it opens. */
+  model?: { label: string; detail?: string; onPress?: () => void };
   /** Moves the caret once (after a suggestion was inserted); otherwise the input owns it. */
   selection?: { start: number; end: number };
   onSelectionChange: (selection: { start: number; end: number }) => void;
@@ -68,21 +71,60 @@ export function Composer({
     if (onReturn?.()) return;
     if (!running && !disabled && !sending && canSend) onSend();
   };
-  const input = (
-    <TextInput multiline className="max-h-48 min-h-10 p-0 text-base text-foreground" placeholderTextColorClassName="accent-muted" cursorColorClassName="accent-foreground" selectionColorClassName="accent-primary" keyboardAppearance={theme} textAlignVertical="top" scrollEnabled value={value} onChangeText={onChange} placeholder={t('chat.placeholder')} editable={!disabled} numberOfLines={1} selection={selection} onSelectionChange={(event: TextInputSelectionChangeEvent) => onSelectionChange(event.nativeEvent.selection)} onKeyPress={Platform.OS === 'web' ? (event) => {
-          if (!webReturnSends(event)) return;
-          event.preventDefault();
-          submit();
-        } : undefined} />
-  );
+  const copy = useMemo<PromptComposerCopy>(() => ({
+    placeholder: t('chat.placeholder'),
+    openPlaceholder: t('chat.placeholder'),
+    commandPlaceholder: t('chat.placeholder'),
+    field: t('chat.placeholder'),
+    add: t('chat.addAttachment'),
+    model: `${t('chat.selectModel')}: {model}`,
+    send: t('chat.send'),
+    stop: t('chat.stop'),
+    // No voice mode or dictation here; the template only reads these for them.
+    voiceMode: '', dictate: '', dictateHint: '', dictateCancel: '', dictateDone: '', listening: '',
+    commands: '',
+    removeCommand: '',
+    removeAttachment: t('chat.removeAttachment', { name: '{label}' }),
+    uploading: '',
+  }), [t]);
+  const hasExtras = attachments.length > 0 || Boolean(skills);
   return (
     <View className="gap-2 bg-background px-3 pb-3 pt-1">
       {suggestions}
-      {/* The desktop's composer card: the prompt on top, the controls under it. */}
-      <View className="gap-3 rounded-[28px] border border-border-strong bg-background p-2.5">
-        <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
-        {skills}
-        <View className="px-1.5 pt-1.5">
+      <PromptComposer
+        value={value}
+        onValueChange={onChange}
+        copy={copy}
+        commands={[]}
+        modelLabel={model?.label}
+        modelDetail={model?.detail}
+        onModelPress={model?.onPress}
+        onSubmit={submit}
+        clearOnSubmit={false}
+        loading={running}
+        onStop={onStop}
+        keepOpen={hasExtras}
+        sendDisabled={disabled || sending || !canSend}
+        addControl={<AttachMenu onPick={onAttach} onPaste={onPaste} isDisabled={disabled || !canAttach} />}
+        toolbar={controls}
+        accessory={hasExtras ? (
+          <View className="gap-2 pb-1">
+            <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
+            {skills}
+          </View>
+        ) : undefined}
+        fieldProps={{
+          editable: !disabled,
+          keyboardAppearance: theme,
+          selection,
+          onSelectionChange: (event: TextInputSelectionChangeEvent) => onSelectionChange(event.nativeEvent.selection),
+          onKeyPress: Platform.OS === 'web' ? (event) => {
+            if (!webReturnSends(event)) return;
+            event.preventDefault();
+            submit();
+          } : undefined,
+        }}
+        renderField={(field) => (
           <ComposerKeys onSubmit={submit}>
             {inputPasteAvailable ? (
               <TextInputWrapper
@@ -91,24 +133,12 @@ export function Composer({
                   if (payload.type === 'images' && payload.uris.length && canAttach && !disabled) onPasteImages(payload.uris);
                 }}
               >
-                {input}
+                {field}
               </TextInputWrapper>
-            ) : input}
+            ) : field}
           </ComposerKeys>
-        </View>
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="min-w-0 flex-1 flex-row items-center gap-1">
-            <AttachMenu onPick={onAttach} onPaste={onPaste} isDisabled={disabled || !canAttach} />
-            {controls}
-          </View>
-          <View className="shrink-0 flex-row items-center gap-2">
-            {running ? (
-              <Button size="icon" variant="outline" className="rounded-full" accessibilityLabel={t('chat.stop')} onPress={onStop} icon={ionicon('stop')} />
-            ) : null}
-            <Button size="icon" className="rounded-full" accessibilityLabel={t('chat.send')} disabled={running || disabled || sending || !canSend} onPress={onSend} icon={ionicon('arrow-up')} />
-          </View>
-        </View>
-      </View>
+        )}
+      />
     </View>
   );
 }

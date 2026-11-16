@@ -95,8 +95,8 @@ export function AttachMenu({ onPick, onPaste, isDisabled }: {
   ];
   return (
     <Menu open={open} onOpenChange={setOpen}>
-      <MenuTrigger accessibilityLabel={t('chat.addAttachment')} disabled={isDisabled} className={`me-1 ${CONTROL} border border-border bg-surface ${isDisabled ? 'opacity-50' : ''}`}>
-        <Icon name="attach" size={18} className="text-foreground" />
+      <MenuTrigger accessibilityLabel={t('chat.addAttachment')} disabled={isDisabled} className={`size-10 items-center justify-center rounded-full bg-foreground/10 active:bg-foreground/20 ${isDisabled ? 'opacity-50' : ''}`}>
+        <Icon name="add" size={22} className="text-foreground" />
       </MenuTrigger>
       <MenuContent side="top" width={224}>
         {items.map((item) => (

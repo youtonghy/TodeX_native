@@ -12,7 +12,10 @@
 //   node scripts/sync-beui.mjs [--kit] [--overwrite] [--dry-run] <slug>...
 //
 // `--kit` writes only the shared kit (src/beui/**) of the given items, which is
-// how the kit itself is pulled: no registry item holds it alone. Existing files
+// how the kit itself is pulled: no registry item holds it alone. Text classes
+// are rewritten to TodeX's type (the system font with weight classes, see
+// global.css): `font-sans-medium` becomes `font-medium` and plain
+// `font-sans` goes, since TodeX defines no `--font-sans` family. Existing files
 // are kept unless --overwrite; files carrying `// TodeX:` edits are listed so
 // the edits can be reapplied.
 
@@ -63,6 +66,13 @@ async function fetchItem(address) {
   return res.json();
 }
 
+/** TodeX's type: the system font with weight classes (global.css defines no font-sans family). */
+function adapt(content) {
+  return content
+    .replace(/\bfont-sans-(medium|semibold|bold)\b/g, 'font-$1')
+    .replace(/ ?\bfont-sans\b(?!-)/g, '');
+}
+
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const installed = { ...pkg.dependencies, ...pkg.devDependencies };
 const missing = new Set();
@@ -80,9 +90,10 @@ for (const slug of slugs) {
     const rel = file.path.slice('src/'.length);
     if (flags.has('--kit') && !rel.startsWith('beui/')) continue;
     const dest = join(outDir, rel);
+    const content = adapt(file.content);
     if (existsSync(dest)) {
       const current = readFileSync(dest, 'utf8');
-      if (current === file.content) continue;
+      if (current === content) continue;
       if (!flags.has('--overwrite')) {
         kept.push(rel + (current.includes('TodeX:') ? ' (has TodeX: edits)' : ''));
         continue;
@@ -90,7 +101,7 @@ for (const slug of slugs) {
     }
     if (!flags.has('--dry-run')) {
       mkdirSync(dirname(dest), { recursive: true });
-      writeFileSync(dest, file.content);
+      writeFileSync(dest, content);
     }
     written += 1;
     console.log(`${flags.has('--dry-run') ? 'would write' : 'wrote'} ${rel}`);
