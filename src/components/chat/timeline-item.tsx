@@ -1,7 +1,7 @@
 import type { TimelineEntry } from '@todex/protocol/mobileParity';
 import type { ProviderKind } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
-import { memo, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { modelCatalog } from '../../session';
@@ -106,10 +106,36 @@ const stepTitle = (entry: TimelineEntry, t: ReturnType<typeof useT>) => (
   entry.category === 'reasoning' ? t('chat.thinking') : entry.requestId !== undefined ? t('chat.permissionApproval') : entry.title
 );
 
-function ExecutionGroup({ entries, active, awaitingApproval }: { entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean }) {
+/** Folded rows' journal ranges [firstSequence, sequence]: history opens at summary detail, so their content loads on expand. */
+export type HydrateRanges = (ranges: readonly (readonly [number, number])[]) => Promise<boolean>;
+
+function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean; onHydrate: HydrateRanges }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const latest = entries[entries.length - 1];
+  // The desktop's `requestDetails`: an open group with summary stubs fetches
+  // everything they were built from, once at a time; a failure offers a retry.
+  const [load, setLoad] = useState<'idle' | 'loading' | 'error'>('idle');
+  const inflight = useRef(false);
+  const stubbed = entries.some((entry) => entry.detailStub && (entry.sequence ?? 0) > 0);
+  const fetchDetails = () => {
+    if (inflight.current) return;
+    const ranges = entries
+      .filter((entry) => entry.detailStub && (entry.sequence ?? 0) > 0)
+      .map((entry): [number, number] => [entry.firstSequence ?? entry.sequence ?? 0, entry.sequence ?? 0]);
+    if (!ranges.length) return;
+    inflight.current = true;
+    setLoad('loading');
+    void onHydrate(ranges)
+      .then((merged) => setLoad(merged ? 'idle' : 'error'))
+      .catch(() => setLoad('error'))
+      .finally(() => { inflight.current = false; });
+  };
+  const fetchRef = useRef(fetchDetails);
+  useEffect(() => { fetchRef.current = fetchDetails; });
+  useEffect(() => {
+    if (open && stubbed && load === 'idle') fetchRef.current();
+  }, [open, stubbed, load]);
   return (
     <View className="rounded-xl border border-border px-3 py-2">
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((value) => !value)} className="flex-row items-center gap-2">
@@ -123,6 +149,16 @@ function ExecutionGroup({ entries, active, awaitingApproval }: { entries: Timeli
       </Pressable>
       {open ? (
         <View className="mt-2 gap-2">
+          {load === 'loading' ? (
+            <View className="flex-row items-center gap-2">
+              <Spinner size="small" />
+              <Text size="xs" className="text-muted">{t('chat.processLoading')}</Text>
+            </View>
+          ) : load === 'error' ? (
+            <Pressable accessibilityRole="button" onPress={fetchDetails}>
+              <Text size="xs" className="text-destructive">{t('chat.processLoadFailed')}</Text>
+            </Pressable>
+          ) : null}
           {entries.map((entry) => (
             <View key={entry.id} className="gap-0.5">
               <Text size="xs" className="font-medium">{stepTitle(entry, t)}</Text>
@@ -135,12 +171,13 @@ function ExecutionGroup({ entries, active, awaitingApproval }: { entries: Timeli
   );
 }
 
-export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier }: {
+export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate }: {
   item: ChatItem;
   backendId?: string;
   provider?: ProviderKind;
   onLoadEarlier: () => void;
   loadingEarlier: boolean;
+  onHydrate: HydrateRanges;
 }) {
   const t = useT();
   if (item.type === 'loadEarlier') {
@@ -156,7 +193,7 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
       </View>
     );
   }
-  if (item.type === 'executionGroup') return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} />;
+  if (item.type === 'executionGroup') return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} onHydrate={onHydrate} />;
   const { entry } = item;
   if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
   if (entry.kind === 'incoming' && !entry.detailLocked) return <Reply entry={entry} lastOfTurn={item.lastOfTurn} />;

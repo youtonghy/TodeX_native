@@ -12,8 +12,10 @@ const event = (sequence: number, type: string, payload: Record<string, unknown> 
 /** A turn started at 1 that is still running, then deltas up to `length`. */
 const journal = (length: number) => [event(1, 'turn.started', { turnId: 't1' }), ...Array.from({ length: length - 1 }, (_, index) => event(index + 2, 'message.delta', { text: `${index} `, turnId: 't1' }))];
 
-function setup(events: ConversationEvent[]) {
+/** `summary` stands in for a `detail=summary` page's version of an event (the backend strips process payloads). */
+function setup(events: ConversationEvent[], summary: (item: ConversationEvent) => ConversationEvent = (item) => item) {
   const commands: { type: string; payload: Record<string, unknown> }[] = [];
+  const replays: { before?: number; after?: number; detail: string | null }[] = [];
   const createBodies: unknown[] = [];
   const json = (value: unknown) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: new TextEncoder().encode(JSON.stringify(value)) });
   const transport: SecureTransport = {
@@ -26,13 +28,17 @@ function setup(events: ConversationEvent[]) {
         return json(manifest);
       }
       const limit = Number(query.get('limit'));
+      const detail = query.get('detail');
+      const shown = (list: ConversationEvent[]) => (detail === 'summary' ? list.map(summary) : list);
       if (query.has('beforeSequence')) {
         const before = Number(query.get('beforeSequence'));
-        const page = events.filter((item) => item.sequence <= before).slice(-limit);
+        replays.push({ before, detail });
+        const page = shown(events.filter((item) => item.sequence <= before).slice(-limit));
         return json({ conversationId: 'c1', fromSequence: page[0]?.sequence ?? 0, nextSequence: 0, hasMore: (page[0]?.sequence ?? 1) > 1, events: page });
       }
       const after = Number(query.get('afterSequence'));
-      const page = events.filter((item) => item.sequence > after).slice(0, limit);
+      replays.push({ after, detail });
+      const page = shown(events.filter((item) => item.sequence > after).slice(0, limit));
       return json({ conversationId: 'c1', fromSequence: after, nextSequence: 0, hasMore: events.some((item) => item.sequence > (page[page.length - 1]?.sequence ?? after)), events: page });
     },
     fetchStream: async () => { throw new Error('unused'); },
@@ -60,7 +66,7 @@ function setup(events: ConversationEvent[]) {
   const live = (item: ConversationEvent) => events_.onMessage?.(link, { type: 'conversation.event', payload: item }, { type: 'conversation.event', delivery: 'live', payload: item });
   const serverError = (payload: Record<string, unknown>) => events_.onMessage?.(link, { type: 'server.error', payload }, { type: 'server.error', payload });
   const flush = async () => { for (let index = 0; index < 50; index += 1) await Promise.resolve(); await new Promise((resolve) => setTimeout(resolve, 0)); };
-  return { deps, commands, live, serverError, flush, created, events, createBodies };
+  return { deps, commands, live, serverError, flush, created, events, createBodies, replays };
 }
 
 test('opens from the journal tail, subscribes after it, and pages earlier history below the floor', async () => {
@@ -70,13 +76,10 @@ test('opens from the journal tail, subscribes after it, and pages earlier histor
   await flush();
   const state = chat.state.get();
   expect(state.runtime?.appliedSequence).toBe(250);
-  expect(state.hasEarlier).toBe(true);
+  // No user message anywhere: the window reaches back to the journal's start for a whole turn.
+  expect(state.hasEarlier).toBe(false);
+  expect(state.runtime?.activeTurnId).toBe('t1');
   expect(commands.find((command) => command.type === 'conversation.subscribe')?.payload).toMatchObject({ conversationId: 'c1', afterSequence: 250, historyEncryption: 1 });
-  const before = state.runtime?.timeline.length ?? 0;
-  await chat.loadEarlier();
-  expect(chat.state.get().runtime?.timeline.length).toBeGreaterThanOrEqual(before);
-  // No user message below the window: one tap pages back to the journal's start.
-  expect(chat.state.get().hasEarlier).toBe(false);
 });
 
 test('load earlier pages back to the previous user message, not one fixed page', async () => {
@@ -89,14 +92,62 @@ test('load earlier pages back to the previous user message, not one fixed page',
   chat.open();
   await flush();
   const outgoing = () => chat.state.get().runtime?.timeline.filter((entry) => entry.kind === 'outgoing').map((entry) => entry.subtitle) ?? [];
-  expect(outgoing()).toEqual([]);
-  await chat.loadEarlier();
-  // Two pages (201–300, 101–200) to reach the prompt at 120; the one at 10 waits for the next tap.
+  // The open pages back (301–400, 201–300, 101–200) until the window holds the prompt at 120, and starts there.
   expect(outgoing()).toEqual(['second task']);
+  expect(chat.state.get().runtime?.timeline.some((entry) => (entry.sequence ?? 0) < 120)).toBe(false);
+  expect(chat.state.get().hasEarlier).toBe(true);
+  let updates = 0;
+  let last = chat.state.get().runtime;
+  const stop = chat.state.subscribe(() => {
+    const runtime = chat.state.get().runtime;
+    if (runtime !== last) updates += 1;
+    last = runtime;
+  });
+  await chat.loadEarlier();
+  stop();
+  // The whole earlier turn (prompt at 10 and its 109 events) lands in one update.
+  expect(updates).toBe(1);
+  expect(outgoing()).toEqual(['second task', 'first task']);
   expect(chat.state.get().hasEarlier).toBe(true);
   await chat.loadEarlier();
-  expect(outgoing()).toEqual(['second task', 'first task']);
   expect(chat.state.get().hasEarlier).toBe(false);
+});
+
+test('a window starts at its prompt turn, the turn start included, and history pages at summary detail', async () => {
+  const events = journal(300);
+  events[114] = event(115, 'turn.started', { turnId: 't2' });
+  events[116] = event(117, 'message.created', { role: 'user', text: 'task', turnId: 't2' });
+  const { deps, flush, replays } = setup(events);
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 300, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  const sequences = chat.state.get().runtime?.timeline.map((entry) => entry.sequence ?? 0) ?? [];
+  expect(Math.min(...sequences)).toBeGreaterThanOrEqual(115);
+  expect(chat.state.get().runtime?.timeline.some((entry) => entry.kind === 'outgoing')).toBe(true);
+  expect(replays.filter((replay) => replay.before !== undefined).every((replay) => replay.detail === 'summary')).toBe(true);
+});
+
+test('expanding folded steps fetches their full events and fills the stubs', async () => {
+  const tool = (detail: Record<string, unknown>) => ({ turnId: 't', block: { id: 'call-1', category: 'tool', phase: 'completed', turnId: 't' }, toolCallId: 'call-1', ...detail });
+  const events = [
+    event(1, 'turn.started', { turnId: 't' }),
+    event(2, 'message.created', { role: 'user', text: 'list files', turnId: 't' }),
+    event(3, 'provider.event', tool({ result: 'file list' })),
+    event(4, 'message.delta', { turnId: 't', text: 'Done' }),
+    event(5, 'turn.completed', { turnId: 't' }),
+  ];
+  const { deps, flush, replays } = setup(events, (item) => (item.sequence === 3 ? event(3, 'provider.event', tool({ detailStub: true })) : item));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 5, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  const stub = chat.state.get().runtime?.timeline.find((entry) => entry.category === 'tool');
+  expect(stub?.detailStub).toBe(true);
+  expect(await chat.hydrate([[stub?.firstSequence ?? 3, stub?.sequence ?? 3]])).toBe(true);
+  const filled = chat.state.get().runtime?.timeline.find((entry) => entry.id === stub?.id);
+  expect(filled?.detailStub).toBeUndefined();
+  expect(filled?.subtitle).toContain('file list');
+  // Full detail (the client sends no `detail` for it), from right below the range.
+  expect(replays[replays.length - 1]).toEqual({ after: 2, detail: null });
 });
 
 test('a live event past a gap fills the gap forward; the running turn below the window is found for stop', async () => {

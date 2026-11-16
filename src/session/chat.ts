@@ -2,6 +2,7 @@ import {
   adoptConversationRuntimeTurn,
   applyConversationRuntimeEvents,
   createConversationRuntime,
+  hydrateConversationRuntimeEvents,
   prependConversationRuntimeEvents,
   type ConversationRuntime,
   type RuntimePermission,
@@ -28,21 +29,22 @@ import { ProtocolCommandError } from './commands';
 import type { HistoryLinks } from './historyKeys';
 import { historyErrorMessage } from './historyKeys';
 import type { LinkHandle } from './link';
+import { hasUserMessage, turnStartFloor } from './historyWindow';
 import { activeSchedule, setConversationSchedule } from './schedules';
 import { createStore, type Store } from './store';
 
-/** Events per history page (full detail; a page also caps at ~8 MiB server-side). */
+/** Events per history page (a page also caps at ~8 MiB server-side). */
 export const HISTORY_PAGE = 100;
 const FORWARD_PAGE = 200;
-/** Upper bound on pages one "load earlier" tap fetches while looking for the previous user message. */
-const EARLIER_PAGES_PER_LOAD = 20;
+/** Events per page when expanding a folded step group (the desktop's `hydrateProcessGroup`). */
+const DETAIL_PAGE = 500;
+/**
+ * Upper bound on pages one open or "load earlier" fetches while completing a
+ * turn; a turn longer than that shows "load earlier" for the rest.
+ */
+const TURN_PAGES = 20;
 
-/** User messages in a runtime's timeline (the protocol projects them as `outgoing` rows). */
-function countUserMessages(runtime: ConversationRuntime): number {
-  let count = 0;
-  for (const entry of runtime.timeline) if (entry.kind === 'outgoing') count += 1;
-  return count;
-}
+type Detail = 'summary' | 'full';
 
 export type ChatTarget =
   | { kind: 'conversation'; conversationId: string; workspaceId: string; lastSequence: number; running: boolean; readOnly: boolean }
@@ -105,8 +107,8 @@ export const openChatSessions: Store<readonly ChatSession[]> = createStore<reado
 
 /**
  * One open conversation (the desktop's `ConversationRecovery` reduced to
- * what a phone needs): it opens from the journal tail (seeding the floor
- * right below the page, so only that window projects), subscribes for live
+ * what a phone needs): it opens from the journal tail on whole turns
+ * (seeding the floor right below the window, so only that window projects), subscribes for live
  * events, fills gaps forward over HTTP, pages earlier history in below the
  * floor, finds the running turn when its start lies below the window, and
  * re-subscribes after reconnects. Events are decrypted and applied one batch
@@ -231,28 +233,78 @@ export class ChatSession {
     if (!runtime || loadingEarlier || this.floor <= 0 || !api) return;
     this.patch({ loadingEarlier: true });
     try {
-      for (let pages = 0; pages < EARLIER_PAGES_PER_LOAD && this.floor > 0 && !this.closed; pages += 1) {
-        const floor = this.floor;
-        const page = await this.decryptedPage(api.replayEventsBefore(this.conversationId, floor, HISTORY_PAGE, 'full'));
-        // Only events below the floor are history; the window above is already projected.
-        const events = page.events.filter((event) => event.sequence <= floor);
-        const first = events[0]?.sequence ?? 0;
-        this.floor = page.hasMore && first > 1 ? first - 1 : 0;
-        const current = this.state.get().runtime;
-        let reachedPrompt = false;
-        if (current && events.length) {
-          const next = prependConversationRuntimeEvents(current, events);
-          reachedPrompt = countUserMessages(next) > countUserMessages(current);
-          this.patch({ runtime: next });
-        }
-        this.patch({ hasEarlier: this.floor > 0 });
-        if (reachedPrompt) break;
-      }
+      const { events, floor } = await this.pageBack(this.floor, []);
+      if (this.closed) return;
+      // One update for the whole turn, so it appears at once rather than page by page.
+      const current = this.state.get().runtime;
+      this.floor = floor;
+      this.patch({ ...(current && events.length ? { runtime: prependConversationRuntimeEvents(current, events) } : {}), hasEarlier: floor > 0 });
     } catch (error) {
       this.patch({ error: commandMessage(error) });
     } finally {
       this.patch({ loadingEarlier: false });
     }
+  }
+
+  /**
+   * Pages history below `floor` (folded process events, as the desktop's
+   * history pages) onto `events` until they hold a user message, then starts
+   * them at that message's turn so the screen shows whole exchanges. Stops at
+   * the journal's start, or after `TURN_PAGES` pages for a very long turn.
+   */
+  private async pageBack(floor: number, loaded: readonly ConversationEvent[]): Promise<{ events: ConversationEvent[]; floor: number }> {
+    const api = this.link?.api();
+    let events = [...loaded];
+    for (let pages = 0; api && floor > 0 && pages < TURN_PAGES && !this.closed && !hasUserMessage(events); pages += 1) {
+      const below = floor;
+      const page = await this.decryptedPage(api.replayEventsBefore(this.conversationId, below, HISTORY_PAGE, 'summary'), 'summary');
+      // Only events below the floor are history; the window above is already loaded.
+      const older = page.events.filter((event) => event.sequence <= below);
+      const first = older[0]?.sequence ?? 0;
+      floor = page.hasMore && first > 1 ? first - 1 : 0;
+      events = [...older, ...events];
+    }
+    const start = turnStartFloor(events, floor);
+    return { events: events.filter((event) => event.sequence > start), floor: start };
+  }
+
+  /**
+   * Fetches the full events of folded step rows, each the journal range
+   * [firstSequence, sequence] it was built from, and merges them into the
+   * projection (the desktop's `hydrateProcessGroup`). Resolves whether
+   * anything merged.
+   */
+  async hydrate(ranges: readonly (readonly [number, number])[]): Promise<boolean> {
+    const api = this.link?.api();
+    if (!api) return false;
+    const merged = [...ranges].sort((a, b) => a[0] - b[0]).reduce<[number, number][]>((out, [from, to]) => {
+      const last = out[out.length - 1];
+      if (last && from <= last[1] + 1) last[1] = Math.max(last[1], to);
+      else out.push([from, to]);
+      return out;
+    }, []);
+    const events: ConversationEvent[] = [];
+    for (const [from, to] of merged) {
+      let cursor = from - 1;
+      while (cursor < to && !this.closed) {
+        const page = await this.decryptedPage(api.replayEvents(this.conversationId, cursor, Math.min(DETAIL_PAGE, to - cursor), 'full'), 'full');
+        let reached = false;
+        for (const event of page.events) {
+          if (event.sequence > cursor && event.sequence <= to) {
+            events.push(event);
+            cursor = event.sequence;
+            reached = true;
+          }
+        }
+        if (!reached || !page.hasMore) break;
+      }
+    }
+    const current = this.state.get().runtime;
+    if (!current || !events.length) return false;
+    const next = hydrateConversationRuntimeEvents(current, events);
+    if (next === current) return false;
+    this.patch({ runtime: next });
+    return true;
   }
 
   /** Sends a prompt; a draft is created on the backend first. Never resent after a lost acknowledgement. */
@@ -396,16 +448,21 @@ export class ChatSession {
     this.opened = true;
     try {
       if (target.lastSequence > 0) {
-        const page = await this.decryptedPage(api.replayEventsBefore(target.conversationId, target.lastSequence, HISTORY_PAGE, 'full'));
+        const page = await this.decryptedPage(api.replayEventsBefore(target.conversationId, target.lastSequence, HISTORY_PAGE, 'summary'), 'summary');
         const last = page.events[page.events.length - 1];
         if (last && last.sequence !== target.lastSequence && page.events[0]?.sequence === 1) {
           // A backend without reverse paging answered a forward page: project from 0.
           this.seed(0);
+          this.ingest(page.events);
         } else {
+          // The window opens on whole turns: it reaches back to the newest
+          // user message and starts at that turn.
           const first = page.events[0]?.sequence ?? 1;
-          this.seed(page.hasMore && first > 1 ? first - 1 : 0);
+          const window = await this.pageBack(page.hasMore && first > 1 ? first - 1 : 0, page.events);
+          if (this.closed) return;
+          this.seed(window.floor);
+          this.ingest(window.events);
         }
-        this.ingest(page.events);
       } else {
         this.seed(0);
       }
@@ -485,7 +542,7 @@ export class ChatSession {
       for (;;) {
         const runtime = this.state.get().runtime;
         if (!runtime) break;
-        const page = await this.decryptedPage(api.replayEvents(this.conversationId, runtime.appliedSequence, FORWARD_PAGE, 'full'));
+        const page = await this.decryptedPage(api.replayEvents(this.conversationId, runtime.appliedSequence, FORWARD_PAGE, 'full'), 'full');
         const current = this.state.get().runtime;
         if (!current) break;
         const update = applyConversationRuntimeEvents(current, page.events);
@@ -529,10 +586,10 @@ export class ChatSession {
     }
   }
 
-  private async decryptedPage(request: Promise<ConversationReplay>): Promise<ConversationReplay> {
+  private async decryptedPage(request: Promise<ConversationReplay>, detail: Detail): Promise<ConversationReplay> {
     const page = await request;
     const decryptor = await this.deps.decryptor(this.backendId);
-    const decrypted = await decryptor.decryptPage(page, 'full', this.conversationId);
+    const decrypted = await decryptor.decryptPage(page, detail, this.conversationId);
     return { ...decrypted, events: decrypted.events.map(normalizeConversationEvent).filter((event): event is ConversationEvent => event !== null) };
   }
 

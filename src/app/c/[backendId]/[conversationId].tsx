@@ -17,7 +17,7 @@ import { ComputerLiveView } from '../../../components/agent-desktop/computer-liv
 import { PermissionCard } from '../../../components/chat/permission-card';
 import { ScheduleBar } from '../../../components/schedule/schedule-bar';
 import { SshLoginCards } from '../../../components/chat/ssh-login-card';
-import { TimelineItem } from '../../../components/chat/timeline-item';
+import { TimelineItem, type HydrateRanges } from '../../../components/chat/timeline-item';
 import { useWideLayout } from '../../../components/layout/use-wide-layout';
 import { WorkbenchColumn, WorkbenchSheet, useWorkbenchOpen } from '../../../components/workbench/workbench-column';
 import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/workbench/workbench-panel';
@@ -164,6 +164,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
 
   const items = useMemo(() => (runtime ? buildChatItems(runtime, { hasEarlier: state.hasEarlier }) : []), [runtime, state.hasEarlier]);
   const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
+  const hydrate = useCallback<HydrateRanges>((ranges) => session.hydrate(ranges), [session]);
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
   const hasWorkbench = workbench !== null;
   // A new options object makes the navigator set them (and render the header) again: only when they change.
@@ -206,7 +207,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} />
+                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} />
               )}
               // A long history mounts a screenful at a time rather than 21 screens' worth.
               initialNumToRender={12}

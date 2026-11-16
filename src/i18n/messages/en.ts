@@ -370,6 +370,8 @@ export const en = {
   'chat.modelPopover': 'Model and reasoning effort',
   'chat.stop': 'Stop',
   'chat.workProcess': 'Work progress',
+  'chat.processLoadFailed': "Couldn't load the steps. Tap to retry",
+  'chat.processLoading': 'Loading steps…',
   'chat.thinking': 'Thinking',
   'chat.replying': 'Replying...',
   'chat.newConversation': 'New conversation',

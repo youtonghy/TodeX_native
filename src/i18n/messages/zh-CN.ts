@@ -368,6 +368,8 @@ export const zhCN: Messages = {
   'chat.modelPopover': '模型和思考强度',
   'chat.stop': '停止',
   'chat.workProcess': '工作过程',
+  'chat.processLoadFailed': '加载过程记录失败，点按重试',
+  'chat.processLoading': '正在加载过程记录…',
   'chat.thinking': '正在思考',
   'chat.replying': '正在回复...',
   'chat.newConversation': '新对话',
