@@ -81,7 +81,7 @@
           "enableRemoteNotifications": false
         }
       ],
-      "./plugins/with-loopback-cleartext"
+      "./plugins/with-cleartext-http"
     ],
     "experiments": {
       "typedRoutes": true,
