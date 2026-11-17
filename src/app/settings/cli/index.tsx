@@ -72,24 +72,6 @@ export default function CliManagerScreen() {
   const state = useStore(manager.state);
   const [iconColor] = useThemeColors(['foreground']);
   const [moreOpen, setMoreOpen] = useState(false);
-  const notify = useNotify();
-  const [removingIntegration, setRemovingIntegration] = useState(false);
-  // TodeX keeps a PreToolUse hook and its MCP servers in Antigravity's global
-  // config (shared with the Antigravity app); this takes them out again
-  // (the desktop's `CliManagerPanel`). The next Antigravity turn adds them back.
-  const removeAntigravityIntegration = async () => {
-    const client = backend.api();
-    if (!client) return;
-    setRemovingIntegration(true);
-    try {
-      const { removed } = await client.removeAntigravityIntegration();
-      notify({ status: 'success', title: t(removed ? 'cli.antigravityIntegrationRemoved' : 'cli.antigravityIntegrationAbsent') });
-    } catch (error) {
-      notify({ status: 'danger', title: error instanceof Error ? error.message : t('cli.antigravityIntegrationRemoveFailed') });
-    } finally {
-      setRemovingIntegration(false);
-    }
-  };
   const sharedAvailable = providers.some((item) => item.available);
 
   const installed = state.clis.filter((cli) => cli.status !== 'notInstalled');
@@ -133,16 +115,6 @@ export default function CliManagerScreen() {
             {canUpgrade(cli) || running(cli.id) ? (
               <Button size="sm" variant="secondary" disabled={busy(cli.id)} onPress={() => { if (cli.kind === 'managed') void manager.start(cli.id, 'upgrade'); }} loading={running(cli.id)}>{running(cli.id) ? t('cli.upgradingNow') : target ? t('cli.upgradeTo', { version: target }) : t('cli.upgradeToLatest')}</Button>
             ) : <Tag tone={status.tone}>{t(status.key)}</Tag>}
-            {cli.id === 'antigravity' ? (
-              <Button
-                size="icon"
-                variant="ghost"
-                accessibilityLabel={t('cli.antigravityRemoveIntegration')}
-                loading={removingIntegration}
-                onPress={() => { void removeAntigravityIntegration(); }}
-                icon={iconSource('trash-outline')}
-              />
-            ) : null}
             {hasPage(cli, providers) ? <Icon name="chevron-forward" size={16} className="text-muted" /> : null}
           </View>
         )}
