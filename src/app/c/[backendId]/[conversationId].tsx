@@ -7,6 +7,7 @@ import { FlatList, ScrollView, View, useWindowDimensions } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatComposer } from '../../../components/chat/chat-composer';
+import { PlanBar } from '../../../components/chat/plan-bar';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { LockedHistoryNotice } from '../../../components/history/locked-history-notice';
 import { GitSheet } from '../../../components/git/git-sheet';
@@ -240,6 +241,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
             {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
             {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
             {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
+            {runtime?.plan ? <PlanBar key={runtime.plan.turnId} plan={runtime.plan} /> : null}
             {state.schedule ? (
               <ScheduleBar
                 schedule={state.schedule}

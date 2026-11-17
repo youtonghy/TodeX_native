@@ -359,6 +359,8 @@ export const zhCN: Messages = {
   'time.days': '{count} 天前',
   // chat
   'chat.copyReply': '复制回复',
+  'plan.title': '计划',
+  'plan.label': '计划步骤',
   'chat.emptyHint': '还没有消息。输入内容后发送。',
   'chat.loadEarlier': '加载更早的消息',
   'chat.loadEarlierFailed': '加载更早记录失败',

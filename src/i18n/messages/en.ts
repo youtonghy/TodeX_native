@@ -361,6 +361,8 @@ export const en = {
   'time.days': '{count} d ago',
   // chat
   'chat.copyReply': 'Copy reply',
+  'plan.title': 'Plan',
+  'plan.label': 'Plan steps',
   'chat.emptyHint': 'No messages yet. Type something and send.',
   'chat.loadEarlier': 'Load earlier messages',
   'chat.loadEarlierFailed': 'Failed to load earlier messages',

@@ -9,10 +9,10 @@ import { Icon } from './icon';
 /**
  * A bordered surface whose header unfolds its content with beUI's Disclosure
  * (height and fade on the layout spring), a chevron turning with it. Open
- * state is its own; items start folded.
+ * state is its own; items start folded unless `defaultOpen`.
  */
-export function Collapsible({ header, children, className }: { header: ReactNode; children: ReactNode; className?: string }) {
-  const [open, setOpen] = useState(false);
+export function Collapsible({ header, children, className, defaultOpen = false }: { header: ReactNode; children: ReactNode; className?: string; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const reduce = useReducedMotionPreference();
   const chevron = useAnimatedStyle(() => ({
     transform: [{ rotate: reduce ? (open ? '180deg' : '0deg') : withSpring(open ? '180deg' : '0deg', motion.layout) }],
