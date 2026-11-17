@@ -12,7 +12,7 @@ const manifest = (id: string, extra: Partial<ConversationManifest> = {}): Conver
   status: 'idle', lastSequence: 4, createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z', ...extra,
 });
 
-function setup(conversations: ConversationManifest[]) {
+function setup(conversations: ConversationManifest[], options: ConstructorParameters<typeof ConversationList>[4] = {}) {
   const json = (value: unknown) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: new TextEncoder().encode(JSON.stringify(value)) });
   const transport: SecureTransport = {
     mode: 'v2',
@@ -46,6 +46,7 @@ function setup(conversations: ConversationManifest[]) {
     { decryptor: async () => decryptor, onUnlocked: () => () => undefined },
     kv,
     schedule,
+    { yieldTurn: async () => undefined, ...options },
   );
   const stop = list.attach(appState);
   let notifications = 0;
@@ -172,13 +173,18 @@ test('read positions are written at most once a second, and at once when the app
   try {
     const { list, kv, frame, appState, stop } = setup([manifest('a', { lastSequence: 300 }), manifest('b', { lastSequence: 300 })]);
     await list.refresh('b1');
+    // Read positions move no status: they wait for the slower update.
     for (let sequence = 1; sequence <= 100; sequence += 1) {
       list.markSeen('b1', 'a', sequence);
       frame();
     }
+    expect(list.seen.get()['b1:a']).toBeUndefined();
+    jest.advanceTimersByTime(400);
     expect(list.seen.get()['b1:a']).toBe(100);
     expect(kv.setJson).not.toHaveBeenCalled();
-    jest.advanceTimersByTime(1_000);
+    jest.advanceTimersByTime(600);
+    expect(kv.setJson).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(400);
     expect(kv.setJson).toHaveBeenCalledTimes(1);
     expect(kv.setJson).toHaveBeenLastCalledWith('conversations.seen.v1', { 'b1:a': 100 });
 
@@ -206,4 +212,55 @@ test('a title renamed elsewhere (new ciphertext) is decrypted again', async () =
   conversations[0] = manifest('enc', { title: undefined, titleEnc: { kid: 'k2', ct: 'two' } });
   await list.refresh('b1');
   expect(decryptor.decryptTitle).toHaveBeenCalledTimes(2);
+});
+
+test('a delta that moves no status waits for the slower update; a status change goes with the next frame', async () => {
+  jest.useFakeTimers();
+  try {
+    const { list, event, frame, notifications } = setup([manifest('a')]);
+    await list.refresh('b1');
+    const count = notifications();
+    event(liveEvent('a', 5, 'message.delta'));
+    frame();
+    expect(notifications()).toBe(count);
+    jest.advanceTimersByTime(400);
+    expect(list.find('b1', 'a')?.lastSequence).toBe(5);
+    expect(notifications()).toBe(count + 1);
+
+    event(liveEvent('a', 6, 'turn.started'));
+    event(liveEvent('a', 7, 'message.delta'));
+    frame();
+    expect(list.find('b1', 'a')).toMatchObject({ status: 'running', lastSequence: 7 });
+    expect(notifications()).toBe(count + 2);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('lazy titles: only titles something shows are decrypted', async () => {
+  const many = Array.from({ length: 10 }, (_, index) => manifest(`t${index}`, { title: undefined, titleEnc: { kid: 'k', ct: `c${index}` } }));
+  const { list, decryptor } = setup(many, { lazyTitles: true });
+  await list.refresh('b1');
+  expect(decryptor.decryptTitle).not.toHaveBeenCalled();
+  expect(list.find('b1', 't1')?.title).toBeNull();
+
+  list.wantTitles('b1', ['t1']);
+  list.wantTitles('b1', ['t2', 't1']);
+  for (let index = 0; index < 20; index += 1) await Promise.resolve();
+  expect(decryptor.decryptTitle.mock.calls.map(([id]) => id).sort()).toEqual(['t1', 't2']);
+  expect(list.find('b1', 't1')?.title).toBe('secret t1');
+  expect(list.find('b1', 't3')?.title).toBeNull();
+
+  list.wantTitles('b1');
+  for (let index = 0; index < 50; index += 1) await Promise.resolve();
+  expect(decryptor.decryptTitle).toHaveBeenCalledTimes(10);
+});
+
+test('a title this device has no key for is not tried again on every refresh', async () => {
+  const { list, decryptor } = setup([manifest('locked', { title: undefined, titleEnc: { kid: 'k', ct: 'c' } })]);
+  await list.refresh('b1');
+  await list.refresh('b1');
+  await list.refresh('b1');
+  expect(decryptor.decryptTitle).toHaveBeenCalledTimes(1);
+  expect(list.find('b1', 'locked')?.title).toBeNull();
 });

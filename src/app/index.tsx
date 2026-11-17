@@ -1,6 +1,7 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, useIsFocused } from 'expo-router';
 import { View } from 'react-native';
 import { ConversationList } from '../components/conversations/conversation-list';
+import { ListOnScreen } from '../components/conversations/sidebar-icons';
 import { Icon } from '../components/icon';
 import { AppNavButtons } from '../components/layout/app-nav';
 import { useWideLayout } from '../components/layout/use-wide-layout';
@@ -25,6 +26,7 @@ export default function HomeScreen() {
   const t = useT();
   const hasAny = useHasBackendsOrGroups();
   const { wide } = useWideLayout();
+  const focused = useIsFocused();
   if (!hasAny) return <Redirect href="/welcome" />;
   if (wide) return <NoConversation />;
 
@@ -36,7 +38,10 @@ export default function HomeScreen() {
           headerRight: () => <AppNavButtons />,
         }}
       />
-      <ConversationList />
+      {/* Under a pushed conversation the list's running rings stop. */}
+      <ListOnScreen value={focused}>
+        <ConversationList />
+      </ListOnScreen>
     </>
   );
 }

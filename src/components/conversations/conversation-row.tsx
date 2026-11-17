@@ -1,17 +1,26 @@
 import { memo, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
-import { badgeAt, type ConversationItem } from '../../session/conversations';
-import { useSeenSequence } from '../../session/useConversations';
+import { badgeAt, conversationKey, type ConversationItem } from '../../session/conversations';
+import { useStore } from '../../session/store';
+import { useSeenSequence, useWantTitles } from '../../session/useConversations';
 import { useConversationTasks } from '../../session/useKanban';
 import { Icon } from '../icon';
 import { Tag } from '../tag';
 import { useThemeColors } from '../use-theme-colors';
 import { ProviderIcon, STATUS_DOT_CLASS } from './sidebar-icons';
+import { selectedConversation } from './selection';
 import { Text } from '../text';
 
 /** Left inset per tree level, in points. */
 const INDENT = 20;
+
+/**
+ * Android draws the press with a native ripple, which shows on touch-down
+ * without waiting for the JS thread; elsewhere the `active:` fill stands in
+ * (iOS has no ripple).
+ */
+const NATIVE_RIPPLE = Platform.OS === 'android';
 
 /** One row of the sidebar tree (the desktop's TreeView rows): a press fill, the selected fill, an indent per level. */
 export function TreeRow({ depth, selected = false, onPress, onLongPress, accessibilityLabel, expanded, children }: {
@@ -24,14 +33,16 @@ export function TreeRow({ depth, selected = false, onPress, onLongPress, accessi
   expanded?: boolean;
   children: ReactNode;
 }) {
+  const [surface] = useThemeColors(['surface']);
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
+      android_ripple={NATIVE_RIPPLE ? { color: surface } : undefined}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected, ...(expanded === undefined ? {} : { expanded }) }}
-      className={selected ? 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg bg-surface pr-2' : 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg pr-2 active:bg-surface web:hover:bg-surface/60'}
+      className={selected ? 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg bg-surface pr-2' : NATIVE_RIPPLE ? 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg pr-2' : 'min-h-11 flex-row items-center gap-2 overflow-hidden rounded-lg pr-2 active:bg-surface web:hover:bg-surface/60'}
       style={{ paddingLeft: 8 + depth * INDENT }}
     >
       {children}
@@ -46,17 +57,19 @@ export function TreeRow({ depth, selected = false, onPress, onLongPress, accessi
  * when its own conversation, read position, task counts, pin or selection
  * changes.
  */
-export const ConversationRow = memo(function ConversationRow({ item, depth, pinned, selected = false, onOpen, onActions }: {
+export const ConversationRow = memo(function ConversationRow({ item, depth, pinned, onOpen, onActions }: {
   item: ConversationItem;
   depth: number;
   pinned: boolean;
-  selected?: boolean;
   onOpen: (item: ConversationItem) => void;
   onActions: (item: ConversationItem) => void;
 }) {
   const t = useT();
   const [foreground, muted] = useThemeColors(['foreground', 'muted']);
+  const selected = useStore(selectedConversation, (key) => key === conversationKey(item.backendId, item.id));
   const badge = badgeAt(item, useSeenSequence(item.backendId, item.id));
+  // A row on screen asks for its title (they are decrypted only once shown).
+  useWantTitles(item.backendId, [item.id]);
   const locked = item.title === null;
   const title = locked ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation');
   // Waiting on an answer is still "working" for the dot and the workspace ring, but the chip says what it needs.

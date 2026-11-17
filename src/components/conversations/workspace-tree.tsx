@@ -1,13 +1,14 @@
 import { memo, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { NONE_WORKSPACE_ID, conversationKey, type ConversationItem } from '../../session/conversations';
 import { sidebarTree } from '../../session/sidebar';
 import { folderStatuses, nodeWorkspaces, type GroupNode, type TagNode, type TreeNode, type WorkspaceNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
-import { Icon, iconSource } from '../icon';
+import { Icon } from '../icon';
 import { useThemeColors } from '../use-theme-colors';
 import { ConversationRow, TreeRow } from './conversation-row';
+import { selectedConversation } from './selection';
 import { STATUS_DOT_CLASS, WorkspaceGlyph, WorkspaceStatusRing } from './sidebar-icons';
 import { Button } from '../beui/beui/components/button';
 import { Text } from '../text';
@@ -17,16 +18,14 @@ const PAGE = 5;
 /**
  * What every branch of one backend's tree shares. Keep it stable (memoized,
  * with stable callbacks): branches and rows are memoized, so a new context
- * renders the whole tree again. Folds and read positions are not in it; each
- * branch and row reads its own.
+ * renders the whole tree again. Folds, read positions and the selection are
+ * not in it; each branch and row reads its own.
  */
 export type TreeContext = {
   backendId: string;
   /** A search shows every branch open. */
   searching: boolean;
   pins: ReadonlySet<string>;
-  /** The `conversationKey` open in the detail pane, highlighted. */
-  selected: string | null;
   onOpen: (item: ConversationItem) => void;
   onActions: (item: ConversationItem) => void;
   onNew: (workspaceId: string) => void;
@@ -35,8 +34,8 @@ export type TreeContext = {
 /** Fold-state key of a group, tag section or workspace on this backend. */
 export const foldKey = (backendId: string, id: string) => `${backendId}:${id}`;
 
-const holdsSelected = (nodes: WorkspaceNode[], ctx: TreeContext) =>
-  ctx.selected !== null && nodes.some((node) => node.conversations.some((item) => conversationKey(item.backendId, item.id) === ctx.selected));
+const holdsSelected = (nodes: WorkspaceNode[], selected: string | null) =>
+  selected !== null && nodes.some((node) => node.conversations.some((item) => conversationKey(item.backendId, item.id) === selected));
 
 function Count({ value }: { value: number }) {
   return <Text size="xs" className="min-w-4 text-center tabular-nums text-muted">{value}</Text>;
@@ -44,6 +43,27 @@ function Count({ value }: { value: number }) {
 
 function Chevron({ open }: { open: boolean }) {
   return <Icon name="chevron-down" size={14} className="text-muted" style={open ? undefined : { transform: [{ rotate: '-90deg' }] }} />;
+}
+
+/**
+ * A workspace row's `+`: a plain pressable with the ghost button's look. A
+ * beUI Button carries three animated values and renders twice on mount; the
+ * list has one per workspace.
+ */
+function AddButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const [surface] = useThemeColors(['surface']);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      android_ripple={Platform.OS === 'android' ? { color: surface, borderless: true, radius: 16 } : undefined}
+      className={Platform.OS === 'android' ? 'size-7 items-center justify-center rounded-full' : 'size-7 items-center justify-center rounded-full active:bg-surface'}
+    >
+      <Icon name="add" size={16} className="text-foreground" />
+    </Pressable>
+  );
 }
 
 /** A workspace: its icon in the status ring, its name and count; it unfolds into its conversations, five at a time. */
@@ -56,7 +76,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
   const expanded = useStore(sidebarTree.state, (state) => state.expandedWorkspaces.includes(key));
   const open = ctx.searching || expanded;
   const name = workspace.id === NONE_WORKSPACE_ID ? t('sidebar.noWorkspace') : workspace.name;
-  const selected = !open && holdsSelected([node], ctx);
+  const selected = useStore(selectedConversation, (key) => !open && holdsSelected([node], key));
   const iconColor = workspace.record?.iconColor ?? (selected ? foreground : muted);
   const statusLabel = status === 'working' ? t('sidebar.statusWorking') : status === 'issue' ? t('sidebar.statusIssue') : status === 'unread' ? t('sidebar.statusUnread') : '';
   return (
@@ -75,7 +95,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
         <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted'}`}>
           {name}
         </Text>
-        <Button size="icon" variant="ghost" className="size-7 min-h-7 min-w-7" accessibilityLabel={t('sidebar.newConversationIn', { name })} onPress={() => ctx.onNew(workspace.id)} icon={iconSource('add')} />
+        <AddButton label={t('sidebar.newConversationIn', { name })} onPress={() => ctx.onNew(workspace.id)} />
         <Count value={conversations.length} />
         <Chevron open={open} />
       </TreeRow>
@@ -89,7 +109,6 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
                 item={item}
                 depth={depth + 1}
                 pinned={ctx.pins.has(itemKey)}
-                selected={ctx.selected === itemKey}
                 onOpen={ctx.onOpen}
                 onActions={ctx.onActions}
               />
@@ -123,7 +142,7 @@ const FolderBranch = memo(function FolderBranch({ node, depth, ctx }: { node: Gr
   const open = ctx.searching || !folded;
   const name = node.kind === 'group' ? node.name || t('sidebar.newGroupName') : node.tag ?? t('sidebar.untagged');
   const statuses = open ? [] : folderStatuses(members);
-  const selected = !open && holdsSelected(members, ctx);
+  const selected = useStore(selectedConversation, (key) => !open && holdsSelected(members, key));
   const icon = node.kind === 'tag' ? 'pricetag-outline' : open ? 'folder-open-outline' : 'folder-outline';
   return (
     <View>

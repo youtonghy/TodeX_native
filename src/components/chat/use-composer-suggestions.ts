@@ -134,6 +134,8 @@ export function useComposerSuggestions({
 
   useEffect(() => {
     if (referenceType === 'ssh') referenceSources.ensureSshHosts(backendId);
+    // `@chat:` lists the workspace's conversations by title.
+    if (referenceType === 'chat') conversationList.wantTitles(backendId);
     if (referenceType === 'app') referenceSources.ensureApps(backendId);
   }, [referenceType, backendId]);
   const sshHosts = useStore(referenceSources.sshHosts, (all) => all[backendId]);

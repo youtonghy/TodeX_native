@@ -52,8 +52,31 @@ export type BackendConversations = {
 };
 
 const EMPTY: BackendConversations = { workspaces: [], conversations: [], loading: false, error: '', loadedAt: 0 };
-const REFRESH_INTERVAL_MS = 15_000;
+/**
+ * Live events move statuses at once; the refresh catches what no event
+ * announces (conversations made elsewhere, renames). It runs when a link
+ * opens, when the app returns to the foreground and then once a minute: each
+ * one is two sealed requests and a whole manifest list to read on the JS
+ * thread.
+ */
+const REFRESH_INTERVAL_MS = 60_000;
+/** Changes that move no status (a newer sequence or time, a read position) wait this long, so a streamed reply updates the list a few times a second rather than every frame. */
+const SLOW_UPDATE_MS = 400;
 const TITLE_CONCURRENCY = 4;
+
+/** Lets touches and frames in between titles: each one is a key unwrap in plain JavaScript. */
+const yieldTurn = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+
+export type ConversationListOptions = {
+  /**
+   * Decrypt a title only once something shows it (`wantTitles`) rather than
+   * every title of every list: most rows sit folded away, and each title
+   * costs a key fetch and an unwrap.
+   */
+  lazyTitles?: boolean;
+  /** Waits between titles (tests pass one that resolves at once). */
+  yieldTurn?: () => Promise<void>;
+};
 const PINS_KEY = 'conversations.pins.v1';
 const SEEN_KEY = 'conversations.seen.v1';
 /** Read positions move with every event of the open conversation; they are written at most this often. */
@@ -169,24 +192,36 @@ type ItemChange = (item: ConversationItem) => ConversationItem;
 
 /**
  * Workspaces and conversation manifests per backend, refreshed when a link
- * opens and every 15 s while it stays open; titles are decrypted through the
- * history keys. Live conversation events move a conversation's status at
- * once. Pins and read positions are per device and never kept for private
- * conversations.
+ * opens, when the app returns to the foreground and once a minute while the
+ * link stays open; titles are decrypted through the history keys (with
+ * `lazyTitles`, only those something shows). Live conversation events move a
+ * conversation's status at once. Pins and read positions are per device and
+ * never kept for private conversations.
  *
  * Live events, decrypted titles and read positions arrive in bursts (every
- * streamed delta, every title of a fresh list), so they are applied together
- * once per frame, as the desktop's `frameBatch` coalesces realtime events; a
- * refresh keeps every unchanged entry, so rows that read one do not render
- * again. Read positions are written to storage at most once a second, and at
- * once when the app leaves the foreground.
+ * streamed delta, every title of a fresh list), so they are applied together:
+ * status changes once per frame, as the desktop's `frameBatch` coalesces
+ * realtime events, and changes that move no status (a newer sequence, a read
+ * position) within `SLOW_UPDATE_MS`. A refresh keeps every unchanged entry,
+ * so rows that read one do not render again. Read positions are written to
+ * storage at most once a second, and at once when the app leaves the
+ * foreground.
  */
 export class ConversationList {
   readonly byBackend: Store<Record<string, BackendConversations>> = createStore<Record<string, BackendConversations>>({});
   readonly pins: Store<string[]> = createStore<string[]>([]);
   readonly seen: Store<Record<string, number>> = createStore<Record<string, number>>({});
-  /** Decrypted titles with the ciphertext they came from: a new ciphertext (renamed elsewhere) decrypts again. */
+  /**
+   * Titles with the ciphertext they came from: a new ciphertext (renamed
+   * elsewhere) decrypts again. `null` is a title this device has no key for;
+   * it is tried again when keys arrive (`onUnlocked`), not on every refresh.
+   */
   private readonly titles = new Map<string, { ct: string; title: string | null }>();
+  /** Titles being decrypted now, so a second request does not decrypt them twice. */
+  private readonly decrypting = new Set<string>();
+  /** With lazy titles: the conversations whose titles something shows, per backend (`all` for every one). */
+  private readonly wanted = new Map<string, Set<string> | 'all'>();
+  private readonly wantedSoon = new Set<string>();
   private readonly timers = new Map<string, ReturnType<typeof setInterval>>();
   private readonly inflight = new Map<string, Promise<void>>();
   /** Changes waiting for the next frame, per backend and conversation, composed in arrival order. */
@@ -194,6 +229,7 @@ export class ConversationList {
   /** Read positions waiting for the next frame. */
   private pendingSeen: Record<string, number> | null = null;
   private cancelFrame: (() => void) | null = null;
+  private cancelSlow: (() => void) | null = null;
   private seenSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -204,6 +240,7 @@ export class ConversationList {
     },
     private readonly kv: KeyValueStore = keyValueStore,
     private readonly schedule: FrameScheduler = scheduleAnimationFrame,
+    private readonly options: ConversationListOptions = {},
   ) {}
 
   attach(appState: AppStateSource = AppState): () => void {
@@ -234,6 +271,8 @@ export class ConversationList {
     // The app may be killed once it leaves the foreground: keep the latest read positions.
     const appStateSubscription = appState.addEventListener('change', (state) => {
       if (state !== 'active') this.persist();
+      // Back in the foreground: catch up at once rather than at the next minute.
+      else for (const backendId of this.timers.keys()) void this.refresh(backendId);
     });
     return () => {
       stopLinks();
@@ -248,6 +287,8 @@ export class ConversationList {
   flush(): void {
     this.cancelFrame?.();
     this.cancelFrame = null;
+    this.cancelSlow?.();
+    this.cancelSlow = null;
     const pending = this.pending;
     if (pending.size) {
       this.pending = new Map();
@@ -344,7 +385,37 @@ export class ConversationList {
     const key = conversationKey(backendId, conversationId);
     if ((this.pendingSeen?.[key] ?? this.seen.get()[key] ?? -1) >= sequence) return;
     this.pendingSeen = { ...this.pendingSeen, [key]: sequence };
-    this.scheduleFrame();
+    this.scheduleSlow();
+  }
+
+  /**
+   * Something shows these conversations' titles (every one of the backend's
+   * without `ids`): decrypt those not known yet. Requests made in one turn
+   * are served together. Without lazy titles every title is decrypted anyway.
+   */
+  wantTitles(backendId: string, ids?: readonly string[]): void {
+    if (!this.options.lazyTitles) return;
+    const wanted = this.wanted.get(backendId);
+    if (wanted !== 'all') {
+      if (!ids) this.wanted.set(backendId, 'all');
+      else {
+        const set = wanted ?? new Set<string>();
+        for (const id of ids) set.add(id);
+        this.wanted.set(backendId, set);
+      }
+    }
+    if (this.wantedSoon.has(backendId)) return;
+    this.wantedSoon.add(backendId);
+    void Promise.resolve().then(() => {
+      this.wantedSoon.delete(backendId);
+      return this.decryptTitles(backendId, this.data(backendId).conversations);
+    });
+  }
+
+  private isWanted(backendId: string, conversationId: string): boolean {
+    if (!this.options.lazyTitles) return true;
+    const wanted = this.wanted.get(backendId);
+    return wanted === 'all' || (wanted?.has(conversationId) ?? false);
   }
 
   private async load(backendId: string): Promise<void> {
@@ -406,26 +477,39 @@ export class ConversationList {
     };
   }
 
-  private async decryptTitles(backendId: string, items: ConversationItem[]): Promise<void> {
-    const pending = items.filter((item) => item.manifest.titleEnc
-      && this.titles.get(conversationKey(backendId, item.id))?.ct !== item.manifest.titleEnc.ct);
+  private async decryptTitles(backendId: string, items: readonly ConversationItem[]): Promise<void> {
+    const pending = items.filter((item) => {
+      const key = conversationKey(backendId, item.id);
+      return item.manifest.titleEnc && !this.decrypting.has(key) && this.isWanted(backendId, item.id)
+        && this.titles.get(key)?.ct !== item.manifest.titleEnc.ct;
+    });
     if (!pending.length) return;
-    const decryptor = await this.history.decryptor(backendId);
-    const queue = [...pending];
-    const worker = async () => {
-      for (let item = queue.shift(); item; item = queue.shift()) {
-        let title: string | null = null;
-        try {
-          title = await decryptor.decryptTitle(item.id, item.manifest.titleEnc);
-        } catch {
-          // Stays locked; an unlock or the next refresh tries again.
+    for (const item of pending) this.decrypting.add(conversationKey(backendId, item.id));
+    const yieldTurn_ = this.options.yieldTurn ?? yieldTurn;
+    try {
+      const decryptor = await this.history.decryptor(backendId);
+      const queue = [...pending];
+      const worker = async () => {
+        for (let item = queue.shift(); item; item = queue.shift()) {
+          const key = conversationKey(backendId, item.id);
+          const ct = item.manifest.titleEnc?.ct ?? '';
+          let title: string | null = null;
+          try {
+            title = await decryptor.decryptTitle(item.id, item.manifest.titleEnc);
+            // A title without a key for this device stays locked until keys arrive.
+            this.titles.set(key, { ct, title });
+          } catch {
+            // Keys unreachable now: the next refresh tries again.
+          }
+          this.decrypting.delete(key);
+          this.queue(backendId, item.id, (entry) => (entry.title === title ? entry : { ...entry, title }));
+          if (queue.length) await yieldTurn_();
         }
-        const key = conversationKey(backendId, item.id);
-        if (title !== null) this.titles.set(key, { ct: item.manifest.titleEnc?.ct ?? '', title });
-        this.queue(backendId, item.id, (entry) => (entry.title === title ? entry : { ...entry, title }));
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(TITLE_CONCURRENCY, queue.length) }, worker));
+      };
+      await Promise.all(Array.from({ length: Math.min(TITLE_CONCURRENCY, queue.length) }, worker));
+    } finally {
+      for (const item of pending) this.decrypting.delete(conversationKey(backendId, item.id));
+    }
     // The refresh that waited for them sees every title.
     this.flush();
   }
@@ -436,6 +520,9 @@ export class ConversationList {
     if (!event?.conversationId) return;
     const { type, sequence } = event;
     const at = time(event.time);
+    // A delta moves only the sequence and time: it waits for the slower update.
+    const current = this.find(backendId, event.conversationId);
+    const slow = current !== undefined && statusAfterEvent(type, current.status) === current.status;
     this.queue(backendId, event.conversationId, (entry) => {
       const status = statusAfterEvent(type, entry.status);
       const lastSequence = Math.max(entry.lastSequence, sequence);
@@ -443,11 +530,11 @@ export class ConversationList {
       return status === entry.status && lastSequence === entry.lastSequence && updatedAt === entry.updatedAt
         ? entry
         : { ...entry, status, lastSequence, updatedAt };
-    });
+    }, slow);
   }
 
-  /** Changes one conversation with the next frame, after the changes already waiting. */
-  private queue(backendId: string, conversationId: string, change: ItemChange): void {
+  /** Changes one conversation with the next frame (or the slower update), after the changes already waiting. */
+  private queue(backendId: string, conversationId: string, change: ItemChange, slow = false): void {
     let changes = this.pending.get(backendId);
     if (!changes) {
       changes = new Map();
@@ -455,7 +542,8 @@ export class ConversationList {
     }
     const earlier = changes.get(conversationId);
     changes.set(conversationId, earlier ? (entry) => change(earlier(entry)) : change);
-    this.scheduleFrame();
+    if (slow) this.scheduleSlow();
+    else this.scheduleFrame();
   }
 
   private scheduleFrame(): void {
@@ -463,6 +551,16 @@ export class ConversationList {
       this.cancelFrame = null;
       this.flush();
     });
+  }
+
+  /** A flush within `SLOW_UPDATE_MS`, unless one is due sooner (a frame flushes everything waiting). */
+  private scheduleSlow(): void {
+    if (this.cancelFrame || this.cancelSlow) return;
+    const timer = setTimeout(() => {
+      this.cancelSlow = null;
+      this.flush();
+    }, SLOW_UPDATE_MS);
+    this.cancelSlow = () => clearTimeout(timer);
   }
 
   private saveSeenSoon(): void {

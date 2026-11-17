@@ -29,7 +29,8 @@ import { UsageLog } from './usageLog';
 /** The app's history keys, following the app's links. */
 export const historyKeys = new HistoryKeys(links);
 /** Workspaces and conversations of every backend. */
-export const conversationList = new ConversationList(links, historyKeys);
+// Titles are decrypted once something shows them (rows on screen, home, search): most sit folded away.
+export const conversationList = new ConversationList(links, historyKeys, undefined, undefined, { lazyTitles: true });
 /** Rename, delete, fork and pin. */
 export const conversationActions = new ConversationActions(links, conversationList, {
   onRemove: (backendId, conversationId) => smartWorkMode.clearConversation(backendId, conversationId),

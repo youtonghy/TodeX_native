@@ -1,5 +1,5 @@
 import { router, useGlobalSearchParams, useSegments } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
 import { conversationList } from '../../session';
@@ -11,7 +11,7 @@ import { sidebarTree } from '../../session/sidebar';
 import { createSidebarTreeBuilder, nodeWorkspaces, type TreeNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
 import { useBackends } from '../../session/useBackends';
-import { useBackendConversations, usePins, useSeen } from '../../session/useConversations';
+import { useBackendConversations, usePins, useSeen, useWantTitles } from '../../session/useConversations';
 import { useLinkStatus } from '../../session/useLinks';
 import { ConnectionChip } from '../backends/connection-chip';
 import { GrantNotices } from '../history/grant-notices';
@@ -20,6 +20,7 @@ import { useOpenDetail } from '../layout/use-open-detail';
 import { iconSource } from '../icon';
 import { useNotify } from '../notify';
 import { SearchInput } from '../search-input';
+import { selectedConversation } from './selection';
 import { AppSections } from '../layout/app-sections';
 import { ConversationActionsSheet } from './conversation-actions';
 import { TreeBranch, foldKey, type TreeContext } from './workspace-tree';
@@ -42,6 +43,8 @@ function revealPath(nodes: TreeNode[], selected: string): { workspaceId: string;
 }
 
 /** One backend's workspaces, groups or tags, and conversations: the desktop's unified sidebar tree. */
+const NO_TITLES: readonly string[] = [];
+
 function BackendConversations({ profile, showHeader, query, pins, selected, onOpen, onActions }: {
   profile: BackendProfile;
   showHeader: boolean;
@@ -55,6 +58,8 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
   const notify = useNotify();
   const openDetail = useOpenDetail();
   const data = useBackendConversations(profile.id);
+  // Searching matches titles: every one is needed then.
+  useWantTitles(profile.id, query ? undefined : NO_TITLES);
   const seen = useSeen();
   const link = useLinkStatus(profile.id);
   const tagView = useStore(sidebarTree.state, (state) => state.tagView);
@@ -77,18 +82,19 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
   const onNew = useCallback((workspaceId: string) => {
     const { conversations } = conversationList.data(profile.id);
     const providers = links.statuses.get()[profile.id]?.providers ?? [];
-    const active = conversations.find((item) => conversationKey(item.backendId, item.id) === selected)?.id ?? null;
+    const current = selectedConversation.get();
+    const active = conversations.find((item) => conversationKey(item.backendId, item.id) === current)?.id ?? null;
     const provider = newConversationAgent({ providers, conversations, activeConversationId: active, workspaceId });
     if (!provider) {
       notify({ status: 'warning', title: t('alert.noAgent'), description: t('alert.noAgentHint') });
       return;
     }
     openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: profile.id, conversationId: 'new', workspaceId, provider } });
-  }, [profile.id, selected, notify, t, openDetail]);
+  }, [profile.id, notify, t, openDetail]);
   const searching = Boolean(query);
   const ctx = useMemo<TreeContext>(
-    () => ({ backendId: profile.id, searching, pins, selected, onOpen, onActions, onNew }),
-    [profile.id, searching, pins, selected, onOpen, onActions, onNew],
+    () => ({ backendId: profile.id, searching, pins, onOpen, onActions, onNew }),
+    [profile.id, searching, pins, onOpen, onActions, onNew],
   );
   const empty = !data.conversations.some(listedConversation);
   return (
@@ -130,6 +136,10 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
   const pins = usePins();
   const pinSet = useMemo(() => new Set(pins), [pins]);
   const selected = useSelectedConversation();
+  // Rows read it from the store, so a new selection renders only theirs.
+  useLayoutEffect(() => {
+    selectedConversation.set(selected);
+  }, [selected]);
   const openDetail = useOpenDetail();
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);

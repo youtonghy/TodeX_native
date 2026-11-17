@@ -21,7 +21,7 @@ import {
   kanbanTaskStatuses,
   type KanbanTask,
 } from '../../session/kanbanTasks';
-import { useBackendConversations } from '../../session/useConversations';
+import { useBackendConversations, useWantTitles } from '../../session/useConversations';
 import { useKanbanTasks } from '../../session/useKanban';
 import { Button } from '../../components/beui/beui/components/button';
 import { Heading, Text } from '../../components/text';
@@ -98,6 +98,8 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
   const t = useT();
   const [muted] = useThemeColors(['muted']);
   const data = useBackendConversations(backendId);
+  // Linked conversations and the link picker show titles.
+  useWantTitles(backendId);
   const openConversation = useOpenTaskConversation(backendId);
   const startConversation = useStartTaskConversation(backendId);
   const [linking, setLinking] = useState(false);

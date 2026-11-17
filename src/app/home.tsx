@@ -68,6 +68,12 @@ export default function HomeScreen() {
 
   const conversations = useMemo(() => Object.values(all).flatMap((data) => data.conversations), [all]);
   const summary = useMemo(() => homeSummary({ conversations, seen, usage, now }), [conversations, seen, usage, now]);
+  // The rows here show titles: decrypt theirs (titles are decrypted only once shown).
+  useEffect(() => {
+    for (const item of [...summary.running, ...summary.waiting.map((row) => row.item), ...summary.today.map((row) => row.item)]) {
+      conversationList.wantTitles(item.backendId, [item.id]);
+    }
+  }, [summary]);
   const workspaceNames = useMemo(() => {
     const names = new Map<string, string>();
     for (const [backendId, data] of Object.entries(all)) for (const workspace of data.workspaces) names.set(`${backendId}:${workspace.id}`, workspace.name);

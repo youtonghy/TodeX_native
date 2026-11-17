@@ -24,7 +24,7 @@ import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/work
 import { useT } from '../../../i18n';
 import { conversationList, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
 import { ChatSession, type ChatTarget } from '../../../session/chat';
-import { buildChatItems } from '../../../session/chatItems';
+import { createChatItemsBuilder } from '../../../session/chatItems';
 import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
 import { links } from '../../../session/links';
@@ -34,6 +34,7 @@ import { resolveSmartStage, SMART_WORK_MODE_PROVIDER, smartWorkMode } from '../.
 import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
 import { useLinkStatus } from '../../../session/useLinks';
+import { useWantTitles } from '../../../session/useConversations';
 import { WORKBENCH_MIN_WIDTH, fitWorkbenchWidth, workbenchLayout } from '../../../session/workbenchLayout';
 import { Button } from '../../../components/beui/beui/components/button';
 import { Spinner } from '../../../components/spinner';
@@ -81,6 +82,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const listItem = (all: Record<string, BackendConversations>) => all[backendId]?.conversations.find((entry) => entry.id === state.conversationId);
   const listed = useStore(conversationList.byBackend, (all) => listItem(all) !== undefined);
   const listTitle = useStore(conversationList.byBackend, (all) => listItem(all)?.title);
+  useWantTitles(backendId, state.conversationId ? [state.conversationId] : []);
   const menuItem = useStore(conversationList.byBackend, (all) => (menuOpen ? listItem(all) ?? null : null));
   // The schedule as the list reports it; a change made here refreshes the list, since no event announces one.
   const scheduleKey = useStore(conversationList.byBackend, (all) => {
@@ -162,7 +164,9 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     if (state.conversationId && usageRecords) usageLog.record(backendId, state.conversationId, usageRecords, privateConversation);
   }, [backendId, state.conversationId, usageRecords, privateConversation]);
 
-  const items = useMemo(() => (runtime ? buildChatItems(runtime, { hasEarlier: state.hasEarlier }) : []), [runtime, state.hasEarlier]);
+  // Rows an update did not touch keep their objects, so only those it did re-render.
+  const [buildItems] = useState(createChatItemsBuilder);
+  const items = useMemo(() => (runtime ? buildItems(runtime, { hasEarlier: state.hasEarlier }) : []), [buildItems, runtime, state.hasEarlier]);
   const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
   const hydrate = useCallback<HydrateRanges>((ranges) => session.hydrate(ranges), [session]);
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
@@ -209,10 +213,10 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                 // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
                 <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} />
               )}
-              // A long history mounts a screenful at a time rather than 21 screens' worth.
-              initialNumToRender={12}
-              maxToRenderPerBatch={8}
-              windowSize={11}
+              // A long history mounts a screenful at a time and keeps two screens either side.
+              initialNumToRender={10}
+              maxToRenderPerBatch={4}
+              windowSize={5}
               ListEmptyComponent={(
                 <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
                   <Text className="text-muted">{t('chat.emptyHint')}</Text>

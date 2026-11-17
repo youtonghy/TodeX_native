@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, {
   Easing,
@@ -76,12 +76,20 @@ export function useStatusColors(): Record<WorkspaceStatus, string> {
 
 export const STATUS_DOT_CLASS: Record<WorkspaceStatus, string> = { working: 'bg-success', issue: 'bg-warning', unread: 'bg-primary' };
 
-/** 0→1 progress repeating while `active`, still under Reduce Motion. */
+/**
+ * Whether the list holding these icons is on screen. The phone's list screen
+ * stays mounted under a pushed conversation; its rings stop there instead of
+ * animating unseen (the wide layout's sidebar is always shown).
+ */
+export const ListOnScreen = createContext(true);
+
+/** 0→1 progress repeating while `active` and on screen, still under Reduce Motion. */
 function useLoop(active: boolean, start: (value: SharedValue<number>) => void) {
   const reduce = useReducedMotion();
+  const shown = useContext(ListOnScreen);
   const progress = useSharedValue(0);
   useEffect(() => {
-    if (!active || reduce) {
+    if (!active || reduce || !shown) {
       cancelAnimation(progress);
       progress.value = 0;
       return undefined;
@@ -89,7 +97,7 @@ function useLoop(active: boolean, start: (value: SharedValue<number>) => void) {
     start(progress);
     return () => cancelAnimation(progress);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- start is fixed per ring; the loop restarts only when it starts or stops running
-  }, [active, reduce, progress]);
+  }, [active, reduce, shown, progress]);
   return { progress, still: !active || reduce };
 }
 

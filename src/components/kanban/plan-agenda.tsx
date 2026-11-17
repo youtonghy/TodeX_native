@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AgendaScreen, type AgendaDay, type AgendaEvent, type AgendaScreenCopy } from '../beui/premium/screens/agenda-screen';
 import { useLocale, useT } from '../../i18n';
+import { conversationList } from '../../session';
 import type { ConversationItem } from '../../session/conversations';
 import type { KanbanTask } from '../../session/kanbanTasks';
 import { planAgenda, weekStart, type AgendaItem } from '../../session/planAgenda';
@@ -33,6 +34,10 @@ export function PlanAgenda({ tasks, conversations, onOpenTask, onOpenConversatio
     const timer = setInterval(() => setNow(Date.now()), MINUTE);
     return () => clearInterval(timer);
   }, []);
+  // Scheduled conversations show their titles (decrypted only once shown).
+  useEffect(() => {
+    for (const item of conversations) if (item.manifest.schedule) conversationList.wantTitles(item.backendId, [item.id]);
+  }, [conversations]);
   const start = weekStart(now);
   const startTime = start.getTime();
   const items = useMemo(() => planAgenda(tasks, conversations.flatMap((item) => {
