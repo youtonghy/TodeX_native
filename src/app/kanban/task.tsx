@@ -22,7 +22,7 @@ import {
   type KanbanTask,
 } from '../../session/kanbanTasks';
 import { useBackendConversations, useWantTitles } from '../../session/useConversations';
-import { useKanbanTasks } from '../../session/useKanban';
+import { useKanbanTasks, useWatchKanban } from '../../session/useKanban';
 import { Button } from '../../components/beui/beui/components/button';
 import { Heading, Text } from '../../components/text';
 import { Input } from '../../components/beui/beui/components/input';
@@ -173,6 +173,7 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
 
 /** A task's details (the desktop's ticket sheet): properties, schedule, subtasks and conversations. */
 export default function TaskScreen() {
+  useWatchKanban();
   const t = useT();
   const { backendId, taskId } = useLocalSearchParams<{ backendId: string; taskId: string }>();
   const all = useKanbanTasks(backendId);

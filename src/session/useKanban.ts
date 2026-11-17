@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { kanbanTasks } from './index';
 import type { KanbanSync, KanbanTask } from './kanbanTasks';
 import { useStore } from './store';
@@ -23,4 +24,9 @@ export function useConversationTasks(backendId: string, conversationId: string):
   const count = useStore(kanbanTasks.byBackend, () => kanbanTasks.conversationMeta(backendId)[conversationId]?.count ?? 0);
   const pending = useStore(kanbanTasks.byBackend, () => kanbanTasks.conversationMeta(backendId)[conversationId]?.pending ?? 0);
   return { count, pending };
+}
+
+/** A plan screen is open: the board syncs every 15 s (else once a minute). */
+export function useWatchKanban(): void {
+  useEffect(() => kanbanTasks.watch(), []);
 }

@@ -15,7 +15,7 @@ import { isPaired } from '../../session/backends';
 import { kanbanSubtasks, kanbanTasksForWorkspace, type KanbanTask, type KanbanTaskStatus } from '../../session/kanbanTasks';
 import { useBackends } from '../../session/useBackends';
 import { useBackendConversations } from '../../session/useConversations';
-import { useKanbanSync, useKanbanTasks } from '../../session/useKanban';
+import { useKanbanSync, useKanbanTasks, useWatchKanban } from '../../session/useKanban';
 import { Button } from '../../components/beui/beui/components/button';
 import { Heading, Text } from '../../components/text';
 
@@ -64,6 +64,7 @@ function Column({ column, backendId, subtasks, workspaceNames, canShift, onOpen,
  * drop and no calendar view here.
  */
 export default function KanbanScreen() {
+  useWatchKanban();
   const t = useT();
   const { profiles } = useBackends();
   const paired = useMemo(() => profiles.filter((profile) => isPaired(profile) && !profile.disabled), [profiles]);

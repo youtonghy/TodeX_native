@@ -15,7 +15,7 @@ import {
 } from '@todex/protocol/secureTransport';
 import { startSocketVerification } from '@todex/protocol/socketVerification';
 import { createRequestId } from '@todex/protocol/todex';
-import { HISTORY_ENCRYPTION_CAPABILITY, V2ApiClient, parseV2Message, type ProviderDescriptor, type V2Message } from '@todex/protocol/v2';
+import { HISTORY_ENCRYPTION_CAPABILITY, V2ApiClient, type ProviderDescriptor, type V2Message } from '@todex/protocol/v2';
 import { t } from '../i18n';
 import type { BackendProfile } from './backends';
 import { ProtocolCommands } from './commands';
@@ -386,15 +386,16 @@ export class BackendLink implements LinkHandle {
   }
 
   private receive(text: string): void {
-    const message = parseV2Message(text);
-    if (!message) return;
-    let raw: Record<string, unknown> = {};
+    // One parse for both the message and its raw fields (the protocol's
+    // parseV2Message parses again): every streamed event comes through here.
+    let raw: unknown;
     try {
-      const parsed: unknown = JSON.parse(text);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) raw = Object.fromEntries(Object.entries(parsed));
+      raw = JSON.parse(text);
     } catch {
-      // parseV2Message already accepted it; keep the parsed fields only.
+      return;
     }
+    if (!isRecord(raw) || typeof raw.type !== 'string') return;
+    const message: V2Message = { id: typeof raw.id === 'string' ? raw.id : undefined, type: raw.type, payload: isRecord(raw.payload) ? raw.payload : {} };
     if (message.type === 'server.result' && message.id) {
       if (this.commands.resolve(message.id, message.payload ?? {})) return;
     }
@@ -433,4 +434,8 @@ export class BackendLink implements LinkHandle {
   private patch(patch: Partial<LinkStatus>): void {
     this.status.set((status) => ({ ...status, ...patch }));
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

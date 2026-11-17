@@ -1,6 +1,6 @@
 import type { SecureRequest, SecureResponse } from '@todex/protocol/secureTransport';
 import type { KeyValueStore } from '../platform/storage';
-import { KANBAN_POLL_INTERVAL_MS, KANBAN_PUSH_DEBOUNCE_MS, KanbanTasks, conversationTaskMeta, kanbanSubtasks, kanbanTasksForWorkspace, type KanbanTask } from './kanbanTasks';
+import { KANBAN_IDLE_POLL_INTERVAL_MS, KANBAN_POLL_INTERVAL_MS, KANBAN_PUSH_DEBOUNCE_MS, KanbanTasks, conversationTaskMeta, kanbanSubtasks, kanbanTasksForWorkspace, type KanbanTask } from './kanbanTasks';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import type { AppStateSource } from './links';
 import { createStore } from './store';
@@ -155,19 +155,40 @@ test('a refused push shows its message until one is accepted', async () => {
   expect(store.syncState('b1').error).toBe('');
 });
 
-test('polls every 15 s while open and in the foreground', async () => {
-  const { open, close, settle, clock, requests, appState } = setup(() => json({ tasks: [] }));
+test('polls every 15 s while a plan screen is open and the app in the foreground', async () => {
+  const { store, open, close, settle, clock, requests, appState } = setup(() => json({ tasks: [] }));
   open();
   await settle();
+  const unwatch = store.watch();
+  await settle();
+  requests.splice(0);
   clock.advance(KANBAN_POLL_INTERVAL_MS);
   await settle();
-  expect(requests.filter((request) => request.method === 'GET')).toHaveLength(2);
+  expect(requests.filter((request) => request.method === 'GET')).toHaveLength(1);
   Object.assign(appState, { currentState: 'background' });
   clock.advance(KANBAN_POLL_INTERVAL_MS);
   await settle();
-  expect(requests.filter((request) => request.method === 'GET')).toHaveLength(2);
+  expect(requests.filter((request) => request.method === 'GET')).toHaveLength(1);
+  unwatch();
   close();
   expect(clock.count()).toBe(0);
+});
+
+test('without a plan screen it pulls once a minute', async () => {
+  const { open, close, settle, clock, tick, requests } = setup(() => json({ tasks: [] }));
+  const advance = (ms: number) => { tick(ms); clock.advance(ms); };
+  open();
+  await settle();
+  requests.splice(0);
+  for (let elapsed = 0; elapsed < KANBAN_IDLE_POLL_INTERVAL_MS - KANBAN_POLL_INTERVAL_MS; elapsed += KANBAN_POLL_INTERVAL_MS) {
+    advance(KANBAN_POLL_INTERVAL_MS);
+    await settle();
+  }
+  expect(requests).toHaveLength(0);
+  advance(KANBAN_POLL_INTERVAL_MS);
+  await settle();
+  expect(requests.filter((request) => request.method === 'GET')).toHaveLength(1);
+  close();
 });
 
 test('subtasks roll their status up to the parent', () => {

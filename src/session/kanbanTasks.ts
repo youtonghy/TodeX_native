@@ -33,6 +33,12 @@ const KANBAN_TOMBSTONE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** The desktop's `WORKSPACE_SYNC_DEBOUNCE_MS`. */
 export const KANBAN_PUSH_DEBOUNCE_MS = 900;
 export const KANBAN_POLL_INTERVAL_MS = 15_000;
+/**
+ * Without a plan screen open (`watch`), a pull at most this often: the board
+ * then only feeds the conversation rows' planning chip, and each pull is a
+ * sealed request and a whole board to compare on the JS thread.
+ */
+export const KANBAN_IDLE_POLL_INTERVAL_MS = 60_000;
 const STORAGE_KEY = 'kanban.tasks.v1';
 const DUE_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -81,6 +87,8 @@ type SyncLink = {
   pushAgain: boolean;
   pullInFlight: Promise<void> | null;
   poll: unknown;
+  /** When the last pull started. */
+  pulledAt: number;
 };
 
 export type NewKanbanTask = { description?: string; dueDate?: string; priority?: KanbanTaskPriority; parentId?: string };
@@ -197,6 +205,8 @@ export class KanbanTasks {
   private readonly random: () => number;
   private hydration: Promise<void> | null = null;
   private appState: AppStateSource | null = null;
+  /** Plan screens open now (`watch`). */
+  private watchers = 0;
   /** Per-backend chip data, rebuilt only when that backend's list changes. */
   private metaCache = new Map<string, { tasks: KanbanTask[]; meta: Record<string, ConversationTaskMeta> }>();
 
@@ -260,10 +270,26 @@ export class KanbanTasks {
 
   // ---- Sync ----
 
+  /**
+   * A plan screen is open: poll every `KANBAN_POLL_INTERVAL_MS` (and pull at
+   * once) until the returned function is called.
+   */
+  watch(): () => void {
+    this.watchers += 1;
+    if (this.watchers === 1) for (const backendId of this.links.keys()) if (this.links.get(backendId)?.poll !== null) void this.refresh(backendId);
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      this.watchers -= 1;
+    };
+  }
+
   /** Pulls one backend's tasks and uploads what it does not know yet. */
   refresh(backendId: string): Promise<void> {
     const entry = this.entry(backendId);
     if (entry.pullInFlight) return entry.pullInFlight;
+    entry.pulledAt = this.now();
     const run = this.pull(backendId).finally(() => { entry.pullInFlight = null; });
     entry.pullInFlight = run;
     return run;
@@ -274,9 +300,11 @@ export class KanbanTasks {
     this.patchSync(backendId, { supported: true });
     void this.hydrate().then(() => this.refresh(backendId));
     this.stopPolling(backendId);
-    this.entry(backendId).poll = this.timers.setInterval(() => {
+    const entry = this.entry(backendId);
+    entry.poll = this.timers.setInterval(() => {
       // In the background the next tick after returning catches up.
       if (this.appState && this.appState.currentState !== 'active') return;
+      if (!this.watchers && this.now() - entry.pulledAt < KANBAN_IDLE_POLL_INTERVAL_MS) return;
       void this.refresh(backendId);
     }, KANBAN_POLL_INTERVAL_MS);
   }
@@ -291,7 +319,7 @@ export class KanbanTasks {
   private entry(backendId: string): SyncLink {
     let entry = this.links.get(backendId);
     if (!entry) {
-      entry = { pushTimer: null, pushInFlight: false, pushAgain: false, pullInFlight: null, poll: null };
+      entry = { pushTimer: null, pushInFlight: false, pushAgain: false, pullInFlight: null, poll: null, pulledAt: 0 };
       this.links.set(backendId, entry);
     }
     return entry;
