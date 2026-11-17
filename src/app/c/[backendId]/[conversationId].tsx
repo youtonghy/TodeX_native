@@ -22,7 +22,7 @@ import { useWideLayout } from '../../../components/layout/use-wide-layout';
 import { WorkbenchColumn, WorkbenchSheet, useWorkbenchOpen } from '../../../components/workbench/workbench-column';
 import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/workbench/workbench-panel';
 import { useT } from '../../../i18n';
-import { conversationList, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
+import { conversationList, historyCache, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
 import { ChatSession, type ChatTarget } from '../../../session/chat';
 import { createChatItemsBuilder } from '../../../session/chatItems';
 import { newDraftTarget } from '../../../session/composerDrafts';
@@ -63,6 +63,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const [session] = useState(() => new ChatSession(backendId, target, {
     links,
     decryptor: (id) => historyKeys.decryptor(id),
+    ...(historyCache ? { cache: historyCache } : {}),
     onUnlocked: (listener) => historyKeys.onUnlocked(listener),
     onCreated: (id, manifest) => {
       smartWorkMode.adoptDraft(id, newDraftTarget(target.workspaceId), manifest.id, manifest.lastSequence, manifest.ephemeral === true);

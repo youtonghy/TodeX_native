@@ -4,6 +4,7 @@ import { normalizeConversationEvent, type ConversationManifest } from '@todex/pr
 import { parseWorkspaceSyncResponse, type WorkspaceRecord } from '@todex/protocol/todex';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
 import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
+import type { HistoryTailCache } from './historyCache';
 import type { HistoryLinks, UnlockListener } from './historyKeys';
 import type { LinkHandle } from './link';
 import type { AppStateSource } from './links';
@@ -48,7 +49,10 @@ export type BackendConversations = {
   loading: boolean;
   /** Why the last refresh failed ('' when it did not). */
   error: string;
+  /** When the backend last answered; 0 before that, while a cached list shows (`fromCache`). */
   loadedAt: number;
+  /** The list read from the local cache at start, shown until the backend answers. */
+  fromCache?: boolean;
 };
 
 const EMPTY: BackendConversations = { workspaces: [], conversations: [], loading: false, error: '', loadedAt: 0 };
@@ -67,6 +71,19 @@ const TITLE_CONCURRENCY = 4;
 /** Lets touches and frames in between titles: each one is a key unwrap in plain JavaScript. */
 const yieldTurn = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
+/** What the list needs of the local cache (session/historyCache.ts). */
+export type ConversationListCache = Pick<HistoryTailCache, 'readList' | 'writeList' | 'retainConversations' | 'forgetConversation' | 'exclude'>;
+
+const LIST_FORMAT = 1;
+
+/** A cached manifest as written by `ConversationList.saveList` (the backend's own JSON). */
+function isManifest(value: unknown): value is ConversationManifest {
+  if (!value || typeof value !== 'object') return false;
+  const item: Record<string, unknown> = Object.fromEntries(Object.entries(value));
+  return typeof item.id === 'string' && typeof item.provider === 'string' && typeof item.status === 'string'
+    && typeof item.lastSequence === 'number' && typeof item.createdAt === 'string' && typeof item.updatedAt === 'string';
+}
+
 export type ConversationListOptions = {
   /**
    * Decrypt a title only once something shows it (`wantTitles`) rather than
@@ -76,6 +93,11 @@ export type ConversationListOptions = {
   lazyTitles?: boolean;
   /** Waits between titles (tests pass one that resolves at once). */
   yieldTurn?: () => Promise<void>;
+  /**
+   * The local cache: the list shows from it at start, before the backend
+   * answers, and conversations the backend no longer lists leave it.
+   */
+  cache?: ConversationListCache;
 };
 const PINS_KEY = 'conversations.pins.v1';
 const SEEN_KEY = 'conversations.seen.v1';
@@ -328,6 +350,40 @@ export class ConversationList {
     return this.data(backendId).conversations.find((item) => item.id === conversationId);
   }
 
+  /**
+   * Shows each backend's cached list until its backend answers (titles stay
+   * ciphertext there and decrypt like any other, from cached keys offline).
+   */
+  async restore(backendIds: readonly string[]): Promise<void> {
+    const cache = this.options.cache;
+    if (!cache) return;
+    await Promise.all(backendIds.map(async (backendId) => {
+      const stored = await cache.readList(backendId).catch(() => null);
+      if (!stored || typeof stored !== 'object' || !('v' in stored) || stored.v !== LIST_FORMAT) return;
+      const records = 'workspaces' in stored ? parseWorkspaceSyncResponse({ workspaces: stored.workspaces }) : [];
+      const manifests = 'conversations' in stored && Array.isArray(stored.conversations) ? stored.conversations.filter(isManifest) : [];
+      // The backend answered first: its list stands.
+      if (this.data(backendId).loadedAt || !manifests.length) return;
+      const workspaces = [
+        { backendId, id: NONE_WORKSPACE_ID, name: '', path: '', sortOrder: -1, createdAt: 0, record: null },
+        ...records.map((record) => this.toWorkspace(backendId, record)),
+      ];
+      const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
+      const conversations = manifests.map((manifest) => this.toItem(backendId, manifest, workspaceIds));
+      this.patch(backendId, (data) => (data.loadedAt ? data : { ...data, workspaces, conversations, fromCache: true }));
+    }));
+  }
+
+  /** Keeps the backend's answer for the next start: no private conversations, no plaintext titles. */
+  private saveList(backendId: string, records: readonly WorkspaceRecord[], manifests: readonly ConversationManifest[]): void {
+    const cache = this.options.cache;
+    if (!cache) return;
+    const conversations = manifests.filter((manifest) => !manifest.ephemeral).map(({ title: _title, ...manifest }) => manifest);
+    void cache.writeList(backendId, { v: LIST_FORMAT, workspaces: records, conversations });
+    void cache.retainConversations(backendId, new Set(manifests.map((manifest) => manifest.id)));
+    for (const manifest of manifests) if (manifest.ephemeral) cache.exclude(backendId, manifest.id);
+  }
+
   /** Reloads one backend's workspaces and conversations (one load at a time). */
   refresh(backendId: string): Promise<void> {
     const running = this.inflight.get(backendId);
@@ -353,6 +409,7 @@ export class ConversationList {
     this.patch(backendId, (data) => ({ ...data, conversations: data.conversations.filter((entry) => entry.id !== conversationId) }));
     const key = conversationKey(backendId, conversationId);
     this.titles.delete(key);
+    void this.options.cache?.forgetConversation(backendId, conversationId);
     if (this.pins.get().includes(key)) this.togglePin(backendId, conversationId);
     const { [key]: _removed, ...seen } = this.seen.get();
     this.seen.set(seen);
@@ -443,7 +500,10 @@ export class ConversationList {
       const items = shareEntries(previous.conversations, conversations.map((manifest) => this.toItem(backendId, manifest, workspaceIds)), sameConversation);
       const unchanged = previous.loadedAt > 0 && !previous.loading && !previous.error
         && workspaces === previous.workspaces && items === previous.conversations;
-      if (!unchanged) this.patch(backendId, () => ({ workspaces, conversations: items, loading: false, error: '', loadedAt: Date.now() }));
+      if (!unchanged) {
+        this.patch(backendId, () => ({ workspaces, conversations: items, loading: false, error: '', loadedAt: Date.now() }));
+        this.saveList(backendId, records, conversations);
+      }
       await this.decryptTitles(backendId, items);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

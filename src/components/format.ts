@@ -16,3 +16,9 @@ export function relativeTime(timestamp: number, now = Date.now()): string {
     ? `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`
     : `${pad(date.getMonth() + 1)}/${pad(date.getDate())}/${date.getFullYear()}`;
 }
+
+/** A byte count for people: KB under a megabyte, else MB with one decimal. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

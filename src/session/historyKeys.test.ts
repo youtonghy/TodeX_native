@@ -1,5 +1,6 @@
 import { decodeBase64Url, encodeBase64Url } from '@todex/protocol/deviceAuth';
 import { historyRecipientId, historyRecipientKeyPairFromSeed } from '@todex/protocol/historyCrypto';
+import type { HistoryWrapsFetcher } from '@todex/protocol/historyEncryption';
 import type { KeyValueStore, SecretStore } from '../platform/storage';
 import { ProtocolCommandError } from './commands';
 import { GRANT_WATCH_MS, HistoryKeys, grantPending, grantRunKey, incomingGrants, recoveryMissing } from './historyKeys';
@@ -280,4 +281,35 @@ test('revoking another device and restoring it update the view from the answer',
   await keys.restoreDevice('b1', 'dev_tablet');
   expect(keys.view('b1').state?.revokedDevices).toEqual([]);
   expect(backend.calls).toEqual(expect.arrayContaining(['history.recipient.revoke', 'history.device.restore']));
+});
+
+/** A cache that records what it is told to wipe; wraps pass through. */
+const recordingCache = () => {
+  const forgotten: string[] = [];
+  return { forgotten, cache: { forgetBackend: async (id: string) => { forgotten.push(id); }, wrapsFetcher: (_id: string, fetch: HistoryWrapsFetcher) => fetch } };
+};
+
+test('the cached history goes when this device is revoked, re-keyed or the backend removed', async () => {
+  const revoked = setup(fakeBackend({ myAccess: 'revoked' }));
+  const one = recordingCache();
+  revoked.keys.setCache(one.cache);
+  await revoked.keys.refresh('b1', true);
+  expect(one.forgotten).toContain('b1');
+
+  const first = setup();
+  await first.keys.refresh('b1', true);
+  const rekeyed = setup(fakeBackend({ revokedRids: [first.keys.view('b1').localRid ?? ''] }));
+  const two = recordingCache();
+  rekeyed.keys.setCache(two.cache);
+  rekeyed.secretData.set('todex.historySeed.v1.b1', first.secretData.get('todex.historySeed.v1.b1') ?? '');
+  await rekeyed.keys.refresh('b1', true);
+  expect(two.forgotten).toContain('b1');
+
+  const removed = setup();
+  const three = recordingCache();
+  removed.keys.setCache(three.cache);
+  await removed.keys.refresh('b1', true);
+  expect(three.forgotten).toEqual([]);
+  await removed.remove('b1');
+  expect(three.forgotten).toEqual(['b1']);
 });

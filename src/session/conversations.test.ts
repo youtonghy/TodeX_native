@@ -264,3 +264,29 @@ test('a title this device has no key for is not tried again on every refresh', a
   expect(decryptor.decryptTitle).toHaveBeenCalledTimes(1);
   expect(list.find('b1', 'locked')?.title).toBeNull();
 });
+
+test('the cached list shows until the backend answers; what is written back has no private conversations or plaintext titles', async () => {
+  const written: unknown[] = [];
+  const cached = { v: 1, workspaces: [], conversations: [manifest('old', { title: undefined, titleEnc: { kid: 'k', ct: 'c' } })] };
+  const cache = {
+    readList: async () => cached,
+    writeList: async (_backendId: string, value: unknown) => { written.push(value); },
+    retainConversations: jest.fn(async () => undefined),
+    forgetConversation: jest.fn(async () => undefined),
+    exclude: jest.fn(),
+  };
+  const { list } = setup([manifest('a'), manifest('secret', { ephemeral: true })], { cache });
+  await list.restore(['b1']);
+  expect(list.data('b1')).toMatchObject({ fromCache: true, loadedAt: 0 });
+  expect(list.find('b1', 'old')).toBeDefined();
+
+  await list.refresh('b1');
+  expect(list.data('b1').fromCache).toBeUndefined();
+  expect(list.find('b1', 'old')).toBeUndefined();
+  const saved = JSON.stringify(written[written.length - 1]);
+  expect(saved).toContain('"id":"a"');
+  expect(saved).not.toContain('secret');
+  expect(saved).not.toContain('"title"');
+  expect(cache.exclude).toHaveBeenCalledWith('b1', 'secret');
+  expect(cache.retainConversations).toHaveBeenCalledWith('b1', new Set(['a', 'secret']));
+});

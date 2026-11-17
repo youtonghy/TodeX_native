@@ -30,6 +30,7 @@ import { keyValueStore, secretStore, type KeyValueStore, type SecretStore } from
 import type { BackendStore } from './backends';
 import { ProtocolCommandError } from './commands';
 import type { LinkEvents, LinkHandle } from './link';
+import type { HistoryTailCache } from './historyCache';
 import { createStore, type Store } from './store';
 
 export type HistoryView = {
@@ -120,6 +121,8 @@ export class HistoryKeys {
   private readonly removed = new Set<string>();
   /** Devices whose grants are fulfilled without asking (a device group's members). */
   private autoGrantDevices: (backendId: string) => ReadonlySet<string> = () => new Set();
+  /** The local ciphertext cache: wraps are read from it, and it is wiped whenever this device may no longer read a backend's history. */
+  private cache: Pick<HistoryTailCache, 'wrapsFetcher' | 'forgetBackend'> | null = null;
 
   constructor(
     private readonly links: HistoryLinks,
@@ -140,7 +143,10 @@ export class HistoryKeys {
       onCommandError: (link, code) => {
         // No recipient to encrypt the write for: register this device again.
         if (code === HISTORY_KEY_REQUIRED) void this.refresh(link.id, true);
-        if (code === HISTORY_ACCESS_REVOKED) this.patch(link.id, { accessRevoked: true });
+        if (code === HISTORY_ACCESS_REVOKED) {
+          this.patch(link.id, { accessRevoked: true });
+          this.dropLocalHistory(link.id);
+        }
       },
     });
     const stopRemoved = backends.onRemoved((id) => this.forget(id));
@@ -325,9 +331,30 @@ export class HistoryKeys {
     void this.storage.kv.setJson(DISMISSED_NOTICES_KEY, next);
   }
 
+  /**
+   * Uses `cache` for wrapped keys and wipes it with the history it holds
+   * (docs/history-encryption.md: revoked, re-keyed, removed backend).
+   */
+  setCache(cache: Pick<HistoryTailCache, 'wrapsFetcher' | 'forgetBackend'>): void {
+    this.cache = cache;
+  }
+
+  /**
+   * This device may no longer read the backend's history (revoked): the
+   * keys it opened and the cached ciphertext go, as on the desktop. The seed
+   * stays; a restored device reads it again.
+   */
+  private dropLocalHistory(backendId: string): void {
+    this.decryptors.get(backendId)?.clear();
+    this.decryptors.delete(backendId);
+    this.seedsLoaded.delete(backendId);
+    void this.cache?.forgetBackend(backendId);
+  }
+
   /** Forgets everything held for a removed backend. */
   async forget(backendId: string): Promise<void> {
     this.removed.add(backendId);
+    void this.cache?.forgetBackend(backendId);
     this.decryptors.get(backendId)?.clear();
     this.decryptors.delete(backendId);
     this.seedsLoaded.delete(backendId);
@@ -340,6 +367,7 @@ export class HistoryKeys {
     const state = parseHistoryEncryptionState(await this.send(backendId, frame));
     if (this.removed.has(backendId)) return state;
     this.patch(backendId, { status: 'ready', state, ...(state.myAccess ? { accessRevoked: state.myAccess === 'revoked' } : {}) });
+    if (state.myAccess === 'revoked') this.dropLocalHistory(backendId);
     return state;
   }
 
@@ -387,6 +415,8 @@ export class HistoryKeys {
             // with a fresh key, which needs a new grant for older history.
             if (!(error instanceof ProtocolCommandError && error.code === 'CONFLICT')) throw error;
             const fresh = generateHistoryRecipientKeyPair();
+            // Re-keyed: nothing cached under the old key is readable any more.
+            void this.cache?.forgetBackend(backendId);
             await this.saveSeed(backendId, fresh.secretKey);
             decryptor.setSeeds([fresh.secretKey]);
             fresh.secretKey.fill(0);
@@ -402,6 +432,9 @@ export class HistoryKeys {
     }
     if (this.removed.has(backendId)) return;
     this.views.set((views) => ({ ...views, [backendId]: { status: 'ready', state, localRid, keyError, accessRevoked: revoked } }));
+    if (revoked) this.dropLocalHistory(backendId);
+    // Another key than before (a fresh seed): what was cached under the old one goes.
+    else if (before.localRid && localRid && before.localRid !== localRid) void this.cache?.forgetBackend(backendId);
     if (!revoked && !keyError && localRid) this.autoAuthorize(backendId, state, localRid);
     // A grant this device waited for was fulfilled while no update reached it
     // (the phone was in the background): the wraps are there now.
@@ -430,6 +463,7 @@ export class HistoryKeys {
   /** Stores `seed` as `backendId`'s history key before its first connect registers it (a group node's profile). */
   async installSeed(backendId: string, seed: Uint8Array): Promise<void> {
     this.removed.delete(backendId);
+    void this.cache?.forgetBackend(backendId);
     await this.saveSeed(backendId, seed);
     this.decryptors.get(backendId)?.setSeeds([seed]);
   }
@@ -475,7 +509,10 @@ export class HistoryKeys {
     let decryptor = this.decryptors.get(backendId);
     if (!decryptor) {
       decryptor = new HistoryDecryptor({
-        fetchWraps: historyWrapsFetcher((frame) => this.send(backendId, frame)),
+        // Wraps already cached answer without a round trip (and offline).
+        fetchWraps: this.cache
+          ? this.cache.wrapsFetcher(backendId, historyWrapsFetcher((frame) => this.send(backendId, frame)))
+          : historyWrapsFetcher((frame) => this.send(backendId, frame)),
         // Hermes has no DecompressionStream; sealed frames are raw DEFLATE.
         inflateFrame: (bytes) => inflateSync(bytes),
       });

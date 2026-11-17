@@ -348,3 +348,61 @@ test('live events received within one frame are applied in one update', async ()
   expect(chat.state.get().runtime?.appliedSequence).toBe(13);
   expect(updates).toHaveBeenCalledTimes(1);
 });
+
+/** A cache holding `tail` for c1 (events as the backend sent them; the test journal is plaintext). */
+const fakeCache = (tail: ConversationEvent[]) => ({
+  read: jest.fn(async () => ({ events: tail.map((item) => ({ ...item })), frames: {} })),
+  capture: jest.fn(),
+  discard: jest.fn(async () => undefined),
+});
+
+test('a cached tail opens the conversation; only what follows it is fetched', async () => {
+  const events = journal(250);
+  const { deps, flush, replays } = setup(events);
+  const cache = fakeCache(events.slice(150));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 250, running: false, readOnly: false }, { ...deps, cache });
+  chat.open();
+  await flush();
+  expect(cache.read).toHaveBeenCalledWith('b1', 'c1');
+  expect(replays.some((replay) => replay.before !== undefined)).toBe(false);
+  expect(replays[0]).toEqual({ after: 249, detail: 'summary' });
+  expect(cache.discard).not.toHaveBeenCalled();
+  expect(chat.state.get().runtime?.appliedSequence).toBe(250);
+});
+
+test('a cached tail the journal disagrees with is dropped and the window opens from the journal', async () => {
+  const events = journal(250);
+  const { deps, flush, replays } = setup(events);
+  const cache = fakeCache([...events.slice(150, 249), { ...events[249], eventId: 'other' }]);
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 250, running: false, readOnly: false }, { ...deps, cache });
+  chat.open();
+  await flush();
+  expect(cache.discard).toHaveBeenCalledWith('b1', 'c1');
+  expect(replays.some((replay) => replay.before === 250)).toBe(true);
+  expect(chat.state.get().runtime?.appliedSequence).toBe(250);
+});
+
+test('a cached tail far behind the journal is not used', async () => {
+  const events = journal(2400);
+  const { deps, flush, replays } = setup(events);
+  const cache = fakeCache(events.slice(0, 100));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 2400, running: false, readOnly: false }, { ...deps, cache });
+  chat.open();
+  await flush();
+  expect(replays[0]).toEqual({ before: 2400, detail: 'summary' });
+  expect(chat.state.get().runtime?.appliedSequence).toBe(2400);
+});
+
+test('history pages and live events are handed to the cache as received', async () => {
+  const events = journal(3);
+  const { deps, live, flush } = setup(events);
+  const cache = { read: jest.fn(async () => null), capture: jest.fn(), discard: jest.fn(async () => undefined) };
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: true, readOnly: false }, { ...deps, cache });
+  chat.open();
+  await flush();
+  expect(cache.capture).toHaveBeenCalledWith('b1', 'c1', expect.arrayContaining([expect.objectContaining({ sequence: 1 })]), undefined, { start: true });
+  events.push(event(4, 'message.delta', { text: 'x', turnId: 't1' }));
+  live(events[3]);
+  await flush();
+  expect(cache.capture).toHaveBeenLastCalledWith('b1', 'c1', [expect.objectContaining({ sequence: 4 })], undefined);
+});

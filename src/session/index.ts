@@ -8,7 +8,11 @@ import { openChatSessions } from './chat';
 import { CommandCatalog } from './composerSuggestions';
 import { ConversationActions } from './conversationActions';
 import { ConversationList } from './conversations';
+import { HistoryTailCache } from './historyCache';
 import { HistoryKeys } from './historyKeys';
+import { historyCacheFiles } from '../platform/historyCacheStore';
+import { keyValueStore } from '../platform/storage';
+import { AppState, Platform } from 'react-native';
 import { KanbanTasks } from './kanbanTasks';
 import { links } from './links';
 import { MeshGroups, defaultMeshStorage } from './meshGroups';
@@ -28,9 +32,20 @@ import { UsageLog } from './usageLog';
 
 /** The app's history keys, following the app's links. */
 export const historyKeys = new HistoryKeys(links);
+/**
+ * Conversation history kept on this device as the backend sent it
+ * (ciphertext), so lists and conversations open before the backend answers.
+ * The web build keeps none, as on the desktop's web target.
+ */
+export const historyCache: HistoryTailCache | null = Platform.OS === 'web' ? null : new HistoryTailCache(historyCacheFiles, keyValueStore);
+if (historyCache) {
+  historyKeys.setCache(historyCache);
+  // Tails are kept under this device's recipient id, which the decryptor derives from the seed.
+  historyCache.setRecipientResolver(async (backendId) => (await historyKeys.decryptor(backendId)).recipientIds[0]);
+}
 /** Workspaces and conversations of every backend. */
 // Titles are decrypted once something shows them (rows on screen, home, search): most sit folded away.
-export const conversationList = new ConversationList(links, historyKeys, undefined, undefined, { lazyTitles: true });
+export const conversationList = new ConversationList(links, historyKeys, undefined, undefined, { lazyTitles: true, ...(historyCache ? { cache: historyCache } : {}) });
 /** Rename, delete, fork and pin. */
 export const conversationActions = new ConversationActions(links, conversationList, {
   onRemove: (backendId, conversationId) => smartWorkMode.clearConversation(backendId, conversationId),
@@ -128,6 +143,11 @@ export function startSession(): void {
   historyKeys.attach(backends);
   meshGroups.attach();
   conversationList.attach();
+  void conversationList.restore(backends.state.get().profiles.filter(isPaired).map((profile) => profile.id));
+  // Changed tails are written once quiet; leaving the foreground writes them at once.
+  AppState.addEventListener('change', (state) => {
+    if (state !== 'active') void historyCache?.flushAll();
+  });
   modelCatalog.attach();
   kanbanTasks.attach();
   terminals.attach();

@@ -97,6 +97,8 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
     [profile.id, searching, pins, onOpen, onActions, onNew],
   );
   const empty = !data.conversations.some(listedConversation);
+  // The cached list shows until the backend answers.
+  const shown = data.loadedAt > 0 || data.fromCache === true;
   return (
     <View className="gap-1">
       {showHeader ? (
@@ -109,8 +111,8 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
       {!isPaired(profile) || link.phase === 'error' ? (
         <Button size="sm" variant="secondary" className="self-start" onPress={() => (profile.mesh ? router.push('/settings/mesh') : router.push({ pathname: '/backends/[id]', params: { id: profile.id } }))}>{isPaired(profile) ? t('pair.repair') : t('backends.pair')}</Button>
       ) : null}
-      {data.loading && !data.loadedAt ? <Spinner size="small" className="self-start px-2" /> : null}
-      {data.loadedAt ? tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />) : null}
+      {data.loading && !shown ? <Spinner size="small" className="self-start px-2" /> : null}
+      {shown ? tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />) : null}
       {data.loadedAt && (query ? !tree.length : empty) ? (
         <Text size="sm" className="px-2 text-muted">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
       ) : null}

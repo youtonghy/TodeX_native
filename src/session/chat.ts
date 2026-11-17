@@ -30,6 +30,7 @@ import { ProtocolCommandError } from './commands';
 import type { HistoryLinks } from './historyKeys';
 import { historyErrorMessage } from './historyKeys';
 import type { LinkHandle } from './link';
+import { HISTORY_CACHE_REOPEN_GAP, type HistoryTailCache } from './historyCache';
 import { hasUserMessage, turnStartFloor } from './historyWindow';
 import { activeSchedule, setConversationSchedule } from './schedules';
 import { createStore, type Store } from './store';
@@ -78,6 +79,8 @@ export type ChatDeps = {
   onPlanHandoff?: (backendId: string, conversationId: string, sequence: number, live: boolean) => void;
   /** When buffered live events are applied (the next frame; tests run it sooner). */
   schedule?: FrameScheduler;
+  /** The local ciphertext cache: a conversation opens from it before the journal answers. */
+  cache?: Pick<HistoryTailCache, 'read' | 'capture' | 'discard'>;
 };
 
 /** A live `conversation.event` as received, before it is decrypted. */
@@ -132,6 +135,9 @@ export class ChatSession {
   private stalledAt = -1;
   private stopListening: () => void = () => undefined;
   private readonly newItemId: () => string;
+  private cacheChecked = false;
+  /** The cached tail shown before the journal answered: its newest event, checked against the journal. */
+  private fromCache: { sequence: number; eventId: string } | null = null;
   /**
    * Live events wait for the next frame and are applied together, as the
    * desktop's `frameBatch` does: a streamed reply sends an event per delta,
@@ -267,7 +273,7 @@ export class ChatSession {
     let events = [...loaded];
     for (let pages = 0; api && floor > 0 && pages < TURN_PAGES && !this.closed && !hasUserMessage(events); pages += 1) {
       const below = floor;
-      const page = await this.decryptedPage(api.replayEventsBefore(this.conversationId, below, HISTORY_PAGE, 'summary'), 'summary');
+      const page = await this.decryptedPage(api.replayEventsBefore(this.conversationId, below, HISTORY_PAGE, 'summary'), 'summary', { start: true });
       // Only events below the floor are history; the window above is already loaded.
       const older = page.events.filter((event) => event.sequence <= below);
       const first = older[0]?.sequence ?? 0;
@@ -452,13 +458,19 @@ export class ChatSession {
   }
 
   private async openTail(target: Extract<ChatTarget, { kind: 'conversation' }>): Promise<void> {
+    if (!this.cacheChecked) {
+      this.cacheChecked = true;
+      await this.openFromCache(target);
+    }
     const api = this.link?.api();
     // Not connected yet: the link's onOpen opens it.
     if (!api) return;
     this.opened = true;
     try {
-      if (target.lastSequence > 0) {
-        const page = await this.decryptedPage(api.replayEventsBefore(target.conversationId, target.lastSequence, HISTORY_PAGE, 'summary'), 'summary');
+      if (this.fromCache && await this.catchUpFromCache(api)) {
+        // The cached tail is the journal's: what came after it is in.
+      } else if (target.lastSequence > 0) {
+        const page = await this.decryptedPage(api.replayEventsBefore(target.conversationId, target.lastSequence, HISTORY_PAGE, 'summary'), 'summary', { start: true });
         const last = page.events[page.events.length - 1];
         if (last && last.sequence !== target.lastSequence && page.events[0]?.sequence === 1) {
           // A backend without reverse paging answered a forward page: project from 0.
@@ -483,6 +495,55 @@ export class ChatSession {
     } finally {
       this.patch({ opening: false });
     }
+  }
+
+  /**
+   * Shows the cached tail at once (decrypted here; keys come from the cached
+   * wraps, so this works offline), on whole turns like the journal's window.
+   * Skipped when the journal is far ahead of it.
+   */
+  private async openFromCache(target: Extract<ChatTarget, { kind: 'conversation' }>): Promise<void> {
+    const cache = this.deps.cache;
+    if (!cache || target.lastSequence <= 0) return;
+    const tail = await cache.read(this.backendId, target.conversationId);
+    const newest = tail?.events[tail.events.length - 1];
+    if (!tail || !newest || this.closed || this.state.get().runtime) return;
+    const sequence = typeof newest.sequence === 'number' ? newest.sequence : 0;
+    if (!sequence || typeof newest.eventId !== 'string' || target.lastSequence - sequence > HISTORY_CACHE_REOPEN_GAP) return;
+    try {
+      const decryptor = await this.deps.decryptor(this.backendId);
+      const page = await decryptor.decryptPage({ conversationId: target.conversationId, events: tail.events, frames: tail.frames }, 'summary', target.conversationId);
+      const events = page.events.map(normalizeConversationEvent).filter((event): event is ConversationEvent => event !== null);
+      if (!events.length || this.closed || this.state.get().runtime) return;
+      const floor = turnStartFloor(events, (events[0]?.sequence ?? 1) - 1);
+      this.seed(floor);
+      this.ingest(events.filter((event) => event.sequence > floor));
+      this.fromCache = { sequence, eventId: newest.eventId };
+      this.patch({ opening: false });
+    } catch {
+      // Keys unreachable offline, or a damaged entry: the journal opens it.
+    }
+  }
+
+  /**
+   * The journal must still hold the cached tail's newest event at its
+   * sequence (docs/history-encryption.md); then only what follows it is
+   * fetched. Otherwise the cache is dropped and the window opens from the
+   * journal. Resolves whether the cached tail stands.
+   */
+  private async catchUpFromCache(api: NonNullable<ReturnType<LinkHandle['api']>>): Promise<boolean> {
+    const cached = this.fromCache;
+    this.fromCache = null;
+    if (!cached) return false;
+    const page = await this.decryptedPage(api.replayEvents(this.conversationId, cached.sequence - 1, FORWARD_PAGE, 'summary'), 'summary', { start: false });
+    const first = page.events[0];
+    if (!first || first.sequence !== cached.sequence || first.eventId !== cached.eventId) {
+      await this.deps.cache?.discard(this.backendId, this.conversationId);
+      return false;
+    }
+    if (this.closed) return true;
+    this.ingest(page.events.slice(1));
+    return true;
   }
 
   /** Starts the projection right above `floor`; buffered live events above it join. */
@@ -520,6 +581,8 @@ export class ChatSession {
   /** Decrypts a frame's live events and applies them in one update. */
   private async applyLive(items: readonly LiveEvent[]): Promise<void> {
     try {
+      // Live events extend the cached tail (as received: ciphertext).
+      this.deps.cache?.capture(this.backendId, this.conversationId, items.flatMap((item) => (referencesFrames(item.payload) ? [] : [item.payload])), undefined);
       const decryptor = await this.deps.decryptor(this.backendId);
       const events: ConversationEvent[] = [];
       for (const item of items) {
@@ -570,7 +633,7 @@ export class ChatSession {
       for (;;) {
         const runtime = this.state.get().runtime;
         if (!runtime) break;
-        const page = await this.decryptedPage(api.replayEvents(this.conversationId, runtime.appliedSequence, FORWARD_PAGE, 'full'), 'full');
+        const page = await this.decryptedPage(api.replayEvents(this.conversationId, runtime.appliedSequence, FORWARD_PAGE, 'full'), 'full', { start: false });
         const current = this.state.get().runtime;
         if (!current) break;
         const update = applyConversationRuntimeEvents(current, page.events);
@@ -614,8 +677,17 @@ export class ChatSession {
     }
   }
 
-  private async decryptedPage(request: Promise<ConversationReplay>, detail: Detail): Promise<ConversationReplay> {
+  /**
+   * `capture`: the page joins the local cache (as ciphertext). Full-detail
+   * pages only extend a tail being captured, and leave out events that point
+   * at sealed full-detail frames (about 1 MiB each).
+   */
+  private async decryptedPage(request: Promise<ConversationReplay>, detail: Detail, capture?: { start: boolean }): Promise<ConversationReplay> {
     const page = await request;
+    if (capture && this.deps.cache) {
+      const events = detail === 'summary' ? page.events : page.events.filter((event) => !referencesFrames(event.payload));
+      this.deps.cache.capture(this.backendId, this.conversationId, events, detail === 'summary' ? page.frames : undefined, { start: capture.start && detail === 'summary' });
+    }
     const decryptor = await this.deps.decryptor(this.backendId);
     const decrypted = await decryptor.decryptPage(page, detail, this.conversationId);
     return { ...decrypted, events: decrypted.events.map(normalizeConversationEvent).filter((event): event is ConversationEvent => event !== null) };
@@ -628,4 +700,11 @@ export class ChatSession {
   private patch(patch: Partial<ChatState>): void {
     this.state.set((state) => ({ ...state, ...patch }));
   }
+}
+
+/** A payload sealed into frames points at them (`$enc.fr`). */
+function referencesFrames(payload: unknown): boolean {
+  if (!payload || typeof payload !== 'object' || !('$enc' in payload)) return false;
+  const enc = payload.$enc;
+  return Boolean(enc && typeof enc === 'object' && 'fr' in enc && enc.fr);
 }

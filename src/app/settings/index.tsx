@@ -1,8 +1,12 @@
 import { Stack, router, type Href } from 'expo-router';
-import { useMemo, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SettingsScreen as SettingsTemplate, type SettingsGroup, type SettingsScreenCopy } from '../../components/beui/premium/screens/settings-screen';
+import { Button } from '../../components/beui/beui/components/button';
+import { Dialog } from '../../components/dialog';
+import { formatBytes } from '../../components/format';
 import { Icon } from '../../components/icon';
+import { useNotify } from '../../components/notify';
 import { useNotificationSettings } from '../../components/notifications/notification-settings';
 import { OptionSheet } from '../../components/settings/option-sheet';
 import { Text } from '../../components/text';
@@ -20,7 +24,12 @@ import {
 } from '../../session/preferences';
 import { useBackends } from '../../session/useBackends';
 import { links } from '../../session/links';
-import { useStore } from '../../session/store';
+import { historyCache } from '../../session';
+import type { HistoryCacheStatus } from '../../session/historyCache';
+import { createStore, useStore } from '../../session/store';
+
+/** The web build keeps no history cache: its rows do not show. */
+const NO_CACHE = createStore<HistoryCacheStatus>({ enabled: false, conversations: 0, bytes: 0 });
 
 type IconName = ComponentProps<typeof Icon>['name'];
 
@@ -65,6 +74,13 @@ export default function SettingsScreen() {
   })), [versionKey]);
   const notify = useNotificationSettings();
   const [picking, setPicking] = useState<'language' | 'fontSize' | null>(null);
+  const cache = useStore(historyCache?.status ?? NO_CACHE);
+  const [clearing, setClearing] = useState(false);
+  const notice = useNotify();
+  useEffect(() => {
+    void historyCache?.load();
+  }, []);
+  const cacheFailed = () => notice({ status: 'danger', title: t('historyCache.failed') });
   const languages: { id: LanguagePreference; label: string }[] = [
     { id: 'system', label: t('common.language.auto') },
     { id: 'en', label: 'English' },
@@ -88,6 +104,14 @@ export default function SettingsScreen() {
         { id: 'language', kind: 'value', icon: 'globe', glyph: glyph('language-outline'), title: t('common.language'), value: languages.find((item) => item.id === language)?.label ?? language, keywords: words('settingsPage.languageHint') },
         { id: 'appearance', kind: 'value', icon: 'moon', glyph: glyph('contrast-outline'), title: t('settings.appearance'), value: t(APPEARANCE_LABELS[appearance]), keywords: words('settings.themeHint') },
         { id: 'fontSize', kind: 'value', icon: 'globe', glyph: glyph('text-outline'), title: t('settingsPage.terminalFontSize'), value: String(fontSize) },
+        ...(historyCache ? [
+          { id: 'historyCache', kind: 'switch' as const, icon: 'cloud' as const, glyph: glyph('layers-outline'), title: t('historyCache.title'), on: cache.enabled, keywords: words('historyCache.hint') },
+          {
+            id: 'historyCacheStored', kind: 'value' as const, icon: 'cloud' as const, glyph: glyph('trash-outline'), title: t('historyCache.stored'),
+            value: !cache.enabled ? t('historyCache.off') : cache.conversations ? t('historyCache.usage', { count: cache.conversations, size: formatBytes(cache.bytes) }) : t('historyCache.empty'),
+            readOnly: !cache.enabled || !cache.conversations,
+          },
+        ] : []),
       ],
     },
     {
@@ -144,16 +168,31 @@ export default function SettingsScreen() {
           copy={copy}
           onToggle={(id) => {
             if (id === 'notify') notify.toggle();
+            else if (id === 'historyCache') void historyCache?.setEnabled(!cache.enabled).catch(cacheFailed);
             else if (id === 'notifyBackground') notify.toggleBackground();
           }}
           onRowPress={(id) => {
             if (id === 'language' || id === 'fontSize') setPicking(id);
+            else if (id === 'historyCacheStored') setClearing(true);
             else if (LINKS[id]) router.push(LINKS[id]);
           }}
         />
         {notify.refusal}
         {notify.hint ? <Text size="xs" className="px-1 text-muted">{notify.hint}</Text> : null}
+        {historyCache ? <Text size="xs" className="px-1 text-muted">{t('historyCache.hint')}</Text> : null}
       </ScrollView>
+      <Dialog
+        isOpen={clearing}
+        onClose={() => setClearing(false)}
+        title={t('historyCache.confirmTitle')}
+        description={t('historyCache.confirmBody')}
+        actions={(
+          <>
+            <Button variant="outline" onPress={() => setClearing(false)}>{t('common.cancel')}</Button>
+            <Button variant="destructive" onPress={() => { setClearing(false); void historyCache?.clearAll().catch(cacheFailed); }}>{t('historyCache.clear')}</Button>
+          </>
+        )}
+      />
       {picking === 'language' ? (
         <OptionSheet title={t('common.language')} value={language} options={languages} onChange={(next) => preferences.setLanguage(next)} onClose={() => setPicking(null)} />
       ) : null}
