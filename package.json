@@ -6,6 +6,8 @@
     "start": "expo start -c",
     "android": "expo start --android -c",
     "ios": "expo start --ios -c",
+    "android:release": "expo run:android --variant release --no-bundler",
+    "ios:release": "expo run:ios --configuration Release --no-bundler",
     "web": "expo start --web -c",
     "lint": "expo lint",
     "verify": "expo export --platform all --output-dir dist",
