@@ -26,7 +26,27 @@ const PROVIDER_NOTICES = {
   bypass_mode_disabled: 'chat.providerNotice.bypassModeDisabledNoLayer',
   context_lost: 'chat.providerNotice.contextLost',
   plan_handoff: 'chat.providerNotice.planHandoff',
+  plan_reentered: 'chat.providerNotice.planReentered',
+  provider_warning: 'chat.providerNotice.warning',
+  auto_review: 'chat.providerNotice.autoReviewApproved',
 } as const satisfies Record<NonNullable<TimelineEntry['providerNotice']>, MessageKey>;
+
+/** An agent warning's lead-in, by `metadata.kind`. */
+const PROVIDER_WARNINGS = {
+  config: 'chat.providerNotice.configWarning',
+  deprecation: 'chat.providerNotice.deprecationNotice',
+  guardian: 'chat.providerNotice.guardianWarning',
+  warning: 'chat.providerNotice.warning',
+} as const satisfies Record<NonNullable<TimelineEntry['providerNoticeWarningKind']>, MessageKey>;
+
+/** An auto-review notice, by its outcome. */
+const AUTO_REVIEWS = {
+  approved: 'chat.providerNotice.autoReviewApproved',
+  denied: 'chat.providerNotice.autoReviewDenied',
+  timedOut: 'chat.providerNotice.autoReviewTimedOut',
+  aborted: 'chat.providerNotice.autoReviewAborted',
+  strictReviewRequired: 'chat.providerNotice.autoReviewNeedsPerson',
+} as const satisfies Record<NonNullable<TimelineEntry['providerNoticeReviewStatus']>, MessageKey>;
 
 const BACKGROUND_ENDED_REASONS: Record<string, MessageKey> = {
   settings_changed: 'chat.backgroundEnded.settingsChanged',
@@ -83,6 +103,19 @@ export function providerNoticeText(
       return entry.providerNoticeApplied === 'next_turn'
         ? translate('chat.providerNotice.planHandoffNextTurn', { model })
         : translate(PROVIDER_NOTICES[notice], { model });
+    }
+    case 'plan_reentered': {
+      if (!entry.providerNoticeModel) return translate('chat.providerNotice.planReenteredNoModel');
+      const model = opts.resolveModelName?.(entry.providerNoticeModel) || entry.providerNoticeModel;
+      return translate(PROVIDER_NOTICES[notice], { model });
+    }
+    case 'provider_warning':
+    case 'auto_review': {
+      // The agent's own text (the warning, or what was reviewed) follows.
+      const lead = notice === 'provider_warning'
+        ? translate(PROVIDER_WARNINGS[entry.providerNoticeWarningKind ?? 'warning'], { agent })
+        : translate(AUTO_REVIEWS[entry.providerNoticeReviewStatus ?? 'approved'], { agent });
+      return entry.subtitle ? translate('chat.providerNotice.withSubject', { notice: lead, subject: entry.subtitle }) : lead;
     }
   }
 }

@@ -164,3 +164,19 @@ test('a rebuild keeps the rows an update did not touch', () => {
   expect(changed[0]?.type === 'entry' && changed[0].entry.kind).toBe('incoming');
   expect(after.length).toBe(before.length);
 });
+
+test('providerNoticeText leads Codex warnings and auto-reviews with their own text', () => {
+  const runtime = project(
+    event(1, 'provider.event', { provider: 'codex', providerMethod: 'provider_warning', metadata: { kind: 'config', reason: 'x is ignored' } }),
+    event(2, 'provider.event', { provider: 'codex', providerMethod: 'auto_review', metadata: { status: 'denied', reason: 'rm -rf build' } }),
+    event(3, 'provider.event', { provider: 'codex', providerMethod: 'auto_review', metadata: { status: 'strictReviewRequired' } }),
+  );
+  const entries = buildChatItems(runtime, { hasEarlier: false })
+    .flatMap((item) => (item.type === 'entry' ? [item.entry] : []))
+    .reverse();
+  expect(entries.map((entry) => providerNoticeText(entry, t, { agentName: 'Codex' }))).toEqual([
+    t('chat.providerNotice.withSubject', { notice: t('chat.providerNotice.configWarning', { agent: 'Codex' }), subject: 'x is ignored' }),
+    t('chat.providerNotice.withSubject', { notice: t('chat.providerNotice.autoReviewDenied', { agent: 'Codex' }), subject: 'rm -rf build' }),
+    t('chat.providerNotice.autoReviewNeedsPerson', { agent: 'Codex' }),
+  ]);
+});
