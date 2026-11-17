@@ -56,7 +56,13 @@ export default function SettingsScreen() {
   const fontSize = useTerminalFontSize();
   const appearance = useAppearancePreference();
   const { profiles } = useBackends();
-  const statuses = useStore(links.statuses);
+  // Only the backends' versions: the whole status changes far more often, and
+  // each change rendered every (animated) row of the screen again.
+  const versionKey = useStore(links.statuses, (all) => Object.entries(all).map(([id, status]) => `${id}\t${status?.version?.version ?? ''}`).join('\n'));
+  const versions = useMemo(() => new Map(versionKey.split('\n').map((line) => {
+    const [id = '', version = ''] = line.split('\t');
+    return [id, version] as const;
+  })), [versionKey]);
   const notify = useNotificationSettings();
   const [picking, setPicking] = useState<'language' | 'fontSize' | null>(null);
   const languages: { id: LanguagePreference; label: string }[] = [
@@ -112,7 +118,7 @@ export default function SettingsScreen() {
         { id: 'appVersion', kind: 'value', readOnly: true, icon: 'help', glyph: glyph('information-circle-outline'), title: t('settingsPage.appVersion'), value: appVersion() || t('about.notLoaded') },
         ...paired.map((profile) => ({
           id: `backend:${profile.id}`, kind: 'value' as const, readOnly: true, icon: 'cloud' as const, glyph: dot(profile),
-          title: profile.name, value: statuses[profile.id]?.version?.version || t('about.notLoaded'), keywords: [profile.serverUrl.toLowerCase()],
+          title: profile.name, value: versions.get(profile.id) || t('about.notLoaded'), keywords: [profile.serverUrl.toLowerCase()],
         })),
       ],
     },

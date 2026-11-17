@@ -1,5 +1,6 @@
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
+import { useThemeColors } from './use-theme-colors';
 import { Text } from './text';
 
 /**
@@ -47,6 +48,21 @@ export function ListGroupItem({ prefix, title, description, suffix, onPress, onL
   );
   const row = 'min-h-14 flex-row items-center gap-3.5 px-4 py-2.5';
   if (!onPress && !onLongPress) return <View className={row}>{body}</View>;
+  return <PressableRow {...{ onPress, onLongPress, disabled, accessibilityLabel, row }}>{body}</PressableRow>;
+}
+
+/** Android draws the press with a native ripple on touch-down; elsewhere the `active:` fill (it waits for the JS thread). */
+const RIPPLE = Platform.OS === 'android';
+
+function PressableRow({ onPress, onLongPress, disabled, accessibilityLabel, row, children }: {
+  onPress?: () => void;
+  onLongPress?: () => void;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  row: string;
+  children: ReactNode;
+}) {
+  const [surface] = useThemeColors(['surface']);
   return (
     <Pressable
       onPress={onPress}
@@ -55,9 +71,10 @@ export function ListGroupItem({ prefix, title, description, suffix, onPress, onL
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: Boolean(disabled) }}
-      className={`${row} active:bg-surface web:hover:bg-surface ${disabled ? 'opacity-40' : ''}`}
+      android_ripple={RIPPLE ? { color: surface } : undefined}
+      className={`${row} ${RIPPLE ? '' : 'active:bg-surface web:hover:bg-surface'} ${disabled ? 'opacity-40' : ''}`}
     >
-      {body}
+      {children}
     </Pressable>
   );
 }
