@@ -37,4 +37,11 @@ export function startJsBlockProbe(now: () => number = () => performance.now()): 
   return () => clearInterval(timer);
 }
 
-if (process.env.EXPO_PUBLIC_PERF_PROBE === '1') startJsBlockProbe();
+const PROBE = process.env.EXPO_PUBLIC_PERF_PROBE === '1';
+
+/** With the probe on, logs how long something took (`[perf] <label> <ms> ms`); otherwise nothing. */
+export function perfMark(label: string, since: number): void {
+  if (PROBE) console.log(`[perf] ${label} ${Math.round(performance.now() - since)} ms`);
+}
+
+if (PROBE) startJsBlockProbe();

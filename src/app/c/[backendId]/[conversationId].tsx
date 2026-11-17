@@ -25,6 +25,7 @@ import { useT } from '../../../i18n';
 import { conversationList, historyCache, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
 import { ChatSession, type ChatTarget } from '../../../session/chat';
 import { createChatItemsBuilder } from '../../../session/chatItems';
+import { perfMark } from '../../../dev/jsBlockProbe';
 import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
 import { links } from '../../../session/links';
@@ -106,6 +107,12 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     session.open();
     return () => session.close();
   }, [session]);
+  // Measurement builds log how long the first rows took (dev/jsBlockProbe.ts).
+  const [openedAt] = useState(() => performance.now());
+  const firstRows = Boolean(state.runtime?.timeline.length);
+  useEffect(() => {
+    if (firstRows) perfMark('chat first rows', openedAt);
+  }, [firstRows, openedAt]);
   useEffect(() => {
     void modelCatalog.refresh(backendId, provider, workspacePath);
   }, [backendId, provider, workspacePath]);

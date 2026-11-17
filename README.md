@@ -19,6 +19,13 @@ npx expo start
 
 Open the app in Expo Go (its version must match Expo SDK 58) or a development build.
 
+A development build loads its JavaScript from Metro in development mode and runs several times slower than the app people use. To judge how smooth it is, install a release build (it needs no Metro):
+
+```bash
+pnpm android:release        # or pnpm ios:release
+EXPO_PUBLIC_PERF_PROBE=1 pnpm android:release   # also logs [perf] JS thread blocks: adb logcat -s ReactNativeJS
+```
+
 ## Checks
 
 ```bash
