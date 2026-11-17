@@ -73,7 +73,7 @@ function requestQuestionText(request: PendingRequest): string {
 
 /** What an approval or question card asks, as a notification body. */
 export function requestNotificationBody(request: PendingRequest): string {
-  if (requestNotificationKind(request) === 'question') return clip(requestQuestionText(request) || t('notify.questionFallback'));
+  if (requestNotificationKind(request) === 'question') return clip(requestQuestionText(request) || t('notify.questionFallbackTouch'));
   const summary = permissionRequestSummary(request);
   const command = summary.command ? oneLine(summary.command) : '';
   return clip(command ? `${t('runStatus.runCommand')}: ${command}`

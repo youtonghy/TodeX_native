@@ -264,7 +264,7 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
           <Button size="sm" variant="outline" onPress={() => { void WebBrowser.openBrowserAsync(url); }} endIcon={iconSource('open-outline')}>{t('runStatus.openVerify')}</Button>
           {/* The agent picks this address: show where it leads before it opens. */}
           <Text size="xs" className="text-muted">{new URL(url).host}</Text>
-          <Text size="sm" className="text-muted">{t('runStatus.verifyHint')}</Text>
+          <Text size="sm" className="text-muted">{t('runStatus.verifyHintTouch')}</Text>
         </View>
       ) : null}
       {form.unsupported ? <Text size="sm" className="text-muted">{t('runStatus.unsupportedForm')}</Text> : null}

@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import type { PasteEventPayload } from 'expo-clipboard';
 import { TextInputWrapper, type PasteEventPayload as InputPasteEvent } from 'expo-paste-input';
 import { useMemo, type ReactNode } from 'react';
-import { Platform, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
+import { Platform, StyleSheet, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
 import { useUniwind } from 'uniwind';
 import { ComposerKeys } from '../../../modules/composer-keys';
 import { useT } from '../../i18n';
@@ -72,7 +72,8 @@ export function Composer({
     if (!running && !disabled && !sending && canSend) onSend();
   };
   const copy = useMemo<PromptComposerCopy>(() => ({
-    placeholder: t('chat.placeholder'),
+    // The pill holds one line; the open card has room for the whole hint.
+    placeholder: t('chat.placeholderShort'),
     openPlaceholder: t('chat.placeholder'),
     commandPlaceholder: t('chat.placeholder'),
     field: t('chat.placeholder'),
@@ -125,9 +126,10 @@ export function Composer({
           } : undefined,
         }}
         renderField={(field) => (
-          <ComposerKeys onSubmit={submit}>
+          <ComposerKeys onSubmit={submit} style={styles.fieldWrap}>
             {inputPasteAvailable ? (
               <TextInputWrapper
+                style={styles.fieldWrap}
                 onPaste={(payload: InputPasteEvent) => {
                   // Text is already in the input; only images need handling.
                   if (payload.type === 'images' && payload.uris.length && canAttach && !disabled) onPasteImages(payload.uris);
@@ -142,3 +144,10 @@ export function Composer({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // The field's wrappers sit in the composer's wrapping row: without a width
+  // they take the text's, and a placeholder longer than the pill runs under
+  // the send button (the field's own `width: 100%` resolves against them).
+  fieldWrap: { width: '100%' },
+});

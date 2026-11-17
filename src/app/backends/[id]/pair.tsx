@@ -119,7 +119,7 @@ export default function PairScreen() {
         {result ? <Notice status={result.status} description={result.text} /> : null}
 
         {state.phase === 'approved' ? (
-          <Button onPress={() => router.dismissTo('/')}>{t('pair.done')}</Button>
+          <Button onPress={goHome}>{t('pair.done')}</Button>
         ) : busy ? (
           <Button variant="outline" onPress={() => flow?.cancel()}>{t('pair.cancel')}</Button>
         ) : (
@@ -130,4 +130,15 @@ export default function PairScreen() {
   );
 }
 
-const idleStore = { get: () => IDLE, set: () => undefined, subscribe: () => () => undefined };
+/**
+ * Back to the conversation list. The first pairing starts from the welcome
+ * screen, which replaced `/` in the stack, so `dismissTo('/')` would push the
+ * list above it (with a back arrow to the welcome screen): go back to the
+ * first screen and put the list in its place.
+ */
+function goHome() {
+  if (router.canDismiss()) router.dismissAll();
+  router.replace('/');
+}
+
+const idleStore ={ get: () => IDLE, set: () => undefined, subscribe: () => () => undefined };

@@ -231,7 +231,7 @@ export default function TerminalScreen() {
               <Text className="font-medium">{t('ssh.hosts.emptyTitle')}</Text>
               <Text size="sm" className="text-center text-muted">{t('ssh.hosts.emptyHint')}</Text>
             </View>
-          ) : hosts.length ? <Text size="xs" className="px-1 text-muted">{t('ssh.hosts.listHint')}</Text> : null}
+          ) : hosts.length ? <Text size="xs" className="px-1 text-muted">{t('ssh.hosts.listHintTouch')}</Text> : null}
         </View>
       </ScrollView>
       <SshPasswordDialog

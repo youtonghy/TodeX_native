@@ -183,7 +183,7 @@ const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
                   key={key}
                   accessibilityRole="button"
                   accessibilityLabel={t('sshExec.redactedValue', { kind: redactionKind(segment.redacted, t) })}
-                  accessibilityHint={t('sshExec.redactedValueHint')}
+                  accessibilityHint={t('sshExec.redactedValueHintTouch')}
                   onPress={() => reveal(key)}
                   className="bg-muted text-muted"
                 >

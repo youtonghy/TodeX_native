@@ -64,7 +64,7 @@ function Screens() {
   const collapsed = useStore(sidebar.collapsed);
   const toggle = withSidebar && collapsed ? { headerLeft: () => <SidebarToggle /> } : {};
   return (
-    <Stack screenOptions={{ headerBackTitle: t('common.back') }}>
+    <Stack screenOptions={{ headerBackTitle: t('common.back'), headerShadowVisible: false }}>
       <Stack.Screen name="index" options={toggle} />
       <Stack.Screen name="c/[backendId]/[conversationId]" options={withSidebar ? { headerBackVisible: false, ...toggle } : {}} />
       <Stack.Screen name="welcome" options={{ headerShown: false }} />
@@ -88,7 +88,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+      <KeyboardProvider>
         <AppProviders>
           <StatusBar style="auto" />
           <NavigationTheme>
