@@ -62,10 +62,17 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
     links: { link: () => link, listen: (listener: LinkEvents) => { events_ = listener; return () => undefined; } },
     decryptor: async () => decryptor,
     onCreated: (_backendId: string, manifest: ConversationManifest) => { created.push(manifest.id); },
+    // Live events wait for a "frame": the next timer turn here.
+    schedule: (task: () => void) => { const timer = setTimeout(task, 0); return () => clearTimeout(timer); },
   };
   const live = (item: ConversationEvent) => events_.onMessage?.(link, { type: 'conversation.event', payload: item }, { type: 'conversation.event', delivery: 'live', payload: item });
   const serverError = (payload: Record<string, unknown>) => events_.onMessage?.(link, { type: 'server.error', payload }, { type: 'server.error', payload });
-  const flush = async () => { for (let index = 0; index < 50; index += 1) await Promise.resolve(); await new Promise((resolve) => setTimeout(resolve, 0)); };
+  const flush = async () => {
+    for (let round = 0; round < 3; round += 1) {
+      for (let index = 0; index < 50; index += 1) await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  };
   return { deps, commands, live, serverError, flush, created, events, createBodies, replays };
 }
 
@@ -322,4 +329,22 @@ test('afterPlan is forwarded on prompt and queue, and plan_handoff distinguishes
   expect(commands.at(-1)).toEqual({
     type: 'conversation.queue.add', payload: { conversationId: 'c1', itemId: 'm2', text: 'queued plan', workMode: 'plan', afterPlan },
   });
+});
+
+test('live events received within one frame are applied in one update', async () => {
+  const { deps, live, flush, events } = setup(journal(3));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: true, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  const updates = jest.fn();
+  const stop = chat.state.subscribe(updates);
+  for (let sequence = 4; sequence <= 13; sequence += 1) {
+    events.push(event(sequence, 'message.delta', { text: `${sequence} `, turnId: 't1' }));
+    live(events[sequence - 1]);
+  }
+  expect(updates).not.toHaveBeenCalled();
+  await flush();
+  stop();
+  expect(chat.state.get().runtime?.appliedSequence).toBe(13);
+  expect(updates).toHaveBeenCalledTimes(1);
 });

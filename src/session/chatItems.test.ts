@@ -1,7 +1,7 @@
 import { applyConversationRuntimeEvents, createConversationRuntime } from '@todex/protocol/conversationRuntime';
 import type { ConversationEvent } from '@todex/protocol/v2';
 import { t } from '../i18n';
-import { buildChatItems, providerNoticeText, providerTriggerText } from './chatItems';
+import { buildChatItems, createChatItemsBuilder, providerNoticeText, providerTriggerText } from './chatItems';
 
 const event = (sequence: number, type: string, payload: Record<string, unknown> = {}): ConversationEvent => ({
   schemaVersion: 2, eventId: `e${sequence}`, conversationId: 'c', sequence, time: '2026-10-01T00:00:00Z', type, payload,
@@ -141,4 +141,26 @@ test('providerTriggerText and providerNoticeText format triggers, plan_handoff, 
     layer: t('chat.settingsSource.projectSettings'),
     ask: t('chat.permissionAsk'),
   }));
+});
+
+test('a rebuild keeps the rows an update did not touch', () => {
+  const build = createChatItemsBuilder();
+  const first = project(
+    event(1, 'message.created', { text: 'hello', turnId: 't1', role: 'user' }),
+    event(2, 'turn.started', { turnId: 't1' }),
+    event(3, 'message.delta', { text: 'Hi', turnId: 't1' }),
+    event(4, 'turn.completed', { turnId: 't1' }),
+    event(5, 'message.created', { text: 'more', turnId: 't2', role: 'user' }),
+    event(6, 'turn.started', { turnId: 't2' }),
+    event(7, 'message.delta', { text: 'On it', turnId: 't2' }),
+  );
+  const before = build(first, { hasEarlier: false });
+  const next = applyConversationRuntimeEvents(first, [event(8, 'message.delta', { text: ' now', turnId: 't2' })]).state;
+  const after = build(next, { hasEarlier: false });
+  const byId = new Map(before.map((item) => [item.id, item]));
+  // The streaming reply is new; the earlier exchange keeps its objects.
+  const changed = after.filter((item) => byId.get(item.id) !== item);
+  expect(changed).toHaveLength(1);
+  expect(changed[0]?.type === 'entry' && changed[0].entry.kind).toBe('incoming');
+  expect(after.length).toBe(before.length);
 });

@@ -148,3 +148,33 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
   if (options.hasEarlier) items.unshift({ type: 'loadEarlier', id: 'load-earlier' });
   return items.reverse();
 }
+
+function sameItem(previous: ChatItem, next: ChatItem): boolean {
+  switch (previous.type) {
+    case 'entry':
+      return next.type === 'entry' && previous.entry === next.entry && previous.lastOfTurn === next.lastOfTurn;
+    case 'executionGroup':
+      return next.type === 'executionGroup' && previous.active === next.active && previous.awaitingApproval === next.awaitingApproval
+        && previous.entries.length === next.entries.length && previous.entries.every((entry, index) => entry === next.entries[index]);
+    default:
+      return previous.type === next.type;
+  }
+}
+
+/**
+ * `buildChatItems` that hands back the previous build's object for every row
+ * that did not change (the runtime keeps unchanged entries), so the memoized
+ * rows of the chat list render only what an update touched: while a reply
+ * streams, its own row.
+ */
+export function createChatItemsBuilder(): (runtime: ConversationRuntime, options: { hasEarlier: boolean }) => ChatItem[] {
+  let previous = new Map<string, ChatItem>();
+  return (runtime, options) => {
+    const items = buildChatItems(runtime, options).map((item) => {
+      const kept = previous.get(item.id);
+      return kept && sameItem(kept, item) ? kept : item;
+    });
+    previous = new Map(items.map((item) => [item.id, item]));
+    return items;
+  };
+}

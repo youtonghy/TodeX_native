@@ -21,6 +21,7 @@ import {
   type ProviderKind,
   type WorkMode,
 } from '@todex/protocol/v2';
+import { ConversationEventBatcher, scheduleAnimationFrame, type FrameScheduler } from '@todex/protocol/frameBatch';
 import { parseFrames, type HistoryDecryptor } from '@todex/protocol/historyEncryption';
 import { followUpQueueFrame } from '@todex/protocol/conversationCommands';
 import { classifyPendingRequest, permissionDecision, type PendingRequest, type PermissionOption } from '@todex/protocol/todex';
@@ -75,7 +76,12 @@ export type ChatDeps = {
   onUnlocked?: (listener: (backendId: string, conversationIds?: readonly string[]) => void) => () => void;
   /** Smart work mode: Claude Code's plan was approved and execution started (`live` separates stream from replay). */
   onPlanHandoff?: (backendId: string, conversationId: string, sequence: number, live: boolean) => void;
+  /** When buffered live events are applied (the next frame; tests run it sooner). */
+  schedule?: FrameScheduler;
 };
+
+/** A live `conversation.event` as received, before it is decrypted. */
+type LiveEvent = { payload: Record<string, unknown>; frames: unknown };
 
 /** What the next prompt carries besides its text (the desktop's `v2PromptFields`). */
 export type SendOptions = {
@@ -126,6 +132,13 @@ export class ChatSession {
   private stalledAt = -1;
   private stopListening: () => void = () => undefined;
   private readonly newItemId: () => string;
+  /**
+   * Live events wait for the next frame and are applied together, as the
+   * desktop's `frameBatch` does: a streamed reply sends an event per delta,
+   * and applying each on its own made a React commit (and a rebuilt timeline)
+   * per event, which kept the JS thread too busy to answer touches.
+   */
+  private readonly live: ConversationEventBatcher<LiveEvent>;
 
   constructor(
     readonly backendId: string,
@@ -133,6 +146,11 @@ export class ChatSession {
     private readonly deps: ChatDeps,
   ) {
     this.newItemId = deps.newItemId ?? (() => `m_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
+    this.live = new ConversationEventBatcher<LiveEvent>(
+      (_conversationId, _workspaceId, events) => this.enqueue(() => this.applyLive(events)),
+      (error) => this.patch({ error: commandMessage(error) }),
+      deps.schedule ?? scheduleAnimationFrame,
+    );
     this.state = createStore<ChatState>({
       conversationId: target.kind === 'conversation' ? target.conversationId : '',
       runtime: target.kind === 'draft' ? createConversationRuntime('', target.workspaceId) : null,
@@ -172,24 +190,15 @@ export class ChatSession {
         // the conversation went away): say so and subscribe once more.
         if (message.type === 'server.error' && !message.id && payload.conversationId === this.conversationId) {
           this.patch({ error: typeof payload.message === 'string' && payload.message ? payload.message : t('rec.gapError') });
+          // Events received before the error go first.
+          this.live.flush();
           this.enqueue(() => this.subscribe());
           return;
         }
         if (message.type !== 'conversation.event') return;
         const event = normalizeConversationEvent(payload);
         if (!event || event.conversationId !== this.conversationId) return;
-        this.enqueue(async () => {
-          try {
-            const decryptor = await this.deps.decryptor(this.backendId);
-            const [decrypted] = await decryptor.decryptEvents([payload], { frames: parseFrames(raw.frames), detail: 'full', conversationId: event.conversationId });
-            const normalized = normalizeConversationEvent(decrypted);
-            if (normalized) this.ingest([normalized], true);
-          } catch {
-            // The event could not be opened now (keys unreachable): fetch it
-            // again from the journal instead of losing it.
-            await this.fillForward();
-          }
-        });
+        this.live.push(event.conversationId, '', { payload, frames: raw.frames });
       },
     });
     const stopUnlock = this.deps.onUnlocked?.((backendId, conversationIds) => {
@@ -215,6 +224,7 @@ export class ChatSession {
 
   close(): void {
     this.closed = true;
+    this.live.discard();
     openChatSessions.set((sessions) => sessions.filter((session) => session !== this));
     this.stopListening();
     const id = this.conversationId;
@@ -504,6 +514,24 @@ export class ChatSession {
       if (result.hasMore === true) this.enqueue(() => this.fillForward());
     } catch (error) {
       this.patch({ error: commandMessage(error) });
+    }
+  }
+
+  /** Decrypts a frame's live events and applies them in one update. */
+  private async applyLive(items: readonly LiveEvent[]): Promise<void> {
+    try {
+      const decryptor = await this.deps.decryptor(this.backendId);
+      const events: ConversationEvent[] = [];
+      for (const item of items) {
+        const [decrypted] = await decryptor.decryptEvents([item.payload], { frames: parseFrames(item.frames), detail: 'full', conversationId: this.conversationId });
+        const normalized = normalizeConversationEvent(decrypted);
+        if (normalized) events.push(normalized);
+      }
+      if (events.length) this.ingest(events, true);
+    } catch {
+      // An event could not be opened now (keys unreachable): fetch the batch
+      // again from the journal instead of losing it.
+      await this.fillForward();
     }
   }
 

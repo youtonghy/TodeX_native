@@ -55,7 +55,7 @@ export function CodeLine({ tokens }: { tokens: readonly CodeToken[] }) {
 export const CodeSnippet = memo(function CodeSnippet({ code, language }: { code: string; language: HighlightLanguage }) {
   const lines = useMemo(() => highlightLines(code.replace(/\n$/, ''), language), [code, language]);
   return (
-    <Text selectable className={CODE_TEXT}>
+    <Text className={CODE_TEXT}>
       {lines.map((tokens, line) => (
         <Text key={line}>
           {line ? '\n' : ''}

@@ -58,12 +58,15 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const t = useT();
   const notify = useNotify();
   const [mutedColor] = useThemeColors(['muted']);
-  const state = useStore(session.state);
+  // Only what the composer shows: the runtime changes with every applied
+  // event, and reading it here re-rendered the composer for each of them.
+  const conversationId = useStore(session.state, (state) => state.conversationId);
+  const sending = useStore(session.state, (state) => state.sending);
   const link = useLinkStatus(backendId);
   // Text another screen left for this conversation or draft (a plan task's prompt), taken once.
-  const [handed] = useState(() => composerDrafts.take(backendId, state.conversationId || newDraftTarget(workspaceId)));
+  const [handed] = useState(() => composerDrafts.take(backendId, conversationId || newDraftTarget(workspaceId)));
   const [text, setText] = useState(handed?.text ?? '');
-  const createdId = state.conversationId;
+  const createdId = conversationId;
   useEffect(() => {
     if (createdId) handed?.onCreated?.(createdId);
   }, [createdId, handed]);
@@ -111,14 +114,14 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     provider,
     workspacePath,
     workspaceId,
-    conversationId: state.conversationId || undefined,
+    conversationId: conversationId || undefined,
     skills,
     onSkillsChange: setSkills,
     replaceText,
     attachConversation,
   });
 
-  const targetId = state.conversationId || newDraftTarget(workspaceId);
+  const targetId = conversationId || newDraftTarget(workspaceId);
   const {
     models,
     choice,
@@ -226,7 +229,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         onSend={() => { void send(); }}
         onStop={() => { void session.stop(); }}
         running={running}
-        sending={state.sending}
+        sending={sending}
         disabled={disabled}
         canSend={Boolean(text.trim()) || items.length > 0 || skills.length > 0}
         attachments={items}
@@ -280,7 +283,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
               options={agents.map((item) => ({ id: item.id, label: item.displayName || item.id }))}
               value={provider}
               onChange={(next) => onProviderChange?.(next)}
-              isDisabled={!onProviderChange || state.sending}
+              isDisabled={!onProviderChange || sending}
             />
             {modes.length ? (
               <OptionMenu
@@ -304,10 +307,11 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 value={smartPhase ? 'smart' : runModes.workMode}
                 onChange={(workMode) => {
                   if (workMode === 'smart') {
-                    const listed = state.conversationId ? conversationList.find(backendId, state.conversationId) : undefined;
+                    const listed = conversationId ? conversationList.find(backendId, conversationId) : undefined;
+                    const { runtime } = session.state.get();
                     const sequence = Math.max(
-                      state.runtime?.appliedSequence ?? 0,
-                      state.runtime?.highWaterSequence ?? 0,
+                      runtime?.appliedSequence ?? 0,
+                      runtime?.highWaterSequence ?? 0,
                       listed?.lastSequence ?? 0,
                     );
                     smartWorkMode.startPlan(backendId, targetId, sequence, !(listed?.ephemeral ?? false));
