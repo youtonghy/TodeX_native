@@ -137,7 +137,7 @@ export class ChatSession {
   private readonly newItemId: () => string;
   private cacheChecked = false;
   /** The cached tail shown before the journal answered: its newest event, checked against the journal. */
-  private fromCache: { sequence: number; eventId: string } | null = null;
+  private fromCache: { sequence: number; eventId: string; wholeTurn: boolean } | null = null;
   /**
    * Live events wait for the next frame and are applied together, as the
    * desktop's `frameBatch` does: a streamed reply sends an event per delta,
@@ -518,7 +518,9 @@ export class ChatSession {
       const floor = turnStartFloor(events, (events[0]?.sequence ?? 1) - 1);
       this.seed(floor);
       this.ingest(events.filter((event) => event.sequence > floor));
-      this.fromCache = { sequence, eventId: newest.eventId };
+      // A turn longer than the cached tail starts below it: once online, the
+      // window pages back to its prompt as a journal open does.
+      this.fromCache = { sequence, eventId: newest.eventId, wholeTurn: hasUserMessage(events) };
       this.patch({ opening: false });
     } catch {
       // Keys unreachable offline, or a damaged entry: the journal opens it.
@@ -543,6 +545,7 @@ export class ChatSession {
     }
     if (this.closed) return true;
     this.ingest(page.events.slice(1));
+    if (!cached.wholeTurn) this.enqueue(() => this.loadEarlier());
     return true;
   }
 

@@ -358,6 +358,8 @@ const fakeCache = (tail: ConversationEvent[]) => ({
 
 test('a cached tail opens the conversation; only what follows it is fetched', async () => {
   const events = journal(250);
+  // The tail holds its turn's prompt: nothing below it is needed.
+  events[150] = event(151, 'message.created', { role: 'user', text: 'go', turnId: 't1' });
   const { deps, flush, replays } = setup(events);
   const cache = fakeCache(events.slice(150));
   const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 250, running: false, readOnly: false }, { ...deps, cache });
@@ -405,4 +407,16 @@ test('history pages and live events are handed to the cache as received', async 
   live(events[3]);
   await flush();
   expect(cache.capture).toHaveBeenLastCalledWith('b1', 'c1', [expect.objectContaining({ sequence: 4 })], undefined);
+});
+
+test('a cached tail that starts inside a turn pages back to its prompt once online', async () => {
+  const events = [event(1, 'message.created', { role: 'user', text: 'go', turnId: 't1' }), ...journal(250).slice(1)];
+  const { deps, flush, replays } = setup(events);
+  const cache = fakeCache(events.slice(150));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 250, running: false, readOnly: false }, { ...deps, cache });
+  chat.open();
+  await flush();
+  expect(replays[0]).toEqual({ after: 249, detail: 'summary' });
+  expect(replays.some((replay) => replay.before === 150)).toBe(true);
+  expect(chat.state.get().hasEarlier).toBe(false);
 });
