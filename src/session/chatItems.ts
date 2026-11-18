@@ -122,12 +122,13 @@ export function providerNoticeText(
 
 /**
  * Rows the chat shows (the desktop's `isChatTimelineEntry`): messages, steps,
- * errors and notices, but not the raw protocol rows (`permission.resolved`,
- * `mcp.*`, …) the timeline keeps for its own bookkeeping.
+ * errors, notices and plan reviews, but not the raw protocol rows
+ * (`permission.resolved`, `mcp.*`, …) the timeline keeps for its own bookkeeping.
  */
 export function isChatTimelineEntry(entry: TimelineEntry): boolean {
   return entry.kind !== 'system' || isStepProgressEntry(entry) || entry.category === 'error' || entry.category === 'extension'
-    || entry.detailLocked === true || entry.providerTrigger !== undefined || entry.providerNotice !== undefined || entry.title === 'turn.failed';
+    || entry.detailLocked === true || entry.providerTrigger !== undefined || entry.providerNotice !== undefined
+    || entry.plan !== undefined || entry.title === 'turn.failed';
 }
 
 /**

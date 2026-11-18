@@ -180,3 +180,21 @@ test('providerNoticeText leads Codex warnings and auto-reviews with their own te
     t('chat.providerNotice.autoReviewNeedsPerson', { agent: 'Codex' }),
   ]);
 });
+
+test('a plan review is a row of its own, kept after it is answered', () => {
+  const details = { tool_name: 'ExitPlanMode', input: { plan: '1. Read\n2. Edit' } };
+  const asked = project(
+    event(1, 'message.created', { text: 'plan it', turnId: 't', role: 'user' }),
+    event(2, 'turn.started', { turnId: 't' }),
+    event(3, 'permission.requested', { turnId: 't', permissionId: 'p', kind: 'plan', details }),
+  );
+  const plan = (runtime: typeof asked) => buildChatItems(runtime, { hasEarlier: false })
+    .find((item) => item.type === 'entry' && item.entry.plan !== undefined);
+  const row = plan(asked);
+  expect(row?.type === 'entry' && row.entry.plan).toBe('1. Read\n2. Edit');
+  const answered = applyConversationRuntimeEvents(asked, [
+    event(4, 'permission.resolved', { turnId: 't', permissionId: 'p', decision: 'allow' }),
+    event(5, 'turn.completed', { turnId: 't' }),
+  ]).state;
+  expect(plan(answered)).toBeDefined();
+});
