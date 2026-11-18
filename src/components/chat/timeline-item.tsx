@@ -1,12 +1,13 @@
-import type { TimelineEntry } from '@todex/protocol/mobileParity';
+import { isThinkingProgressEntry, type TimelineEntry } from '@todex/protocol/mobileParity';
 import type { ProviderKind } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
 import { memo, useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useT } from '../../i18n';
+import { useLocale, useT } from '../../i18n';
 import { modelCatalog } from '../../session';
 import { providerNoticeText, providerTriggerText } from '../../session/chatItems';
 import { useStore } from '../../session/store';
+import { groupLabel, isToolEntry, thinkingStepTitle, toolStep, type ToolStepState } from '../../session/toolSteps';
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon, iconSource } from '../icon';
 import { Markdown } from './markdown';
@@ -100,19 +101,86 @@ function PlanCard({ plan }: { plan: string }) {
   );
 }
 
-/** Folded steps of a turn: thinking, tool calls, approvals. */
-/** The timeline titles approval rows in Chinese (`mobileParity`); rows tied to a request get the localized name. */
-const stepTitle = (entry: TimelineEntry, t: ReturnType<typeof useT>) => (
-  entry.category === 'reasoning' ? t('chat.thinking') : entry.requestId !== undefined ? t('chat.permissionApproval') : entry.title
-);
+const STEP_MARK = 'size-4 items-center justify-center';
+
+function StepMark({ state }: { state: ToolStepState }) {
+  if (state === 'running') return <View className={STEP_MARK}><Spinner size={12} colorClassName="text-primary" /></View>;
+  if (state === 'failed') return <View className={STEP_MARK}><Icon name="close-circle" size={14} className="text-destructive" /></View>;
+  return <View className={STEP_MARK}><Icon name="checkmark-circle" size={14} className="text-muted" /></View>;
+}
+
+/** A file a step reads or edits, by name (the desktop's BoardUI task-list chip); the full path is in the step's arguments. */
+function FileChip({ name }: { name: string }) {
+  return (
+    <View className="max-w-40 rounded-md bg-surface px-1.5 py-0.5">
+      <Text size="xs" className="font-mono" numberOfLines={1} ellipsizeMode="middle">{name}</Text>
+    </View>
+  );
+}
+
+function StepDetail({ text, error }: { text: string; error?: boolean }) {
+  return (
+    <View className={`rounded-md px-2 py-1.5 ${error ? 'bg-destructive/10' : 'bg-surface'}`}>
+      <Text size="xs" className={`font-mono ${error ? 'text-destructive' : 'text-muted'}`} selectable>{text}</Text>
+    </View>
+  );
+}
+
+/** A tool call as an action ("Read [page.tsx]", "Run pnpm test") that opens to its arguments, output and error (the desktop's ToolCallCard). */
+const ToolStepRow = memo(function ToolStepRow({ entry, active }: { entry: TimelineEntry; active: boolean }) {
+  useLocale();
+  const [open, setOpen] = useState(false);
+  const step = toolStep(entry, active);
+  const details = [step.argsText, step.output].filter((text): text is string => Boolean(text));
+  const expandable = details.length > 0 || Boolean(step.errorText);
+  return (
+    <View className="gap-1.5">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={expandable ? { expanded: open } : undefined}
+        disabled={!expandable}
+        onPress={() => setOpen((value) => !value)}
+        className="flex-row items-center gap-2"
+      >
+        <StepMark state={step.state} />
+        <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
+          <Text size="xs" className={`font-medium ${step.chips.length ? '' : 'min-w-0 flex-1'}`} numberOfLines={1}>{step.title}</Text>
+          {step.chips.map((name, index) => <FileChip key={`${index}:${name}`} name={name} />)}
+          {step.moreChips ? <Text size="xs" className="text-muted">{`+${step.moreChips}`}</Text> : null}
+        </View>
+        {expandable ? <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} className="text-muted" /> : null}
+      </Pressable>
+      {open ? (
+        <View className="gap-1.5 pl-6">
+          {details.map((text, index) => <StepDetail key={index} text={text} />)}
+          {step.errorText ? <StepDetail text={step.errorText} error /> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
+/** Reasoning and approval rows of a group. The timeline titles them in Chinese (`mobileParity`). */
+function OtherStepRow({ entry, streaming }: { entry: TimelineEntry; streaming: boolean }) {
+  const t = useT();
+  const title = isThinkingProgressEntry(entry) ? thinkingStepTitle(streaming)
+    : entry.requestId !== undefined ? t('chat.permissionApproval') : entry.title;
+  return (
+    <View className="gap-0.5">
+      <Text size="xs" className="font-medium">{title}</Text>
+      {entry.subtitle ? <Text size="xs" className="text-muted" numberOfLines={6} selectable>{entry.subtitle}</Text> : null}
+    </View>
+  );
+}
 
 /** Folded rows' journal ranges [firstSequence, sequence]: history opens at summary detail, so their content loads on expand. */
 export type HydrateRanges = (ranges: readonly (readonly [number, number])[]) => Promise<boolean>;
 
+/** Folded steps of a turn: thinking, tool calls, approvals, titled by what they do. */
 function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean; onHydrate: HydrateRanges }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const latest = entries[entries.length - 1];
+  const title = groupLabel(entries, active, awaitingApproval);
   // The desktop's `requestDetails`: an open group with summary stubs fetches
   // everything they were built from, once at a time; a failure offers a retry.
   const [load, setLoad] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -140,11 +208,8 @@ function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entr
     <View className="rounded-xl border border-border px-3 py-2">
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((value) => !value)} className="flex-row items-center gap-2">
         {awaitingApproval ? <Icon name="hand-left-outline" size={14} className="text-warning" />
-          : active ? <Spinner size="small" /> : <Icon name="construct-outline" size={14} className="text-muted" />}
-        <Text size="sm" className={`flex-1 font-medium ${awaitingApproval ? 'text-warning' : ''}`} numberOfLines={1}>
-          {awaitingApproval ? t('chat.pendingApproval') : active && latest?.category === 'reasoning' ? t('chat.thinking') : t('chat.workProcess')}
-        </Text>
-        <Text size="xs" className="text-muted">{t('chat.steps', { count: entries.length })}</Text>
+          : active ? <Spinner size="small" /> : <Icon name="list-outline" size={14} className="text-muted" />}
+        <Text size="sm" className={`flex-1 font-medium ${awaitingApproval ? 'text-warning' : ''}`} numberOfLines={1}>{title}</Text>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} className="text-muted" />
       </Pressable>
       {open ? (
@@ -159,12 +224,9 @@ function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entr
               <Text size="xs" className="text-destructive">{t('chat.processLoadFailed')}</Text>
             </Pressable>
           ) : null}
-          {entries.map((entry) => (
-            <View key={entry.id} className="gap-0.5">
-              <Text size="xs" className="font-medium">{stepTitle(entry, t)}</Text>
-              {entry.subtitle ? <Text size="xs" className="text-muted" numberOfLines={6} selectable>{entry.subtitle}</Text> : null}
-            </View>
-          ))}
+          {entries.map((entry, index) => (isToolEntry(entry)
+            ? <ToolStepRow key={entry.id} entry={entry} active={active} />
+            : <OtherStepRow key={entry.id} entry={entry} streaming={active && index === entries.length - 1} />))}
         </View>
       ) : null}
     </View>

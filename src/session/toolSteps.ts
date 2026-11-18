@@ -1,0 +1,182 @@
+import type { TimelineEntry } from '@todex/protocol/mobileParity';
+import { isThinkingProgressEntry } from '@todex/protocol/mobileParity';
+import { describeToolCall, summarizeToolActions, type ToolAction, type ToolCallKind } from '@todex/protocol/toolPresentation';
+import { t, type MessageKey } from '../i18n';
+
+// Ported from the desktop's ChatPanel (`toolCardPresentation`, `toolStepTitle`,
+// `runningActionLabel`, `finishedGroupLabel`, `progressGroupLabel`): a step
+// group reads as what it does ("Reading page.tsx", "Edited 2 files · Ran 1
+// command") and each step as an action ("Read [page.tsx]", "Run pnpm test").
+
+export type ToolStepState = 'running' | 'completed' | 'failed';
+
+export interface ToolStep {
+  state: ToolStepState;
+  /** The step's sentence; for reads and edits with files, only the verb. */
+  title: string;
+  /** Files shown as chips after the title. */
+  chips: string[];
+  /** Files beyond `chips`, shown as "+N". */
+  moreChips: number;
+  argsText: string;
+  output?: string;
+  errorText?: string;
+}
+
+/** Claude's plan-approval tool, which the desktop labels "Submit plan". */
+const EXIT_PLAN_MODE_TOOL = 'ExitPlanMode';
+/** File chips shown on one step before the rest fold into "+N". */
+const MAX_STEP_CHIPS = 3;
+/** Actions named in a finished run's title before the rest fold into "N more steps". */
+const MAX_SUMMARY_ACTIONS = 3;
+/** Older timelines title tool rows without a category; mobileParity names them in Chinese. */
+const TOOL_ROW_TITLES = new Set(['工具调用', 'Tool call']);
+
+const ACTION_STEP_KEYS: Partial<Record<ToolAction, MessageKey>> = {
+  read: 'chat.actionStep.read',
+  search: 'chat.actionStep.search',
+  edit: 'chat.actionStep.edit',
+  command: 'chat.actionStep.command',
+  web: 'chat.actionStep.web',
+};
+const ACTION_RUNNING_KEYS: Record<ToolAction, MessageKey> = {
+  read: 'chat.actionRunning.read',
+  search: 'chat.actionRunning.search',
+  edit: 'chat.actionRunning.edit',
+  command: 'chat.actionRunning.command',
+  web: 'chat.actionRunning.web',
+  agent: 'chat.actionRunning.agent',
+  other: 'chat.actionRunning.other',
+};
+/** The running phrase before a call's arguments arrive ("Running a command"). */
+const ACTION_RUNNING_ANY_KEYS: Partial<Record<ToolAction, MessageKey>> = {
+  read: 'chat.actionRunningAny.read',
+  search: 'chat.actionRunningAny.search',
+  edit: 'chat.actionRunningAny.edit',
+  command: 'chat.actionRunningAny.command',
+  web: 'chat.actionRunningAny.web',
+};
+const ACTION_DONE_KEYS: Record<ToolAction, MessageKey> = {
+  read: 'chat.actionDone.read',
+  search: 'chat.actionDone.search',
+  edit: 'chat.actionDone.edit',
+  command: 'chat.actionDone.command',
+  web: 'chat.actionDone.web',
+  agent: 'chat.actionDone.agent',
+  other: 'chat.actionDone.other',
+};
+const KIND_KEYS: Record<ToolCallKind, MessageKey> = {
+  command: 'chat.toolCommand',
+  fileChange: 'chat.toolFileChange',
+  webSearch: 'chat.toolWebSearch',
+  tool: 'chat.toolCall',
+};
+
+/** The desktop's `isChatToolEntry`. */
+export function isToolEntry(entry: TimelineEntry): boolean {
+  return entry.category ? entry.category === 'tool' : entry.kind === 'system' && TOOL_ROW_TITLES.has(entry.title);
+}
+
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() || path;
+}
+
+interface ToolCall {
+  state: ToolStepState;
+  label: string;
+  summary: string;
+  action: ToolAction;
+  targets: string[];
+  argsText: string;
+  output?: string;
+  errorText?: string;
+}
+
+/** `active`: the call belongs to the group still running, so an unfinished call is running. */
+function readToolCall(entry: TimelineEntry, active: boolean): ToolCall {
+  const tool = describeToolCall(entry.subtitle);
+  const state: ToolStepState = tool.status === 'failed' ? 'failed'
+    : tool.status === 'completed' || entry.phase === 'completed' || !active ? 'completed'
+      : 'running';
+  // A failed call without its own error text surfaces its output as the error.
+  const outputIsError = state === 'failed' && !tool.errorText;
+  return {
+    state,
+    label: tool.name === EXIT_PLAN_MODE_TOOL ? t('chat.toolSubmitPlan') : tool.name || t(KIND_KEYS[tool.kind]),
+    summary: tool.summary,
+    action: tool.action,
+    targets: tool.targets,
+    argsText: tool.argsText,
+    output: outputIsError ? undefined : tool.outputText,
+    errorText: state === 'failed' ? (tool.errorText ?? tool.outputText) : undefined,
+  };
+}
+
+/** One tool row of a group, phrased as what it does. */
+export function toolStep(entry: TimelineEntry, active: boolean): ToolStep {
+  const call = readToolCall(entry, active);
+  const verb = ACTION_STEP_KEYS[call.action];
+  let title = call.summary ? `${call.label} · ${call.summary}` : call.label;
+  let chips: string[] = [];
+  if (verb && (call.action === 'read' || call.action === 'edit')) {
+    if (call.targets.length) {
+      title = t(verb);
+      chips = call.targets.map(fileName);
+    }
+  } else if (verb && call.summary) {
+    title = `${t(verb)} ${call.summary}`;
+  }
+  return {
+    state: call.state,
+    title,
+    chips: chips.slice(0, MAX_STEP_CHIPS),
+    moreChips: Math.max(0, chips.length - MAX_STEP_CHIPS),
+    argsText: call.argsText,
+    output: call.output,
+    errorText: call.errorText,
+  };
+}
+
+/** A reasoning row's label: only the step still streaming is thinking. */
+export function thinkingStepTitle(streaming: boolean): string {
+  return t(streaming ? 'progress.thinking' : 'progress.thought');
+}
+
+/** The running call, phrased for the group's header; undefined when there is nothing specific to say. */
+function runningActionLabel(call: ToolCall): string | undefined {
+  if (call.action === 'agent') return t(ACTION_RUNNING_KEYS.agent);
+  const target = call.targets[0] ? fileName(call.targets[0])
+    : call.action === 'other' ? call.label : call.summary;
+  if (target) return t(ACTION_RUNNING_KEYS[call.action], { target });
+  const generic = ACTION_RUNNING_ANY_KEYS[call.action];
+  return generic ? t(generic) : undefined;
+}
+
+/** A finished run, tallied by what it did; runs still holding summary stubs keep the generic title. */
+function finishedGroupLabel(entries: readonly TimelineEntry[]): string {
+  const calls: ToolCall[] = [];
+  for (const entry of entries) {
+    if (!isToolEntry(entry)) continue;
+    if (entry.detailStub) return t('chat.workProcess');
+    calls.push(readToolCall(entry, false));
+  }
+  const actions = summarizeToolActions(calls);
+  if (!actions.length) return t('chat.workProcess');
+  const parts = actions.slice(0, MAX_SUMMARY_ACTIONS).map(({ action, count }) => t(ACTION_DONE_KEYS[action], { count }));
+  const rest = actions.slice(MAX_SUMMARY_ACTIONS).reduce((sum, { count }) => sum + count, 0);
+  if (rest) parts.push(t('chat.actionDoneMore', { count: rest }));
+  return parts.join(' · ');
+}
+
+/** A step group's header. */
+export function groupLabel(entries: readonly TimelineEntry[], active: boolean, awaitingApproval: boolean): string {
+  if (awaitingApproval) return t('chat.pendingApproval');
+  if (!active) return finishedGroupLabel(entries);
+  const latest = entries[entries.length - 1];
+  if (latest && isThinkingProgressEntry(latest)) return t('chat.thinking');
+  if (latest && isToolEntry(latest) && !latest.detailStub) {
+    return runningActionLabel(readToolCall(latest, true)) ?? t('chat.executing');
+  }
+  if (latest?.category === 'tool' || latest?.category === 'approval') return t('chat.executing');
+  return t('chat.working');
+}
