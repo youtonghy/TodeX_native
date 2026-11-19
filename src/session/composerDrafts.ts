@@ -1,3 +1,6 @@
+import type { SelectedSkill } from './composerSuggestions';
+import type { ComposerAttachments } from './uploads';
+
 /**
  * Text another screen leaves for a composer that has not opened yet (the
  * desktop's `setConversationChatDraft`): the plan board starts a task's
@@ -70,3 +73,43 @@ export class ComposerDrafts {
 }
 
 export const composerDrafts = new ComposerDrafts();
+
+/** What a composer held when it closed: text, picked skills and its attachments (still uploading, if they were). */
+export type RememberedComposer<Skill, Attachments> = { text: string; skills: readonly Skill[]; attachments: Attachments };
+
+/** Composers remembered at most; the least recently saved goes first. */
+const REMEMBERED_COMPOSERS = 50;
+
+/**
+ * Unsent composer contents per conversation or draft while the app runs (the
+ * desktop's per-conversation `chatDrafts`, `composerAttachments` and selected
+ * skills, also kept only in memory), so leaving a chat and coming back keeps
+ * what was typed and attached. Keyed like `ComposerDrafts`. Separate from it:
+ * that one is a hand-off taken once, this one is the composer's own state.
+ */
+export class ComposerMemory<Skill, Attachments> {
+  private readonly entries = new Map<string, RememberedComposer<Skill, Attachments>>();
+
+  get(backendId: string, target: string): RememberedComposer<Skill, Attachments> | undefined {
+    return this.entries.get(`${backendId}\n${target}`);
+  }
+
+  /** Keeps a composer's contents; `empty` ones (nothing typed, picked or attached) are forgotten. */
+  save(backendId: string, target: string, entry: RememberedComposer<Skill, Attachments>, empty: boolean): void {
+    const key = `${backendId}\n${target}`;
+    this.entries.delete(key);
+    if (empty) return;
+    this.entries.set(key, entry);
+    for (const oldest of this.entries.keys()) {
+      if (this.entries.size <= REMEMBERED_COMPOSERS) break;
+      this.entries.delete(oldest);
+    }
+  }
+
+  /** Forgets a target (a deleted conversation, or a draft that became one). */
+  drop(backendId: string, target: string): void {
+    this.entries.delete(`${backendId}\n${target}`);
+  }
+}
+
+export const composerMemory = new ComposerMemory<SelectedSkill, ComposerAttachments>();

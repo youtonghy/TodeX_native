@@ -1,4 +1,4 @@
-import { ComposerDrafts, newDraftTarget } from './composerDrafts';
+import { ComposerDrafts, ComposerMemory, newDraftTarget } from './composerDrafts';
 
 test('a draft is taken once and reports its created conversation once', () => {
   const drafts = new ComposerDrafts();
@@ -26,4 +26,32 @@ test('appended text reaches an open composer, or waits for the next one', () => 
   drafts.append('b', 'c1', '@/w/d.ts ');
   expect(heard).toEqual(['@/w/c.ts ']);
   expect(drafts.take('b', 'c1')?.text).toBe('@/w/d.ts ');
+});
+
+describe('ComposerMemory', () => {
+  const entry = (text: string) => ({ text, skills: [], attachments: { id: text } });
+
+  test('keeps what a composer held per backend and target, and forgets it once empty', () => {
+    const memory = new ComposerMemory<string, { id: string }>();
+    memory.save('b1', 'c1', entry('half typed'), false);
+    expect(memory.get('b1', 'c1')?.text).toBe('half typed');
+    expect(memory.get('b2', 'c1')).toBeUndefined();
+    memory.save('b1', 'c1', entry(''), true);
+    expect(memory.get('b1', 'c1')).toBeUndefined();
+  });
+
+  test('a dropped target is forgotten; the oldest go first past the limit', () => {
+    const memory = new ComposerMemory<string, { id: string }>();
+    memory.save('b1', 'new:w', entry('draft'), false);
+    memory.drop('b1', 'new:w');
+    expect(memory.get('b1', 'new:w')).toBeUndefined();
+    for (let index = 0; index < 51; index += 1) memory.save('b1', `c${index}`, entry(`t${index}`), false);
+    expect(memory.get('b1', 'c0')).toBeUndefined();
+    expect(memory.get('b1', 'c50')?.text).toBe('t50');
+    // Saving again makes an entry the newest.
+    memory.save('b1', 'c1', entry('again'), false);
+    memory.save('b1', 'c51', entry('t51'), false);
+    expect(memory.get('b1', 'c1')?.text).toBe('again');
+    expect(memory.get('b1', 'c2')).toBeUndefined();
+  });
 });

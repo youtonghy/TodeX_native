@@ -1,12 +1,12 @@
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { conversationList, historyKeys, modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
-import { composerDrafts, newDraftTarget } from '../../session/composerDrafts';
+import { composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
 import { promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
 import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
@@ -36,6 +36,12 @@ const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
 };
 const WORK_MODE_LABELS: Record<WorkMode, MessageKey> = { implement: 'chat.modeImplement', plan: 'chat.modePlan' };
 
+/** Remembered text, then text handed over since, as the Files tab appends it to an open composer. */
+function joinDraft(kept: string, handed: string): string {
+  if (!kept || !handed) return kept || handed;
+  return /\s$/.test(kept) ? kept + handed : `${kept} ${handed}`;
+}
+
 /**
  * The conversation's composer: text, attachments, and the agent, model,
  * permission and work mode of the next prompt (the desktop's ChatPanel
@@ -63,9 +69,11 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const conversationId = useStore(session.state, (state) => state.conversationId);
   const sending = useStore(session.state, (state) => state.sending);
   const link = useLinkStatus(backendId);
-  // Text another screen left for this conversation or draft (a plan task's prompt), taken once.
+  // What this composer held when it was last closed, then text another
+  // screen left for it (a plan task's prompt, a file added from the Files tab), taken once.
+  const [remembered] = useState(() => composerMemory.get(backendId, conversationId || newDraftTarget(workspaceId)));
   const [handed] = useState(() => composerDrafts.take(backendId, conversationId || newDraftTarget(workspaceId)));
-  const [text, setText] = useState(handed?.text ?? '');
+  const [text, setText] = useState(() => joinDraft(remembered?.text ?? '', handed?.text ?? ''));
   const createdId = conversationId;
   useEffect(() => {
     if (createdId) handed?.onCreated?.(createdId);
@@ -76,12 +84,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     return composerDrafts.listen(backendId, createdId, (added) => setText((current) => (current && !/\s$/.test(current) ? `${current} ${added}` : current + added)));
   }, [backendId, createdId]);
   const [pickingModel, setPickingModel] = useState(false);
-  const [attachments] = useState(() => new ComposerAttachments(() => links.link(backendId)?.api() ?? null));
+  const [attachments] = useState(() => remembered?.attachments ?? new ComposerAttachments(() => links.link(backendId)?.api() ?? null));
   const items = useStore(attachments.items);
   // The caret as the input reports it; `moveCaret` sets it once after an insertion.
   const [caret, setCaret] = useState({ start: 0, end: 0 });
   const [moveCaret, setMoveCaret] = useState<{ start: number; end: number }>();
-  const [skills, setSkills] = useState<SelectedSkill[]>([]);
+  const [skills, setSkills] = useState<SelectedSkill[]>(() => [...(remembered?.skills ?? [])]);
 
   const replaceText = (next: string, cursor: number) => {
     setText(next);
@@ -122,6 +130,14 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   });
 
   const targetId = conversationId || newDraftTarget(workspaceId);
+  // Unsent contents outlive the screen (`composerMemory`); a draft that became
+  // a conversation moves them to its id.
+  const savedTarget = useRef(targetId);
+  useEffect(() => {
+    if (savedTarget.current !== targetId) composerMemory.drop(backendId, savedTarget.current);
+    savedTarget.current = targetId;
+    composerMemory.save(backendId, targetId, { text, skills, attachments }, !text.trim() && !skills.length && !items.length);
+  }, [backendId, targetId, text, skills, attachments, items]);
   const {
     models,
     choice,

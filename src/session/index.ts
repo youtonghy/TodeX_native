@@ -5,6 +5,7 @@ import { configureNotifications, devicePresenter } from '../platform/notificatio
 import { BackgroundLinkController } from './backgroundLink';
 import { backends, isPaired } from './backends';
 import { openChatSessions } from './chat';
+import { composerMemory } from './composerDrafts';
 import { CommandCatalog } from './composerSuggestions';
 import { ConversationActions } from './conversationActions';
 import { ConversationList } from './conversations';
@@ -48,7 +49,10 @@ if (historyCache) {
 export const conversationList = new ConversationList(links, historyKeys, undefined, undefined, { lazyTitles: true, ...(historyCache ? { cache: historyCache } : {}) });
 /** Rename, delete, fork and pin. */
 export const conversationActions = new ConversationActions(links, conversationList, {
-  onRemove: (backendId, conversationId) => smartWorkMode.clearConversation(backendId, conversationId),
+  onRemove: (backendId, conversationId) => {
+    smartWorkMode.clearConversation(backendId, conversationId);
+    composerMemory.drop(backendId, conversationId);
+  },
   onFork: (backendId, sourceId, forkedId, lastSequence) => smartWorkMode.forkConversation(backendId, sourceId, forkedId, lastSequence),
 });
 /** Model catalogs and the remembered model / effort per backend and agent. */
