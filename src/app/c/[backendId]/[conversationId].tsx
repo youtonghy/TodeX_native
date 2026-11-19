@@ -8,6 +8,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatComposer } from '../../../components/chat/chat-composer';
 import { PlanBar } from '../../../components/chat/plan-bar';
+import { QueueCard } from '../../../components/chat/queue-card';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { LockedHistoryNotice } from '../../../components/history/locked-history-notice';
 import { GitSheet } from '../../../components/git/git-sheet';
@@ -24,7 +25,7 @@ import { WorkbenchColumn, WorkbenchSheet, useWorkbenchOpen } from '../../../comp
 import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/workbench/workbench-panel';
 import { useT } from '../../../i18n';
 import { conversationList, historyCache, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
-import { ChatSession, type ChatTarget } from '../../../session/chat';
+import { ChatSession, type ChatTarget, type QueueEdit } from '../../../session/chat';
 import { createChatItemsBuilder } from '../../../session/chatItems';
 import { perfMark } from '../../../dev/jsBlockProbe';
 import { newDraftTarget } from '../../../session/composerDrafts';
@@ -178,6 +179,8 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const items = useMemo(() => (runtime ? buildItems(runtime, { hasEarlier: state.hasEarlier }) : []), [buildItems, runtime, state.hasEarlier]);
   const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
   const hydrate = useCallback<HydrateRanges>((ranges) => session.hydrate(ranges), [session]);
+  const editQueue = useCallback((edit: QueueEdit, itemId?: string) => session.editQueue(edit, itemId), [session]);
+  const canPauseQueue = link.providers.find((item) => item.id === provider)?.capabilities.backendQueueControl === true;
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
   const hasWorkbench = workbench !== null;
   // A new options object makes the navigator set them (and render the header) again: only when they change.
@@ -240,6 +243,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
           <View className="gap-2 px-3">
             {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
             {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
+            {state.notice ? <Notice status="accent" title={state.notice.title} description={state.notice.description} onClose={() => session.clearNotice()} closeLabel={t('common.close')} /> : null}
             {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
             {runtime?.plan ? <PlanBar key={runtime.plan.turnId} plan={runtime.plan} /> : null}
             {state.schedule ? (
@@ -251,6 +255,9 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                 onReschedule={(at) => session.reschedule(at).then(afterSchedule)}
                 onCancel={() => session.reschedule(null).then(afterSchedule)}
               />
+            ) : null}
+            {runtime?.followUps.items.length ? (
+              <QueueCard queue={runtime.followUps} running={running} canPause={canPauseQueue} scheduled={state.schedule !== null} onEdit={editQueue} />
             ) : null}
             {/* Live views this device shows above the composer (Settings → Agent desktop tools); else they are workbench tabs. */}
             {state.conversationId && livePlacements.browser === 'composer' ? (

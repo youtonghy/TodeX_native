@@ -34,7 +34,8 @@ import { historyErrorMessage } from './historyKeys';
 import type { LinkHandle } from './link';
 import { HISTORY_CACHE_REOPEN_GAP, type HistoryTailCache } from './historyCache';
 import { hasUserMessage, turnStartFloor } from './historyWindow';
-import { activeSchedule, setConversationSchedule } from './schedules';
+import { backendRateLimitState } from './followUps';
+import { activeSchedule, formatScheduleTime, setConversationSchedule } from './schedules';
 import { createStore, type Store } from './store';
 
 /** Events per history page (a page also caps at ~8 MiB server-side). */
@@ -67,7 +68,12 @@ export type ChatState = {
   readOnly: boolean;
   /** The conversation's schedule (from its manifest): while active, messages are queued until its time. */
   schedule: ConversationSchedule | null;
+  /** Something to know that is not an error (a message queued until a usage limit resets). */
+  notice: { title: string; description: string } | null;
 };
+
+/** Edits of the backend's follow-up queue the queue card offers. */
+export type QueueEdit = 'remove' | 'clear' | 'pause' | 'resume';
 
 export type ChatDeps = {
   links: HistoryLinks;
@@ -170,6 +176,7 @@ export class ChatSession {
       error: '',
       readOnly: target.kind === 'conversation' && target.readOnly,
       schedule: null,
+      notice: null,
     });
   }
 
@@ -332,12 +339,27 @@ export class ChatSession {
     return true;
   }
 
-  /** Sends a prompt; a draft is created on the backend first. Never resent after a lost acknowledgement. */
+  /**
+   * Sends a prompt; a draft is created on the backend first. Never resent
+   * after a lost acknowledgement. While the agent works, or the backend waits
+   * out a usage limit, the message joins the backend's follow-up queue
+   * instead and starts when the turn ends (the desktop's `submitChat` /
+   * `queueWhileBusy`); a scheduled conversation always queues.
+   */
   async send(text: string, options: SendOptions = {}): Promise<boolean> {
     const link = this.link;
     const content = options.content ?? [];
     const skills = options.skills ?? [];
     if (!link || (!text.trim() && !content.length && !skills.length) || this.state.get().sending) return false;
+    const runtime = this.state.get().runtime;
+    const busy = this.target.kind === 'conversation' && (runtime?.status === 'running' || runtime?.status === 'waitingPermission');
+    const rateLimit = backendRateLimitState(runtime?.followUps);
+    const scheduled = activeSchedule(this.state.get().schedule) !== undefined;
+    const queue = scheduled || busy || (this.target.kind === 'conversation' && rateLimit.waiting);
+    if (queue && !scheduled && this.capabilities()?.backendQueue === false) {
+      this.patch({ error: t('sess.queueNeedsUpgrade') });
+      return false;
+    }
     this.patch({ sending: true, error: '' });
     try {
       if (this.target.kind === 'draft') await this.createFromDraft(this.target);
@@ -351,12 +373,18 @@ export class ChatSession {
         ...(skills.length ? { skills } : {}),
         ...(content.length ? { content } : {}),
       };
-      if (activeSchedule(this.state.get().schedule)) {
-        // A scheduled conversation refuses prompts: the backend holds queued
-        // messages until its time (the desktop's `queueV2FollowUp`). The item
-        // id makes a resend after a lost answer harmless.
+      if (queue) {
+        // A scheduled conversation refuses prompts and a running one takes
+        // one turn at a time: the backend holds the message (the desktop's
+        // `queueV2FollowUp`). The item id makes a resend after a lost answer harmless.
         const frame = followUpQueueFrame('add', this.conversationId, { ...fields, itemId: this.newItemId() });
-        await link.request(frame.type, frame.payload, 30_000);
+        const result = await link.request(frame.type, frame.payload, 30_000);
+        if (!scheduled && !busy && rateLimit.waiting && result.status !== 'started') {
+          this.patch({ notice: {
+            title: t('sess.sessionLimitQueued'),
+            description: t('sess.sessionLimitQueuedHint', { reset: Number.isFinite(rateLimit.resumeAt) ? formatScheduleTime(new Date(rateLimit.resumeAt)) : '—' }),
+          } });
+        }
         return true;
       }
       await link.request('conversation.prompt', { conversationId: this.conversationId, ...fields }, 30_000);
@@ -367,6 +395,25 @@ export class ChatSession {
       return error instanceof ProtocolCommandError && error.state === 'unknown';
     } finally {
       this.patch({ sending: false });
+    }
+  }
+
+  /**
+   * Removes one queued message, clears the queue, pauses it or resumes
+   * sending (the desktop's `editFollowUpQueue`); the returned snapshot
+   * replaces the runtime's. False when the backend refused.
+   */
+  async editQueue(edit: QueueEdit, itemId?: string): Promise<boolean> {
+    const link = this.link;
+    if (!link || !this.conversationId) return false;
+    try {
+      const frame = followUpQueueFrame(edit, this.conversationId, itemId ? { itemId } : {});
+      const result = await link.request(frame.type, frame.payload);
+      this.adoptFollowUps(result.queue);
+      return true;
+    } catch (error) {
+      this.patch({ error: commandMessage(error) });
+      return false;
     }
   }
 
@@ -451,6 +498,10 @@ export class ChatSession {
 
   clearError(): void {
     this.patch({ error: '' });
+  }
+
+  clearNotice(): void {
+    this.patch({ notice: null });
   }
 
   private async createFromDraft(draft: Extract<ChatTarget, { kind: 'draft' }>): Promise<void> {

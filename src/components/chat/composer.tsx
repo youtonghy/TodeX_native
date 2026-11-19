@@ -6,6 +6,8 @@ import { Platform, StyleSheet, View, type TextInputKeyPressEvent, type TextInput
 import { useUniwind } from 'uniwind';
 import { ComposerKeys } from '../../../modules/composer-keys';
 import { useT } from '../../i18n';
+import { Button } from '../beui/beui/components/button';
+import { iconSource } from '../icon';
 import type { ComposerAttachment } from '../../session/uploads';
 import { AttachmentStrip } from './attachment-strip';
 import { AttachMenu, type AttachKind } from './composer-controls';
@@ -24,8 +26,10 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
  * Message input on beUI Pro's prompt composer, with the desktop composer's
  * behaviour: a pill that opens into a card holding the attachments and skill
  * chips, the prompt, and the toolbar (attach, the model pill, the agent /
- * permission / mode controls, then send, which turns into stop while a turn
- * runs; no queueing while a turn runs). With a hardware keyboard Return
+ * permission / mode controls, then send). While a turn runs the action
+ * button stops it when nothing is typed; with something typed it sends,
+ * which queues the message until the turn ends (`ChatSession.send`), and a
+ * stop button joins the toolbar. With a hardware keyboard Return
  * sends and Shift+Return starts a new line; the on-screen keyboard's Return
  * starts a new line. Images pasted into the input become attachments.
  * `suggestions` (the `@` / `/` menu) sits above it; while it shows,
@@ -69,7 +73,7 @@ export function Composer({
   const { theme } = useUniwind();
   const submit = () => {
     if (onReturn?.()) return;
-    if (!running && !disabled && !sending && canSend) onSend();
+    if (!disabled && !sending && canSend) onSend();
   };
   const copy = useMemo<PromptComposerCopy>(() => ({
     // The pill holds one line; the open card has room for the whole hint.
@@ -102,12 +106,17 @@ export function Composer({
         onModelPress={model?.onPress}
         onSubmit={submit}
         clearOnSubmit={false}
-        loading={running}
+        loading={running && !canSend}
         onStop={onStop}
         keepOpen={hasExtras}
         sendDisabled={disabled || sending || !canSend}
         addControl={<AttachMenu onPick={onAttach} onPaste={onPaste} isDisabled={disabled || !canAttach} />}
-        toolbar={controls}
+        toolbar={running && canSend ? (
+          <>
+            {controls}
+            <Button size="icon" variant="ghost" accessibilityLabel={t('chat.stop')} onPress={onStop} icon={iconSource('stop-circle-outline')} />
+          </>
+        ) : controls}
         accessory={hasExtras ? (
           <View className="gap-2 pb-1">
             <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />

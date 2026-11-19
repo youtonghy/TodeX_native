@@ -1,13 +1,18 @@
 import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
 import { V2ApiClient, type ConversationEvent, type ConversationManifest, type ProviderCapabilities, type ProviderDescriptor } from '@todex/protocol/v2';
 import type { SecureRequest, SecureTransport } from '@todex/protocol/secureTransport';
+import { t } from '../i18n';
 import { ChatSession } from './chat';
+import { ProtocolCommandError } from './commands';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore } from './store';
 
 const event = (sequence: number, type: string, payload: Record<string, unknown> = {}): ConversationEvent => ({
   schemaVersion: 2, eventId: `e${sequence}`, conversationId: 'c1', sequence, time: '2026-10-01T00:00:00Z', type, payload,
 });
+
+/** A finished two-event turn, for tests about what a prompt carries. */
+const finished = () => [event(1, 'turn.started', { turnId: 't1' }), event(2, 'turn.completed', { turnId: 't1' })];
 
 /** A turn started at 1 that is still running, then deltas up to `length`. */
 const journal = (length: number) => [event(1, 'turn.started', { turnId: 't1' }), ...Array.from({ length: length - 1 }, (_, index) => event(index + 2, 'message.delta', { text: `${index} `, turnId: 't1' }))];
@@ -202,7 +207,7 @@ test('a draft is created on its first prompt, then prompted', async () => {
 });
 
 test('a prompt carries run modes and attachments, and may have no text', async () => {
-  const { deps, commands, flush } = setup(journal(3));
+  const { deps, commands, flush } = setup(done);
   const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false }, deps);
   chat.open();
   await flush();
@@ -264,7 +269,7 @@ test('a hole the journal cannot fill stops the forward fill instead of refetchin
 });
 
 test('a prompt can carry attached skills alone', async () => {
-  const { deps, commands, flush } = setup(journal(3));
+  const { deps, commands, flush } = setup(done);
   const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false }, deps);
   chat.open();
   await flush();
@@ -295,7 +300,7 @@ test('a question answer carries its data, then the chat catches up with the jour
 });
 
 test('a scheduled conversation queues messages; send now, reschedule and cancel go to the backend', async () => {
-  const { deps, commands, flush } = setup(journal(2));
+  const { deps, commands, flush } = setup(finished());
   const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 2, running: false, readOnly: false }, { ...deps, newItemId: () => 'm1' });
   chat.open();
   await flush();
@@ -317,7 +322,7 @@ test('a scheduled conversation queues messages; send now, reschedule and cancel 
 
 test('afterPlan is forwarded on prompt and queue, and plan_handoff distinguishes replay from live events', async () => {
   const handoffEvent = event(3, 'provider.event', { provider: 'claude-code', providerMethod: 'plan_handoff', metadata: { model: 'claude-opus-5-5', applied: 'now' } });
-  const { deps, commands, flush, live } = setup([...journal(2), handoffEvent]);
+  const { deps, commands, flush, live } = setup([...finished(), handoffEvent]);
   const handoffs: { backendId: string; conversationId: string; sequence: number; live: boolean }[] = [];
   const chat = new ChatSession(
     'b1',
@@ -464,4 +469,65 @@ test('an agent without the backend queue is not asked for it', async () => {
   chat.open();
   await flush();
   expect(commands.some((command) => command.type === 'conversation.queue.list')).toBe(false);
+});
+
+const done = [event(1, 'turn.started', { turnId: 't1' }), event(2, 'message.delta', { text: 'ok', turnId: 't1' }), event(3, 'turn.completed', { turnId: 't1' })];
+const open = (deps: ReturnType<typeof setup>['deps'], lastSequence: number) => {
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence, running: false, readOnly: false, provider: 'codex' }, { ...deps, newItemId: () => 'm1' });
+  chat.open();
+  return chat;
+};
+
+test('a message sent while the agent works joins the backend queue instead of a prompt', async () => {
+  const { deps, commands, flush, capabilities } = setup(journal(3));
+  capabilities({ backendQueue: true });
+  const chat = open(deps, 3);
+  await flush();
+  expect(chat.state.get().runtime?.status).toBe('running');
+  expect(await chat.send('next', { model: 'm' })).toBe(true);
+  const sent = commands.filter((command) => command.type === 'conversation.queue.add' || command.type === 'conversation.prompt');
+  expect(sent).toEqual([{ type: 'conversation.queue.add', payload: { conversationId: 'c1', text: 'next', model: 'm', itemId: 'm1' } }]);
+});
+
+test('a refused queue keeps the message; an old backend asks for an upgrade without sending', async () => {
+  const { deps, commands, flush, capabilities, answers } = setup(journal(3));
+  capabilities({ backendQueue: true });
+  answers['conversation.queue.add'] = () => { throw new ProtocolCommandError('full', 'rejected', 'r1', 'RESOURCE_EXHAUSTED'); };
+  const chat = open(deps, 3);
+  await flush();
+  expect(await chat.send('next')).toBe(false);
+  expect(chat.state.get().error).toBe('full');
+
+  capabilities({ backendQueue: false });
+  const before = commands.length;
+  expect(await chat.send('again')).toBe(false);
+  expect(chat.state.get().error).toBe(t('sess.queueNeedsUpgrade'));
+  expect(commands.length).toBe(before);
+});
+
+test('an idle conversation waiting out a usage limit queues and says when it sends', async () => {
+  const { deps, commands, flush, capabilities, answers } = setup(done);
+  capabilities({ backendQueue: true });
+  answers['conversation.queue.list'] = () => ({ queue: { items: [{ id: 'rate-limit-continue-1', text: '' }], paused: true, pauseReason: 'rate_limited', resumeAt: '2026-10-01T05:00:00Z' } });
+  answers['conversation.queue.add'] = () => ({ status: 'queued' });
+  const chat = open(deps, 3);
+  await flush();
+  expect(chat.state.get().runtime?.status).not.toBe('running');
+  expect(await chat.send('later')).toBe(true);
+  expect(commands.some((command) => command.type === 'conversation.queue.add')).toBe(true);
+  expect(commands.some((command) => command.type === 'conversation.prompt')).toBe(false);
+  expect(chat.state.get().notice?.title).toBe(t('sess.sessionLimitQueued'));
+});
+
+test('queue edits adopt the snapshot the backend returns', async () => {
+  const { deps, commands, flush, capabilities, answers } = setup(done);
+  capabilities({ backendQueue: true });
+  answers['conversation.queue.list'] = () => ({ queue: QUEUED });
+  answers['conversation.queue.remove'] = () => ({ queue: { items: [], paused: false } });
+  const chat = open(deps, 3);
+  await flush();
+  expect(chat.state.get().runtime?.followUps.items).toHaveLength(1);
+  expect(await chat.editQueue('remove', 'q1')).toBe(true);
+  expect(commands[commands.length - 1]).toEqual({ type: 'conversation.queue.remove', payload: { conversationId: 'c1', itemId: 'q1' } });
+  expect(chat.state.get().runtime?.followUps.items).toEqual([]);
 });
