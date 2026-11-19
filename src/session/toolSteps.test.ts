@@ -1,6 +1,6 @@
 import type { TimelineEntry } from '@todex/protocol/mobileParity';
 import { setLocale } from '../i18n';
-import { groupLabel, isToolEntry, toolStep } from './toolSteps';
+import { formatElapsed, groupLabel, isToolEntry, toolStep } from './toolSteps';
 
 beforeAll(() => setLocale('en'));
 
@@ -67,4 +67,11 @@ test('tool rows are recognized with or without a category', () => {
   expect(isToolEntry(claudeBash('ls'))).toBe(true);
   expect(isToolEntry({ id: 'x', kind: 'system', title: '工具调用', subtitle: '', raw: '', at: 0 })).toBe(true);
   expect(isToolEntry(thinking())).toBe(false);
+});
+
+test('elapsed time reads as seconds, then minutes, then hours', () => {
+  expect(formatElapsed(-5)).toBe('0s');
+  expect(formatElapsed(12_400)).toBe('12s');
+  expect(formatElapsed(185_000)).toBe('3m 05s');
+  expect(formatElapsed(3_720_000)).toBe('1h 02m');
 });

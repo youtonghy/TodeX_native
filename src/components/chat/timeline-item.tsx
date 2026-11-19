@@ -7,13 +7,14 @@ import { useLocale, useT } from '../../i18n';
 import { modelCatalog } from '../../session';
 import { providerNoticeText, providerTriggerText } from '../../session/chatItems';
 import { useStore } from '../../session/store';
-import { groupLabel, isToolEntry, thinkingStepTitle, toolStep, type ToolStepState } from '../../session/toolSteps';
+import { formatElapsed, groupLabel, isToolEntry, thinkingStepTitle, toolStep, type ToolStepState } from '../../session/toolSteps';
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon, iconSource } from '../icon';
 import { Markdown } from './markdown';
 import { Button } from '../beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
+import { useNow } from '../use-now';
 
 export { providerNoticeText, providerTriggerText };
 
@@ -126,6 +127,19 @@ function StepDetail({ text, error }: { text: string; error?: boolean }) {
   );
 }
 
+/**
+ * A tool call's elapsed time from the daemon's event times (`firstAt` / `at`):
+ * live while it runs, then up to its last event (the desktop's `ToolElapsed`).
+ */
+function Elapsed({ entry, running }: { entry: TimelineEntry; running: boolean }) {
+  const now = useNow(running, 1_000);
+  const started = entry.firstAt;
+  if (!started || !Number.isFinite(started)) return null;
+  const end = running ? now : entry.at;
+  if (!end || !Number.isFinite(end)) return null;
+  return <Text size="xs" className="text-muted" style={{ fontVariant: ['tabular-nums'] }}>{formatElapsed(end - started)}</Text>;
+}
+
 /** A tool call as an action ("Read [page.tsx]", "Run pnpm test") that opens to its arguments, output and error (the desktop's ToolCallCard). */
 const ToolStepRow = memo(function ToolStepRow({ entry, active }: { entry: TimelineEntry; active: boolean }) {
   useLocale();
@@ -148,6 +162,7 @@ const ToolStepRow = memo(function ToolStepRow({ entry, active }: { entry: Timeli
           {step.chips.map((name, index) => <FileChip key={`${index}:${name}`} name={name} />)}
           {step.moreChips ? <Text size="xs" className="text-muted">{`+${step.moreChips}`}</Text> : null}
         </View>
+        <Elapsed entry={entry} running={step.state === 'running'} />
         {expandable ? <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} className="text-muted" /> : null}
       </Pressable>
       {open ? (
@@ -168,7 +183,7 @@ function OtherStepRow({ entry, streaming }: { entry: TimelineEntry; streaming: b
   return (
     <View className="gap-0.5">
       <Text size="xs" className="font-medium">{title}</Text>
-      {entry.subtitle ? <Text size="xs" className="text-muted" numberOfLines={6} selectable>{entry.subtitle}</Text> : null}
+      {entry.subtitle ? <Text size="xs" className="text-muted" selectable>{entry.subtitle}</Text> : null}
     </View>
   );
 }
@@ -181,6 +196,9 @@ function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entr
   const t = useT();
   const [open, setOpen] = useState(false);
   const title = groupLabel(entries, active, awaitingApproval);
+  // A folded group hides its steps; its header carries the running tool's elapsed time instead.
+  const last = entries[entries.length - 1];
+  const foldedRunning = !open && active && last !== undefined && isToolEntry(last) && toolStep(last, true).state === 'running' ? last : undefined;
   // The desktop's `requestDetails`: an open group with summary stubs fetches
   // everything they were built from, once at a time; a failure offers a retry.
   const [load, setLoad] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -210,6 +228,7 @@ function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entr
         {awaitingApproval ? <Icon name="hand-left-outline" size={14} className="text-warning" />
           : active ? <Spinner size="small" /> : <Icon name="list-outline" size={14} className="text-muted" />}
         <Text size="sm" className={`flex-1 font-medium ${awaitingApproval ? 'text-warning' : ''}`} numberOfLines={1}>{title}</Text>
+        {foldedRunning ? <Elapsed entry={foldedRunning} running /> : null}
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} className="text-muted" />
       </Pressable>
       {open ? (
