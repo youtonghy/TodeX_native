@@ -6,6 +6,7 @@ import { BackgroundLinkController } from './backgroundLink';
 import { backends, isPaired } from './backends';
 import { openChatSessions } from './chat';
 import { composerMemory } from './composerDrafts';
+import { WorkspaceEditor } from './workspaces';
 import { CommandCatalog } from './composerSuggestions';
 import { ConversationActions } from './conversationActions';
 import { ConversationList } from './conversations';
@@ -55,6 +56,8 @@ export const conversationActions = new ConversationActions(links, conversationLi
   },
   onFork: (backendId, sourceId, forkedId, lastSequence) => smartWorkMode.forkConversation(backendId, sourceId, forkedId, lastSequence),
 });
+/** Workspaces created, edited, grouped and deleted from the phone; the list reads them again after each change. */
+export const workspaceEditor = new WorkspaceEditor(links, (backendId) => { void conversationList.refresh(backendId); });
 /** Model catalogs and the remembered model / effort per backend and agent. */
 export const modelCatalog = new ModelCatalog(links);
 /** Agent slash-command catalogs per backend and agent. */
