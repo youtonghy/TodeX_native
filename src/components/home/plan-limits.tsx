@@ -1,6 +1,6 @@
 import { providerDisplayName, type ProviderQuotaSnapshot, type QuotaWindow } from '@todex/protocol/v2';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { links } from '../../session/links';
@@ -94,4 +94,40 @@ export function PlanLimits({ plans, showBackend }: { plans: Plan[] | null; showB
       ))}
     </View>
   );
+}
+
+/** Plan snapshots per backend, shared for a minute so reopening the context sheet does not refetch (the desktop's `quotaCache`). */
+const quotaCache = new Map<string, { at: number; providers: Record<string, ProviderQuotaSnapshot> }>();
+
+/** One agent's plan on one backend while `active`: undefined while loading, null when the backend has none for it. */
+export function useProviderQuota(backendId: string, provider: string, active: boolean): ProviderQuotaSnapshot | null | undefined {
+  const [quota, setQuota] = useState<ProviderQuotaSnapshot | null | undefined>(undefined);
+  useEffect(() => {
+    if (!active) return undefined;
+    let alive = true;
+    const cached = quotaCache.get(backendId);
+    const load = cached && Date.now() - cached.at < QUOTA_REFRESH_MS ? Promise.resolve(cached.providers)
+      : (links.link(backendId)?.api()?.getProviderQuotas() ?? Promise.reject(new Error('offline'))).then((response) => {
+        const providers = response.providers ?? {};
+        quotaCache.set(backendId, { at: Date.now(), providers });
+        return providers;
+      });
+    load.then((providers) => { if (alive) setQuota(providers[provider] ?? null); }, () => { if (alive) setQuota(null); });
+    return () => { alive = false; };
+  }, [backendId, provider, active]);
+  return quota;
+}
+
+/** One agent's plan limits, or why there are none (the desktop's `quotaMessage`). */
+export function ProviderLimits({ quota }: { quota: ProviderQuotaSnapshot | null | undefined }) {
+  const t = useT();
+  const [danger, warning] = useThemeColors(['destructive', 'warning']);
+  const windows = quota?.state === 'ok' ? quota.windows ?? [] : [];
+  if (windows.length) return <View className="gap-3">{windows.map((window) => <WindowRow key={window.id} window={window} t={t} danger={danger} warning={warning} />)}</View>;
+  const message = quota === undefined ? t('usage.quotaLoading')
+    : quota === null || quota.state === 'unsupported' ? t('usage.quotaUnsupported')
+      : quota.state === 'ok' ? t('usage.quotaNoWindows')
+        : quota.state === 'idle' ? t('usage.quotaIdle')
+          : t('usage.quotaError', { reason: quota.reason ?? '—' });
+  return <Text size="sm" className="text-muted">{message}</Text>;
 }

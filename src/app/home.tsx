@@ -6,7 +6,7 @@ import { AgentInbox, type AgentInboxCopy, type AgentTask } from '../components/b
 import { UsageBudget, type UsageBudgetCopy, type UsagePeriod } from '../components/beui/premium/blocks/usage-budget';
 import { Card } from '../components/card';
 import { ProviderIcon } from '../components/conversations/sidebar-icons';
-import { relativeTime } from '../components/format';
+import { formatTokens, relativeTime } from '../components/format';
 import { PlanLimits, usePlanLimits } from '../components/home/plan-limits';
 import { useOpenDetail } from '../components/layout/use-open-detail';
 import { useWideLayout } from '../components/layout/use-wide-layout';
@@ -23,13 +23,6 @@ import { useBackends } from '../session/useBackends';
 import { useSeen } from '../session/useConversations';
 
 const MINUTE = 60_000;
-
-/** `1.2k`, `3.4M`: token counts as the desktop's home tiles show them. */
-function formatTokens(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`;
-  return String(count);
-}
 
 function StatCard({ title, value }: { title: string; value: string }) {
   return (

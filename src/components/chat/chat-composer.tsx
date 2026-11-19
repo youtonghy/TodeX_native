@@ -20,6 +20,7 @@ import { Icon } from '../icon';
 import { useNotify } from '../notify';
 import { useThemeColors } from '../use-theme-colors';
 import { Composer } from './composer';
+import { ContextMeter } from './context-meter';
 import { ProviderIcon } from '../conversations/sidebar-icons';
 import { OptionMenu, type AttachKind } from './composer-controls';
 import { ComposerSuggestions } from './composer-suggestions';
@@ -338,6 +339,9 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 }}
                 isDisabled={running}
               />
+            ) : null}
+            {conversationId ? (
+              <ContextMeter session={session} backendId={backendId} provider={provider} agentName={agentName} models={models} modelId={choice.model} />
             ) : null}
           </>
         )}
