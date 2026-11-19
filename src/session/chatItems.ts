@@ -181,8 +181,17 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
       }
     }
   }
+  // The conversation's newest reply: forking there keeps the whole history.
+  let newestReplyId = '';
+  for (let index = rendered.length - 1; index >= 0 && !newestReplyId; index -= 1) {
+    const item = rendered[index];
+    if (item.type === 'entry' && item.entry.kind === 'incoming' && lastOfTurn.has(item.entry.id)) newestReplyId = item.entry.id;
+  }
   const items: ChatItem[] = rendered.map((item): ChatItem => (item.type === 'entry'
-    ? { type: 'entry', id: unique(item.entry.id), entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id), retry: item.entry.id === retryId }
+    ? {
+      type: 'entry', id: unique(item.entry.id), entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id), retry: item.entry.id === retryId,
+      newestReply: item.entry.id === newestReplyId,
+    }
     : {
       type: 'executionGroup',
       id: unique(item.id),
@@ -223,7 +232,8 @@ function sameItem(previous: ChatItem, next: ChatItem): boolean {
       return next.type === 'backgroundTasks' && previous.running === next.running && sameList(previous.tasks, next.tasks)
         && sameList(Object.values(previous.launchers), Object.values(next.launchers));
     case 'entry':
-      return next.type === 'entry' && previous.entry === next.entry && previous.lastOfTurn === next.lastOfTurn && previous.retry === next.retry;
+      return next.type === 'entry' && previous.entry === next.entry && previous.lastOfTurn === next.lastOfTurn && previous.retry === next.retry
+        && previous.newestReply === next.newestReply;
     case 'executionGroup':
       return next.type === 'executionGroup' && previous.active === next.active && previous.awaitingApproval === next.awaitingApproval
         && sameList(previous.background, next.background)

@@ -20,12 +20,14 @@ import { ComputerLiveView } from '../../../components/agent-desktop/computer-liv
 import { PermissionCard } from '../../../components/chat/permission-card';
 import { ScheduleBar } from '../../../components/schedule/schedule-bar';
 import { SshLoginCards } from '../../../components/chat/ssh-login-card';
-import { TimelineItem, type HydrateRanges } from '../../../components/chat/timeline-item';
+import { TimelineItem, type ForkHandler, type ForkScope, type HydrateRanges } from '../../../components/chat/timeline-item';
+import { useOpenDetail } from '../../../components/layout/use-open-detail';
+import { useNotify } from '../../../components/notify';
 import { useWideLayout } from '../../../components/layout/use-wide-layout';
 import { WorkbenchColumn, WorkbenchSheet, useWorkbenchOpen } from '../../../components/workbench/workbench-column';
 import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/workbench/workbench-panel';
 import { useT } from '../../../i18n';
-import { conversationList, historyCache, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
+import { conversationActions, conversationList, historyCache, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
 import { ChatSession, type ChatTarget, type QueueEdit } from '../../../session/chat';
 import { createChatItemsBuilder } from '../../../session/chatItems';
 import { perfMark } from '../../../dev/jsBlockProbe';
@@ -188,6 +190,19 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const retry = useCallback(() => { void session.retry(); }, [session]);
   const canStopBackground = capabilities?.backgroundTaskStop === true && !state.readOnly;
   const stopBackground = useCallback(() => session.stopBackgroundTasks(), [session]);
+  // Forks from a reply (the desktop's `AgentMessageActions`); private and read-only conversations cannot fork.
+  const forkScope: ForkScope = state.readOnly || privateConversation || !capabilities?.controlActions?.includes('fork') ? 'none'
+    : capabilities.controlActions.includes('forkAt') ? 'all' : 'latest';
+  const openDetail = useOpenDetail();
+  const notify = useNotify();
+  const fork = useCallback<ForkHandler>((throughTurnId) => {
+    const item = conversationList.find(backendId, session.state.get().conversationId);
+    if (!item) return;
+    conversationActions.fork(item, throughTurnId).then(
+      (id) => openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: id } }),
+      (error: unknown) => notify({ status: 'danger', title: error instanceof Error ? error.message : t('sess.forkFailed') }),
+    );
+  }, [backendId, session, openDetail, notify, t]);
   // The backend compacts a private conversation only for Pi (the desktop's `/compact` rules).
   const canCompact = capabilities?.controlActions?.includes('compact') === true && !(privateConversation && provider !== 'pi');
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
@@ -232,7 +247,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} />
+                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} />
               )}
               // A long history mounts a screenful at a time and keeps two screens either side.
               initialNumToRender={10}

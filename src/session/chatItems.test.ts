@@ -258,3 +258,18 @@ test('background tasks the agent waits on replace the replying row and keep thei
   const ended = applyConversationRuntimeEvents(waiting, [event(7, 'provider.event', { provider: 'claude-code', providerMethod: 'background_tasks_ended', metadata: {} })]).state;
   expect(buildChatItems(ended, { hasEarlier: false }).some((item) => item.type === 'backgroundTasks')).toBe(false);
 });
+
+test('only the conversation\'s newest reply is marked as the place a fork keeps everything', () => {
+  const runtime = project(
+    event(1, 'message.created', { text: 'one', turnId: 't1', role: 'user' }),
+    event(2, 'turn.started', { turnId: 't1' }),
+    event(3, 'message.delta', { text: 'First.', turnId: 't1' }),
+    event(4, 'turn.completed', { turnId: 't1' }),
+    event(5, 'message.created', { text: 'two', turnId: 't2', role: 'user' }),
+    event(6, 'turn.started', { turnId: 't2' }),
+    event(7, 'message.delta', { text: 'Second.', turnId: 't2' }),
+    event(8, 'turn.completed', { turnId: 't2' }),
+  );
+  const replies = buildChatItems(runtime, { hasEarlier: false }).filter((item) => item.type === 'entry' && item.entry.kind === 'incoming');
+  expect(replies.map((item) => item.type === 'entry' && [item.entry.subtitle, item.newestReply])).toEqual([['Second.', true], ['First.', false]]);
+});

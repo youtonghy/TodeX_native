@@ -63,16 +63,23 @@ export class ConversationActions {
     this.hooks?.onRemove?.(item.backendId, item.id);
   }
 
-  /** Forks the conversation; resolves the new conversation's id. */
-  async fork(item: ConversationItem): Promise<string> {
+  /**
+   * Forks the conversation; with `throughTurnId`, only its history through
+   * that finished turn (the agent's `forkAt`, the desktop's fork from an
+   * earlier reply). Resolves the new conversation's id.
+   */
+  async fork(item: ConversationItem, throughTurnId?: string): Promise<string> {
     const link = this.links.link(item.backendId);
     if (!link) throw new Error(t('history.notConnected'));
+    // The backend refuses to fork private conversations.
+    if (item.ephemeral) throw new Error(t('private.forkRefused'));
     if (item.status === 'running' || item.status === 'waiting_permission') throw new Error(t('sess.forkBusy'));
     let result: Record<string, unknown>;
     try {
       result = await link.request('conversation.fork', {
         conversationId: item.id,
         ...(item.title ? { title: t('sess.forkTitle', { title: item.title }) } : {}),
+        ...(throughTurnId ? { throughTurnId } : {}),
       }, 30_000);
     } catch (error) {
       throw new Error(error instanceof ProtocolCommandError ? error.message : t('sess.forkFailed'));

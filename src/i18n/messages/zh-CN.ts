@@ -2879,4 +2879,11 @@ export const zhCN: Messages = {
   'agentCalls.openFailed': '无法打开该对话',
   'agentCalls.cancel': '取消',
   'agentCalls.cancelFailed': '无法取消该调用',
+  'chat.forkThrough': '从这条回复分叉',
+  'chat.forkThroughUnsupported': '该 Agent 只能从最新回复分叉',
+  'chat.forkConfirmTitle': '从这条回复分叉？',
+  'chat.forkConfirmBody': '新会话保留到这条回复为止的历史。工作区文件保持当前状态，不会回退。',
+  'chat.forkConfirm': '分叉',
+  'chat.forkUnsupported': '当前 Agent 未声明支持分叉',
+  'private.forkRefused': "隐私对话不能 Fork",
 };

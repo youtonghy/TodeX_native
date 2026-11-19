@@ -2882,4 +2882,11 @@ export const en = {
   'agentCalls.openFailed': 'Could not open the conversation',
   'agentCalls.cancel': 'Cancel',
   'agentCalls.cancelFailed': 'Could not cancel the call',
+  'chat.forkThrough': 'Fork from this reply',
+  'chat.forkThroughUnsupported': 'This agent can only fork from its latest reply',
+  'chat.forkConfirmTitle': 'Fork from this reply?',
+  'chat.forkConfirmBody': 'The new conversation keeps the history up to this reply. Files in the workspace stay as they are now.',
+  'chat.forkConfirm': 'Fork',
+  'chat.forkUnsupported': 'This agent does not declare fork support',
+  'private.forkRefused': "Private conversations cannot be forked",
 } as const;

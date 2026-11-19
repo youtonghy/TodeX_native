@@ -12,6 +12,7 @@ import { formatElapsed, groupLabel, isToolEntry, thinkingStepTitle, toolStep, ty
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon, iconSource } from '../icon';
 import { Markdown } from './markdown';
+import { Dialog } from '../dialog';
 import { Button } from '../beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
@@ -21,7 +22,8 @@ export { providerNoticeText, providerTriggerText };
 
 export type ChatItem =
   // `retry`: the newest failure since the last message, which can send that message again.
-  | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean; retry?: boolean }
+  // `newestReply`: the conversation's latest reply, where a fork keeps the whole history.
+  | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean; retry?: boolean; newestReply?: boolean }
   // `background`: ids of the group's tool rows that launched a background task the agent still waits on.
   | { type: 'executionGroup'; id: string; entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean; background: readonly string[] }
   // The tasks the agent waits on after (or during) its turn, with the tool call that launched each, by its tool id.
@@ -37,14 +39,67 @@ function Bubble({ entry }: { entry: TimelineEntry }) {
   );
 }
 
-function Reply({ entry, lastOfTurn }: { entry: TimelineEntry; lastOfTurn: boolean }) {
+/**
+ * Which forks the conversation allows (the desktop's `AgentMessageActions`):
+ * `all` from any reply (`forkAt`), `latest` only from its newest one (`fork`);
+ * none for private and read-only conversations or agents without either.
+ */
+export type ForkScope = 'all' | 'latest' | 'none';
+
+/** Forks the conversation, through `throughTurnId` when given. */
+export type ForkHandler = (throughTurnId?: string) => void;
+
+function Reply({ entry, lastOfTurn, newestReply, forkScope, onFork }: {
+  entry: TimelineEntry;
+  lastOfTurn: boolean;
+  newestReply: boolean;
+  forkScope: ForkScope;
+  onFork?: ForkHandler;
+}) {
   const t = useT();
+  const [confirming, setConfirming] = useState(false);
   const text = entry.subtitle || entry.title;
+  // Under an earlier reply the fork keeps the history through that reply's turn.
+  const canFork = newestReply ? forkScope !== 'none' : forkScope === 'all' && Boolean(entry.turnId);
+  const fork = () => {
+    if (newestReply) onFork?.();
+    else setConfirming(true);
+  };
   return (
     <View className="gap-1">
       <Markdown text={text} />
       {lastOfTurn ? (
-        <Button size="icon" variant="ghost" className="self-start" accessibilityLabel={t('chat.copyReply')} onPress={() => { void Clipboard.setStringAsync(text); }} icon={iconSource('copy-outline')} />
+        <View className="flex-row items-center">
+          <Button size="icon" variant="ghost" accessibilityLabel={t('chat.copyReply')} onPress={() => { void Clipboard.setStringAsync(text); }} icon={iconSource('copy-outline')} />
+          {forkScope !== 'none' && onFork ? (
+            <Button
+              size="icon"
+              variant="ghost"
+              accessibilityLabel={newestReply ? t('chat.forkConversation') : t('chat.forkThrough')}
+              accessibilityHint={canFork ? undefined : t('chat.forkThroughUnsupported')}
+              disabled={!canFork}
+              onPress={fork}
+              icon={iconSource('git-branch-outline')}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {confirming ? (
+        <Dialog
+          isOpen
+          onClose={() => setConfirming(false)}
+          title={t('chat.forkConfirmTitle')}
+          description={t('chat.forkConfirmBody')}
+          actions={(
+            <>
+              <Button variant="ghost" size="sm" onPress={() => setConfirming(false)}>{t('common.cancel')}</Button>
+              <Button size="sm" onPress={() => {
+                setConfirming(false);
+                onFork?.(entry.turnId);
+              }}>{t('chat.forkConfirm')}</Button>
+            </>
+          )}
+        />
       ) : null}
     </View>
   );
@@ -328,8 +383,10 @@ function ExecutionGroup({ entries, active, awaitingApproval, background, onHydra
   );
 }
 
-export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground }: {
+export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground, forkScope = 'none', onFork }: {
   item: ChatItem;
+  forkScope?: ForkScope;
+  onFork?: ForkHandler;
   /** Stops the background tasks once the turn ended; absent where the agent cannot. */
   onStopBackground?: () => Promise<boolean>;
   /** Sends the latest message again; absent where the agent cannot. */
@@ -360,7 +417,9 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   if (item.type === 'backgroundTasks') return <BackgroundTasks tasks={item.tasks} launchers={item.launchers} onStop={item.running ? undefined : onStopBackground} />;
   const { entry } = item;
   if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
-  if (entry.kind === 'incoming' && !entry.detailLocked) return <Reply entry={entry} lastOfTurn={item.lastOfTurn} />;
+  if (entry.kind === 'incoming' && !entry.detailLocked) {
+    return <Reply entry={entry} lastOfTurn={item.lastOfTurn} newestReply={item.newestReply === true} forkScope={forkScope} onFork={onFork} />;
+  }
   if (entry.plan !== undefined && !entry.detailLocked) return <PlanCard plan={entry.plan} />;
   // The agent's narration between step runs reads like its reply (the desktop keeps it out of the folded trace).
   if (entry.category === 'assistant_progress' && !entry.detailLocked) return entry.subtitle.trim() ? <Markdown text={entry.subtitle} /> : null;

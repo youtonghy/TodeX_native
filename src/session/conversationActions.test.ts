@@ -76,3 +76,11 @@ test('a child conversation is read by id once and added to the list; cancel name
   await actions.cancelChild('b1', 'child-1', 'turn-3');
   expect(api.cancel).toHaveBeenCalledWith('child-1', 'turn-3');
 });
+
+test('a fork from an earlier reply keeps the history through its turn; a private conversation is refused', async () => {
+  const { actions, payloads, calls } = setup();
+  await actions.fork(item(), 'turn-2');
+  expect(payloads[0]).toEqual({ conversationId: 'c1', title: 'Fix the build · fork', throughTurnId: 'turn-2' });
+  await expect(actions.fork(item({ ephemeral: true }))).rejects.toThrow();
+  expect(calls).toEqual(['conversation.fork']);
+});
