@@ -632,3 +632,19 @@ test('stopping background tasks catches up with the journal when nothing was lef
   expect(await chat.stopBackgroundTasks()).toBe(false);
   expect(chat.state.get().error).toBe(`${t('sess.backgroundStopFailed')}: busy`);
 });
+
+test('goal actions go to the agent that has goals, the objective only with set', async () => {
+  const { deps, commands, flush, capabilities } = setup(done);
+  capabilities({ controlActions: ['goal'] });
+  const chat = open(deps, 3);
+  await flush();
+  expect(await chat.goal('set', 'ship it')).toBe(true);
+  expect(await chat.goal('pause')).toBe(true);
+  expect(commands.filter((command) => command.type === 'conversation.goal').map((command) => command.payload)).toEqual([
+    { conversationId: 'c1', action: 'set', objective: 'ship it' },
+    { conversationId: 'c1', action: 'pause' },
+  ]);
+  capabilities({ controlActions: ['cancel'] });
+  expect(await chat.goal('clear')).toBe(false);
+  expect(chat.state.get().error).toBe(t('sess.goalUnsupported'));
+});

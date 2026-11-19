@@ -1,6 +1,6 @@
 import { referenceMenuState } from '@todex/protocol/referenceMenu';
 import type { ProviderCommandDescriptor, ProviderKind, SkillCatalogDescriptor } from '@todex/protocol/v2';
-import { clientSlashCommands, CommandCatalog, compactCommand, entrySearch, findMentionTrigger, insertMention, promptSkills, searchMentionEntries, slashCommandQuery, slashSuggestions, toggleSkill } from './composerSuggestions';
+import { clientSlashCommands, CommandCatalog, compactCommand, entrySearch, goalCommand, findMentionTrigger, insertMention, promptSkills, searchMentionEntries, slashCommandQuery, slashSuggestions, toggleSkill } from './composerSuggestions';
 
 test('an @ opens a mention only at a word start, up to the caret', () => {
   expect(findMentionTrigger('see @src/a', 10)).toEqual({ start: 4, end: 10, query: 'src/a' });
@@ -89,4 +89,16 @@ test('/compact takes optional instructions', () => {
   expect(compactCommand('  /compact keep the plan\nand tests ')).toEqual({ instructions: 'keep the plan\nand tests' });
   expect(compactCommand('/compactor')).toBeNull();
   expect(compactCommand('please /compact')).toBeNull();
+});
+
+test('/goal sets an objective or acts on the goal; the client entry borrows the catalog\'s description', () => {
+  expect(goalCommand('/goal ship the release')).toEqual({ action: 'set', objective: 'ship the release' });
+  expect(goalCommand('/goal set pause the rollout')).toEqual({ action: 'set', objective: 'pause the rollout' });
+  expect(goalCommand('/goal Pause')).toEqual({ action: 'pause', objective: '' });
+  expect(goalCommand('/goal clear the cache')).toEqual({ action: 'set', objective: 'clear the cache' });
+  expect(goalCommand('/goal')).toEqual({ action: 'set', objective: '' });
+  expect(goalCommand('/goals')).toBeNull();
+  const client = clientSlashCommands({ controlActions: ['goal'] }, 'codex', true);
+  const catalog: ProviderCommandDescriptor[] = [{ name: 'goal', description: 'Set a goal', source: 'builtin', invocation: 'desktop' }];
+  expect(slashSuggestions(catalog, 'go', client).map((item) => [item.name, item.description, item.argumentHint])).toEqual([['goal', 'Set a goal', '<objective>']]);
 });

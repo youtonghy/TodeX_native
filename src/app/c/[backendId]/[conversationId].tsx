@@ -10,6 +10,7 @@ import { ChatComposer } from '../../../components/chat/chat-composer';
 import { PlanBar } from '../../../components/chat/plan-bar';
 import { QueueCard } from '../../../components/chat/queue-card';
 import { CompactionStatus } from '../../../components/chat/compaction-status';
+import { GoalBar } from '../../../components/chat/goal-bar';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { LockedHistoryNotice } from '../../../components/history/locked-history-notice';
 import { GitSheet } from '../../../components/git/git-sheet';
@@ -190,6 +191,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const retry = useCallback(() => { void session.retry(); }, [session]);
   const canStopBackground = capabilities?.backgroundTaskStop === true && !state.readOnly;
   const stopBackground = useCallback(() => session.stopBackgroundTasks(), [session]);
+  const changeGoal = useCallback((action: 'pause' | 'resume' | 'clear') => session.goal(action), [session]);
   // Forks from a reply (the desktop's `AgentMessageActions`); private and read-only conversations cannot fork.
   const forkScope: ForkScope = state.readOnly || privateConversation || !capabilities?.controlActions?.includes('fork') ? 'none'
     : capabilities.controlActions.includes('forkAt') ? 'all' : 'latest';
@@ -269,6 +271,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
             {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
             {state.notice ? <Notice status="accent" title={state.notice.title} description={state.notice.description} onClose={() => session.clearNotice()} closeLabel={t('common.close')} /> : null}
             {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
+            {runtime?.goal && !state.readOnly ? <GoalBar goal={runtime.goal} onChange={changeGoal} /> : null}
             {runtime?.plan ? <PlanBar key={runtime.plan.turnId} plan={runtime.plan} /> : null}
             {state.schedule ? (
               <ScheduleBar

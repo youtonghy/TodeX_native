@@ -35,6 +35,7 @@ import { historyErrorMessage } from './historyKeys';
 import type { LinkHandle } from './link';
 import { HISTORY_CACHE_REOPEN_GAP, type HistoryTailCache } from './historyCache';
 import { hasUserMessage, turnStartFloor } from './historyWindow';
+import type { GoalAction } from './composerSuggestions';
 import { backendRateLimitState } from './followUps';
 import { activeSchedule, formatScheduleTime, setConversationSchedule } from './schedules';
 import { createStore, type Store } from './store';
@@ -475,6 +476,27 @@ export class ChatSession {
       return true;
     } catch (error) {
       this.patch({ error: `${t('sess.backgroundStopFailed')}: ${commandMessage(error)}` });
+      return false;
+    }
+  }
+
+  /**
+   * Sets, pauses, resumes or clears the goal the agent pursues on its own
+   * across turns (`conversation.goal`, the desktop's `sendConversationGoal`);
+   * the bar follows the next `goal.updated`.
+   */
+  async goal(action: GoalAction, objective = ''): Promise<boolean> {
+    const link = this.link;
+    if (!link || !this.conversationId || this.state.get().readOnly) return false;
+    if (!this.capabilities()?.controlActions?.includes('goal')) {
+      this.patch({ error: t('sess.goalUnsupported') });
+      return false;
+    }
+    try {
+      await link.request('conversation.goal', { conversationId: this.conversationId, action, ...(action === 'set' ? { objective } : {}) }, 45_000);
+      return true;
+    } catch (error) {
+      this.patch({ error: commandMessage(error) });
       return false;
     }
   }

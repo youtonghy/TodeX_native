@@ -105,8 +105,11 @@ export const runsAsPrompt = (command: ProviderCommandDescriptor) =>
 export function slashSuggestions(commands: readonly ProviderCommandDescriptor[], query: string, client: readonly ProviderCommandDescriptor[] = []): ProviderCommandDescriptor[] {
   const needle = query.toLowerCase();
   const own = new Set(client.map((command) => command.name.toLowerCase()));
+  // A client command without its own description borrows the catalog's (Codex lists `/goal` as one it leaves to the client).
+  const described = (command: ProviderCommandDescriptor) => (command.description ? command
+    : { ...command, description: commands.find((other) => other.name.toLowerCase() === command.name.toLowerCase())?.description ?? '' });
   return [
-    ...client.filter((command) => command.name.toLowerCase().startsWith(needle)),
+    ...client.filter((command) => command.name.toLowerCase().startsWith(needle)).map(described),
     ...commands.filter((command) => runsAsPrompt(command) && !own.has(command.name.toLowerCase()) && command.name.toLowerCase().startsWith(needle)),
   ].slice(0, SLASH_SUGGESTION_LIMIT);
 }
@@ -121,8 +124,32 @@ export const CLIENT_COMMAND_INVOCATION = 'todex-client';
  * backend refuses to compact a private conversation, except Pi's.
  */
 export function clientSlashCommands(capabilities: Pick<ProviderCapabilities, 'controlActions'> | undefined, provider: ProviderKind, ephemeral: boolean): ProviderCommandDescriptor[] {
-  if (!capabilities?.controlActions?.includes('compact') || (ephemeral && provider !== 'pi')) return [];
-  return [{ name: 'compact', description: t('chat.compactDescription'), source: 'todex', invocation: CLIENT_COMMAND_INVOCATION }];
+  const actions = capabilities?.controlActions ?? [];
+  return [
+    ...(actions.includes('compact') && !(ephemeral && provider !== 'pi')
+      ? [{ name: 'compact', description: t('chat.compactDescription'), source: 'todex', invocation: CLIENT_COMMAND_INVOCATION }] : []),
+    // `/goal <objective>` sets the agent's goal; `pause`, `resume` and `clear` act on it (the desktop's `/goal`).
+    ...(actions.includes('goal')
+      ? [{ name: 'goal', description: '', source: 'todex', invocation: CLIENT_COMMAND_INVOCATION, argumentHint: '<objective>' }] : []),
+  ];
+}
+
+export type GoalAction = 'set' | 'pause' | 'resume' | 'clear';
+
+/**
+ * `/goal …` as the desktop reads it: `pause`, `resume` or `clear` alone act
+ * on the goal, anything else (optionally after `set`) is the new objective.
+ * `/goal` alone has nothing to do here (the desktop opens its goal editor);
+ * null for any other text.
+ */
+export function goalCommand(text: string): { action: GoalAction; objective: string } | null {
+  const match = /^\/goal(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  if (!match) return null;
+  const rest = (match[1] ?? '').trim();
+  const [first = '', ...others] = rest.split(/\s+/);
+  const word = first.toLowerCase();
+  if (!others.length && (word === 'pause' || word === 'resume' || word === 'clear')) return { action: word, objective: '' };
+  return { action: 'set', objective: word === 'set' ? rest.slice(first.length).trim() : rest };
 }
 
 /** `/compact` and its optional instructions, or null for any other text. */

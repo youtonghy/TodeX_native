@@ -7,7 +7,7 @@ import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, 
 import { conversationList, historyKeys, modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
 import { composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
-import { clientSlashCommands, compactCommand, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
+import { clientSlashCommands, compactCommand, goalCommand, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
 import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
 import { conversationFileName, exportConversationMarkdown } from '../../session/referenceSources';
@@ -121,6 +121,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const capabilities = link.providers.find((item) => item.id === provider)?.capabilities;
   const clientCommands = conversationId ? clientSlashCommands(capabilities, provider, ephemeral) : [];
   const canCompact = clientCommands.some((command) => command.name === 'compact');
+  const canGoal = clientCommands.some((command) => command.name === 'goal');
 
   const menu = useComposerSuggestions({
     clientCommands,
@@ -228,6 +229,15 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
       const message = text;
       setText('');
       if (!await session.compact(compact.instructions, ephemeral)) setText((current) => current || message);
+      return;
+    }
+    // `/goal …` sets or changes the agent's goal; `/goal` alone stays in the composer.
+    const goal = canGoal ? goalCommand(text) : null;
+    if (goal) {
+      if (goal.action === 'set' && !goal.objective) return;
+      const message = text;
+      setText('');
+      if (!await session.goal(goal.action, goal.objective)) setText((current) => current || message);
       return;
     }
     const blocked = attachments.blocker() ?? (missingPermission ? t('sess.permissionSelectRequired') : null);
