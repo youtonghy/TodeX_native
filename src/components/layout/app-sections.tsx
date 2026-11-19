@@ -8,11 +8,12 @@ import { Text } from '../text';
 
 type Entry = { key: string; href: Href; icon: ComponentProps<typeof Icon>['name']; label: MessageKey; segment: string; mode?: string };
 
-/** The desktop sidebar's primary entries, in its order (home, new, scheduled, terminal, plan). */
+/** The desktop sidebar's primary entries, in its order (home, new, scheduled, private, terminal, plan). */
 const ENTRIES: readonly Entry[] = [
   { key: 'home', href: '/home', icon: 'home-outline', label: 'sidebar.home', segment: 'home' },
   { key: 'new', href: '/new', icon: 'add', label: 'sidebar.newConversation', segment: 'new' },
   { key: 'schedule', href: { pathname: '/new', params: { mode: 'schedule' } }, icon: 'timer-outline', label: 'schedule.create', segment: 'new', mode: 'schedule' },
+  { key: 'private', href: { pathname: '/new', params: { mode: 'private' } }, icon: 'eye-off-outline', label: 'private.create', segment: 'new', mode: 'private' },
   { key: 'terminal', href: '/terminal', icon: 'terminal-outline', label: 'sidebar.terminal', segment: 'terminal' },
   { key: 'kanban', href: '/kanban', icon: 'list-outline', label: 'sidebar.kanban', segment: 'kanban' },
 ];
@@ -29,7 +30,7 @@ export function AppSections() {
   return (
     <View>
       {ENTRIES.map((entry) => {
-        // "New" and "Scheduled" share a screen; only the first is marked, the screen tells them apart.
+        // "New", "Scheduled" and "Private" share a screen; only the first is marked, the screen tells them apart.
         const selected = top === entry.segment && entry.mode === undefined;
         return (
           <TreeRow key={entry.key} depth={0} selected={selected} onPress={() => router.push(entry.href)} accessibilityLabel={t(entry.label)}>

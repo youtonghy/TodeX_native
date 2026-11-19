@@ -43,15 +43,19 @@ export type ComposerAttachment = {
 
 export type UploadApi = Pick<V2ApiClient, 'uploadPromptChunk'>;
 
-/** Uploads a composer attachment (`PUT /v2/uploads`) in raw chunks; ported from the desktop's `uploadPromptFile`. */
-export async function uploadPromptFile(api: UploadApi, source: AttachmentSource): Promise<PromptUploadChunkResult> {
+/**
+ * Uploads a composer attachment (`PUT /v2/uploads`) in raw chunks; ported from
+ * the desktop's `uploadPromptFile`. `privateConversationId`: a private
+ * conversation's files go to its private folder, deleted with it.
+ */
+export async function uploadPromptFile(api: UploadApi, source: AttachmentSource, privateConversationId?: string): Promise<PromptUploadChunkResult> {
   if (source.size > PROMPT_UPLOAD_MAX_BYTES) throw new Error(t('chat.uploadTooLarge', { name: source.name }));
   let offset = 0;
   let result: PromptUploadChunkResult | undefined;
   do {
     const length = Math.min(PROMPT_UPLOAD_CHUNK_BYTES, source.size - offset);
     const bytes = await source.read(offset, length);
-    result = await api.uploadPromptChunk(source.name, offset, bytes, result?.uploadId);
+    result = await api.uploadPromptChunk(source.name, offset, bytes, result?.uploadId, undefined, privateConversationId);
     offset += length;
   } while (offset < source.size);
   return result;
@@ -79,7 +83,8 @@ export class ComposerAttachments {
   readonly items: Store<ComposerAttachment[]> = createStore<ComposerAttachment[]>([]);
   private readonly sources = new Map<string, AttachmentSource>();
 
-  constructor(private readonly api: () => UploadApi | null) {}
+  /** `privateConversation`: the id of the private conversation the files go with, if the composer belongs to one. */
+  constructor(private readonly api: () => UploadApi | null, private readonly privateConversation: () => string | undefined = () => undefined) {}
 
   /** Adds and starts uploading; returns why it was refused, if it was. */
   add(source: AttachmentSource): string | null {
@@ -149,7 +154,7 @@ export class ComposerAttachments {
       return;
     }
     try {
-      const uploaded = await uploadPromptFile(api, source);
+      const uploaded = await uploadPromptFile(api, source, this.privateConversation());
       if (this.sources.has(id)) this.patch(id, { state: 'uploaded', uploaded, sizeBytes: uploaded.sizeBytes });
     } catch (error) {
       if (!this.sources.has(id)) return;

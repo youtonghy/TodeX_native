@@ -8,10 +8,10 @@ function source(name: string, size: number, mimeType = 'application/octet-stream
 }
 
 function fakeApi(fail?: (offset: number) => unknown) {
-  const calls: { name: string; offset: number; length: number; uploadId?: string }[] = [];
+  const calls: { name: string; offset: number; length: number; uploadId?: string; conversationId?: string }[] = [];
   const api: UploadApi = {
-    uploadPromptChunk: async (name, offset, bytes, uploadId) => {
-      calls.push({ name, offset, length: bytes.length, uploadId });
+    uploadPromptChunk: async (name, offset, bytes, uploadId, _timeoutMs, conversationId) => {
+      calls.push({ name, offset, length: bytes.length, uploadId, ...(conversationId ? { conversationId } : {}) });
       const error = fail?.(offset);
       if (error) throw error;
       const result: PromptUploadChunkResult = { uploadId: 'u1', path: `/tmp/todex/file/u1/${name}`, name, mimeType: name.endsWith('.png') ? 'image/png' : 'text/plain', sizeBytes: offset + bytes.length };
@@ -101,4 +101,12 @@ test('the inserted text is found between the unchanged ends', () => {
   expect(insertion('', 'pasted')).toEqual({ before: '', inserted: 'pasted', after: '' });
   expect(insertion('aa', 'aaa')).toEqual({ before: 'aa', inserted: 'a', after: '' });
   expect(insertion('abc', 'ab')).toBeNull();
+});
+
+test('a private conversation\'s attachments go to its private folder', async () => {
+  const { api, calls } = fakeApi();
+  const attachments = new ComposerAttachments(() => api, () => 'private-1');
+  attachments.add(source('secret.txt', 4, 'text/plain'));
+  await flush();
+  expect(calls).toEqual([{ name: 'secret.txt', offset: 0, length: 4, uploadId: undefined, conversationId: 'private-1' }]);
 });

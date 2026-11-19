@@ -85,7 +85,14 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     return composerDrafts.listen(backendId, createdId, (added) => setText((current) => (current && !/\s$/.test(current) ? `${current} ${added}` : current + added)));
   }, [backendId, createdId]);
   const [pickingModel, setPickingModel] = useState(false);
-  const [attachments] = useState(() => remembered?.attachments ?? new ComposerAttachments(() => links.link(backendId)?.api() ?? null));
+  const [attachments] = useState(() => remembered?.attachments ?? new ComposerAttachments(
+    () => links.link(backendId)?.api() ?? null,
+    // A private conversation's attachments go to its private folder on the backend.
+    () => {
+      const id = session.state.get().conversationId;
+      return id && conversationList.find(backendId, id)?.ephemeral ? id : undefined;
+    },
+  ));
   const items = useStore(attachments.items);
   // The caret as the input reports it; `moveCaret` sets it once after an insertion.
   const [caret, setCaret] = useState({ start: 0, end: 0 });
