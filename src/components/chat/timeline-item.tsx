@@ -279,5 +279,7 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
   if (entry.kind === 'incoming' && !entry.detailLocked) return <Reply entry={entry} lastOfTurn={item.lastOfTurn} />;
   if (entry.plan !== undefined && !entry.detailLocked) return <PlanCard plan={entry.plan} />;
+  // The agent's narration between step runs reads like its reply (the desktop keeps it out of the folded trace).
+  if (entry.category === 'assistant_progress' && !entry.detailLocked) return entry.subtitle.trim() ? <Markdown text={entry.subtitle} /> : null;
   return <SystemLine entry={entry} backendId={backendId} provider={provider} />;
 });

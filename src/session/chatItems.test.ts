@@ -34,7 +34,7 @@ test('messages and folded steps come out newest first; a running turn shows the 
   expect(reply?.type === 'entry' && reply.lastOfTurn).toBe(true);
 });
 
-test('steps split by a message in the same turn get distinct row ids', () => {
+test('steps split by a message in the same turn get distinct row ids; only the first run keeps the first id', () => {
   const runtime = project(
     event(1, 'turn.started', { turnId: 't' }),
     event(2, 'tool.started', { turnId: 't', toolCallId: 'a', toolName: 'ls' }),
@@ -49,9 +49,9 @@ test('steps split by a message in the same turn get distinct row ids', () => {
   expect(groups).toHaveLength(2);
   const ids = items.map((item) => item.id);
   expect(new Set(ids).size).toBe(ids.length);
-  // The turn's first group keeps the protocol's id, so its expanded state stays put.
-  expect(groups[1]?.id).toBe('execution-group-c-t');
-  expect(groups[0]?.id).toBe('execution-group-c-t#2');
+  // Newest first: the turn's first run is the later row and keeps its id as more runs arrive.
+  expect(groups[1]?.id).toMatch(/#1$/);
+  expect(groups[0]?.id).toMatch(/#2$/);
 });
 
 test('while a turn runs only its latest step group spins; earlier ones read as done', () => {
@@ -197,4 +197,23 @@ test('a plan review is a row of its own, kept after it is answered', () => {
     event(5, 'turn.completed', { turnId: 't' }),
   ]).state;
   expect(plan(answered)).toBeDefined();
+});
+
+test('the agent narrating between steps is a row of its own between two step groups', () => {
+  const runtime = project(
+    event(1, 'message.created', { text: 'go', turnId: 't', role: 'user' }),
+    event(2, 'turn.started', { turnId: 't' }),
+    event(3, 'tool.started', { turnId: 't', toolCallId: 'a', toolName: 'ls' }),
+    event(4, 'tool.completed', { turnId: 't', toolCallId: 'a', toolName: 'ls' }),
+    event(5, 'message.delta', { provider: 'pi', turnId: 't', delta: { type: 'text_delta', contentIndex: 1, delta: 'Now the tests.' },
+      block: { category: 'assistant_progress', id: 'm-1-assistant_progress-1', turnId: 't', phase: 'delta', contentIndex: 1 } }),
+    event(6, 'tool.started', { turnId: 't', toolCallId: 'b', toolName: 'pnpm' }),
+  );
+  const items = buildChatItems(runtime, { hasEarlier: false }).reverse();
+  expect(items.map((item) => item.type)).toEqual(['entry', 'executionGroup', 'entry', 'executionGroup']);
+  const narration = items[2];
+  expect(narration?.type === 'entry' && narration.entry.category).toBe('assistant_progress');
+  const [first, second] = items.filter((item) => item.type === 'executionGroup');
+  expect(first?.type === 'executionGroup' && first.active).toBe(false);
+  expect(second?.type === 'executionGroup' && second.active).toBe(true);
 });

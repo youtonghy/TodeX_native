@@ -1,6 +1,6 @@
+import { activeChatProcessId, buildChatRenderItems } from '@todex/protocol/chatRenderItems';
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import {
-  buildConversationRenderItems,
   isCollapsibleProgressEntry,
   isStepProgressEntry,
   isVisibleConversationEntry,
@@ -132,9 +132,10 @@ export function isChatTimelineEntry(entry: TimelineEntry): boolean {
 }
 
 /**
- * The rows of a chat, newest first (for an inverted list): visible messages
- * and folded step groups as the protocol builds them, a "replying" row while
- * a turn runs without visible output yet, and "load earlier" at the top.
+ * The rows of a chat, newest first (for an inverted list): visible messages,
+ * the agent's narration and folded step groups in the protocol's chat layout
+ * (the desktop's `buildChatRenderItems`), a "replying" row while a turn runs
+ * without visible output yet, and "load earlier" at the top.
  */
 export function buildChatItems(runtime: ConversationRuntime, options: { hasEarlier: boolean }): ChatItem[] {
   // The runtime keeps its timeline newest first; grouping reads it in order.
@@ -142,37 +143,26 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
     .filter((entry) => (isVisibleConversationEntry(entry) || isCollapsibleProgressEntry(entry)) && isChatTimelineEntry(entry));
   const lastOfTurn = latestIncomingEntryIds(chronological);
   const running = runtime.status === 'running' || runtime.status === 'waitingPermission';
-  // The protocol names a step group after its turn, so a turn whose steps a
-  // message splits yields one id twice: later ones get `#2`, `#3`, … (the
-  // list's keys must be unique; the first keeps its id and expanded state).
+  // Group ids are unique per build; the guard keeps the list's keys unique
+  // should two rows ever share one.
   const seen = new Map<string, number>();
   const unique = (id: string) => {
     const count = (seen.get(id) ?? 0) + 1;
     seen.set(id, count);
     return count === 1 ? id : `${id}#${count}`;
   };
-  const rendered = buildConversationRenderItems(chronological);
+  const rendered = buildChatRenderItems(chronological);
   const pending = new Set(runtime.pendingPermissions.map((permission) => permission.id));
   // Only the running turn's newest step group is still working, until the
   // agent replies after it (the desktop's `activeChatProcessId`).
-  let activeGroup = -1;
-  if (running && runtime.activeTurnId) {
-    for (let index = rendered.length - 1; index >= 0; index -= 1) {
-      const item = rendered[index];
-      if (item.type === 'executionGroup' && item.entries.some((entry) => entry.turnId === runtime.activeTurnId)) {
-        activeGroup = index;
-        break;
-      }
-    }
-    if (rendered.slice(activeGroup + 1).some((item) => item.type === 'entry' && item.entry.kind === 'incoming')) activeGroup = -1;
-  }
-  const items: ChatItem[] = rendered.map((item, index): ChatItem => (item.type === 'entry'
+  const activeId = running ? activeChatProcessId(rendered, runtime.activeTurnId || undefined) : '';
+  const items: ChatItem[] = rendered.map((item): ChatItem => (item.type === 'entry'
     ? { type: 'entry', id: unique(item.entry.id), entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id) }
     : {
       type: 'executionGroup',
       id: unique(item.id),
       entries: item.entries,
-      active: index === activeGroup,
+      active: activeId !== '' && item.id === activeId,
       // The desktop's `progressGroupLabel`: a group holding an unanswered approval says so.
       awaitingApproval: item.entries.some((entry) => entry.requestId !== undefined && pending.has(entry.requestId)),
     }));
