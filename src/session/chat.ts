@@ -3,6 +3,7 @@ import {
   applyConversationRuntimeEvents,
   createConversationRuntime,
   hydrateConversationRuntimeEvents,
+  parseFollowUpQueue,
   prependConversationRuntimeEvents,
   type ConversationRuntime,
   type RuntimePermission,
@@ -18,6 +19,7 @@ import {
   type PromptAfterPlan,
   type PromptContentRef,
   type PromptSkillRef,
+  type ProviderCapabilities,
   type ProviderKind,
   type WorkMode,
 } from '@todex/protocol/v2';
@@ -49,7 +51,8 @@ const TURN_PAGES = 20;
 type Detail = 'summary' | 'full';
 
 export type ChatTarget =
-  | { kind: 'conversation'; conversationId: string; workspaceId: string; lastSequence: number; running: boolean; readOnly: boolean }
+  // `provider`: the conversation's agent, whose capabilities gate queue and control commands.
+  | { kind: 'conversation'; conversationId: string; workspaceId: string; lastSequence: number; running: boolean; readOnly: boolean; provider?: ProviderKind }
   | { kind: 'draft'; workspaceId: string; workspacePath: string; scratch: boolean; provider: ProviderKind };
 
 export type ChatState = {
@@ -176,6 +179,12 @@ export class ChatSession {
 
   private get conversationId(): string {
     return this.state.get().conversationId;
+  }
+
+  /** What the conversation's agent supports on this backend (from the link's provider list). */
+  capabilities(): ProviderCapabilities | undefined {
+    const provider = this.target.provider;
+    return provider ? this.link?.status.get().providers.find((descriptor) => descriptor.id === provider)?.capabilities : undefined;
   }
 
   open(): void {
@@ -450,7 +459,7 @@ export class ChatSession {
     const manifest = await api.createConversation(draft.scratch
       ? { provider: draft.provider, scratchWorkspace: true }
       : { provider: draft.provider, workspace: draft.workspacePath });
-    this.target = { kind: 'conversation', conversationId: manifest.id, workspaceId: draft.workspaceId, lastSequence: manifest.lastSequence, running: false, readOnly: false };
+    this.target = { kind: 'conversation', conversationId: manifest.id, workspaceId: draft.workspaceId, lastSequence: manifest.lastSequence, running: false, readOnly: false, provider: draft.provider };
     this.floor = 0;
     this.patch({ conversationId: manifest.id, runtime: createConversationRuntime(manifest.id, draft.workspaceId) });
     this.deps.onCreated(this.backendId, manifest);
@@ -576,9 +585,33 @@ export class ChatSession {
       });
       // The backfill stopped short of the journal's end: page the rest over HTTP.
       if (result.hasMore === true) this.enqueue(() => this.fillForward());
+      this.enqueue(() => this.refreshQueue());
     } catch (error) {
       this.patch({ error: commandMessage(error) });
     }
+  }
+
+  /**
+   * Reads the backend's follow-up queue into the runtime (the desktop's
+   * `refreshFollowUpQueue`): the loaded window may not hold its latest
+   * `followups.updated`, so it is asked for after every (re)subscribe.
+   */
+  private async refreshQueue(): Promise<void> {
+    const link = this.link;
+    if (!link || !this.conversationId || this.closed || !this.capabilities()?.backendQueue) return;
+    try {
+      const frame = followUpQueueFrame('list', this.conversationId);
+      const result = await link.request(frame.type, frame.payload);
+      this.adoptFollowUps(result.queue);
+    } catch (error) {
+      this.patch({ error: commandMessage(error) });
+    }
+  }
+
+  /** A queue snapshot a command returned replaces the runtime's (the desktop's `adoptFollowUpQueue`). */
+  private adoptFollowUps(snapshot: unknown): void {
+    const runtime = this.state.get().runtime;
+    if (runtime) this.patch({ runtime: { ...runtime, followUps: parseFollowUpQueue(snapshot) } });
   }
 
   /** Decrypts a frame's live events and applies them in one update. */

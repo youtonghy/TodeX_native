@@ -1,5 +1,5 @@
 import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
-import { V2ApiClient, type ConversationEvent, type ConversationManifest } from '@todex/protocol/v2';
+import { V2ApiClient, type ConversationEvent, type ConversationManifest, type ProviderCapabilities, type ProviderDescriptor } from '@todex/protocol/v2';
 import type { SecureRequest, SecureTransport } from '@todex/protocol/secureTransport';
 import { ChatSession } from './chat';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
@@ -45,9 +45,16 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
     openSocket: () => { throw new Error('unused'); },
   };
   const status = createStore<LinkStatus>({ ...INITIAL_LINK_STATUS, phase: 'open' });
+  /** Answers by command type; a thrown error is the backend refusing it. */
+  const answers: Record<string, (payload: Record<string, unknown>) => Record<string, unknown>> = {};
   const link: LinkHandle = {
     id: 'b1', status,
-    request: async (type, payload) => { commands.push({ type, payload }); return type === 'conversation.prompt' ? { turnId: 't9' } : {}; },
+    request: async (type, payload) => {
+      commands.push({ type, payload });
+      const answer = answers[type];
+      if (answer) return answer(payload);
+      return type === 'conversation.prompt' ? { turnId: 't9' } : {};
+    },
     api: () => new V2ApiClient({ serverUrl: 'http://h', transport, historyEncryption: true }),
     fetch: (request) => transport.fetch(request),
   };
@@ -67,13 +74,23 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
   };
   const live = (item: ConversationEvent) => events_.onMessage?.(link, { type: 'conversation.event', payload: item }, { type: 'conversation.event', delivery: 'live', payload: item });
   const serverError = (payload: Record<string, unknown>) => events_.onMessage?.(link, { type: 'server.error', payload }, { type: 'server.error', payload });
+  /** The socket opened again after a drop. */
+  const reconnect = () => events_.onOpen?.(link);
   const flush = async () => {
     for (let round = 0; round < 3; round += 1) {
       for (let index = 0; index < 50; index += 1) await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
   };
-  return { deps, commands, live, serverError, flush, created, events, createBodies, replays };
+  /** The conversation's agent (`codex`) reports these capabilities. */
+  const capabilities = (caps: Partial<ProviderCapabilities>) => status.set((current) => ({
+    ...current,
+    providers: [{
+      id: 'codex', displayName: 'Codex', available: true, profiles: [], models: [],
+      capabilities: { nativeResume: true, cancel: true, permissions: true, toolEvents: true, nativeSkills: false, nativeMcp: false, managedMcp: false, modelSelection: true, ...caps },
+    } satisfies ProviderDescriptor],
+  }));
+  return { deps, commands, live, serverError, reconnect, flush, created, events, createBodies, replays, answers, capabilities };
 }
 
 test('opens from the journal tail, subscribes after it, and pages earlier history below the floor', async () => {
@@ -419,4 +436,32 @@ test('a cached tail that starts inside a turn pages back to its prompt once onli
   expect(replays[0]).toEqual({ after: 249, detail: 'summary' });
   expect(replays.some((replay) => replay.before === 150)).toBe(true);
   expect(chat.state.get().hasEarlier).toBe(false);
+});
+
+const QUEUED = { items: [{ id: 'q1', text: 'next', status: 'queued', queuedAt: '2026-10-01T00:00:00Z', contentCount: 0, skills: [] }], paused: false };
+
+test('the follow-up queue is read after opening and after every resubscribe', async () => {
+  const { deps, commands, flush, answers, capabilities, reconnect } = setup(journal(3));
+  capabilities({ backendQueue: true });
+  answers['conversation.queue.list'] = () => ({ conversationId: 'c1', queue: QUEUED });
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false, provider: 'codex' }, deps);
+  chat.open();
+  await flush();
+  expect(commands.filter((command) => command.type === 'conversation.queue.list')).toEqual([{ type: 'conversation.queue.list', payload: { conversationId: 'c1' } }]);
+  expect(chat.state.get().runtime?.followUps.items.map((item) => item.text)).toEqual(['next']);
+  // A reconnect subscribes again, and reads the queue again.
+  answers['conversation.queue.list'] = () => ({ conversationId: 'c1', queue: { items: [], paused: false } });
+  reconnect();
+  await flush();
+  expect(commands.filter((command) => command.type === 'conversation.subscribe')).toHaveLength(2);
+  expect(commands.filter((command) => command.type === 'conversation.queue.list')).toHaveLength(2);
+  expect(chat.state.get().runtime?.followUps.items).toEqual([]);
+});
+
+test('an agent without the backend queue is not asked for it', async () => {
+  const { deps, commands, flush } = setup(journal(3));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false, provider: 'codex' }, deps);
+  chat.open();
+  await flush();
+  expect(commands.some((command) => command.type === 'conversation.queue.list')).toBe(false);
 });

@@ -340,6 +340,7 @@ export default function ConversationScreen() {
         target: {
           kind: 'conversation', conversationId: item.id, workspaceId: item.workspaceId, lastSequence: item.lastSequence,
           running: item.status === 'running' || item.status === 'waiting_permission', readOnly: item.legacyPlaintext,
+          provider: item.manifest.provider,
         },
         provider: item.manifest.provider,
         workspacePath: item.manifest.workspace,
