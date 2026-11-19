@@ -7,7 +7,7 @@ import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, 
 import { conversationList, historyKeys, modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
 import { composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
-import { promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
+import { clientSlashCommands, compactCommand, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
 import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
 import { conversationFileName, exportConversationMarkdown } from '../../session/referenceSources';
@@ -116,7 +116,14 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     })();
   };
 
+  // The conversation's privacy and the agent's capabilities gate the app's own slash commands.
+  const ephemeral = useStore(conversationList.byBackend, (all) => (conversationId ? all[backendId]?.conversations.find((entry) => entry.id === conversationId)?.ephemeral === true : false));
+  const capabilities = link.providers.find((item) => item.id === provider)?.capabilities;
+  const clientCommands = conversationId ? clientSlashCommands(capabilities, provider, ephemeral) : [];
+  const canCompact = clientCommands.some((command) => command.name === 'compact');
+
   const menu = useComposerSuggestions({
+    clientCommands,
     text,
     caret: Math.min(caret.end, text.length),
     backendId,
@@ -215,6 +222,14 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   };
 
   const send = async () => {
+    // `/compact [instructions]` runs as a control action where the agent has one; otherwise it goes as text.
+    const compact = canCompact ? compactCommand(text) : null;
+    if (compact) {
+      const message = text;
+      setText('');
+      if (!await session.compact(compact.instructions, ephemeral)) setText((current) => current || message);
+      return;
+    }
     const blocked = attachments.blocker() ?? (missingPermission ? t('sess.permissionSelectRequired') : null);
     if (blocked) {
       notify({ status: 'warning', title: blocked });
@@ -341,7 +356,15 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
               />
             ) : null}
             {conversationId ? (
-              <ContextMeter session={session} backendId={backendId} provider={provider} agentName={agentName} models={models} modelId={choice.model} />
+              <ContextMeter
+                session={session}
+                backendId={backendId}
+                provider={provider}
+                agentName={agentName}
+                models={models}
+                modelId={choice.model}
+                onCompact={canCompact && !running && !sending ? () => { void session.compact('', ephemeral); } : undefined}
+              />
             ) : null}
           </>
         )}

@@ -531,3 +531,32 @@ test('queue edits adopt the snapshot the backend returns', async () => {
   expect(commands[commands.length - 1]).toEqual({ type: 'conversation.queue.remove', payload: { conversationId: 'c1', itemId: 'q1' } });
   expect(chat.state.get().runtime?.followUps.items).toEqual([]);
 });
+
+test('compaction is a control action, refused while busy, for private conversations and with instructions the agent ignores', async () => {
+  const { deps, commands, flush, capabilities } = setup(done);
+  capabilities({ controlActions: ['cancel', 'compact'] });
+  const chat = open(deps, 3);
+  await flush();
+  expect(await chat.compact('keep the plan', false)).toBe(false);
+  expect(chat.state.get().error).toBe(t('sess.compactNoInstructions'));
+  expect(await chat.compact('', true)).toBe(false);
+  expect(chat.state.get().error).toBe(t('private.compactRefused'));
+  expect(await chat.compact('', false)).toBe(true);
+  expect(commands.filter((command) => command.type === 'conversation.compact')).toEqual([{ type: 'conversation.compact', payload: { conversationId: 'c1' } }]);
+  capabilities({ controlActions: ['compact'], compactInstructions: true });
+  expect(await chat.compact('keep the plan', false)).toBe(true);
+  expect(commands.at(-1)).toEqual({ type: 'conversation.compact', payload: { conversationId: 'c1', instructions: 'keep the plan' } });
+  capabilities({ controlActions: ['cancel'] });
+  expect(await chat.compact('', false)).toBe(false);
+  expect(chat.state.get().error).toBe(t('sess.operationUnsupported'));
+});
+
+test('compaction waits for the running turn', async () => {
+  const { deps, commands, flush, capabilities } = setup(journal(3));
+  capabilities({ controlActions: ['compact'] });
+  const chat = open(deps, 3);
+  await flush();
+  expect(await chat.compact('', false)).toBe(false);
+  expect(chat.state.get().error).toBe(t('sess.compactWait'));
+  expect(commands.some((command) => command.type === 'conversation.compact')).toBe(false);
+});

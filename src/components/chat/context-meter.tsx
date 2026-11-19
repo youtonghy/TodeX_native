@@ -1,10 +1,11 @@
 import type { ProviderModelDescriptor } from '@todex/protocol/v2';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import type { ChatSession } from '../../session/chat';
 import { contextSegments, contextShare, contextWindowOf } from '../../session/contextUsage';
 import { useStore } from '../../session/store';
+import { Button } from '../beui/beui/components/button';
 import { BottomSheet, BottomSheetTitle } from '../bottom-sheet';
 import { formatTokens } from '../format';
 import { ProviderLimits, useProviderQuota } from '../home/plan-limits';
@@ -20,15 +21,15 @@ const HIGH_SHARE = 0.8;
  * sheet with what fills the window and the agent's plan limits. It reads only
  * the runtime's context usage, so other events leave it alone.
  */
-export function ContextMeter({ session, backendId, provider, agentName, models, modelId, children }: {
+export function ContextMeter({ session, backendId, provider, agentName, models, modelId, onCompact }: {
   session: ChatSession;
   backendId: string;
   provider: string;
   agentName: string;
   models: readonly ProviderModelDescriptor[];
   modelId: string | undefined;
-  /** Actions under the window (compaction). */
-  children?: ReactNode;
+  /** Compacts the context; absent where the agent cannot or not now. */
+  onCompact?: () => void;
 }) {
   const t = useT();
   const usage = useStore(session.state, (state) => state.runtime?.contextUsage ?? null);
@@ -78,7 +79,9 @@ export function ContextMeter({ session, backendId, provider, agentName, models, 
           ) : (
             <Text size="sm" className="text-muted">{t('chat.contextWaiting')}</Text>
           )}
-          {children}
+          {onCompact ? (
+            <Button size="sm" variant="secondary" className="self-start" onPress={() => { setOpen(false); onCompact(); }}>{t('chat.compactTitle')}</Button>
+          ) : null}
         </View>
         <View className="gap-2">
           <Text size="sm" className="font-medium">{t('usage.quotaPlanLimits')}</Text>

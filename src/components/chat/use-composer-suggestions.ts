@@ -10,7 +10,7 @@ import {
   type ReferenceType,
 } from '@todex/protocol/referenceMenu';
 import { findCapabilityHashTrigger, insertCapabilityReference } from '@todex/protocol/todex';
-import type { ProviderKind } from '@todex/protocol/v2';
+import type { ProviderCommandDescriptor, ProviderKind } from '@todex/protocol/v2';
 import { useEffect, useState } from 'react';
 import { useT, type MessageKey } from '../../i18n';
 import { commandCatalog, conversationList, referenceSources } from '../../session';
@@ -66,7 +66,7 @@ export type SuggestionMenu = {
  * prompt instead of inserting text.
  */
 export function useComposerSuggestions({
-  text, caret, backendId, provider, workspacePath, workspaceId, conversationId, skills, onSkillsChange, replaceText, attachConversation,
+  text, caret, backendId, provider, workspacePath, workspaceId, conversationId, skills, onSkillsChange, replaceText, attachConversation, clientCommands,
 }: {
   text: string;
   caret: number;
@@ -80,6 +80,8 @@ export function useComposerSuggestions({
   onSkillsChange: (skills: SelectedSkill[]) => void;
   replaceText: (next: string, cursor: number) => void;
   attachConversation: (item: ConversationItem) => void;
+  /** Slash commands the app runs itself (`clientSlashCommands`), listed first. */
+  clientCommands: readonly ProviderCommandDescriptor[];
 }): SuggestionMenu | null {
   const t = useT();
   const link = useLinkStatus(backendId);
@@ -149,7 +151,7 @@ export function useComposerSuggestions({
   }, [backendId, provider, workspacePath, conversationId]);
   useStore(commandCatalog.live);
   const slashQuery = slashCommandQuery(text);
-  const commands = slashQuery === null ? [] : slashSuggestions(commandCatalog.commands(backendId, provider, conversationId), slashQuery);
+  const commands = slashQuery === null ? [] : slashSuggestions(commandCatalog.commands(backendId, provider, conversationId), slashQuery, clientCommands);
 
   /** Shared by the `#` list and `@skill:` / `@mcp:`; `trigger` is the text it replaces. */
   const applyCapability = (item: CapabilitySuggestion, trigger: Trigger) => {

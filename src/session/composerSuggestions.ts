@@ -5,7 +5,8 @@ import {
   type ReferenceSuggestion,
   type WorkspaceEntryLike,
 } from '@todex/protocol/referenceMenu';
-import type { PromptSkillRef, ProviderCommandDescriptor, ProviderKind, SkillCatalogDescriptor, V2ApiClient } from '@todex/protocol/v2';
+import type { PromptSkillRef, ProviderCapabilities, ProviderCommandDescriptor, ProviderKind, SkillCatalogDescriptor, V2ApiClient } from '@todex/protocol/v2';
+import { t } from '../i18n';
 import { createStore, type Store } from './store';
 
 /** An `@` being typed: `text.slice(start, end)` is `@query`, ending at the caret. */
@@ -97,11 +98,37 @@ export function slashCommandQuery(text: string): string | null {
 export const runsAsPrompt = (command: ProviderCommandDescriptor) =>
   command.invocation === 'prompt' || command.invocation === 'provider-prompt';
 
-export function slashSuggestions(commands: readonly ProviderCommandDescriptor[], query: string): ProviderCommandDescriptor[] {
+/**
+ * `/word` suggestions: commands the app runs itself first (`clientSlashCommands`),
+ * replacing catalog commands of the same name, then the agent's prompt commands.
+ */
+export function slashSuggestions(commands: readonly ProviderCommandDescriptor[], query: string, client: readonly ProviderCommandDescriptor[] = []): ProviderCommandDescriptor[] {
   const needle = query.toLowerCase();
-  return commands
-    .filter((command) => runsAsPrompt(command) && command.name.toLowerCase().startsWith(needle))
-    .slice(0, SLASH_SUGGESTION_LIMIT);
+  const own = new Set(client.map((command) => command.name.toLowerCase()));
+  return [
+    ...client.filter((command) => command.name.toLowerCase().startsWith(needle)),
+    ...commands.filter((command) => runsAsPrompt(command) && !own.has(command.name.toLowerCase()) && command.name.toLowerCase().startsWith(needle)),
+  ].slice(0, SLASH_SUGGESTION_LIMIT);
+}
+
+/** A slash command the app runs itself instead of sending it as text. */
+export const CLIENT_COMMAND_INVOCATION = 'todex-client';
+
+/**
+ * The client's own slash commands (the desktop's `sendSlashCommand`):
+ * `/compact` where the agent compacts as a control action (Codex, Pi). Claude
+ * Code runs its `/compact` as a prompt, which stays the catalog's. The
+ * backend refuses to compact a private conversation, except Pi's.
+ */
+export function clientSlashCommands(capabilities: Pick<ProviderCapabilities, 'controlActions'> | undefined, provider: ProviderKind, ephemeral: boolean): ProviderCommandDescriptor[] {
+  if (!capabilities?.controlActions?.includes('compact') || (ephemeral && provider !== 'pi')) return [];
+  return [{ name: 'compact', description: t('chat.compactDescription'), source: 'todex', invocation: CLIENT_COMMAND_INVOCATION }];
+}
+
+/** `/compact` and its optional instructions, or null for any other text. */
+export function compactCommand(text: string): { instructions: string } | null {
+  const match = /^\/compact(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  return match ? { instructions: (match[1] ?? '').trim() } : null;
 }
 
 /** What the catalog needs of the app's links. */

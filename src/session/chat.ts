@@ -417,6 +417,38 @@ export class ChatSession {
     }
   }
 
+  /**
+   * Compacts the agent's context (`conversation.compact`, the desktop's
+   * `/compact` for agents with the `compact` control action), with optional
+   * instructions for the summary where the agent takes them. Refused while a
+   * turn runs or a message is being sent, and for a private conversation
+   * except Pi's. Then catches up with the journal, as the desktop does.
+   */
+  async compact(instructions: string, ephemeral: boolean): Promise<boolean> {
+    const link = this.link;
+    const capabilities = this.capabilities();
+    const { runtime, sending } = this.state.get();
+    if (!link || !this.conversationId) return false;
+    const refused = ephemeral && this.target.provider !== 'pi' ? t('private.compactRefused')
+      : !capabilities?.controlActions?.includes('compact') ? t('sess.operationUnsupported')
+        : sending || runtime?.status === 'running' || runtime?.status === 'waitingPermission' ? t('sess.compactWait')
+          : instructions && capabilities.compactInstructions !== true ? t('sess.compactNoInstructions')
+            : '';
+    if (refused) {
+      this.patch({ error: refused });
+      return false;
+    }
+    try {
+      await link.request('conversation.compact', { conversationId: this.conversationId, ...(instructions ? { instructions } : {}) });
+      return true;
+    } catch (error) {
+      this.patch({ error: commandMessage(error) });
+      return false;
+    } finally {
+      this.enqueue(() => this.fillForward());
+    }
+  }
+
   /** A draft's agent can change until its conversation is created (the desktop's `canSwitchConversationAgent`). */
   switchDraftProvider(provider: ProviderKind): boolean {
     if (this.target.kind !== 'draft' || this.state.get().sending) return false;

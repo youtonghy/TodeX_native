@@ -9,6 +9,7 @@ import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatComposer } from '../../../components/chat/chat-composer';
 import { PlanBar } from '../../../components/chat/plan-bar';
 import { QueueCard } from '../../../components/chat/queue-card';
+import { CompactionStatus } from '../../../components/chat/compaction-status';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { LockedHistoryNotice } from '../../../components/history/locked-history-notice';
 import { GitSheet } from '../../../components/git/git-sheet';
@@ -180,7 +181,10 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
   const hydrate = useCallback<HydrateRanges>((ranges) => session.hydrate(ranges), [session]);
   const editQueue = useCallback((edit: QueueEdit, itemId?: string) => session.editQueue(edit, itemId), [session]);
-  const canPauseQueue = link.providers.find((item) => item.id === provider)?.capabilities.backendQueueControl === true;
+  const capabilities = link.providers.find((item) => item.id === provider)?.capabilities;
+  const canPauseQueue = capabilities?.backendQueueControl === true;
+  // The backend compacts a private conversation only for Pi (the desktop's `/compact` rules).
+  const canCompact = capabilities?.controlActions?.includes('compact') === true && !(privateConversation && provider !== 'pi');
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
   const hasWorkbench = workbench !== null;
   // A new options object makes the navigator set them (and render the header) again: only when they change.
@@ -254,6 +258,13 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                 onSendNow={() => session.sendScheduledNow().then(afterSchedule)}
                 onReschedule={(at) => session.reschedule(at).then(afterSchedule)}
                 onCancel={() => session.reschedule(null).then(afterSchedule)}
+              />
+            ) : null}
+            {state.conversationId ? (
+              <CompactionStatus
+                session={session}
+                automatic={provider === 'codex'}
+                onCompact={canCompact && !running ? () => { void session.compact('', privateConversation); } : undefined}
               />
             ) : null}
             {runtime?.followUps.items.length ? (

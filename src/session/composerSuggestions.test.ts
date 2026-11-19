@@ -1,6 +1,6 @@
 import { referenceMenuState } from '@todex/protocol/referenceMenu';
 import type { ProviderCommandDescriptor, ProviderKind, SkillCatalogDescriptor } from '@todex/protocol/v2';
-import { CommandCatalog, entrySearch, findMentionTrigger, insertMention, promptSkills, searchMentionEntries, slashCommandQuery, slashSuggestions, toggleSkill } from './composerSuggestions';
+import { clientSlashCommands, CommandCatalog, compactCommand, entrySearch, findMentionTrigger, insertMention, promptSkills, searchMentionEntries, slashCommandQuery, slashSuggestions, toggleSkill } from './composerSuggestions';
 
 test('an @ opens a mention only at a word start, up to the caret', () => {
   expect(findMentionTrigger('see @src/a', 10)).toEqual({ start: 4, end: 10, query: 'src/a' });
@@ -70,4 +70,23 @@ test('command catalogs are kept per backend and agent, and per conversation for 
   listProviderCommands.mockRejectedValueOnce(new Error('offline'));
   await catalog.refresh('b1', 'claude-code', '/repo');
   expect(catalog.commands('b1', 'claude-code')).toHaveLength(1);
+});
+
+test('the app\'s own /compact comes first and replaces the catalog\'s, where the agent compacts as a control action', () => {
+  const catalog: ProviderCommandDescriptor[] = [
+    { name: 'compact', description: 'agent', source: 'builtin', invocation: 'prompt' },
+    { name: 'commit', description: 'c', source: 'builtin', invocation: 'prompt' },
+  ];
+  const client = clientSlashCommands({ controlActions: ['compact'] }, 'codex', false);
+  expect(slashSuggestions(catalog, 'com', client).map((item) => [item.name, item.source])).toEqual([['compact', 'todex'], ['commit', 'builtin']]);
+  expect(clientSlashCommands({ controlActions: ['cancel'] }, 'claude-code', false)).toEqual([]);
+  expect(clientSlashCommands({ controlActions: ['compact'] }, 'codex', true)).toEqual([]);
+  expect(clientSlashCommands({ controlActions: ['compact'] }, 'pi', true)).toHaveLength(1);
+});
+
+test('/compact takes optional instructions', () => {
+  expect(compactCommand('/compact')).toEqual({ instructions: '' });
+  expect(compactCommand('  /compact keep the plan\nand tests ')).toEqual({ instructions: 'keep the plan\nand tests' });
+  expect(compactCommand('/compactor')).toBeNull();
+  expect(compactCommand('please /compact')).toBeNull();
 });
