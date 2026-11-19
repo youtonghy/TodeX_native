@@ -37,6 +37,10 @@ test('the pages poll faster while a permission is being granted or a download ru
   expect(settingsPollInterval({ ...base, computer: host })).toBe(SETTINGS_POLL_MS);
   expect(settingsPollInterval({ ...base, computer: { ...host, permissionRequest: 'screen' } })).toBe(SETTINGS_FAST_POLL_MS);
   expect(settingsPollInterval({ ...base, browser: { available: true, host: 'studio', chromium: { ...chromium, downloading: true } } })).toBe(SETTINGS_FAST_POLL_MS);
+  // Kitesurf downloads in the background once picked.
+  const kitesurf = { ...chromium, downloading: true, supported: true, available: true };
+  expect(settingsPollInterval({ ...base, browser: { available: true, host: 'studio', chromium, engine: 'kitesurf', engines: { kitesurf } } })).toBe(SETTINGS_FAST_POLL_MS);
+  expect(settingsPollInterval({ ...base, browser: { available: true, host: 'studio', chromium, engine: 'kitesurf', engines: { kitesurf: { ...kitesurf, downloading: false } } } })).toBe(SETTINGS_POLL_MS);
 });
 
 test('profiles are keyed by workspace id, else path, and name the workspaces they serve', () => {

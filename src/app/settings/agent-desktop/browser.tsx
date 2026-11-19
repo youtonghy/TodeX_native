@@ -1,4 +1,4 @@
-import type { AgentBrowserProfile, AgentBrowserProfiles } from '@todex/protocol/agentDesktop';
+import type { AgentBrowserEngine, AgentBrowserHostApproval, AgentBrowserInstall, AgentBrowserProfile, AgentBrowserProfiles } from '@todex/protocol/agentDesktop';
 import type { V2ApiClient } from '@todex/protocol/v2';
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -29,6 +29,37 @@ import { Button } from '../../../components/beui/beui/components/button';
 import { Input } from '../../../components/beui/beui/components/input';
 
 const EMPTY_PROFILES: AgentBrowserProfiles = { profiles: [], workspaces: {} };
+const ENGINE_LABELS = { chromium: 'agentBrowser.engineChromium', kitesurf: 'agentBrowser.engineKitesurf' } as const;
+const HOST_APPROVAL_LABELS = { ask: 'agentBrowser.hostApprovalAsk', auto: 'agentBrowser.hostApprovalAuto' } as const;
+
+/** One engine's install on the backend's computer: version, download progress, or an install button (the desktop's `EngineInstallRow`). */
+function EngineInstallRow({ name, install, saving, downloading, missing, onInstall }: {
+  name: string;
+  install: AgentBrowserInstall;
+  saving: boolean;
+  /** Description while downloading. */
+  downloading: string;
+  /** Description while not installed. */
+  missing: string;
+  onInstall: () => void;
+}) {
+  const t = useT();
+  const progress = percent(install.progress);
+  return (
+    <ListGroupItem
+      prefix={<Icon name="globe-outline" size={20} className="text-muted" />}
+      title={name}
+      description={install.installed ? t('agentBrowser.chromiumVersion', { version: install.version }) : install.downloading ? downloading : missing}
+      suffix={install.installed ? (
+        <Tag tone="success">{t('agentDesktop.statusReady')}</Tag>
+      ) : install.downloading ? (
+        <ProgressRing value={progress / 100} size={24} accessibilityLabel={downloading} />
+      ) : (
+        <Button size="sm" variant="secondary" disabled={saving} onPress={onInstall}>{t('agentBrowser.install')}</Button>
+      )}
+    />
+  );
+}
 
 /**
  * The agent browser's page (the desktop's `AgentBrowserSettings`): where its
@@ -58,6 +89,8 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState<AgentBrowserProfile | null>(null);
   const [deleting, setDeleting] = useState<AgentBrowserProfile | null>(null);
+  // Sites the agent browser may always open; null on backends without the route.
+  const [hosts, setHosts] = useState<string[] | null>(null);
 
   useEffect(() => {
     const client = open ? api() : null;
@@ -67,6 +100,11 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
       (next) => { if (alive) setProfiles(next); },
       // Older backends have no profiles route; the Chromium section says so.
       () => undefined,
+    );
+    client.getAgentBrowserHosts().then(
+      (next) => { if (alive) setHosts(next.hosts); },
+      // Older backends have no hosts route: the section stays hidden.
+      () => { if (alive) setHosts(null); },
     );
     return () => { alive = false; };
   }, [api, open]);
@@ -86,7 +124,10 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
 
   const status = settings?.browser;
   const chromium = status?.chromium;
-  const progress = percent(chromium?.progress);
+  // Backends without `engine` run Chromium only.
+  const engine = status?.engine ?? 'chromium';
+  const kitesurf = engine === 'kitesurf' ? status?.engines?.kitesurf : undefined;
+  const install = () => { void save((client) => client.installAgentBrowser()); };
   const profileOptions = profiles.profiles.map((profile) => ({ id: profile.id, label: profile.name }));
 
   return (
@@ -105,26 +146,93 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
 
               <SettingsSection title={t('agentBrowser.componentSection')}>
                 <ListGroup>
-                  <ListGroupItem
-                    prefix={<Icon name="globe-outline" size={20} className="text-muted" />}
-                    title="Chromium"
-                    description={chromium.installed
-                      ? t('agentBrowser.chromiumVersion', { version: chromium.version })
-                      : chromium.downloading
-                        ? t('agentBrowser.chromiumDownloading', { progress })
-                        : t('agentBrowser.chromiumMissing')}
-                    suffix={chromium.installed ? (
-                      <Tag tone="success">{t('agentDesktop.statusReady')}</Tag>
-                    ) : chromium.downloading ? (
-                      <ProgressRing value={progress / 100} size={24} accessibilityLabel={t('agentBrowser.chromiumDownloading', { progress })} />
-                    ) : (
-                      <Button size="sm" variant="secondary" disabled={state.saving} onPress={() => { void save((client) => client.installAgentBrowser()); }}>{t('agentBrowser.install')}</Button>
-                    )}
-                  />
-                  {chromium.error ? <ListGroupItem title={<RowHint tone="danger">{chromium.error}</RowHint>} /> : null}
-                  {status.reason && chromium.installed ? <ListGroupItem title={<RowHint>{status.reason}</RowHint>} /> : null}
+                  {status.engine ? (
+                    <ListGroupItem
+                      title={t('agentBrowser.engine')}
+                      description={<RowHint>{t('agentBrowser.engineHint', { host: status.host })}</RowHint>}
+                      suffix={(
+                        <SelectMenu<AgentBrowserEngine>
+                          label={t('agentBrowser.engine')}
+                          value={engine}
+                          isDisabled={state.saving}
+                          options={(['chromium', 'kitesurf'] as const).map((id) => ({ id, label: t(ENGINE_LABELS[id]) }))}
+                          onChange={(next) => { if (next !== engine) void save((client) => client.setAgentBrowserEngine(next)); }}
+                        />
+                      )}
+                    />
+                  ) : null}
+                  {kitesurf ? (
+                    <>
+                      <ListGroupItem title={<RowHint>{t('agentBrowser.kitesurfHint')}</RowHint>} />
+                      {kitesurf.supported ? (
+                        <EngineInstallRow
+                          name="Kitesurf"
+                          install={kitesurf}
+                          saving={state.saving}
+                          downloading={t('agentBrowser.kitesurfDownloading', { progress: percent(kitesurf.progress) })}
+                          missing={t('agentBrowser.kitesurfMissing')}
+                          onInstall={install}
+                        />
+                      ) : null}
+                      {kitesurf.error ? <ListGroupItem title={<RowHint tone="danger">{kitesurf.error}</RowHint>} /> : null}
+                      {status.reason && (kitesurf.installed || !kitesurf.supported) ? <ListGroupItem title={<RowHint>{status.reason}</RowHint>} /> : null}
+                    </>
+                  ) : (
+                    <>
+                      <EngineInstallRow
+                        name="Chromium"
+                        install={chromium}
+                        saving={state.saving}
+                        downloading={t('agentBrowser.chromiumDownloading', { progress: percent(chromium.progress) })}
+                        missing={t('agentBrowser.chromiumMissing')}
+                        onInstall={install}
+                      />
+                      {chromium.error ? <ListGroupItem title={<RowHint tone="danger">{chromium.error}</RowHint>} /> : null}
+                      {status.reason && chromium.installed ? <ListGroupItem title={<RowHint>{status.reason}</RowHint>} /> : null}
+                    </>
+                  )}
                 </ListGroup>
               </SettingsSection>
+
+              {hosts ? (
+                <SettingsSection title={t('agentBrowser.hostsSection')} hint={t('agentBrowser.hostsHint')}>
+                  <ListGroup>
+                    {/* Backends without `hostApproval` always ask. */}
+                    {status.hostApproval ? (
+                      <ListGroupItem
+                        title={t('agentBrowser.hostApproval')}
+                        description={<RowHint>{t(status.hostApproval === 'auto' ? 'agentBrowser.hostApprovalAutoHint' : 'agentBrowser.hostApprovalAskHint')}</RowHint>}
+                        suffix={(
+                          <SelectMenu<AgentBrowserHostApproval>
+                            label={t('agentBrowser.hostApproval')}
+                            value={status.hostApproval}
+                            isDisabled={state.saving}
+                            options={(['ask', 'auto'] as const).map((id) => ({ id, label: t(HOST_APPROVAL_LABELS[id]) }))}
+                            onChange={(next) => { if (next !== status.hostApproval) void save((client) => client.setAgentBrowserHostApproval(next)); }}
+                          />
+                        )}
+                      />
+                    ) : null}
+                    {hosts.length ? hosts.map((host) => (
+                      <ListGroupItem
+                        key={host}
+                        prefix={<Icon name="link-outline" size={20} className="text-muted" />}
+                        title={host}
+                        suffix={(
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            accessibilityLabel={t('agentBrowser.hostRemove', { host })}
+                            disabled={busy}
+                            icon={iconSource('trash-outline')}
+                            onPress={() => { void run(async (client) => setHosts((await client.removeAgentBrowserHost(host)).hosts)); }}
+                          />
+                        )}
+                      />
+                    )) : <ListGroupItem title={<RowHint>{t('agentBrowser.hostsNone')}</RowHint>} />}
+                  </ListGroup>
+                </SettingsSection>
+              ) : null}
 
               {workspaces.length && profiles.profiles.length ? (
                 <SettingsSection title={t('agentBrowser.workspacesSection')} hint={t('agentDesktop.partitionSwitchHint')}>
@@ -160,7 +268,7 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
 
               <SettingsSection
                 title={t('agentBrowser.profilesSection')}
-                hint={t('agentBrowser.profilesHint')}
+                hint={t(kitesurf ? 'agentBrowser.kitesurfProfilesHint' : 'agentBrowser.profilesHint')}
                 action={(
                   <Button size="sm" variant="ghost" disabled={busy} onPress={() => {
                       void run(async (client) => {

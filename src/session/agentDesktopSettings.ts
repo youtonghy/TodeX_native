@@ -61,6 +61,7 @@ export function settingsPollInterval(settings: AgentDesktopSettings | null | und
   if (!settings) return SETTINGS_POLL_MS;
   const busy = settings.computer?.permissionRequest !== undefined
     || settings.browser?.chromium.downloading === true
+    || settings.browser?.engines?.kitesurf.downloading === true
     || settings.computerEngines?.agentDesktop.downloading === true;
   return busy ? SETTINGS_FAST_POLL_MS : SETTINGS_POLL_MS;
 }
