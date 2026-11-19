@@ -2,7 +2,7 @@ import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
 import { V2ApiClient, type ConversationEvent, type ConversationManifest, type ProviderCapabilities, type ProviderDescriptor } from '@todex/protocol/v2';
 import type { SecureRequest, SecureTransport } from '@todex/protocol/secureTransport';
 import { t } from '../i18n';
-import { ChatSession } from './chat';
+import { ChatSession, type ChatDeps } from './chat';
 import { ProtocolCommandError } from './commands';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore } from './store';
@@ -472,7 +472,7 @@ test('an agent without the backend queue is not asked for it', async () => {
 });
 
 const done = [event(1, 'turn.started', { turnId: 't1' }), event(2, 'message.delta', { text: 'ok', turnId: 't1' }), event(3, 'turn.completed', { turnId: 't1' })];
-const open = (deps: ReturnType<typeof setup>['deps'], lastSequence: number) => {
+const open = (deps: ChatDeps, lastSequence: number) => {
   const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence, running: false, readOnly: false, provider: 'codex' }, { ...deps, newItemId: () => 'm1' });
   chat.open();
   return chat;
@@ -569,9 +569,10 @@ const failed = (userPayload: Record<string, unknown>) => [
 ];
 /** Summary pages leave out the retry request, as the backend does. */
 const withoutRequest = (item: ConversationEvent): ConversationEvent => {
-  if (!('retryRequest' in item.payload)) return item;
-  const { retryRequest: _dropped, ...payload } = item.payload;
-  return { ...item, payload };
+  const payload = item.payload;
+  if (!payload || typeof payload !== 'object' || !('retryRequest' in payload)) return item;
+  const { retryRequest: _dropped, ...rest } = payload;
+  return { ...item, payload: rest };
 };
 
 test('retry on a plain backend names only the conversation', async () => {
@@ -615,4 +616,19 @@ test('retry is refused where the agent has none, and when the message cannot be 
   expect(await chat.retry()).toBe(false);
   expect(chat.state.get().error).toBe(t('history.retryNeedsPrompt'));
   expect(commands.some((command) => command.type === 'conversation.retry')).toBe(false);
+});
+
+test('stopping background tasks catches up with the journal when nothing was left to stop', async () => {
+  const { deps, commands, flush, answers, replays } = setup(done);
+  answers['conversation.backgroundTasks.stop'] = () => ({ stoppedTaskIds: [] });
+  const chat = open(deps, 3);
+  await flush();
+  const before = replays.length;
+  expect(await chat.stopBackgroundTasks()).toBe(true);
+  await flush();
+  expect(commands.at(-1)).toEqual({ type: 'conversation.backgroundTasks.stop', payload: { conversationId: 'c1' } });
+  expect(replays.length).toBeGreaterThan(before);
+  answers['conversation.backgroundTasks.stop'] = () => { throw new ProtocolCommandError('busy', 'rejected', 'r2', 'CONFLICT'); };
+  expect(await chat.stopBackgroundTasks()).toBe(false);
+  expect(chat.state.get().error).toBe(`${t('sess.backgroundStopFailed')}: busy`);
 });

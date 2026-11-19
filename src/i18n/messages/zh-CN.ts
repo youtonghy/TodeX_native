@@ -2851,4 +2851,11 @@ export const zhCN: Messages = {
   'sess.operationUnsupported': '当前 Agent 不支持此操作。',
   'sess.operationFailed': '操作失败',
   'chat.retry': '重试',
+  'chat.waitingBackground': '等待后台任务（{count} 个）',
+  'chat.stopBackground': '停止后台任务',
+  'chat.backgroundTaskShell': '后台命令',
+  'chat.backgroundTaskAgent': '子代理',
+  'chat.backgroundTaskRemoteAgent': '远程代理',
+  'chat.backgroundTaskStartedAt': '开始于 {time}',
+  'sess.backgroundStopFailed': '无法停止后台任务',
 };

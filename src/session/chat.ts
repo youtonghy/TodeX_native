@@ -18,6 +18,7 @@ import {
   type PermissionMode,
   type PromptAfterPlan,
   type PromptContentRef,
+  CONVERSATION_BACKGROUND_TASKS_STOP,
   type PromptSkillRef,
   type ProviderCapabilities,
   type ProviderKind,
@@ -456,6 +457,25 @@ export class ChatSession {
       return false;
     } finally {
       this.enqueue(() => this.fillForward());
+    }
+  }
+
+  /**
+   * Stops the background tasks the agent still waits on after its turn
+   * (`conversation.backgroundTasks.stop`, the desktop's `stopBackgroundTasks`);
+   * when nothing was running any more, catches up with the journal so the
+   * view stops waiting.
+   */
+  async stopBackgroundTasks(): Promise<boolean> {
+    const link = this.link;
+    if (!link || !this.conversationId) return false;
+    try {
+      const result = await link.request(CONVERSATION_BACKGROUND_TASKS_STOP, { conversationId: this.conversationId });
+      if (!Array.isArray(result.stoppedTaskIds) || result.stoppedTaskIds.length === 0) this.enqueue(() => this.fillForward());
+      return true;
+    } catch (error) {
+      this.patch({ error: `${t('sess.backgroundStopFailed')}: ${commandMessage(error)}` });
+      return false;
     }
   }
 

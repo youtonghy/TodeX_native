@@ -232,3 +232,29 @@ test('only the newest failure since the last message offers a retry, and not whi
   ]).state;
   expect(retryRows(asked)).toHaveLength(0);
 });
+
+test('background tasks the agent waits on replace the replying row and keep their launching call running', () => {
+  const now = new Date().toISOString();
+  const waiting = project(
+    event(1, 'message.created', { text: 'watch it', turnId: 't', role: 'user' }),
+    event(2, 'turn.started', { turnId: 't' }),
+    event(3, 'tool.started', { turnId: 't', toolCallId: 'toolu_1', toolName: 'Bash', block: { id: 'toolu_1', turnId: 't', category: 'tool', phase: 'started' } }),
+    event(4, 'tool.completed', { turnId: 't', toolCallId: 'toolu_1', toolName: 'Bash', block: { id: 'toolu_1', turnId: 't', category: 'tool', phase: 'completed' } }),
+    event(5, 'turn.completed', { turnId: 't' }),
+    event(6, 'provider.event', { provider: 'claude-code', providerMethod: 'background_tasks_pending', metadata: {
+      tasks: [{ taskId: 'b1', taskType: 'local_bash', toolUseId: 'toolu_1', startedAt: now }, { taskId: 'old', startedAt: '2020-01-01T00:00:00Z' }],
+    } }),
+  );
+  const items = buildChatItems(waiting, { hasEarlier: false });
+  const trailing = items[0];
+  expect(trailing?.type).toBe('backgroundTasks');
+  // Tasks past the horizon are gone even without an end event.
+  expect(trailing?.type === 'backgroundTasks' && trailing.tasks.map((task) => task.taskId)).toEqual(['b1']);
+  expect(trailing?.type === 'backgroundTasks' && Object.keys(trailing.launchers)).toEqual(['toolu_1']);
+  const group = items.find((item) => item.type === 'executionGroup');
+  expect(group?.type === 'executionGroup' && group.background.length).toBe(1);
+  expect(items.some((item) => item.type === 'replying')).toBe(false);
+
+  const ended = applyConversationRuntimeEvents(waiting, [event(7, 'provider.event', { provider: 'claude-code', providerMethod: 'background_tasks_ended', metadata: {} })]).state;
+  expect(buildChatItems(ended, { hasEarlier: false }).some((item) => item.type === 'backgroundTasks')).toBe(false);
+});

@@ -186,6 +186,8 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const canPauseQueue = capabilities?.backendQueueControl === true;
   const canRetry = capabilities?.controlActions?.includes('retry') === true && !state.readOnly;
   const retry = useCallback(() => { void session.retry(); }, [session]);
+  const canStopBackground = capabilities?.backgroundTaskStop === true && !state.readOnly;
+  const stopBackground = useCallback(() => session.stopBackgroundTasks(), [session]);
   // The backend compacts a private conversation only for Pi (the desktop's `/compact` rules).
   const canCompact = capabilities?.controlActions?.includes('compact') === true && !(privateConversation && provider !== 'pi');
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
@@ -230,7 +232,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} />
+                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} />
               )}
               // A long history mounts a screenful at a time and keeps two screens either side.
               initialNumToRender={10}

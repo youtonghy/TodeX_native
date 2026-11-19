@@ -2854,4 +2854,11 @@ export const en = {
   'sess.operationUnsupported': 'The current Agent does not support this operation.',
   'sess.operationFailed': 'Operation failed',
   'chat.retry': 'Retry',
+  'chat.waitingBackground': 'Waiting for background tasks ({count})',
+  'chat.stopBackground': 'Stop background tasks',
+  'chat.backgroundTaskShell': 'Background command',
+  'chat.backgroundTaskAgent': 'Subagent',
+  'chat.backgroundTaskRemoteAgent': 'Remote agent',
+  'chat.backgroundTaskStartedAt': 'Started {time}',
+  'sess.backgroundStopFailed': 'Couldn\'t stop background tasks',
 } as const;

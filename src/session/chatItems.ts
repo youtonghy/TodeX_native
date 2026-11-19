@@ -1,5 +1,5 @@
 import { activeChatProcessId, buildChatRenderItems } from '@todex/protocol/chatRenderItems';
-import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
+import { awaitedBackgroundTasks, type ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import {
   isCollapsibleProgressEntry,
   isStepProgressEntry,
@@ -9,6 +9,7 @@ import {
 } from '@todex/protocol/mobileParity';
 import type { ChatItem } from '../components/chat/timeline-item';
 import type { MessageKey, MessageParams } from '../i18n';
+import { isToolEntry, launchesBackgroundTask } from './toolSteps';
 
 export type Translator = (key: MessageKey, params?: MessageParams) => string;
 
@@ -160,7 +161,13 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
   const pending = new Set(runtime.pendingPermissions.map((permission) => permission.id));
   // Only the running turn's newest step group is still working, until the
   // agent replies after it (the desktop's `activeChatProcessId`).
-  const activeId = running ? activeChatProcessId(rendered, runtime.activeTurnId || undefined) : '';
+  // Background tasks the agent still waits on (Claude Code's watchers, background
+  // shells): no group is live meanwhile, the calls that launched them read as
+  // running, and the trailing row waits on them (the desktop's `BackgroundTasksStatus`).
+  const tasks = awaitedBackgroundTasks(runtime.backgroundTasks);
+  const toolUseIds = tasks.flatMap((task) => (task.toolUseId ? [task.toolUseId] : []));
+  const activeId = running && !tasks.length ? activeChatProcessId(rendered, runtime.activeTurnId || undefined) : '';
+  const launchers: Record<string, TimelineEntry> = {};
   // The newest error, once nothing was asked after it, offers to send the latest message again.
   let retryId = '';
   if (!running) {
@@ -181,22 +188,45 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
       id: unique(item.id),
       entries: item.entries,
       active: activeId !== '' && item.id === activeId,
+      background: backgroundLaunches(item.entries, toolUseIds, launchers),
       // The desktop's `progressGroupLabel`: a group holding an unanswered approval says so.
       awaitingApproval: item.entries.some((entry) => entry.requestId !== undefined && pending.has(entry.requestId)),
     }));
   const last = items[items.length - 1];
   const streaming = last?.type === 'entry' && last.entry.kind === 'incoming' && last.entry.turnId === runtime.activeTurnId;
-  if (running && !streaming && !(last?.type === 'executionGroup' && last.active)) items.push({ type: 'replying', id: 'replying' });
+  if (tasks.length) items.push({ type: 'backgroundTasks', id: 'background-tasks', tasks, launchers, running });
+  else if (running && !streaming && !(last?.type === 'executionGroup' && last.active)) items.push({ type: 'replying', id: 'replying' });
   if (options.hasEarlier) items.unshift({ type: 'loadEarlier', id: 'load-earlier' });
   return items.reverse();
 }
 
+const NO_LAUNCHES: readonly string[] = [];
+
+/** Ids of a group's tool rows that launched an awaited background task; each launcher is noted by its task's tool id. */
+function backgroundLaunches(entries: readonly TimelineEntry[], toolUseIds: readonly string[], launchers: Record<string, TimelineEntry>): readonly string[] {
+  if (!toolUseIds.length) return NO_LAUNCHES;
+  const ids: string[] = [];
+  for (const entry of entries) {
+    if (!isToolEntry(entry) || !launchesBackgroundTask(entry, toolUseIds)) continue;
+    ids.push(entry.id);
+    const toolUseId = toolUseIds.find((id) => launchesBackgroundTask(entry, [id]));
+    if (toolUseId && !entry.detailStub) launchers[toolUseId] = entry;
+  }
+  return ids.length ? ids : NO_LAUNCHES;
+}
+
+const sameList = <T,>(left: readonly T[], right: readonly T[]) => left.length === right.length && left.every((value, index) => value === right[index]);
+
 function sameItem(previous: ChatItem, next: ChatItem): boolean {
   switch (previous.type) {
+    case 'backgroundTasks':
+      return next.type === 'backgroundTasks' && previous.running === next.running && sameList(previous.tasks, next.tasks)
+        && sameList(Object.values(previous.launchers), Object.values(next.launchers));
     case 'entry':
       return next.type === 'entry' && previous.entry === next.entry && previous.lastOfTurn === next.lastOfTurn && previous.retry === next.retry;
     case 'executionGroup':
       return next.type === 'executionGroup' && previous.active === next.active && previous.awaitingApproval === next.awaitingApproval
+        && sameList(previous.background, next.background)
         && previous.entries.length === next.entries.length && previous.entries.every((entry, index) => entry === next.entries[index]);
     default:
       return previous.type === next.type;

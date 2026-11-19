@@ -1,3 +1,4 @@
+import type { BackgroundTask } from '@todex/protocol/conversationRuntime';
 import { isThinkingProgressEntry, type TimelineEntry } from '@todex/protocol/mobileParity';
 import type { ProviderKind } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
@@ -21,7 +22,10 @@ export { providerNoticeText, providerTriggerText };
 export type ChatItem =
   // `retry`: the newest failure since the last message, which can send that message again.
   | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean; retry?: boolean }
-  | { type: 'executionGroup'; id: string; entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean }
+  // `background`: ids of the group's tool rows that launched a background task the agent still waits on.
+  | { type: 'executionGroup'; id: string; entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean; background: readonly string[] }
+  // The tasks the agent waits on after (or during) its turn, with the tool call that launched each, by its tool id.
+  | { type: 'backgroundTasks'; id: string; tasks: readonly BackgroundTask[]; launchers: Readonly<Record<string, TimelineEntry>>; running: boolean }
   | { type: 'loadEarlier'; id: string }
   | { type: 'replying'; id: string };
 
@@ -143,10 +147,10 @@ function Elapsed({ entry, running }: { entry: TimelineEntry; running: boolean })
 }
 
 /** A tool call as an action ("Read [page.tsx]", "Run pnpm test") that opens to its arguments, output and error (the desktop's ToolCallCard). */
-const ToolStepRow = memo(function ToolStepRow({ entry, active }: { entry: TimelineEntry; active: boolean }) {
+const ToolStepRow = memo(function ToolStepRow({ entry, active, background = false }: { entry: TimelineEntry; active: boolean; background?: boolean }) {
   useLocale();
   const [open, setOpen] = useState(false);
-  const step = toolStep(entry, active);
+  const step = toolStep(entry, active, background);
   const details = [step.argsText, step.output].filter((text): text is string => Boolean(text));
   const expandable = details.length > 0 || Boolean(step.errorText);
   return (
@@ -190,11 +194,81 @@ function OtherStepRow({ entry, streaming }: { entry: TimelineEntry; streaming: b
   );
 }
 
+const pad = (value: number) => String(value).padStart(2, '0');
+
+function backgroundTaskKind(taskType: string | undefined, t: ReturnType<typeof useT>): string {
+  if (taskType === 'local_bash') return t('chat.backgroundTaskShell');
+  if (taskType?.includes('remote')) return t('chat.backgroundTaskRemoteAgent');
+  if (taskType?.includes('agent')) return t('chat.backgroundTaskAgent');
+  return '';
+}
+
+/**
+ * The trailing "waiting for background tasks" row (the desktop's
+ * `BackgroundTasksStatus`): it opens to each task, what kind it is, when it
+ * started and the tool call that launched it; once the turn ended it can
+ * stop them (`conversation.backgroundTasks.stop`).
+ */
+function BackgroundTasks({ tasks, launchers, onStop }: {
+  tasks: readonly BackgroundTask[];
+  launchers: Readonly<Record<string, TimelineEntry>>;
+  onStop?: () => Promise<boolean>;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  return (
+    <View className="gap-2 rounded-xl border border-border px-3 py-2">
+      <View className="flex-row items-center gap-2">
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((value) => !value)} className="min-w-0 flex-1 flex-row items-center gap-2">
+          <Spinner size="small" />
+          <Text size="sm" className="flex-1 font-medium" numberOfLines={1}>{t('chat.waitingBackground', { count: tasks.length })}</Text>
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} className="text-muted" />
+        </Pressable>
+        {onStop ? (
+          <Button
+            size="icon"
+            variant="ghost"
+            accessibilityLabel={t('chat.stopBackground')}
+            disabled={stopping}
+            icon={iconSource('stop-circle-outline')}
+            onPress={() => {
+              setStopping(true);
+              void onStop().finally(() => setStopping(false));
+            }}
+          />
+        ) : null}
+      </View>
+      {open ? tasks.map((task) => {
+        const launcher = task.toolUseId ? launchers[task.toolUseId] : undefined;
+        const started = task.startedAt ? new Date(task.startedAt) : null;
+        const meta = [
+          backgroundTaskKind(task.taskType, t),
+          started && !Number.isNaN(started.getTime()) ? t('chat.backgroundTaskStartedAt', { time: `${pad(started.getHours())}:${pad(started.getMinutes())}` }) : '',
+        ].filter(Boolean).join(' · ');
+        return (
+          <View key={task.taskId} className="gap-1 pl-6">
+            <Text size="sm" className="text-muted" selectable>{task.description || (launcher ? toolStep(launcher, true, true).title : task.taskId)}</Text>
+            {meta ? <Text size="xs" className="text-muted">{meta}</Text> : null}
+            {launcher ? <ToolStepRow entry={launcher} active background /> : null}
+          </View>
+        );
+      }) : null}
+    </View>
+  );
+}
+
 /** Folded rows' journal ranges [firstSequence, sequence]: history opens at summary detail, so their content loads on expand. */
 export type HydrateRanges = (ranges: readonly (readonly [number, number])[]) => Promise<boolean>;
 
 /** Folded steps of a turn: thinking, tool calls, approvals, titled by what they do. */
-function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean; onHydrate: HydrateRanges }) {
+function ExecutionGroup({ entries, active, awaitingApproval, background, onHydrate }: {
+  entries: TimelineEntry[];
+  active: boolean;
+  awaitingApproval: boolean;
+  background: readonly string[];
+  onHydrate: HydrateRanges;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const title = groupLabel(entries, active, awaitingApproval);
@@ -246,7 +320,7 @@ function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entr
             </Pressable>
           ) : null}
           {entries.map((entry, index) => (isToolEntry(entry)
-            ? <ToolStepRow key={entry.id} entry={entry} active={active} />
+            ? <ToolStepRow key={entry.id} entry={entry} active={active} background={background.includes(entry.id)} />
             : <OtherStepRow key={entry.id} entry={entry} streaming={active && index === entries.length - 1} />))}
         </View>
       ) : null}
@@ -254,8 +328,10 @@ function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entr
   );
 }
 
-export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate, onRetry }: {
+export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground }: {
   item: ChatItem;
+  /** Stops the background tasks once the turn ended; absent where the agent cannot. */
+  onStopBackground?: () => Promise<boolean>;
   /** Sends the latest message again; absent where the agent cannot. */
   onRetry?: () => void;
   backendId?: string;
@@ -278,7 +354,10 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
       </View>
     );
   }
-  if (item.type === 'executionGroup') return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} onHydrate={onHydrate} />;
+  if (item.type === 'executionGroup') {
+    return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} background={item.background} onHydrate={onHydrate} />;
+  }
+  if (item.type === 'backgroundTasks') return <BackgroundTasks tasks={item.tasks} launchers={item.launchers} onStop={item.running ? undefined : onStopBackground} />;
   const { entry } = item;
   if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
   if (entry.kind === 'incoming' && !entry.detailLocked) return <Reply entry={entry} lastOfTurn={item.lastOfTurn} />;

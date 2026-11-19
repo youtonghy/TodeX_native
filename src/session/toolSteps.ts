@@ -92,12 +92,17 @@ interface ToolCall {
   errorText?: string;
 }
 
-/** `active`: the call belongs to the group still running, so an unfinished call is running. */
-function readToolCall(entry: TimelineEntry, active: boolean): ToolCall {
+/**
+ * `active`: the call belongs to the group still running, so an unfinished call
+ * is running. `background`: it launched a background task the agent still
+ * waits on, so it reads as running whatever its own status says.
+ */
+function readToolCall(entry: TimelineEntry, active: boolean, background = false): ToolCall {
   const tool = describeToolCall(entry.subtitle);
   const state: ToolStepState = tool.status === 'failed' ? 'failed'
-    : tool.status === 'completed' || entry.phase === 'completed' || !active ? 'completed'
-      : 'running';
+    : background ? 'running'
+      : tool.status === 'completed' || entry.phase === 'completed' || !active ? 'completed'
+        : 'running';
   // A failed call without its own error text surfaces its output as the error.
   const outputIsError = state === 'failed' && !tool.errorText;
   return {
@@ -113,8 +118,8 @@ function readToolCall(entry: TimelineEntry, active: boolean): ToolCall {
 }
 
 /** One tool row of a group, phrased as what it does. */
-export function toolStep(entry: TimelineEntry, active: boolean): ToolStep {
-  const call = readToolCall(entry, active);
+export function toolStep(entry: TimelineEntry, active: boolean, background = false): ToolStep {
+  const call = readToolCall(entry, active, background);
   const verb = ACTION_STEP_KEYS[call.action];
   let title = call.summary ? `${call.label} · ${call.summary}` : call.label;
   let chips: string[] = [];
@@ -135,6 +140,15 @@ export function toolStep(entry: TimelineEntry, active: boolean): ToolStep {
     output: call.output,
     errorText: call.errorText,
   };
+}
+
+/**
+ * Whether `entry` is the tool call that launched one of the awaited background
+ * tasks (`toolUseIds`: a call's block id, or the suffix of its row id), the
+ * desktop's `launchesBackgroundTask`.
+ */
+export function launchesBackgroundTask(entry: Pick<TimelineEntry, 'id' | 'blockId'>, toolUseIds: readonly string[]): boolean {
+  return toolUseIds.some((id) => entry.blockId === id || entry.id.endsWith(`-${id}`));
 }
 
 const SECOND = 1_000;
