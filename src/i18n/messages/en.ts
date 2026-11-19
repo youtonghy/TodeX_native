@@ -2853,4 +2853,5 @@ export const en = {
   'private.compactRefused': "Private conversations cannot be compacted",
   'sess.operationUnsupported': 'The current Agent does not support this operation.',
   'sess.operationFailed': 'Operation failed',
+  'chat.retry': 'Retry',
 } as const;

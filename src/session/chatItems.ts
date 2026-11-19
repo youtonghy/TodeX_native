@@ -131,6 +131,11 @@ export function isChatTimelineEntry(entry: TimelineEntry): boolean {
     || entry.plan !== undefined || entry.title === 'turn.failed';
 }
 
+/** A failed turn's row (`turn.failed`, or the agent's error). */
+export function isErrorEntry(entry: TimelineEntry): boolean {
+  return entry.category === 'error' || entry.title === 'turn.failed';
+}
+
 /**
  * The rows of a chat, newest first (for an inverted list): visible messages,
  * the agent's narration and folded step groups in the protocol's chat layout
@@ -156,8 +161,21 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
   // Only the running turn's newest step group is still working, until the
   // agent replies after it (the desktop's `activeChatProcessId`).
   const activeId = running ? activeChatProcessId(rendered, runtime.activeTurnId || undefined) : '';
+  // The newest error, once nothing was asked after it, offers to send the latest message again.
+  let retryId = '';
+  if (!running) {
+    for (let index = rendered.length - 1; index >= 0; index -= 1) {
+      const item = rendered[index];
+      if (item.type !== 'entry') continue;
+      if (item.entry.kind === 'outgoing') break;
+      if (isErrorEntry(item.entry)) {
+        retryId = item.entry.id;
+        break;
+      }
+    }
+  }
   const items: ChatItem[] = rendered.map((item): ChatItem => (item.type === 'entry'
-    ? { type: 'entry', id: unique(item.entry.id), entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id) }
+    ? { type: 'entry', id: unique(item.entry.id), entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id), retry: item.entry.id === retryId }
     : {
       type: 'executionGroup',
       id: unique(item.id),
@@ -176,7 +194,7 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
 function sameItem(previous: ChatItem, next: ChatItem): boolean {
   switch (previous.type) {
     case 'entry':
-      return next.type === 'entry' && previous.entry === next.entry && previous.lastOfTurn === next.lastOfTurn;
+      return next.type === 'entry' && previous.entry === next.entry && previous.lastOfTurn === next.lastOfTurn && previous.retry === next.retry;
     case 'executionGroup':
       return next.type === 'executionGroup' && previous.active === next.active && previous.awaitingApproval === next.awaitingApproval
         && previous.entries.length === next.entries.length && previous.entries.every((entry, index) => entry === next.entries[index]);

@@ -217,3 +217,18 @@ test('the agent narrating between steps is a row of its own between two step gro
   expect(first?.type === 'executionGroup' && first.active).toBe(false);
   expect(second?.type === 'executionGroup' && second.active).toBe(true);
 });
+
+test('only the newest failure since the last message offers a retry, and not while a turn runs', () => {
+  const failedTurn = project(
+    event(1, 'message.created', { text: 'go', turnId: 't', role: 'user' }),
+    event(2, 'turn.started', { turnId: 't' }),
+    event(3, 'turn.failed', { turnId: 't', message: 'boom' }),
+  );
+  const retryRows = (runtime: typeof failedTurn) => buildChatItems(runtime, { hasEarlier: false }).filter((item) => item.type === 'entry' && item.retry);
+  expect(retryRows(failedTurn)).toHaveLength(1);
+  const asked = applyConversationRuntimeEvents(failedTurn, [
+    event(4, 'message.created', { text: 'again', turnId: 't2', role: 'user' }),
+    event(5, 'turn.started', { turnId: 't2' }),
+  ]).state;
+  expect(retryRows(asked)).toHaveLength(0);
+});

@@ -560,3 +560,59 @@ test('compaction waits for the running turn', async () => {
   expect(chat.state.get().error).toBe(t('sess.compactWait'));
   expect(commands.some((command) => command.type === 'conversation.compact')).toBe(false);
 });
+
+const failed = (userPayload: Record<string, unknown>) => [
+  event(1, 'conversation.created', {}),
+  event(2, 'message.created', { role: 'user', turnId: 't1', text: 'build it', ...userPayload }),
+  event(3, 'turn.started', { turnId: 't1' }),
+  event(4, 'turn.failed', { turnId: 't1', message: 'boom' }),
+];
+/** Summary pages leave out the retry request, as the backend does. */
+const withoutRequest = (item: ConversationEvent): ConversationEvent => {
+  if (!('retryRequest' in item.payload)) return item;
+  const { retryRequest: _dropped, ...payload } = item.payload;
+  return { ...item, payload };
+};
+
+test('retry on a plain backend names only the conversation', async () => {
+  const { deps, commands, flush, capabilities } = setup(failed({}));
+  capabilities({ controlActions: ['cancel', 'retry'] });
+  const chat = open(deps, 4);
+  await flush();
+  expect(await chat.retry()).toBe(true);
+  expect(commands.filter((command) => command.type === 'conversation.retry')).toEqual([{ type: 'conversation.retry', payload: { conversationId: 'c1' } }]);
+});
+
+test('retry on an encrypted backend carries the original request read in full detail', async () => {
+  const content = [{ type: 'localImage', path: '/u/a.png' }];
+  const { deps, commands, flush, capabilities, replays } = setup(failed({ retryRequest: { text: 'build it', content } }), withoutRequest);
+  capabilities({ controlActions: ['retry'] });
+  const chat = open({ ...deps, encrypted: () => true }, 4);
+  await flush();
+  expect(await chat.retry()).toBe(true);
+  // The user message alone (sequence 2), at full detail: the journal's default, no `detail` parameter.
+  expect(replays).toContainEqual({ after: 1, detail: null });
+  expect(commands.find((command) => command.type === 'conversation.retry')?.payload).toEqual({ conversationId: 'c1', text: 'build it', content });
+});
+
+test('an encrypted message from before retry requests goes back as its decrypted text', async () => {
+  const { deps, commands, flush, capabilities } = setup(failed({}));
+  capabilities({ controlActions: ['retry'] });
+  const chat = open({ ...deps, encrypted: () => true }, 4);
+  await flush();
+  expect(await chat.retry()).toBe(true);
+  expect(commands.find((command) => command.type === 'conversation.retry')?.payload).toEqual({ conversationId: 'c1', prompt: 'build it' });
+});
+
+test('retry is refused where the agent has none, and when the message cannot be read here', async () => {
+  const { deps, commands, flush, capabilities } = setup(failed({ text: '' }));
+  capabilities({ controlActions: ['cancel'] });
+  const chat = open({ ...deps, encrypted: () => true }, 4);
+  await flush();
+  expect(await chat.retry()).toBe(false);
+  expect(chat.state.get().error).toBe(t('sess.operationUnsupported'));
+  capabilities({ controlActions: ['retry'] });
+  expect(await chat.retry()).toBe(false);
+  expect(chat.state.get().error).toBe(t('history.retryNeedsPrompt'));
+  expect(commands.some((command) => command.type === 'conversation.retry')).toBe(false);
+});

@@ -19,7 +19,8 @@ import { useNow } from '../use-now';
 export { providerNoticeText, providerTriggerText };
 
 export type ChatItem =
-  | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean }
+  // `retry`: the newest failure since the last message, which can send that message again.
+  | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean; retry?: boolean }
   | { type: 'executionGroup'; id: string; entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean }
   | { type: 'loadEarlier'; id: string }
   | { type: 'replying'; id: string };
@@ -63,7 +64,7 @@ function ProviderSystemLine({ entry, backendId, provider }: { entry: TimelineEnt
   );
 }
 
-function SystemLine({ entry, backendId, provider }: { entry: TimelineEntry; backendId?: string; provider?: ProviderKind }) {
+function SystemLine({ entry, backendId, provider, onRetry }: { entry: TimelineEntry; backendId?: string; provider?: ProviderKind; onRetry?: () => void }) {
   const t = useT();
   if (entry.detailLocked) {
     return (
@@ -78,10 +79,11 @@ function SystemLine({ entry, backendId, provider }: { entry: TimelineEntry; back
   }
   const error = entry.category === 'error';
   return (
-    <View className={error ? 'rounded-lg bg-destructive/10 px-3 py-2' : 'px-1'}>
+    <View className={error ? 'gap-2 rounded-lg bg-destructive/10 px-3 py-2' : 'gap-2 px-1'}>
       <Text size="sm" className={error ? 'text-destructive' : 'text-muted'} selectable>
         {[entry.title, entry.subtitle].filter(Boolean).join(' · ')}
       </Text>
+      {onRetry ? <Button size="sm" variant="secondary" className="self-start" startIcon={iconSource('refresh')} onPress={onRetry}>{t('chat.retry')}</Button> : null}
     </View>
   );
 }
@@ -252,8 +254,10 @@ function ExecutionGroup({ entries, active, awaitingApproval, onHydrate }: { entr
   );
 }
 
-export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate }: {
+export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate, onRetry }: {
   item: ChatItem;
+  /** Sends the latest message again; absent where the agent cannot. */
+  onRetry?: () => void;
   backendId?: string;
   provider?: ProviderKind;
   onLoadEarlier: () => void;
@@ -281,5 +285,5 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   if (entry.plan !== undefined && !entry.detailLocked) return <PlanCard plan={entry.plan} />;
   // The agent's narration between step runs reads like its reply (the desktop keeps it out of the folded trace).
   if (entry.category === 'assistant_progress' && !entry.detailLocked) return entry.subtitle.trim() ? <Markdown text={entry.subtitle} /> : null;
-  return <SystemLine entry={entry} backendId={backendId} provider={provider} />;
+  return <SystemLine entry={entry} backendId={backendId} provider={provider} onRetry={item.retry ? onRetry : undefined} />;
 });

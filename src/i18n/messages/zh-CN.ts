@@ -2850,4 +2850,5 @@ export const zhCN: Messages = {
   'private.compactRefused': "隐私对话不能压缩上下文",
   'sess.operationUnsupported': '当前 Agent 不支持此操作。',
   'sess.operationFailed': '操作失败',
+  'chat.retry': '重试',
 };

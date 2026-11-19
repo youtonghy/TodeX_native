@@ -15,13 +15,15 @@ import { Button } from '../beui/beui/components/button';
 import { Text } from '../text';
 import { Input } from '../beui/beui/components/input';
 
-type Action = 'rename' | 'pin' | 'fork' | 'delete';
+type Action = 'rename' | 'pin' | 'fork' | 'retry' | 'delete';
 
 type Props = {
   item: ConversationItem | null;
   onClose: () => void;
   /** After a delete; the chat screen leaves. */
   onDeleted?: () => void;
+  /** Sends the conversation's latest message again (the open chat offers it while idle). */
+  onRetry?: () => void;
 };
 
 /** The conversation menu (long press in the list, or the chat header): rename, pin, fork, delete. */
@@ -30,7 +32,7 @@ export function ConversationActionsSheet({ item, ...props }: Props) {
   return item ? <ActionsSheet key={conversationKey(item.backendId, item.id)} item={item} {...props} /> : null;
 }
 
-function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item: ConversationItem }) {
+function ActionsSheet({ item, onClose, onDeleted, onRetry }: Omit<Props, 'item'> & { item: ConversationItem }) {
   const t = useT();
   const pins = usePins();
   const openDetail = useOpenDetail();
@@ -59,7 +61,8 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
     }
   };
 
-  const rows: { action: Action; label: MessageKey; icon: 'create-outline' | 'pin-outline' | 'git-branch-outline' | 'trash-outline'; danger?: boolean }[] = [];
+  const rows: { action: Action; label: MessageKey; icon: 'create-outline' | 'pin-outline' | 'git-branch-outline' | 'refresh' | 'trash-outline'; danger?: boolean }[] = [];
+  if (onRetry) rows.push({ action: 'retry', label: 'chat.retry', icon: 'refresh' });
   if (allowed.rename) rows.push({ action: 'rename', label: 'sidebar.rename', icon: 'create-outline' });
   if (allowed.pin) rows.push({ action: 'pin', label: pinned ? 'sidebar.unpin' : 'sidebar.pin', icon: 'pin-outline' });
   if (allowed.fork) rows.push({ action: 'fork', label: 'chat.forkConversation', icon: 'git-branch-outline' });
@@ -74,6 +77,9 @@ function ActionsSheet({ item, onClose, onDeleted }: Omit<Props, 'item'> & { item
       setDialog(action);
     } else if (action === 'pin') {
       conversationActions.togglePin(item);
+      onClose();
+    } else if (action === 'retry') {
+      onRetry?.();
       onClose();
     } else {
       void run(async () => {

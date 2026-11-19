@@ -24,7 +24,7 @@ import {
   type WorkMode,
 } from '@todex/protocol/v2';
 import { ConversationEventBatcher, scheduleAnimationFrame, type FrameScheduler } from '@todex/protocol/frameBatch';
-import { parseFrames, type HistoryDecryptor } from '@todex/protocol/historyEncryption';
+import { historyRetryPrompt, historyRetryRequest, historyRetrySequence, parseFrames, type HistoryDecryptor } from '@todex/protocol/historyEncryption';
 import { followUpQueueFrame } from '@todex/protocol/conversationCommands';
 import { classifyPendingRequest, permissionDecision, type PendingRequest, type PermissionOption } from '@todex/protocol/todex';
 import { t } from '../i18n';
@@ -90,6 +90,8 @@ export type ChatDeps = {
   schedule?: FrameScheduler;
   /** The local ciphertext cache: a conversation opens from it before the journal answers. */
   cache?: Pick<HistoryTailCache, 'read' | 'capture' | 'discard'>;
+  /** The backend keeps history end-to-end encrypted, so a retry must carry the original request. */
+  encrypted?: (backendId: string) => boolean;
 };
 
 /** A live `conversation.event` as received, before it is decrypted. */
@@ -414,6 +416,46 @@ export class ChatSession {
     } catch (error) {
       this.patch({ error: commandMessage(error) });
       return false;
+    }
+  }
+
+  /**
+   * Sends the latest user message again with its saved settings
+   * (`conversation.retry`, the desktop's `/retry`). An end-to-end encrypted
+   * backend cannot read the original back, so the request the message
+   * carries (`retryRequest`, only in full detail) goes with it, or for older
+   * messages the text this device decrypted. Then catches up with the journal.
+   */
+  async retry(): Promise<boolean> {
+    const link = this.link;
+    const runtime = this.state.get().runtime;
+    if (!link || !runtime || !this.conversationId) return false;
+    if (!this.capabilities()?.controlActions?.includes('retry')) {
+      this.patch({ error: t('sess.operationUnsupported') });
+      return false;
+    }
+    try {
+      let fields: Record<string, unknown> = {};
+      if (this.deps.encrypted?.(this.backendId)) {
+        const sequence = historyRetrySequence(runtime.timeline);
+        const api = link.api();
+        const request = sequence === null || !api ? null
+          : historyRetryRequest((await this.decryptedPage(api.replayEvents(this.conversationId, sequence - 1, 1, 'full'), 'full'))
+            .events.find((event) => event.sequence === sequence)?.payload);
+        const prompt = request ? null : historyRetryPrompt(runtime.timeline);
+        if (!request && prompt === null) {
+          this.patch({ error: t('history.retryNeedsPrompt') });
+          return false;
+        }
+        fields = request ? { text: request.text, content: request.content } : { prompt };
+      }
+      await link.request('conversation.retry', { conversationId: this.conversationId, ...fields });
+      return true;
+    } catch (error) {
+      this.patch({ error: commandMessage(error) });
+      return false;
+    } finally {
+      this.enqueue(() => this.fillForward());
     }
   }
 

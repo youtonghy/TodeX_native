@@ -68,6 +68,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     links,
     decryptor: (id) => historyKeys.decryptor(id),
     ...(historyCache ? { cache: historyCache } : {}),
+    encrypted: (id) => historyKeys.view(id).state?.mode === 'e2e',
     onUnlocked: (listener) => historyKeys.onUnlocked(listener),
     onCreated: (id, manifest) => {
       smartWorkMode.adoptDraft(id, newDraftTarget(target.workspaceId), manifest.id, manifest.lastSequence, manifest.ephemeral === true);
@@ -183,6 +184,8 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const editQueue = useCallback((edit: QueueEdit, itemId?: string) => session.editQueue(edit, itemId), [session]);
   const capabilities = link.providers.find((item) => item.id === provider)?.capabilities;
   const canPauseQueue = capabilities?.backendQueueControl === true;
+  const canRetry = capabilities?.controlActions?.includes('retry') === true && !state.readOnly;
+  const retry = useCallback(() => { void session.retry(); }, [session]);
   // The backend compacts a private conversation only for Pi (the desktop's `/compact` rules).
   const canCompact = capabilities?.controlActions?.includes('compact') === true && !(privateConversation && provider !== 'pi');
   const running = runtime?.status === 'running' || runtime?.status === 'waitingPermission';
@@ -227,7 +230,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} />
+                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} />
               )}
               // A long history mounts a screenful at a time and keeps two screens either side.
               initialNumToRender={10}
@@ -307,7 +310,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
             />
           ) : null}
         </KeyboardAvoidingView>
-        <ConversationActionsSheet item={menuItem} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} />
+        <ConversationActionsSheet item={menuItem} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} onRetry={canRetry && !running && runtime?.timeline.some((entry) => entry.kind === 'outgoing') ? retry : undefined} />
       </SafeAreaView>
       {workbench && besideChat ? <WorkbenchColumn target={workbench} runtime={runtime ?? null} available={rowWidth} /> : null}
       {workspacePath ? (
