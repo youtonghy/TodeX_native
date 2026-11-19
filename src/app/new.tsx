@@ -141,6 +141,11 @@ export default function NewConversationScreen() {
                 suffix={workspace.id === workspaceId ? <Icon name="checkmark" size={18} className="text-primary" /> : undefined}
               />
             ))}
+            <ListGroupItem
+              onPress={() => router.push({ pathname: '/workspaces/edit', params: { backendId } })}
+              prefix={<Icon name="add" size={18} className="text-muted" />}
+              title={t('sidebar.newWorkspace')}
+            />
           </ListGroup>
         </View>
         <View className="gap-2">

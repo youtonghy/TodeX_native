@@ -2949,4 +2949,5 @@ export const en = {
   'workspace.groupWith': 'Group with…',
   'workspace.deleteNeedsUpgrade': 'This backend cannot tell your other devices about deleted workspaces yet, so they would add it back. Update the backend to delete workspaces here.',
   'workspace.deleteOlderClients': 'Desktop and web apps not yet updated may add it back the next time they sync.',
+  'app.workspaceBackend': 'Backend connection',
 } as const;

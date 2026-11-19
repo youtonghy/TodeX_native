@@ -12,6 +12,7 @@ import { selectedConversation } from './selection';
 import { STATUS_DOT_CLASS, WorkspaceGlyph, WorkspaceStatusRing } from './sidebar-icons';
 import { Button } from '../beui/beui/components/button';
 import { Text } from '../text';
+import type { WorkspaceMenuTarget } from './workspace-actions';
 
 const PAGE = 5;
 
@@ -29,6 +30,8 @@ export type TreeContext = {
   onOpen: (item: ConversationItem) => void;
   onActions: (item: ConversationItem) => void;
   onNew: (workspaceId: string) => void;
+  /** A long press on a workspace or group opens its menu (`WorkspaceActionsSheet`). */
+  onWorkspaceMenu: (target: WorkspaceMenuTarget) => void;
 };
 
 /** Fold-state key of a group, tag section or workspace on this backend. */
@@ -87,6 +90,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
         expanded={open}
         accessibilityLabel={[name, statusLabel].filter(Boolean).join(', ')}
         onPress={() => sidebarTree.toggleWorkspace(key)}
+        onLongPress={workspace.id === NONE_WORKSPACE_ID ? undefined : () => ctx.onWorkspaceMenu({ kind: 'workspace', backendId: ctx.backendId, workspaceId: workspace.id })}
       >
         <View className="size-6 items-center justify-center">
           {status ? <WorkspaceStatusRing status={status} ringStyle={workspace.record?.ringStyle} /> : null}
@@ -151,6 +155,7 @@ const FolderBranch = memo(function FolderBranch({ node, depth, ctx }: { node: Gr
         expanded={open}
         accessibilityLabel={node.kind === 'group' ? t(open ? 'sidebar.collapseGroup' : 'sidebar.expandGroup', { name }) : name}
         onPress={() => sidebarTree.toggleFolded(key)}
+        onLongPress={node.kind === 'group' ? () => ctx.onWorkspaceMenu({ kind: 'group', backendId: ctx.backendId, groupId: node.id }) : undefined}
       >
         <View className="size-6 items-center justify-center">
           <Icon name={icon} size={15} className={selected ? 'text-foreground' : 'text-muted'} />

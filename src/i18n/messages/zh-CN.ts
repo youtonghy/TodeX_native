@@ -2946,4 +2946,5 @@ export const zhCN: Messages = {
   'workspace.groupWith': '与…组成分组',
   'workspace.deleteNeedsUpgrade': '此后端还不能把删除同步给你的其他设备，它们会把工作区加回来。请先升级后端，再在这里删除工作区。',
   'workspace.deleteOlderClients': '尚未更新的桌面端和 Web 端可能会在下次同步时把它加回来。',
+  'app.workspaceBackend': '连接后端',
 };

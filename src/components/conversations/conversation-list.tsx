@@ -23,6 +23,7 @@ import { SearchInput } from '../search-input';
 import { selectedConversation } from './selection';
 import { AppSections } from '../layout/app-sections';
 import { ConversationActionsSheet } from './conversation-actions';
+import { WorkspaceActionsSheet, type WorkspaceMenuTarget } from './workspace-actions';
 import { TreeBranch, foldKey, type TreeContext } from './workspace-tree';
 import { Button } from '../beui/beui/components/button';
 import { Heading, Text } from '../text';
@@ -45,7 +46,7 @@ function revealPath(nodes: TreeNode[], selected: string): { workspaceId: string;
 /** One backend's workspaces, groups or tags, and conversations: the desktop's unified sidebar tree. */
 const NO_TITLES: readonly string[] = [];
 
-function BackendConversations({ profile, showHeader, query, pins, selected, onOpen, onActions }: {
+function BackendConversations({ profile, showHeader, query, pins, selected, onOpen, onActions, onWorkspaceMenu }: {
   profile: BackendProfile;
   showHeader: boolean;
   query: string;
@@ -53,6 +54,7 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
   selected: string | null;
   onOpen: (item: ConversationItem) => void;
   onActions: (item: ConversationItem) => void;
+  onWorkspaceMenu: (target: WorkspaceMenuTarget) => void;
 }) {
   const t = useT();
   const notify = useNotify();
@@ -93,8 +95,8 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
   }, [profile.id, notify, t, openDetail]);
   const searching = Boolean(query);
   const ctx = useMemo<TreeContext>(
-    () => ({ backendId: profile.id, searching, pins, onOpen, onActions, onNew }),
-    [profile.id, searching, pins, onOpen, onActions, onNew],
+    () => ({ backendId: profile.id, searching, pins, onOpen, onActions, onNew, onWorkspaceMenu }),
+    [profile.id, searching, pins, onOpen, onActions, onNew, onWorkspaceMenu],
   );
   const empty = !data.conversations.some(listedConversation);
   // The cached list shows until the backend answers.
@@ -146,6 +148,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [actionsFor, setActionsFor] = useState<ConversationItem | null>(null);
+  const [workspaceMenu, setWorkspaceMenu] = useState<WorkspaceMenuTarget | null>(null);
   const tagView = useStore(sidebarTree.state, (state) => state.tagView);
 
   const refresh = async () => {
@@ -176,6 +179,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         {!query ? <AppSections /> : null}
         <View className="flex-row items-center gap-2 px-2">
           <Text size="xs" className="flex-1 font-medium uppercase text-muted">{t('sidebar.workspaces')}</Text>
+          <Button size="icon" variant="ghost" accessibilityLabel={t('sidebar.newWorkspace')} onPress={() => router.push('/workspaces/edit')} icon={iconSource('add')} />
           <Button size="icon" variant={tagView ? 'secondary' : 'ghost'} accessibilityLabel={t('sidebar.groupByTags')} accessibilityState={{ selected: tagView }} onPress={() => sidebarTree.toggleTagView()} icon={iconSource('pricetags-outline')} />
         </View>
         <GrantNotices profiles={profiles} />
@@ -190,6 +194,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
             selected={selected}
             onOpen={open}
             onActions={setActionsFor}
+            onWorkspaceMenu={setWorkspaceMenu}
           />
         ))}
         {__DEV__ ? (
@@ -197,6 +202,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         ) : null}
       </ScrollView>
       <ConversationActionsSheet item={actionsFor} onClose={() => setActionsFor(null)} onDeleted={deleted} />
+      <WorkspaceActionsSheet target={workspaceMenu} onClose={() => setWorkspaceMenu(null)} />
     </>
   );
 }
