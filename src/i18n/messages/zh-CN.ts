@@ -2875,4 +2875,8 @@ export const zhCN: Messages = {
   'agentBrowser.hostApprovalAuto': '无需审核',
   'agentBrowser.hostApprovalAskHint': '打开本机以外的站点前先询问：允许本次、始终允许或拒绝。',
   'agentBrowser.hostApprovalAutoHint': '对话获准使用浏览器后，打开任何站点都不再询问，包括局域网中的设备。云元数据地址和后端本身仍会被拦截。',
+  'agentCalls.open': '打开对话',
+  'agentCalls.openFailed': '无法打开该对话',
+  'agentCalls.cancel': '取消',
+  'agentCalls.cancelFailed': '无法取消该调用',
 };

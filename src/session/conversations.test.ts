@@ -290,3 +290,12 @@ test('the cached list shows until the backend answers; what is written back has 
   expect(cache.exclude).toHaveBeenCalledWith('b1', 'secret');
   expect(cache.retainConversations).toHaveBeenCalledWith('b1', new Set(['a', 'secret']));
 });
+
+test('a child conversation opened here stays across refreshes; the sidebar still hides it', async () => {
+  const { list } = setup([manifest('a')]);
+  await list.refresh('b1');
+  list.upsert('b1', manifest('child', { parentConversationId: 'a' }));
+  await list.refresh('b1');
+  expect(list.find('b1', 'child')?.manifest.parentConversationId).toBe('a');
+  expect(list.data('b1').conversations.map((item) => item.id)).toEqual(['a', 'child']);
+});

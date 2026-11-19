@@ -6,7 +6,7 @@ import type { LinkHandle } from './link';
 
 /** What the actions use of a backend's link. */
 export type ActionLinks = {
-  link: (id: string) => (Pick<LinkHandle, 'request'> & { api: () => Pick<V2ApiClient, 'updateConversation' | 'deleteConversation'> | null }) | undefined;
+  link: (id: string) => (Pick<LinkHandle, 'request'> & { api: () => Pick<V2ApiClient, 'updateConversation' | 'deleteConversation' | 'getConversation' | 'cancel'> | null }) | undefined;
 };
 
 /** What the actions menu offers for a conversation. */
@@ -83,6 +83,25 @@ export class ConversationActions {
     const forked = this.list.find?.(item.backendId, id);
     this.hooks?.onFork?.(item.backendId, item.id, id, forked?.lastSequence ?? item.lastSequence);
     return id;
+  }
+
+  /**
+   * Makes a child conversation (Agent Calling) openable: children are left out
+   * of the backend's list, so it is read by id and kept in the list, where
+   * the sidebar hides it (the desktop's `openAgentCallConversation`).
+   */
+  async addChild(backendId: string, childConversationId: string): Promise<void> {
+    if (this.list.find?.(backendId, childConversationId)) return;
+    const api = this.links.link(backendId)?.api();
+    if (!api) throw new Error(t('history.notConnected'));
+    this.list.upsert(backendId, await api.getConversation(childConversationId));
+  }
+
+  /** Cancels a child conversation's running turn through the parent's backend (the desktop's `cancelAgentCall`). */
+  async cancelChild(backendId: string, childConversationId: string, childTurnId?: string): Promise<void> {
+    const api = this.links.link(backendId)?.api();
+    if (!api) throw new Error(t('history.notConnected'));
+    await api.cancel(childConversationId, childTurnId);
   }
 
   togglePin(item: ConversationItem): void {

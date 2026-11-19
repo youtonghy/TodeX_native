@@ -130,11 +130,13 @@ function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onC
  * calls, agent SSH, the agent's browser and Computer Use) the conversation has runs for. Ported from the desktop's
  * `WorkbenchPanel`; panes stay mounted while hidden so terminals keep their view.
  */
-export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-forward' }: {
+export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 'chevron-forward' }: {
   target: WorkbenchTarget;
   runtime: ConversationRuntime | null;
   /** Collapses the workbench (wide) or dismisses it (phone). */
   onClose: () => void;
+  /** Before it opens another conversation: the sheet over the chat closes; the column beside it stays. */
+  onLeave?: () => void;
   closeIcon?: IconName;
 }) {
   const t = useT();
@@ -264,7 +266,7 @@ export function WorkbenchPanel({ target, runtime, onClose, closeIcon = 'chevron-
         </View>
       ))}
       {active === 'subagents' ? <SubagentsPane runs={runtime?.subagents ?? []} /> : null}
-      {active === 'agent-calls' ? <AgentCallsPane calls={runtime?.agentCalls ?? []} /> : null}
+      {active === 'agent-calls' ? <AgentCallsPane backendId={backendId} calls={runtime?.agentCalls ?? []} onLeave={onLeave} /> : null}
       {active === 'ssh-exec' ? <SshExecPane conversationId={conversationId} runs={runtime?.sshExecs ?? []} /> : null}
       {/* Mounted only while shown: the live view streams frames only then. */}
       {active === 'agent-browser' ? <AgentBrowserLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopBrowser} /> : null}

@@ -497,7 +497,10 @@ export class ConversationList {
         ...records.map((record) => this.toWorkspace(backendId, record)),
       ], sameWorkspace);
       const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
-      const items = shareEntries(previous.conversations, conversations.map((manifest) => this.toItem(backendId, manifest, workspaceIds)), sameConversation);
+      // Child conversations (Agent Calling) are not listed; the ones opened here stay.
+      const listed = new Set(conversations.map((manifest) => manifest.id));
+      const children = previous.conversations.filter((item) => item.manifest.parentConversationId && !listed.has(item.id));
+      const items = shareEntries(previous.conversations, [...conversations.map((manifest) => this.toItem(backendId, manifest, workspaceIds)), ...children], sameConversation);
       const unchanged = previous.loadedAt > 0 && !previous.loading && !previous.error
         && workspaces === previous.workspaces && items === previous.conversations;
       if (!unchanged) {

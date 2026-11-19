@@ -144,7 +144,7 @@ export function WorkbenchSheet({ target, runtime, visible, onClose }: {
       onRequestClose={onClose}
     >
       <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
-        <WorkbenchPanel target={target} runtime={runtime} onClose={onClose} closeIcon="close" />
+        <WorkbenchPanel target={target} runtime={runtime} onClose={onClose} onLeave={onClose} closeIcon="close" />
       </SafeAreaView>
     </Modal>
   );

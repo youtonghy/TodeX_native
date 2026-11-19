@@ -2878,4 +2878,8 @@ export const en = {
   'agentBrowser.hostApprovalAuto': 'No approval',
   'agentBrowser.hostApprovalAskHint': 'Opening a site beyond this computer asks first: allow once, always or deny.',
   'agentBrowser.hostApprovalAutoHint': 'Once a conversation may use the browser, it opens any site without asking, including devices on your local network. Cloud metadata addresses and the backend itself stay blocked.',
+  'agentCalls.open': 'Open conversation',
+  'agentCalls.openFailed': 'Could not open the conversation',
+  'agentCalls.cancel': 'Cancel',
+  'agentCalls.cancelFailed': 'Could not cancel the call',
 } as const;

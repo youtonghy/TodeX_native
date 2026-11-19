@@ -23,9 +23,12 @@ function setup(forkResult: Record<string, unknown> = { conversationId: 'c2' }) {
   const api = {
     updateConversation: jest.fn(async () => ({ ...manifest, titleEnc: { kid: 'k', ct: 'c' } })),
     deleteConversation: jest.fn(async () => undefined),
+    getConversation: jest.fn(async (id: string) => ({ ...manifest, id, parentConversationId: 'c1' })),
+    cancel: jest.fn(async (id: string) => ({ conversationId: id, accepted: true })),
   };
+  const payloads: Record<string, unknown>[] = [];
   const link = {
-    request: async (type: string) => { calls.push(type); return forkResult; },
+    request: async (type: string, payload: Record<string, unknown>) => { calls.push(type); payloads.push(payload); return forkResult; },
     api: () => api,
   };
   const list = {
@@ -34,11 +37,11 @@ function setup(forkResult: Record<string, unknown> = { conversationId: 'c2' }) {
     rememberTitle: jest.fn(),
     refresh: jest.fn(async () => undefined),
     togglePin: jest.fn(),
-    find: jest.fn(() => item({ id: 'c2', lastSequence: 7 })),
+    find: jest.fn((_backendId: string, id: string): ConversationItem | undefined => (id === 'c2' ? item({ id: 'c2', lastSequence: 7 }) : undefined)),
   };
   const hooks = { onRemove: jest.fn(), onFork: jest.fn() };
   const actions = new ConversationActions({ link: () => link }, list, hooks);
-  return { actions, api, list, calls, hooks };
+  return { actions, api, list, calls, payloads, hooks };
 }
 
 test('rename stores the manifest and keeps the plaintext title; delete refuses a running conversation', async () => {
@@ -60,4 +63,16 @@ test('fork returns the new conversation and refreshes the list; a missing id is 
   expect(list.refresh).toHaveBeenCalledWith('b1');
   expect(hooks.onFork).toHaveBeenCalledWith('b1', 'c1', 'c2', 7);
   await expect(setup({}).actions.fork(item())).rejects.toThrow();
+});
+
+test('a child conversation is read by id once and added to the list; cancel names its turn', async () => {
+  const { actions, api, list } = setup();
+  await actions.addChild('b1', 'child-1');
+  expect(api.getConversation).toHaveBeenCalledWith('child-1');
+  expect(list.upsert).toHaveBeenCalledWith('b1', expect.objectContaining({ id: 'child-1', parentConversationId: 'c1' }));
+  // Already in the list: nothing to read.
+  await actions.addChild('b1', 'c2');
+  expect(api.getConversation).toHaveBeenCalledTimes(1);
+  await actions.cancelChild('b1', 'child-1', 'turn-3');
+  expect(api.cancel).toHaveBeenCalledWith('child-1', 'turn-3');
 });

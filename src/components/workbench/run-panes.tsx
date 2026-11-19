@@ -1,6 +1,6 @@
-import type { AgentCallSession, AgentCallStatus } from '@todex/protocol/agentCalling';
+import { isActiveAgentCallStatus, type AgentCallSession, type AgentCallStatus } from '@todex/protocol/agentCalling';
 import type { SubagentRun, SubagentStatus } from '@todex/protocol/v2';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ScrollView, Text as NativeText, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { Markdown } from '../chat/markdown';
@@ -8,6 +8,10 @@ import { Tag, type TagTone } from '../tag';
 import { Collapsible } from '../collapsible';
 import { formatMs, usageStats } from './format';
 import { Text } from '../text';
+import { Button } from '../beui/beui/components/button';
+import { useNotify } from '../notify';
+import { useOpenDetail } from '../layout/use-open-detail';
+import { conversationActions } from '../../session';
 
 // Run cards follow the desktop's SubagentsPanel, AgentCallsPanel and
 // SshExecPane: collapsed by default, status and timing in the header.
@@ -125,7 +129,45 @@ export function SubagentsPane({ runs }: { runs: readonly SubagentRun[] }) {
   );
 }
 
-export function AgentCallsPane({ calls }: { calls: readonly AgentCallSession[] }) {
+/**
+ * Opens a child conversation in the chat, or cancels its running turn (the
+ * desktop's `AgentCallCard` actions). Children are not in the backend's list,
+ * so the conversation is read by id first.
+ */
+function AgentCallActions({ backendId, call, onLeave }: { backendId: string; call: AgentCallSession; onLeave?: () => void }) {
+  const t = useT();
+  const notify = useNotify();
+  const openDetail = useOpenDetail();
+  const [pending, setPending] = useState<'open' | 'cancel' | null>(null);
+  const run = (kind: 'open' | 'cancel', work: () => Promise<void>, failure: MessageKey) => {
+    setPending(kind);
+    work().catch((error: unknown) => {
+      notify({ status: 'danger', title: t(failure), description: error instanceof Error ? error.message : undefined });
+    }).finally(() => setPending(null));
+  };
+  const latest = call.turns[call.turns.length - 1];
+  return (
+    <View className="flex-row flex-wrap justify-end gap-2">
+      {isActiveAgentCallStatus(call.status) ? (
+        <Button size="sm" variant="ghost" loading={pending === 'cancel'} disabled={pending !== null} onPress={() => run('cancel', () => (
+          conversationActions.cancelChild(backendId, call.childConversationId, latest && isActiveAgentCallStatus(latest.status) ? latest.childTurnId : undefined)
+        ), 'agentCalls.cancelFailed')}>
+          {t('agentCalls.cancel')}
+        </Button>
+      ) : null}
+      <Button size="sm" variant="secondary" loading={pending === 'open'} disabled={pending !== null} onPress={() => run('open', async () => {
+        await conversationActions.addChild(backendId, call.childConversationId);
+        onLeave?.();
+        openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: call.childConversationId } });
+      }, 'agentCalls.openFailed')}>
+        {t('agentCalls.open')}
+      </Button>
+    </View>
+  );
+}
+
+/** `onLeave`: the workbench is a sheet over the chat, which closes before a child conversation opens. */
+export function AgentCallsPane({ backendId, calls, onLeave }: { backendId: string; calls: readonly AgentCallSession[]; onLeave?: () => void }) {
   const t = useT();
   return (
     <RunList empty={t('agentCalls.empty')} count={calls.length}>
@@ -147,6 +189,7 @@ export function AgentCallsPane({ calls }: { calls: readonly AgentCallSession[] }
                     {turn.error ? <Section label={t('agentCalls.error')}><NativeText selectable className="text-sm text-destructive">{turn.error.message}</NativeText></Section> : null}
                   </View>
                 ))}
+                <AgentCallActions backendId={backendId} call={call} onLeave={onLeave} />
               </View>
             </Collapsible>
         );
