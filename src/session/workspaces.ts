@@ -169,13 +169,20 @@ export class WorkspaceEditor {
     }]);
   }
 
-  /** Renames, moves to another directory or retags a workspace. */
+  /**
+   * Renames, moves to another directory or retags a workspace. The backend
+   * derives a workspace's id from its path, so a new directory makes a new
+   * record and the old one is deleted, which needs a backend that reports
+   * deletions (else the other devices would keep both).
+   */
   async update(backendId: string, workspaceId: string, patch: { name?: string; path?: string; tags?: string[] }): Promise<void> {
-    const { records } = await this.snapshot(backendId);
+    const { records, deletesSync } = await this.snapshot(backendId);
     const record = records.find((item) => item.id === workspaceId);
     if (!record) throw new Error(t('sess.workspaceSyncFailed'));
     const name = patch.name?.trim();
     const path = patch.path?.trim();
+    const moved = Boolean(path) && path !== record.path;
+    if (moved && !deletesSync) throw new Error(t('workspace.deleteNeedsUpgrade'));
     await this.put(backendId, [{
       ...record,
       ...(name ? { name } : {}),
@@ -183,6 +190,7 @@ export class WorkspaceEditor {
       ...(patch.tags ? { tags: normalizeWorkspaceTags(patch.tags) } : {}),
       updatedAt: this.now(),
     }]);
+    if (moved) await this.deleteRecord(backendId, workspaceId);
   }
 
   /**
@@ -193,6 +201,10 @@ export class WorkspaceEditor {
   async remove(backendId: string, workspaceId: string): Promise<void> {
     const { deletesSync } = await this.snapshot(backendId);
     if (!deletesSync) throw new Error(t('workspace.deleteNeedsUpgrade'));
+    await this.deleteRecord(backendId, workspaceId);
+  }
+
+  private async deleteRecord(backendId: string, workspaceId: string): Promise<void> {
     const response = await this.request(backendId, { method: 'DELETE', path: `/v2/workspaces/${encodeURIComponent(workspaceId)}`, headers: { accept: 'application/json' } });
     // 404: the backend holds no such workspace, which is what was asked.
     if ((response.status < 200 || response.status >= 300) && response.status !== 404) throw failure(response, t('sess.workspaceDeleteSyncFailed'));

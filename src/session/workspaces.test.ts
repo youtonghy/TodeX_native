@@ -88,3 +88,18 @@ test('leaving a group clears its fields; a refused record fails the change with 
   const refused = setup([record('a')], { rejected: [{ path: '/w/a', message: 'workspace path not found' }] });
   await expect(refused.editor.update('b1', 'a', { name: 'x' })).rejects.toThrow('workspace path not found');
 });
+
+test('moving a workspace to another directory replaces its record, where the backend reports deletions', async () => {
+  const { editor, sent, requests } = setup([record('a')]);
+  await editor.update('b1', 'a', { path: '/w/elsewhere' });
+  expect(sent()).toEqual([[expect.objectContaining({ id: 'a', path: '/w/elsewhere' })]]);
+  expect(requests.at(-1)).toEqual({ method: 'DELETE', path: '/v2/workspaces/a' });
+  // The same path is no move.
+  const same = setup([record('a')]);
+  await same.editor.update('b1', 'a', { path: '/w/a', name: 'x' });
+  expect(same.requests.some((request) => request.method === 'DELETE')).toBe(false);
+
+  const old = setup([record('a')], { deletes: false });
+  await expect(old.editor.update('b1', 'a', { path: '/w/elsewhere' })).rejects.toThrow(t('workspace.deleteNeedsUpgrade'));
+  expect(old.sent()).toEqual([]);
+});
