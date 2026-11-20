@@ -26,6 +26,13 @@ pnpm android:release        # or pnpm ios:release
 EXPO_PUBLIC_PERF_PROBE=1 pnpm android:release   # also logs [perf] JS thread blocks: adb logcat -s ReactNativeJS
 ```
 
+## Release builds
+
+`.github/workflows/release.yml` builds on GitHub's runners, not EAS. Pushing a `v*` tag builds an arm64-v8a APK and an IPA and attaches them, with `SHA256SUMS.txt`, to a draft GitHub release; running the workflow by hand keeps them as workflow artifacts. Both are unsigned, so sign them before installing:
+
+- APK: `apksigner sign --ks <your.keystore> TodeX-<tag>-arm64-v8a-unsigned.apk` (it is already zip-aligned). Android refuses to update an install signed with a different key.
+- IPA: re-sign it with your own certificate and provisioning profile (`fastlane sigh resign`, Sideloadly, AltStore and similar tools). The app has no entitlements, so a development or ad hoc profile for your bundle ID is enough.
+
 ## Checks
 
 ```bash

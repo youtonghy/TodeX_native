@@ -1,0 +1,218 @@
+# Release builds made on GitHub's runners, without EAS (Expo's cloud build).
+#
+# Both artifacts are UNSIGNED, left for whoever installs them to sign:
+# - Android: an arm64-v8a release APK with no signing config. Sign it with
+#   `apksigner sign --ks <keystore> TodeX-*-arm64-v8a-unsigned.apk` (the APK
+#   is already zip-aligned) before installing.
+# - iOS: an IPA built with code signing disabled. Re-sign it with your own
+#   certificate and provisioning profile (for example `fastlane sigh resign`,
+#   Sideloadly or AltStore) before installing. The app has no entitlements,
+#   so any development or ad hoc profile for your bundle ID works.
+#
+# A pushed `v*` tag builds both and publishes them as a draft GitHub release;
+# a manual run builds both and keeps them as workflow artifacts only.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      protocol_ref:
+        description: TodeX_protocol branch, tag or commit to build against
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  PNPM_VERSION: '12.18.0'
+  EXPO_NO_TELEMETRY: '1'
+  # The app compiles @todex/protocol from ../TodeX_protocol/src, so both
+  # repositories are checked out side by side under the workspace.
+  APP_DIR: TodeX_native
+  PROTOCOL_REF: ${{ inputs.protocol_ref || 'main' }}
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      label: ${{ steps.label.outputs.label }}
+    steps:
+      - id: label
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "label=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "label=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+  android:
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: TodeX_native
+      - uses: actions/checkout@v5
+        with:
+          repository: youtonghy/TodeX_protocol
+          ref: ${{ env.PROTOCOL_REF }}
+          path: TodeX_protocol
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: TodeX_native/pnpm-lock.yaml
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Install dependencies
+        working-directory: ${{ env.APP_DIR }}
+        run: pnpm install --frozen-lockfile
+
+      # android/ is not committed; generate it from app.json and the config plugins.
+      - name: Generate the Android project
+        working-directory: ${{ env.APP_DIR }}
+        run: npx expo prebuild --platform android --no-install
+
+      # The Expo template signs release builds with the debug keystore. Drop
+      # that so Gradle emits app-release-unsigned.apk, and fail if the
+      # template changed and the line was not found.
+      - name: Leave the release build unsigned
+        working-directory: ${{ env.APP_DIR }}/android/app
+        run: |
+          perl -0pi -e 's/(\n\s*release \{[^}]*?)\n\s*signingConfig signingConfigs\.debug/$1/s' build.gradle
+          if perl -0ne 'exit(/release \{[^}]*?signingConfig/s ? 0 : 1)' build.gradle; then
+            echo "::error::release build type still has a signingConfig"
+            exit 1
+          fi
+
+      - name: Build the release APK (arm64-v8a)
+        working-directory: ${{ env.APP_DIR }}/android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: Collect the APK
+        run: |
+          apk="$APP_DIR/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -f "$apk"
+          mkdir -p out
+          cp "$apk" "out/TodeX-${{ needs.meta.outputs.label }}-arm64-v8a-unsigned.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*.apk
+          if-no-files-found: error
+
+  ios:
+    needs: meta
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: TodeX_native
+      - uses: actions/checkout@v5
+        with:
+          repository: youtonghy/TodeX_protocol
+          ref: ${{ env.PROTOCOL_REF }}
+          path: TodeX_protocol
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: TodeX_native/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: ${{ env.APP_DIR }}
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.APP_DIR }}/ios/Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('TodeX_native/ios/Podfile.lock', 'TodeX_native/pnpm-lock.yaml') }}
+
+      # ios/ is committed, so the native project is used as is (no prebuild).
+      - name: Install pods
+        working-directory: ${{ env.APP_DIR }}/ios
+        run: pod install
+
+      # Code signing is switched off for every target; the committed team and
+      # "Apple Development" identity are overridden so no certificate is needed.
+      - name: Archive (unsigned)
+        working-directory: ${{ env.APP_DIR }}/ios
+        run: |
+          xcodebuild archive \
+            -workspace TodeX.xcworkspace \
+            -scheme TodeX \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/TodeX.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/xcodebuild.log" | head -40; tail -40 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          test -d "$RUNNER_TEMP/TodeX.xcarchive/Products/Applications/TodeX.app"
+
+      # `xcodebuild -exportArchive` insists on signing, so the IPA is packed by
+      # hand: an IPA is a zip of Payload/<App>.app.
+      - name: Pack the IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" out
+          cp -R "$RUNNER_TEMP/TodeX.xcarchive/Products/Applications/TodeX.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/TodeX-${{ needs.meta.outputs.label }}-unsigned.ipa" Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: out/*.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-build-log
+          path: ${{ runner.temp }}/xcodebuild.log
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [meta, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd out
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$TAG" * \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --title "TodeX $TAG" \
+            --notes "Unsigned builds: sign the APK with apksigner and re-sign the IPA with your own certificate and provisioning profile before installing."
