@@ -14,6 +14,7 @@ import {
   createMeshGenesis,
   encodeMeshInvite,
   encodeMeshInviteForQr,
+  isShareableMeshAddress,
   meshCommands,
   meshMemberForJoinRequest,
   meshNodeMember,
@@ -219,7 +220,7 @@ export class MeshGroups {
         };
       });
       const inviteNodes = members.filter((member) => member.kind === 'node')
-        .map((member) => ({ nodeId: member.id, name: member.name, urls: candidateUrls(group, member.info, member.id, { pinned: member.addresses }) }))
+        .map((member) => ({ nodeId: member.id, name: member.name, urls: candidateUrls(group, member.info, member.id, { pinned: member.addresses }).filter(isShareableMeshAddress) }))
         .filter((node) => node.urls.length);
       const name = chain?.head.name ?? group.name;
       const invite = { groupId: group.groupId, name, nodes: inviteNodes };
@@ -734,12 +735,18 @@ export class MeshGroups {
         }
         continue;
       }
-      if (phase !== 'error' && phase !== 'closed') continue;
+      if (phase !== 'error' && phase !== 'closed' && phase !== 'connecting') continue;
       this.failing.set(profile.id, entry);
       if (now - entry.since < ROTATE_AFTER_MS || now - entry.rotatedAt < ROTATE_AFTER_MS) continue;
+      const tried = mesh.via ? entry.tried : new Set([...entry.tried, profile.serverUrl]);
+      const next = urls.find((url) => !tried.has(url));
+      // An address that does not answer keeps its attempt connecting for
+      // minutes: it gives way to one not tried yet. With none left, the
+      // attempt runs out before relaying or starting over (a backend that
+      // is still starting answers late, not never).
+      if (phase === 'connecting' && !next) continue;
       entry.rotatedAt = now;
-      if (!mesh.via) entry.tried.add(profile.serverUrl);
-      const next = urls.find((url) => !entry.tried.has(url));
+      entry.tried = tried;
       if (next) {
         await this.moveTo(profile, next);
         continue;

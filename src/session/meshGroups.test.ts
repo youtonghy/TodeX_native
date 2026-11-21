@@ -285,4 +285,47 @@ describe('MeshGroups', () => {
     env.mesh.setRelayEnabled(false);
     expect(env.mesh.state.get().relay).toBe(false);
   });
+
+  it('leaves an address whose attempt hangs for one not tried yet, and then waits', async () => {
+    const env = setup();
+    await env.backends.hydrate();
+    env.mesh.attach();
+    await flush();
+    const { groupId } = await env.mesh.createGroup('Home');
+    const relay = fakeNode(8);
+    const target = fakeNode(9);
+    env.nodesByUrl.set('http://10.0.0.8:7345', relay);
+    env.nodesByUrl.set('http://10.0.0.9:7345', target);
+    for (const node of [relay, target]) {
+      env.pairing.result = {
+        status: 'approved', deviceId: 'dev_x', pin: { encryptionProtocol: 'x25519', encryptionPublicKey: 'AAAA' },
+        mesh: { groupId, nodeId: node.nodeId, nodePublicKey: node.publicKey },
+      };
+      await env.mesh.addBackendWithCode(groupId, `http://10.0.0.${node === relay ? 8 : 9}:7345`, 'ABCD-EFGH-IJKL-MNOP');
+    }
+    const relayProfile = env.backends.profiles.find((item) => item.mesh?.nodeId === relay.nodeId);
+    const targetId = env.backends.profiles.find((item) => item.mesh?.nodeId === target.nodeId)?.id ?? '';
+    env.setPhase(relayProfile?.id ?? '', 'open');
+    await flush();
+    target.setUrls(['http://10.0.0.9:7345', 'http://192.168.9.9:7345']);
+    env.setPhase(targetId, 'open');
+    await flush();
+    // The address stops answering: the attempt stays connecting.
+    env.setPhase(targetId, 'connecting');
+    const check = () => env.mesh.checkReachability();
+    await check();
+    env.clock.now += 16_000;
+    await check();
+    expect(env.backends.profile(targetId)?.serverUrl).toBe('http://192.168.9.9:7345');
+    // No address is left untried: the running attempt is not cut short for
+    // the relay, which only takes over once it failed.
+    env.setPhase(targetId, 'connecting');
+    env.clock.now += 16_000;
+    await check();
+    expect(env.backends.profile(targetId)?.serverUrl).toBe('http://192.168.9.9:7345');
+    expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
+    env.setPhase(targetId, 'error');
+    await check();
+    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
+  });
 });

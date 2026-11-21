@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { isMeshAddress, isMeshJoinCode, parseMeshInvite, type MeshInvite, type MeshRelayRole } from '@todex/protocol/mesh';
+import { isShareableMeshAddress, isMeshJoinCode, parseMeshInvite, type MeshInvite, type MeshRelayRole } from '@todex/protocol/mesh';
 import { Dialog } from '../../components/dialog';
 import { Field } from '../../components/field';
 import { relativeTime } from '../../components/format';
@@ -473,7 +473,7 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
   const [relay, setRelay] = useState<MeshRelayRole>(member.relay ?? 'allowed');
   const [relayTarget, setRelayTarget] = useState(member.relayTarget !== false);
   const candidate = draft.trim().replace(/\/+$/, '');
-  const canAdd = isMeshAddress(candidate) && !addresses.includes(candidate) && addresses.length < 16;
+  const canAdd = isShareableMeshAddress(candidate) && !addresses.includes(candidate) && addresses.length < 16;
   return (
     <Dialog
       isOpen
