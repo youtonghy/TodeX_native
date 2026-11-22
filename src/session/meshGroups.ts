@@ -21,7 +21,6 @@ import {
   meshRecoveryKeys,
   meshRelayExpiry,
   meshRelayTicket,
-  meshRelayUrl,
   parseMeshInvite,
   parseMeshJoinRequests,
   parseMeshNodeState,
@@ -43,6 +42,17 @@ import {
   rememberUrl,
   type StoredMeshGroup,
 } from '@todex/protocol/meshClient';
+import {
+  MESH_PATH_MEASURE_MS,
+  addMeshPathSample,
+  meshPathCandidates,
+  meshPathKeyOf,
+  pickMeshPath,
+  probeMeshPath,
+  raceMeshPaths,
+  type MeshPath,
+  type MeshPathSamples,
+} from '@todex/protocol/meshPaths';
 import { recoveryWordsFromSeed } from '@todex/protocol/recoveryKey';
 import { createRequestId, normalizeServerUrl } from '@todex/protocol/todex';
 import { t } from '../i18n';
@@ -61,18 +71,19 @@ import { createStore, type Store } from './store';
 // (`@todex/protocol/meshClient`) and pushes back when the node is behind;
 // `mesh.updated` re-reads. Join requests of every connected node are listed
 // for approval, and approving one appends the device to the roster, which
-// also covers its history. A node that stays unreachable is tried at its next
-// address, then through another node of the group. The phone hears no LAN
-// beacons.
+// also covers its history. A node is reached by the fastest path that works:
+// its addresses and relays through the other nodes race, and an open node
+// moves to a clearly faster one (`@todex/protocol/meshPaths`). The phone
+// hears no LAN beacons.
 
 const GROUPS_KEY = 'meshGroups.v1';
 const PREFS_KEY = 'meshPrefs.v1';
 const deviceSecretKey = (groupId: string) => `todex.meshDevice.v1.${groupId}`;
 const historySeedKey = (groupId: string) => `todex.meshHistory.v1.${groupId}`;
 /** Unreachable this long before the next address is tried. */
-const ROTATE_AFTER_MS = 15_000;
-/** How often a relayed node's direct addresses are checked. */
-const DIRECT_PROBE_MS = 60_000;
+/** A node not open this long races its paths; again at most every 10 s. */
+const RACE_AFTER_MS = 2_000;
+const RACE_AGAIN_MS = 10_000;
 const RELAY_TICKET_MS = 24 * 60 * 60 * 1000;
 const RELAY_RENEW_MS = 60 * 60 * 1000;
 const CHECK_INTERVAL_MS = 5_000;
@@ -124,7 +135,15 @@ export type MeshGroupView = {
   inviteQr: { text: string; trimmed: boolean } | null;
 };
 
-type FailingEntry = { since: number; rotatedAt: number; tried: Set<string>; relaysTried: Set<string>; probedAt: number };
+/** How a node is being reached: recent probe times per path, and when it last raced, measured and moved. */
+type PathState = {
+  samples: Map<string, MeshPathSamples>;
+  busy: boolean;
+  notOpenSince: number | null;
+  racedAt: number;
+  measuredAt: number;
+  switchedAt: number;
+};
 
 export type MeshGroupsDeps = {
   backends: Pick<BackendStore, 'state' | 'addMeshNode' | 'removeMeshNode' | 'update'>;
@@ -156,7 +175,7 @@ export class MeshGroups {
   private readonly notified = new Set<string>();
   private readonly syncing = new Map<string, Promise<void>>();
   private readonly creating = new Set<string>();
-  private readonly failing = new Map<string, FailingEntry>();
+  private readonly paths = new Map<string, PathState>();
   private joinAbort: AbortController | null = null;
   private checking = false;
 
@@ -478,9 +497,11 @@ export class MeshGroups {
     }));
   }
 
-  /** Tries a node again from its best address. */
+  /** Tries a node again: every path races again at once. */
   retryNode(profileId: string): void {
-    this.failing.delete(profileId);
+    this.paths.delete(profileId);
+    const profile = this.profile(profileId);
+    if (profile?.mesh) void this.race(profile, this.pathState(profileId));
     this.deps.links.connect(profileId);
   }
 
@@ -725,10 +746,12 @@ export class MeshGroups {
   }
 
   /**
-   * Getting back to a node (the desktop's rotation): an unreachable node is
-   * tried at each address in turn, then, when this device relays, through
-   * another connected node of the group; a relayed node's direct addresses
-   * are checked every minute and its ticket renewed before it expires.
+   * Getting to a node by the fastest way that works (TodeX_protocol
+   * `meshPaths`): its direct addresses and a relay through every other node
+   * of the group are probed together. A node that is not open races them
+   * and moves to the first that answers as that node; an open one measures
+   * them every minute and moves to one clearly faster. Relay tickets are
+   * renewed before they expire.
    */
   /** One round of it; the timer runs it every few seconds. */
   async checkReachability(): Promise<void> {
@@ -737,62 +760,115 @@ export class MeshGroups {
     for (const profile of this.profiles()) {
       const mesh = profile.mesh;
       if (!mesh) continue;
-      const group = this.groupOf(mesh.groupId);
-      const chain = group ? storedChain(group) : null;
-      if (!group || !chain) continue;
-      const member = chain.head.members.find((item) => item.id === mesh.nodeId);
-      const urls = candidateUrls(group, nodeInfosOf(group, chain).get(mesh.nodeId), mesh.nodeId, { pinned: member?.addresses });
+      const state = this.pathState(profile.id);
       const phase = statuses[profile.id]?.phase;
-      const entry = this.failing.get(profile.id) ?? { since: now, rotatedAt: 0, tried: new Set<string>(), relaysTried: new Set<string>(), probedAt: now };
       if (phase === 'open') {
-        this.failing.set(profile.id, { ...entry, since: now, tried: new Set(), relaysTried: new Set() });
-        if (!mesh.via) continue;
-        if (now - entry.probedAt >= DIRECT_PROBE_MS) {
-          this.failing.set(profile.id, { ...entry, since: now, tried: new Set(), relaysTried: new Set(), probedAt: now });
-          for (const url of urls) {
-            if (await this.reachable(url)) {
-              await this.moveTo(profile, url);
-              break;
-            }
-          }
-        } else {
-          const expiry = meshRelayExpiry(profile.serverUrl);
-          if (expiry !== null && expiry - now < RELAY_RENEW_MS) {
-            const relay = await this.relayFor(profile, chain);
-            if (relay) await this.moveTo(profile, relay.url, relay.via);
-          }
+        state.notOpenSince = null;
+        const expiry = meshRelayExpiry(profile.serverUrl);
+        if (mesh.via && expiry !== null && expiry - now < RELAY_RENEW_MS) {
+          const renewed = (await this.candidates(profile)).find((path) => path.via === mesh.via);
+          if (renewed) await this.moveTo(profile, renewed.url, renewed.via);
+          continue;
         }
+        if (!state.busy && now - state.measuredAt >= MESH_PATH_MEASURE_MS) void this.measure(profile, state);
         continue;
       }
       if (phase !== 'error' && phase !== 'closed' && phase !== 'connecting') continue;
-      this.failing.set(profile.id, entry);
-      if (now - entry.since < ROTATE_AFTER_MS || now - entry.rotatedAt < ROTATE_AFTER_MS) continue;
-      const tried = mesh.via ? entry.tried : new Set([...entry.tried, profile.serverUrl]);
-      const relaysTried = mesh.via ? new Set([...entry.relaysTried, mesh.via]) : entry.relaysTried;
-      const next = urls.find((url) => !tried.has(url));
-      // An address that does not answer keeps its attempt connecting for
-      // minutes: it gives way to one not tried yet. With none left, the
-      // attempt runs out before relaying or starting over (a backend that
-      // is still starting answers late, not never).
-      if (phase === 'connecting' && !next) continue;
-      entry.rotatedAt = now;
-      entry.tried = tried;
-      entry.relaysTried = relaysTried;
-      if (next) {
-        await this.moveTo(profile, next);
-        continue;
-      }
-      // Every address failed (and every relay tried so far): the next
-      // relay, else start over from the first address.
-      const relay = await this.relayFor(profile, chain, relaysTried);
-      if (relay) {
-        await this.moveTo(profile, relay.url, relay.via);
-        continue;
-      }
-      entry.tried = new Set();
-      entry.relaysTried = new Set();
-      if (urls[0] && (mesh.via || urls.length > 1)) await this.moveTo(profile, urls[0]);
+      state.notOpenSince ??= now;
+      // The link's own first attempt gets a moment before the paths race.
+      if (now - state.notOpenSince < RACE_AFTER_MS || state.busy || now - state.racedAt < RACE_AGAIN_MS) continue;
+      void this.race(profile, state);
     }
+  }
+
+  private pathState(profileId: string): PathState {
+    let state = this.paths.get(profileId);
+    if (!state) {
+      state = { samples: new Map(), busy: false, notOpenSince: null, racedAt: 0, measuredAt: this.deps.now(), switchedAt: 0 };
+      this.paths.set(profileId, state);
+    }
+    return state;
+  }
+
+  /** Races every path; moves to the first that answers unless it is the one in use, which then reconnects now. */
+  private async race(profile: BackendProfile, state: PathState): Promise<void> {
+    const mesh = profile.mesh;
+    if (!mesh || state.busy) return;
+    state.busy = true;
+    state.racedAt = this.deps.now();
+    try {
+      const winner = await raceMeshPaths(await this.candidates(profile), (path) => this.probe(mesh.nodeId, path), (path, ms) => {
+        state.samples.set(path.key, addMeshPathSample(state.samples.get(path.key), ms));
+      });
+      const current = this.profile(profile.id);
+      if (!winner || !current?.mesh || this.deps.links.statuses.get()[current.id]?.phase === 'open') return;
+      // Not a move between working paths: the cooldown does not start.
+      if (winner.path.key !== meshPathKeyOf(current.serverUrl, current.mesh.via)) {
+        await this.moveTo(current, winner.path.url, winner.path.via);
+      } else {
+        this.deps.links.connect(current.id);
+      }
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  /** Measures every path of an open node and moves to one clearly faster. */
+  private async measure(profile: BackendProfile, state: PathState): Promise<void> {
+    const mesh = profile.mesh;
+    if (!mesh || state.busy) return;
+    state.busy = true;
+    state.measuredAt = this.deps.now();
+    try {
+      const candidates = await this.candidates(profile);
+      await Promise.all(candidates.map(async (path) => {
+        state.samples.set(path.key, addMeshPathSample(state.samples.get(path.key), await this.probe(mesh.nodeId, path)));
+      }));
+      // Paths that are gone (an address or relay left the group) stop counting.
+      const keys = new Set(candidates.map((path) => path.key));
+      for (const key of state.samples.keys()) if (!keys.has(key)) state.samples.delete(key);
+      const current = this.profile(profile.id);
+      if (!current?.mesh) return;
+      const now = this.deps.now();
+      const key = pickMeshPath({ currentKey: meshPathKeyOf(current.serverUrl, current.mesh.via), samples: state.samples, now, lastSwitchAt: state.switchedAt });
+      const next = key ? candidates.find((path) => path.key === key) : undefined;
+      if (!next) return;
+      state.switchedAt = now;
+      await this.moveTo(current, next.url, next.via);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  /** Real elapsed time: what is compared is how fast a path answers. */
+  private probe(nodeId: string, path: MeshPath): Promise<number | null> {
+    return probeMeshPath(path.url, nodeId, { fetchImpl: this.deps.fetchImpl, now: () => Date.now() });
+  }
+
+  /** The ways to reach `profile`'s node: its addresses, and a relay through each other node of its group at that node's direct address. */
+  private async candidates(profile: BackendProfile): Promise<MeshPath[]> {
+    const mesh = profile.mesh;
+    const group = this.groupOf(mesh?.groupId);
+    const chain = group ? storedChain(group) : null;
+    if (!mesh || !group || !chain) return [];
+    const infos = nodeInfosOf(group, chain);
+    const urlsOf = (nodeId: string) => {
+      const member = chain.head.members.find((item) => item.id === nodeId);
+      return candidateUrls(group, infos.get(nodeId), nodeId, { pinned: member?.addresses }).filter((url) => /^https?:\/\//.test(url));
+    };
+    const relays = this.profiles()
+      .filter((item) => item.id !== profile.id && item.mesh?.groupId === mesh.groupId && item.mesh.nodeId !== mesh.nodeId)
+      .flatMap((item) => {
+        const url = item.mesh!.via || !/^https?:\/\//.test(item.serverUrl) ? urlsOf(item.mesh!.nodeId)[0] : item.serverUrl;
+        return url ? [{ nodeId: item.mesh!.nodeId, url }] : [];
+      });
+    const identity = relays.length && this.state.get().relay ? await this.identityOf(mesh.groupId) : null;
+    const secret = identity ? decodeBase64Url(identity.secretKey) : null;
+    const expiresAt = this.deps.now() + RELAY_TICKET_MS;
+    return meshPathCandidates({
+      chain, targetNodeId: mesh.nodeId, urls: urlsOf(mesh.nodeId), relays, relayEnabled: Boolean(identity),
+      ticketFor: (relayNodeId) => meshRelayTicket({ deviceSecretKey: secret!, deviceId: identity!.deviceId, relayNodeId, targetNodeId: mesh.nodeId, expiresAt }),
+    });
   }
 
   private async moveTo(profile: BackendProfile, serverUrl: string, via?: string): Promise<void> {
@@ -803,38 +879,6 @@ export class MeshGroups {
       deviceSecret: profile.deviceSecret, encryptionProtocol: profile.encryptionProtocol,
       encryptionPublicKey: profile.encryptionPublicKey, transportVerified: profile.transportVerified,
     });
-  }
-
-  /** `skip`: relays that already failed to reach this node (a relay may not
-   * reach every node, e.g. a public node a LAN-only one). */
-  private async relayFor(profile: BackendProfile, chain: MeshChain, skip: ReadonlySet<string> = new Set()): Promise<{ url: string; via: string } | null> {
-    const mesh = profile.mesh;
-    const target = chain.head.members.find((member) => member.id === mesh?.nodeId);
-    if (!mesh || !this.state.get().relay || !target || target.relayTarget === false) return null;
-    const statuses = this.deps.links.statuses.get();
-    const roleOf = (nodeId: string) => chain.head.members.find((member) => member.id === nodeId)?.relay ?? 'allowed';
-    const relays = this.profiles()
-      .filter((item) => item.id !== profile.id && item.mesh?.groupId === mesh.groupId && !item.mesh.via
-        && statuses[item.id]?.phase === 'open' && /^https?:\/\//.test(item.serverUrl) && roleOf(item.mesh.nodeId) !== 'denied'
-        && !skip.has(item.mesh.nodeId))
-      .sort((a, b) => Number(roleOf(b.mesh?.nodeId ?? '') === 'preferred') - Number(roleOf(a.mesh?.nodeId ?? '') === 'preferred'));
-    const relay = relays[0];
-    if (!relay?.mesh) return null;
-    const identity = await this.identityOf(mesh.groupId);
-    const ticket = meshRelayTicket({
-      deviceSecretKey: decodeBase64Url(identity.secretKey), deviceId: identity.deviceId,
-      relayNodeId: relay.mesh.nodeId, targetNodeId: mesh.nodeId, expiresAt: this.deps.now() + RELAY_TICKET_MS,
-    });
-    return { url: meshRelayUrl(relay.serverUrl, mesh.nodeId, ticket), via: relay.mesh.nodeId };
-  }
-
-  private async reachable(url: string): Promise<boolean> {
-    try {
-      const response = await this.deps.fetchImpl(`${url}/health`, { signal: AbortSignal.timeout(3_000) });
-      return response.ok;
-    } catch {
-      return false;
-    }
   }
 }
 

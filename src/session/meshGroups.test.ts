@@ -91,8 +91,11 @@ function setup() {
   const handleFor = (id: string): LinkHandle | undefined => {
     const profile = backends.profile(id);
     if (!profile) return undefined;
-    const base = profile.serverUrl.replace(/\/v2\/mesh\/relay\/.*$/, '');
-    const node = nodesByUrl.get(base);
+    // A relayed link reaches the target its address names, not the relay.
+    const relayed = /\/v2\/mesh\/relay\/([^/]+)\//.exec(profile.serverUrl);
+    const node = relayed
+      ? [...nodesByUrl.values()].find((item) => item.nodeId === decodeURIComponent(relayed[1]))
+      : nodesByUrl.get(profile.serverUrl);
     if (!node) return undefined;
     return {
       id,
@@ -104,6 +107,19 @@ function setup() {
   };
   const installed = new Map<string, string>();
   const pairing = { result: null as DevicePairingResult | null };
+  /** Who answers `/v2/version` where, and how slowly (real ms); relays reach the targets in `relayable`. */
+  const net = new Map<string, { nodeId: string; delayMs?: number }>();
+  const relayable = new Set<string>();
+  const fetchImpl = (async (input: string) => {
+    const url = String(input);
+    const relay = /^(.*)\/v2\/mesh\/relay\/([^/]+)\/[^/]+\/v2\/version$/.exec(url);
+    const base = relay ? relay[1] : url.replace(/\/v2\/version$/, '');
+    const host = net.get(base);
+    const answer = relay ? (host && relayable.has(decodeURIComponent(relay[2])) ? { nodeId: decodeURIComponent(relay[2]), delayMs: host.delayMs } : null) : host;
+    if (!answer) throw new TypeError('unreachable');
+    if (answer.delayMs) await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
+    return new Response(JSON.stringify({ name: 'todex-agentd', nodeId: answer.nodeId }), { status: 200 });
+  }) as unknown as typeof fetch;
   const deps: MeshGroupsDeps = {
     backends,
     links: {
@@ -130,7 +146,7 @@ function setup() {
       return request;
     },
     deviceName: () => 'Pixel 9',
-    fetchImpl: (async () => new Response('', { status: 503 })) as typeof fetch,
+    fetchImpl,
     now: () => clock.now,
     setInterval: () => 0,
     clearInterval: () => undefined,
@@ -145,7 +161,13 @@ function setup() {
     const handle = handleFor(id);
     if (phase === 'open' && handle) listeners.forEach((listener) => listener.onOpen?.(handle));
   };
-  return { mesh, backends, storage, nodesByUrl, pairing, installed, setPhase, clock, notices };
+  return { mesh, backends, storage, nodesByUrl, pairing, installed, setPhase, clock, notices, net, relayable };
+}
+
+/** Lets probes with real delays finish. */
+async function settle(ms = 250) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  await flush();
 }
 
 async function flush() {
@@ -241,8 +263,8 @@ describe('MeshGroups', () => {
     expect(env.storage.secretData.has(`todex.meshDevice.v1.${groupId}`)).toBe(false);
   });
 
-  it('tries the next address, then reaches the node through another node of the group', async () => {
-    const env = setup();
+  /** A group with a relay node R at 10.0.0.8 (open) and a target T added at 10.0.0.9. */
+  async function relayAndTarget(env: ReturnType<typeof setup>) {
     await env.backends.hydrate();
     env.mesh.attach();
     await flush();
@@ -258,77 +280,73 @@ describe('MeshGroups', () => {
       };
       await env.mesh.addBackendWithCode(groupId, `http://10.0.0.${node === relay ? 8 : 9}:7345`, 'ABCD-EFGH-IJKL-MNOP');
     }
-    const relayProfile = env.backends.profiles.find((item) => item.mesh?.nodeId === relay.nodeId);
-    const targetProfile = env.backends.profiles.find((item) => item.mesh?.nodeId === target.nodeId);
-    env.setPhase(relayProfile?.id ?? '', 'open');
+    const relayId = env.backends.profiles.find((item) => item.mesh?.nodeId === relay.nodeId)?.id ?? '';
+    const targetId = env.backends.profiles.find((item) => item.mesh?.nodeId === target.nodeId)?.id ?? '';
+    env.setPhase(relayId, 'open');
+    env.setPhase(targetId, 'open');
     await flush();
-    // The target's info names a second address.
+    env.net.set('http://10.0.0.8:7345', { nodeId: relay.nodeId });
+    return { relay, target, relayId, targetId };
+  }
+
+  it('races every path of a node that is not open and takes the first that answers as that node', async () => {
+    const env = setup();
+    const { relay, target, targetId } = await relayAndTarget(env);
+    const pinned = env.backends.profile(targetId)?.encryptionPublicKey;
+    // Its own address is gone; a second one answers as another node; R reaches it.
     target.setUrls(['http://10.0.0.9:7345', 'http://192.168.9.9:7345']);
-    env.setPhase(targetProfile?.id ?? '', 'open');
+    env.setPhase(targetId, 'open');
     await flush();
-    const pinned = env.backends.profile(targetProfile?.id ?? '')?.encryptionPublicKey;
-    env.setPhase(targetProfile?.id ?? '', 'error');
-    const check = () => env.mesh.checkReachability();
-    await check();
-    env.clock.now += 16_000;
-    await check();
-    expect(env.backends.profile(targetProfile?.id ?? '')?.serverUrl).toBe('http://192.168.9.9:7345');
-    env.clock.now += 16_000;
-    await check();
-    const relayed = env.backends.profile(targetProfile?.id ?? '');
+    env.net.set('http://192.168.9.9:7345', { nodeId: relay.nodeId });
+    env.relayable.add(target.nodeId);
+    env.setPhase(targetId, 'error');
+    await env.mesh.checkReachability();
+    // The link's own attempt gets two seconds first.
+    expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
+    env.clock.now += 2_000;
+    await env.mesh.checkReachability();
+    await settle();
+    const relayed = env.backends.profile(targetId);
     expect(relayed?.mesh?.via).toBe(relay.nodeId);
     expect(relayed?.serverUrl.startsWith(`http://10.0.0.8:7345/v2/mesh/relay/${target.nodeId}/`)).toBe(true);
     expect(meshRelayExpiry(relayed?.serverUrl ?? '')).toBeGreaterThan(env.clock.now);
     // The pin stays the target's own key.
     expect(relayed?.encryptionPublicKey).toBe(pinned);
-    // Turned off, this device never relays.
-    env.mesh.setRelayEnabled(false);
-    expect(env.mesh.state.get().relay).toBe(false);
   });
 
-  it('leaves an address whose attempt hangs for one not tried yet, and then waits', async () => {
+  it('moves an open node to a clearly faster path once a minute, and not back within the cooldown', async () => {
     const env = setup();
-    await env.backends.hydrate();
-    env.mesh.attach();
-    await flush();
-    const { groupId } = await env.mesh.createGroup('Home');
-    const relay = fakeNode(8);
-    const target = fakeNode(9);
-    env.nodesByUrl.set('http://10.0.0.8:7345', relay);
-    env.nodesByUrl.set('http://10.0.0.9:7345', target);
-    for (const node of [relay, target]) {
-      env.pairing.result = {
-        status: 'approved', deviceId: 'dev_x', pin: { encryptionProtocol: 'x25519', encryptionPublicKey: 'AAAA' },
-        mesh: { groupId, nodeId: node.nodeId, nodePublicKey: node.publicKey },
-      };
-      await env.mesh.addBackendWithCode(groupId, `http://10.0.0.${node === relay ? 8 : 9}:7345`, 'ABCD-EFGH-IJKL-MNOP');
-    }
-    const relayProfile = env.backends.profiles.find((item) => item.mesh?.nodeId === relay.nodeId);
-    const targetId = env.backends.profiles.find((item) => item.mesh?.nodeId === target.nodeId)?.id ?? '';
-    env.setPhase(relayProfile?.id ?? '', 'open');
-    await flush();
-    target.setUrls(['http://10.0.0.9:7345', 'http://192.168.9.9:7345']);
-    env.setPhase(targetId, 'open');
-    await flush();
-    // The address stops answering: the attempt stays connecting.
-    env.setPhase(targetId, 'connecting');
-    const check = () => env.mesh.checkReachability();
-    await check();
-    env.clock.now += 16_000;
-    await check();
-    expect(env.backends.profile(targetId)?.serverUrl).toBe('http://192.168.9.9:7345');
-    // No address is left untried: the running attempt is not cut short for
-    // the relay, which only takes over once it failed.
-    env.setPhase(targetId, 'connecting');
-    env.clock.now += 16_000;
-    await check();
-    expect(env.backends.profile(targetId)?.serverUrl).toBe('http://192.168.9.9:7345');
-    expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
+    const { relay, target, targetId } = await relayAndTarget(env);
+    // Reached through R (slow) while its own address answers fast again.
+    env.relayable.add(target.nodeId);
+    env.net.set('http://10.0.0.8:7345', { nodeId: relay.nodeId, delayMs: 150 });
     env.setPhase(targetId, 'error');
-    await check();
+    await env.mesh.checkReachability();
+    env.clock.now += 2_000;
+    await env.mesh.checkReachability();
+    await settle(400);
     expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
+    env.setPhase(targetId, 'open');
+    env.net.set('http://10.0.0.9:7345', { nodeId: target.nodeId, delayMs: 5 });
+    // Within the minute nothing is measured.
+    await env.mesh.checkReachability();
+    await settle(400);
+    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
+    env.clock.now += 60_000;
+    await env.mesh.checkReachability();
+    await settle(400);
+    const direct = env.backends.profile(targetId);
+    expect(direct?.mesh?.via).toBeUndefined();
+    expect(direct?.serverUrl).toBe('http://10.0.0.9:7345');
+    // The relay turns faster, but a move came less than two minutes ago.
+    env.setPhase(targetId, 'open');
+    env.net.set('http://10.0.0.9:7345', { nodeId: target.nodeId, delayMs: 200 });
+    env.net.set('http://10.0.0.8:7345', { nodeId: relay.nodeId, delayMs: 5 });
+    env.clock.now += 60_000;
+    await env.mesh.checkReachability();
+    await settle(400);
+    expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
   });
-
   it('names a node added with a code after itself and pins the address it was reached at', async () => {
     const env = setup();
     await env.backends.hydrate();
@@ -349,51 +367,21 @@ describe('MeshGroups', () => {
     expect(env.backends.profiles.find((item) => item.mesh?.nodeId === node.nodeId)?.name).toBe('gs-dev');
   });
 
-  it('tries the next relay when one cannot reach the node, then starts over', async () => {
+  it('races again at once on retry, and leaves relays out when this device does not relay', async () => {
     const env = setup();
-    await env.backends.hydrate();
-    env.mesh.attach();
-    await flush();
-    const { groupId } = await env.mesh.createGroup('Home');
-    const first = fakeNode(7);
-    const second = fakeNode(8);
-    const target = fakeNode(9);
-    const nodes = [[first, 7], [second, 8], [target, 9]] as const;
-    for (const [node, host] of nodes) {
-      env.nodesByUrl.set(`http://10.0.0.${host}:7345`, node);
-      env.pairing.result = {
-        status: 'approved', deviceId: 'dev_x', pin: { encryptionProtocol: 'x25519', encryptionPublicKey: 'AAAA' },
-        mesh: { groupId, nodeId: node.nodeId, nodePublicKey: node.publicKey },
-      };
-      await env.mesh.addBackendWithCode(groupId, `http://10.0.0.${host}:7345`, 'ABCD-EFGH-IJKL-MNOP');
-    }
-    const idOf = (nodeId: string) => env.backends.profiles.find((item) => item.mesh?.nodeId === nodeId)?.id ?? '';
-    env.setPhase(idOf(first.nodeId), 'open');
-    env.setPhase(idOf(second.nodeId), 'open');
-    env.setPhase(idOf(target.nodeId), 'open');
-    await flush();
-    const targetId = idOf(target.nodeId);
-    const check = () => env.mesh.checkReachability();
-    // The only address fails: the first relay takes over.
+    const { relay, target, targetId } = await relayAndTarget(env);
+    env.relayable.add(target.nodeId);
+    env.mesh.setRelayEnabled(false);
     env.setPhase(targetId, 'error');
-    await check();
-    env.clock.now += 16_000;
-    await check();
-    const firstVia = env.backends.profile(targetId)?.mesh?.via;
-    expect([first.nodeId, second.nodeId]).toContain(firstVia);
-    // That relay cannot reach it: the other relay, not the same one again.
-    env.setPhase(targetId, 'error');
-    env.clock.now += 16_000;
-    await check();
-    const secondVia = env.backends.profile(targetId)?.mesh?.via;
-    expect(secondVia).toBeDefined();
-    expect(secondVia).not.toBe(firstVia);
-    // Neither relay reaches it: back to its own address.
-    env.setPhase(targetId, 'error');
-    env.clock.now += 16_000;
-    await check();
-    expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
+    env.mesh.retryNode(targetId);
+    await settle();
     expect(env.backends.profile(targetId)?.serverUrl).toBe('http://10.0.0.9:7345');
+    expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
+    env.mesh.setRelayEnabled(true);
+    // No waiting for the two seconds or the ten between races.
+    env.mesh.retryNode(targetId);
+    await settle();
+    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
   });
 
   it('keeps one profile per node, named as the roster names it', async () => {
