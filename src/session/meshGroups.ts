@@ -44,7 +44,7 @@ import {
   type StoredMeshGroup,
 } from '@todex/protocol/meshClient';
 import { recoveryWordsFromSeed } from '@todex/protocol/recoveryKey';
-import { createRequestId } from '@todex/protocol/todex';
+import { createRequestId, normalizeServerUrl } from '@todex/protocol/todex';
 import { t } from '../i18n';
 import { nodeInfosOf, storedChain } from './meshVerify';
 import { keyValueStore, secretStore, type KeyValueStore, type SecretStore } from '../platform/storage';
@@ -124,7 +124,7 @@ export type MeshGroupView = {
   inviteQr: { text: string; trimmed: boolean } | null;
 };
 
-type FailingEntry = { since: number; rotatedAt: number; tried: Set<string>; probedAt: number };
+type FailingEntry = { since: number; rotatedAt: number; tried: Set<string>; relaysTried: Set<string>; probedAt: number };
 
 export type MeshGroupsDeps = {
   backends: Pick<BackendStore, 'state' | 'addMeshNode' | 'removeMeshNode' | 'update'>;
@@ -412,10 +412,13 @@ export class MeshGroups {
     const result = await pollUntilDone(request, this.deps.now, signal);
     if (result.status !== 'approved' || !result.mesh?.nodeId || !result.mesh.nodePublicKey) throw new Error(t('mesh.joinCodeRejected'));
     const { nodeId, nodePublicKey } = result.mesh;
-    const name = hostOf(serverUrl);
+    const name = result.mesh.nodeName ?? hostOf(serverUrl);
+    // The address the user reached the node at is pinned for the whole group:
+    // the node may not know it (a public address behind NAT).
+    const pinned = isShareableMeshAddress(serverUrl) ? { addresses: [normalizeServerUrl(serverUrl)] } : {};
     const group = await this.editRoster(groupId, (chain, self) => ({
       members: [...chain.head.members.filter((member) => member.id !== nodeId),
-        meshNodeMember({ publicKey: decodeBase64Url(nodePublicKey), name, addedBy: self })],
+        { ...meshNodeMember({ publicKey: decodeBase64Url(nodePublicKey), name, addedBy: self }), ...pinned }],
     }));
     this.replaceGroup({ ...group, nodeUrls: { ...group.nodeUrls, [nodeId]: [serverUrl] } });
     const seed = await this.historySeed(groupId);
@@ -714,12 +717,12 @@ export class MeshGroups {
       const member = chain.head.members.find((item) => item.id === mesh.nodeId);
       const urls = candidateUrls(group, nodeInfosOf(group, chain).get(mesh.nodeId), mesh.nodeId, { pinned: member?.addresses });
       const phase = statuses[profile.id]?.phase;
-      const entry = this.failing.get(profile.id) ?? { since: now, rotatedAt: 0, tried: new Set<string>(), probedAt: now };
+      const entry = this.failing.get(profile.id) ?? { since: now, rotatedAt: 0, tried: new Set<string>(), relaysTried: new Set<string>(), probedAt: now };
       if (phase === 'open') {
-        this.failing.set(profile.id, { ...entry, since: now, tried: new Set() });
+        this.failing.set(profile.id, { ...entry, since: now, tried: new Set(), relaysTried: new Set() });
         if (!mesh.via) continue;
         if (now - entry.probedAt >= DIRECT_PROBE_MS) {
-          this.failing.set(profile.id, { ...entry, since: now, tried: new Set(), probedAt: now });
+          this.failing.set(profile.id, { ...entry, since: now, tried: new Set(), relaysTried: new Set(), probedAt: now });
           for (const url of urls) {
             if (await this.reachable(url)) {
               await this.moveTo(profile, url);
@@ -739,6 +742,7 @@ export class MeshGroups {
       this.failing.set(profile.id, entry);
       if (now - entry.since < ROTATE_AFTER_MS || now - entry.rotatedAt < ROTATE_AFTER_MS) continue;
       const tried = mesh.via ? entry.tried : new Set([...entry.tried, profile.serverUrl]);
+      const relaysTried = mesh.via ? new Set([...entry.relaysTried, mesh.via]) : entry.relaysTried;
       const next = urls.find((url) => !tried.has(url));
       // An address that does not answer keeps its attempt connecting for
       // minutes: it gives way to one not tried yet. With none left, the
@@ -747,14 +751,21 @@ export class MeshGroups {
       if (phase === 'connecting' && !next) continue;
       entry.rotatedAt = now;
       entry.tried = tried;
+      entry.relaysTried = relaysTried;
       if (next) {
         await this.moveTo(profile, next);
         continue;
       }
-      const relay = mesh.via ? null : await this.relayFor(profile, chain);
+      // Every address failed (and every relay tried so far): the next
+      // relay, else start over from the first address.
+      const relay = await this.relayFor(profile, chain, relaysTried);
+      if (relay) {
+        await this.moveTo(profile, relay.url, relay.via);
+        continue;
+      }
       entry.tried = new Set();
-      if (relay) await this.moveTo(profile, relay.url, relay.via);
-      else if (urls[0] && (mesh.via || urls.length > 1)) await this.moveTo(profile, urls[0]);
+      entry.relaysTried = new Set();
+      if (urls[0] && (mesh.via || urls.length > 1)) await this.moveTo(profile, urls[0]);
     }
   }
 
@@ -768,7 +779,9 @@ export class MeshGroups {
     });
   }
 
-  private async relayFor(profile: BackendProfile, chain: MeshChain): Promise<{ url: string; via: string } | null> {
+  /** `skip`: relays that already failed to reach this node (a relay may not
+   * reach every node, e.g. a public node a LAN-only one). */
+  private async relayFor(profile: BackendProfile, chain: MeshChain, skip: ReadonlySet<string> = new Set()): Promise<{ url: string; via: string } | null> {
     const mesh = profile.mesh;
     const target = chain.head.members.find((member) => member.id === mesh?.nodeId);
     if (!mesh || !this.state.get().relay || !target || target.relayTarget === false) return null;
@@ -776,7 +789,8 @@ export class MeshGroups {
     const roleOf = (nodeId: string) => chain.head.members.find((member) => member.id === nodeId)?.relay ?? 'allowed';
     const relays = this.profiles()
       .filter((item) => item.id !== profile.id && item.mesh?.groupId === mesh.groupId && !item.mesh.via
-        && statuses[item.id]?.phase === 'open' && /^https?:\/\//.test(item.serverUrl) && roleOf(item.mesh.nodeId) !== 'denied')
+        && statuses[item.id]?.phase === 'open' && /^https?:\/\//.test(item.serverUrl) && roleOf(item.mesh.nodeId) !== 'denied'
+        && !skip.has(item.mesh.nodeId))
       .sort((a, b) => Number(roleOf(b.mesh?.nodeId ?? '') === 'preferred') - Number(roleOf(a.mesh?.nodeId ?? '') === 'preferred'));
     const relay = relays[0];
     if (!relay?.mesh) return null;

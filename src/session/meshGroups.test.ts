@@ -328,4 +328,71 @@ describe('MeshGroups', () => {
     await check();
     expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
   });
+
+  it('names a node added with a code after itself and pins the address it was reached at', async () => {
+    const env = setup();
+    await env.backends.hydrate();
+    env.mesh.attach();
+    await flush();
+    const { groupId } = await env.mesh.createGroup('Home');
+    const node = fakeNode(9);
+    env.nodesByUrl.set('http://203.0.113.9:7345', node);
+    env.pairing.result = {
+      status: 'approved', deviceId: 'dev_x', pin: { encryptionProtocol: 'x25519', encryptionPublicKey: 'AAAA' },
+      mesh: { groupId, nodeId: node.nodeId, nodePublicKey: node.publicKey, nodeName: 'gs-dev' },
+    };
+    await env.mesh.addBackendWithCode(groupId, 'http://203.0.113.9:7345/', 'ABCD-EFGH-IJKL-MNOP');
+    const [view] = env.mesh.views({});
+    const member = view.members.find((item) => item.id === node.nodeId);
+    expect(member?.name).toBe('gs-dev');
+    expect(member?.addresses).toEqual(['http://203.0.113.9:7345']);
+    expect(env.backends.profiles.find((item) => item.mesh?.nodeId === node.nodeId)?.name).toBe('gs-dev');
+  });
+
+  it('tries the next relay when one cannot reach the node, then starts over', async () => {
+    const env = setup();
+    await env.backends.hydrate();
+    env.mesh.attach();
+    await flush();
+    const { groupId } = await env.mesh.createGroup('Home');
+    const first = fakeNode(7);
+    const second = fakeNode(8);
+    const target = fakeNode(9);
+    const nodes = [[first, 7], [second, 8], [target, 9]] as const;
+    for (const [node, host] of nodes) {
+      env.nodesByUrl.set(`http://10.0.0.${host}:7345`, node);
+      env.pairing.result = {
+        status: 'approved', deviceId: 'dev_x', pin: { encryptionProtocol: 'x25519', encryptionPublicKey: 'AAAA' },
+        mesh: { groupId, nodeId: node.nodeId, nodePublicKey: node.publicKey },
+      };
+      await env.mesh.addBackendWithCode(groupId, `http://10.0.0.${host}:7345`, 'ABCD-EFGH-IJKL-MNOP');
+    }
+    const idOf = (nodeId: string) => env.backends.profiles.find((item) => item.mesh?.nodeId === nodeId)?.id ?? '';
+    env.setPhase(idOf(first.nodeId), 'open');
+    env.setPhase(idOf(second.nodeId), 'open');
+    env.setPhase(idOf(target.nodeId), 'open');
+    await flush();
+    const targetId = idOf(target.nodeId);
+    const check = () => env.mesh.checkReachability();
+    // The only address fails: the first relay takes over.
+    env.setPhase(targetId, 'error');
+    await check();
+    env.clock.now += 16_000;
+    await check();
+    const firstVia = env.backends.profile(targetId)?.mesh?.via;
+    expect([first.nodeId, second.nodeId]).toContain(firstVia);
+    // That relay cannot reach it: the other relay, not the same one again.
+    env.setPhase(targetId, 'error');
+    env.clock.now += 16_000;
+    await check();
+    const secondVia = env.backends.profile(targetId)?.mesh?.via;
+    expect(secondVia).toBeDefined();
+    expect(secondVia).not.toBe(firstVia);
+    // Neither relay reaches it: back to its own address.
+    env.setPhase(targetId, 'error');
+    env.clock.now += 16_000;
+    await check();
+    expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
+    expect(env.backends.profile(targetId)?.serverUrl).toBe('http://10.0.0.9:7345');
+  });
 });
