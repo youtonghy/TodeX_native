@@ -6,6 +6,7 @@ import { iconSource } from '../../components/icon';
 import { Notice } from '../../components/notice';
 import { useT } from '../../i18n';
 import { backends } from '../../session/backends';
+import { nativeFetch } from '../../platform/fetch';
 import { checkBackendReachable } from '../../session/reachability';
 import { Button } from '../../components/beui/beui/components/button';
 import { Text } from '../../components/text';
@@ -35,7 +36,7 @@ export default function AddBackendScreen() {
     setChecking(true);
     setError('');
     try {
-      const result = await checkBackendReachable(url);
+      const result = await checkBackendReachable(url, { fetchImpl: nativeFetch });
       if (!result.ok) {
         setError(result.reason === 'invalid_url'
           ? t('pair.errInvalidUrl')

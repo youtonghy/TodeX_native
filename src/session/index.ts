@@ -99,7 +99,7 @@ export const meshGroups = new MeshGroups({
   links,
   history: historyKeys,
   storage: defaultMeshStorage,
-  begin: beginDevicePairing,
+  begin: (serverUrl, deviceName, device, signal, options) => beginDevicePairing(serverUrl, deviceName, device, signal, { fetchImpl: nativeFetch, ...options }),
   deviceName: defaultDeviceName,
   fetchImpl: nativeFetch,
   now: () => Date.now(),

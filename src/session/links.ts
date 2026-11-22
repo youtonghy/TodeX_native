@@ -1,5 +1,5 @@
 import { AppState, type AppStateStatus } from 'react-native';
-import { nativeFetch } from '../platform/fetch';
+import { nativeFetch, nativeWebSocket } from '../platform/fetch';
 import { backends as defaultBackends, isPaired, type BackendProfile, type BackendStore } from './backends';
 import { BackendLink, INITIAL_LINK_STATUS, defaultLinkDeps, type LinkDeps, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore, type Store } from './store';
@@ -44,7 +44,7 @@ export class LinkManager {
 
   constructor(
     private readonly backends: BackendStore = defaultBackends,
-    private readonly deps: LinkDeps = { ...defaultLinkDeps, fetchImpl: nativeFetch },
+    private readonly deps: LinkDeps = { ...defaultLinkDeps, fetchImpl: nativeFetch, WebSocketImpl: nativeWebSocket },
   ) {}
 
   /** Starts following the profiles and the app's foreground state; returns a stop function. */

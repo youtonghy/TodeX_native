@@ -11,6 +11,7 @@ import {
 import type { BackendDeployment } from '@todex/protocol/pathMapping';
 import { t, type MessageKey } from '../i18n';
 import type { BackendProfile, PairingCredentials } from './backends';
+import { nativeFetch } from '../platform/fetch';
 import { createStore, type Store } from './store';
 
 export type PairingPhase = 'idle' | 'requesting' | 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled' | 'error';
@@ -61,7 +62,7 @@ export type PairingFlowDeps = {
 };
 
 const defaultDeps: PairingFlowDeps = {
-  begin: beginDevicePairing,
+  begin: (serverUrl, deviceName, device, signal, options) => beginDevicePairing(serverUrl, deviceName, device, signal, { fetchImpl: nativeFetch, ...options }),
   fetchDeployment: fetchBackendDeployment,
   now: () => Date.now(),
   setTimeout: (callback, ms) => setTimeout(callback, ms),

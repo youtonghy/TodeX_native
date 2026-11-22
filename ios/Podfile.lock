@@ -140,6 +140,8 @@ PODS:
   - hermes-engine (260318099.0.5):
     - hermes-engine/Pre-built (= 260318099.0.5)
   - hermes-engine/Pre-built (260318099.0.5)
+  - PlainTunnel (1.0.0):
+    - ExpoModulesCore
   - PreviewServer (1.0.0):
     - ExpoModulesCore
   - RCT-Folly (2024.11.18.00):
@@ -2426,6 +2428,7 @@ DEPENDENCIES:
   - fmt (from `build/rndeps-facades/fmt`)
   - glog (from `build/rndeps-facades/glog`)
   - "hermes-engine (from `../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)"
+  - PlainTunnel (from `../modules/plain-tunnel/ios`)
   - PreviewServer (from `../modules/preview-server/ios`)
   - RCT-Folly (from `build/rndeps-facades/RCT-Folly`)
   - RCTDeprecation (from `build/rncore-facades/RCTDeprecation`)
@@ -2607,6 +2610,8 @@ EXTERNAL SOURCES:
   hermes-engine:
     :podspec: "../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec"
     :tag: hermes-v260318099.0.5
+  PlainTunnel:
+    :path: "../modules/plain-tunnel/ios"
   PreviewServer:
     :path: "../modules/preview-server/ios"
   RCT-Folly:
@@ -2834,6 +2839,7 @@ SPEC CHECKSUMS:
   fmt: ba0886e864ebb21d14c98b2e12e164b8002f5b93
   glog: 3cf7cb46f743c4bc758ae3e6d9c15bd1b4cfd6d4
   hermes-engine: 7b959b934c4da11a10a433dc1577695e98d1d642
+  PlainTunnel: b9ee42b30352259c021bf1388a60b4954a784ae7
   PreviewServer: 1ba46e1cf4c5293485e4af509bfba1861b7a220b
   RCT-Folly: 82921e585c0400eda46fac1068297aa9dfb035e4
   RCTDeprecation: c62b9b3fbf0d26b76755f3ebd1c913a4fb469dde
