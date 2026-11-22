@@ -1,5 +1,4 @@
 import type { ProviderModelDescriptor } from '@todex/protocol/v2';
-import { normalizeReasoningEffort } from '@todex/protocol/todex';
 import { useEffect, useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../../i18n';
@@ -8,23 +7,7 @@ import { Overlay } from '../beui/beui/primitives/overlay';
 import { ModelPicker, type ModelOption, type ModelPickerCopy } from '../beui/premium/blocks/model-picker';
 import { ProviderIcon } from '../conversations/sidebar-icons';
 import { useThemeColors } from '../use-theme-colors';
-
-/** Effort → its colour on the model trigger and the slider fill (the desktop's `--effort-color`). */
-const EFFORT_COLORS: Record<string, { text: string; bg: string }> = {
-  none: { text: 'text-effort-none', bg: 'bg-effort-none' },
-  minimal: { text: 'text-effort-minimal', bg: 'bg-effort-minimal' },
-  low: { text: 'text-effort-low', bg: 'bg-effort-low' },
-  medium: { text: 'text-primary', bg: 'bg-primary' },
-  high: { text: 'text-effort-high', bg: 'bg-effort-high' },
-  xhigh: { text: 'text-effort-xhigh', bg: 'bg-effort-xhigh' },
-  max: { text: 'text-effort-xhigh', bg: 'bg-effort-xhigh' },
-  ultra: { text: 'text-effort-xhigh', bg: 'bg-effort-xhigh' },
-  ultracode: { text: 'text-effort-xhigh', bg: 'bg-effort-xhigh' },
-};
-
-export function effortColors(effort: string | null | undefined): { text: string; bg: string } {
-  return EFFORT_COLORS[normalizeReasoningEffort(effort) ?? ''] ?? EFFORT_COLORS.medium;
-}
+import { EffortCard } from './effort-slider';
 
 /** The sheet's closing slide (beUI's picker sheet eases out in about 320 ms). */
 const CLOSE_MS = 400;
@@ -32,8 +15,9 @@ const CLOSE_MS = 400;
 /**
  * Model and reasoning effort for the next prompt, on beUI Pro's model picker
  * (the desktop's `ModelReasoningCard` in a sheet): the first page lists one
- * model per family with the effort row, "More models" every model grouped by
- * family, and the effort page the chosen model's own efforts. It opens in its
+ * model per family, then the desktop's card (the model and its effort as a
+ * title that lists every model, and the stepped effort slider), and "More
+ * models" every model grouped by family. It opens in its
  * own window, above the chat and native sheets.
  */
 export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange, provider }: {
@@ -111,6 +95,18 @@ export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange, pro
           onChange({ model: next.model, reasoningEffort });
         }}
         copy={copy}
+        renderEffort={({ model, efforts, value: effort, onChange: setEffort, more }) => (
+          <EffortCard
+            modelName={model?.name ?? choice.model}
+            efforts={efforts.map((item) => item.value)}
+            value={effort || null}
+            onChange={setEffort}
+            onModelPress={more}
+            label={t('chat.effortTitle')}
+            modelLabel={t('chat.moreModels')}
+            unsupported={t('chat.effortUnsupported')}
+          />
+        )}
         topInset={insets.top}
         bottomInset={insets.bottom}
       />
