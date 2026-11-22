@@ -589,6 +589,7 @@ export const zhCN: Messages = {
   'chat.searchModels': '搜索模型',
   'chat.effortTitle': '思考强度',
   'chat.moreModels': '更多模型',
+  'chat.modelList': '选择模型',
   'chat.noModelMatch': '没有匹配“{query}”的模型',
   'chat.recommendedEffort': '推荐',
   'chat.noMatchingModels': '未找到匹配的模型',

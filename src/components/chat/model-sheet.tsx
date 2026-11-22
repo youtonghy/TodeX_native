@@ -1,5 +1,6 @@
 import type { ProviderModelDescriptor } from '@todex/protocol/v2';
 import { useEffect, useMemo, useState } from 'react';
+import { Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../../i18n';
 import { displayedEffort, effortLabel, familyLabel, groupModels, modelFamily, type ModelChoice } from '../../session/models';
@@ -14,10 +15,10 @@ const CLOSE_MS = 400;
 
 /**
  * Model and reasoning effort for the next prompt, on beUI Pro's model picker
- * (the desktop's `ModelReasoningCard` in a sheet): the first page lists one
- * model per family, then the desktop's card (the model and its effort as a
- * title that lists every model, and the stepped effort slider), and "More
- * models" every model grouped by family. It opens in its
+ * (the desktop's `ModelReasoningCard` in a sheet): the sheet fits the
+ * desktop's card, the model and its effort as a title and the stepped effort
+ * slider; the title opens every model, grouped by family. Opening it puts the
+ * keyboard away. It opens in its
  * own window, above the chat and native sheets.
  */
 export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange, provider }: {
@@ -36,7 +37,11 @@ export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange, pro
   const [present, setPresent] = useState(isOpen);
   if (isOpen && !present) setPresent(true);
   useEffect(() => {
-    if (isOpen) return;
+    // The sheet covers the composer, so its keyboard goes down.
+    if (isOpen) {
+      Keyboard.dismiss();
+      return;
+    }
     // The overlay would otherwise keep taking touches after the sheet slid away.
     const timer = setTimeout(() => setPresent(false), CLOSE_MS);
     return () => clearTimeout(timer);
@@ -67,7 +72,7 @@ export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange, pro
   const copy = useMemo<ModelPickerCopy>(() => ({
     title: t('chat.modelPopover'),
     effortTitle: t('chat.effortTitle'),
-    moreTitle: t('chat.moreModels'),
+    moreTitle: t('chat.modelList'),
     close: t('common.close'),
     back: t('common.back'),
     search: t('chat.searchModels'),
@@ -103,7 +108,7 @@ export function ModelSheet({ isOpen, onOpenChange, models, choice, onChange, pro
             onChange={setEffort}
             onModelPress={more}
             label={t('chat.effortTitle')}
-            modelLabel={t('chat.moreModels')}
+            modelLabel={t('chat.modelList')}
             unsupported={t('chat.effortUnsupported')}
           />
         )}

@@ -591,6 +591,7 @@ export const en = {
   'chat.searchModels': 'Search models',
   'chat.effortTitle': 'Reasoning effort',
   'chat.moreModels': 'More models',
+  'chat.modelList': 'Select model',
   'chat.noModelMatch': 'No model matches “{query}”',
   'chat.recommendedEffort': 'Recommended',
   'chat.noMatchingModels': 'No matching models',
