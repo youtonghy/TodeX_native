@@ -24,8 +24,8 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
 /**
  * Message input on beUI Pro's prompt composer, with the desktop composer's
  * behaviour: a pill that opens into a card holding the attachments and skill
- * chips, the prompt, and the toolbar (attach, the model pill, the agent /
- * permission / mode controls, then send). While a turn runs the action
+ * chips, the prompt, and the desktop's toolbar (attach, agent, model,
+ * permission, mode; then the context ring, stop and send on the right). While a turn runs the action
  * button stops it when nothing is typed; with something typed it sends,
  * which queues the message until the turn ends (`ChatSession.send`), and a
  * stop button joins the toolbar. With a hardware keyboard Return
@@ -36,7 +36,7 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
  */
 export function Composer({
   value, onChange, onSend, onStop, running, sending, disabled, canSend,
-  attachments, canAttach, onAttach, onPasteImages, onRetryAttachment, onRemoveAttachment, controls, model,
+  attachments, canAttach, onAttach, onPasteImages, onRetryAttachment, onRemoveAttachment, controls, trailing,
   selection, onSelectionChange, suggestions, onReturn, skills,
 }: {
   value: string;
@@ -54,10 +54,10 @@ export function Composer({
   onPasteImages: (uris: string[]) => void;
   onRetryAttachment: (id: string) => void;
   onRemoveAttachment: (id: string) => void;
-  /** Toolbar controls after the model pill (agent, permission, mode). */
+  /** Toolbar controls after the attachment menu, in the desktop's order (agent, model, permission, mode). */
   controls: ReactNode;
-  /** The model pill: the model, its effort, and what tapping it opens. */
-  model?: { label: string; detail?: string; onPress?: () => void };
+  /** Kept beside send whatever the width (the context ring); a stop button joins them while a queued message waits. */
+  trailing?: ReactNode;
   /** Moves the caret once (after a suggestion was inserted); otherwise the input owns it. */
   selection?: { start: number; end: number };
   onSelectionChange: (selection: { start: number; end: number }) => void;
@@ -99,9 +99,6 @@ export function Composer({
         onValueChange={onChange}
         copy={copy}
         commands={[]}
-        modelLabel={model?.label}
-        modelDetail={model?.detail}
-        onModelPress={model?.onPress}
         onSubmit={submit}
         clearOnSubmit={false}
         loading={running && !canSend}
@@ -109,12 +106,13 @@ export function Composer({
         keepOpen={hasExtras}
         sendDisabled={disabled || sending || !canSend}
         addControl={<AttachMenu onPick={onAttach} isDisabled={disabled || !canAttach} />}
-        toolbar={running && canSend ? (
+        toolbar={controls}
+        trailing={running && canSend ? (
           <>
-            {controls}
+            {trailing}
             <Button size="icon" variant="ghost" accessibilityLabel={t('chat.stop')} onPress={onStop} icon={iconSource('stop-circle-outline')} />
           </>
-        ) : controls}
+        ) : trailing}
         accessory={hasExtras ? (
           <View className="gap-2 pb-1">
             <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
