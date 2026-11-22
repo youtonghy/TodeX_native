@@ -282,7 +282,8 @@ function MemberRow({ member, onSettings, onRemove }: { member: MeshMemberView; o
     <ListGroupItem
       prefix={<Icon name={node ? 'server-outline' : 'phone-portrait-outline'} size={20} className="text-muted" />}
       title={member.self ? `${member.name} · ${t('mesh.thisDevice')}` : member.name}
-      description={node ? (member.info?.urls[0] ?? member.id) : member.id}
+      // A pinned address first: what the node announces itself may be a private one (behind NAT).
+      description={node ? (member.addresses?.[0] ?? member.info?.urls[0] ?? member.id) : member.id}
       suffix={(
         <View className="flex-row flex-wrap items-center justify-end gap-1.5">
           {node ? (
