@@ -416,19 +416,27 @@ export class MeshGroups {
     // The address the user reached the node at is pinned for the whole group:
     // the node may not know it (a public address behind NAT).
     const pinned = isShareableMeshAddress(serverUrl) ? { addresses: [normalizeServerUrl(serverUrl)] } : {};
-    const group = await this.editRoster(groupId, (chain, self) => ({
-      members: [...chain.head.members.filter((member) => member.id !== nodeId),
-        { ...meshNodeMember({ publicKey: decodeBase64Url(nodePublicKey), name, addedBy: self }), ...pinned }],
-    }));
-    this.replaceGroup({ ...group, nodeUrls: { ...group.nodeUrls, [nodeId]: [serverUrl] } });
-    const seed = await this.historySeed(groupId);
+    // Until its profile exists, reconcile must not create a second one for
+    // the node this puts in the roster.
+    const reserved = `${groupId}/${nodeId}`;
+    this.creating.add(reserved);
     try {
-      // The node admits this key until it receives the chain, which the first sync pushes.
-      await this.addNodeProfile(groupId, nodeId, name, serverUrl, identity, seed, {
-        encryptionProtocol: result.pin.encryptionProtocol, encryptionPublicKey: result.pin.encryptionPublicKey,
-      });
+      const group = await this.editRoster(groupId, (chain, self) => ({
+        members: [...chain.head.members.filter((member) => member.id !== nodeId),
+          { ...meshNodeMember({ publicKey: decodeBase64Url(nodePublicKey), name, addedBy: self }), ...pinned }],
+      }));
+      this.replaceGroup({ ...group, nodeUrls: { ...group.nodeUrls, [nodeId]: [serverUrl] } });
+      const seed = await this.historySeed(groupId);
+      try {
+        // The node admits this key until it receives the chain, which the first sync pushes.
+        await this.addNodeProfile(groupId, nodeId, name, serverUrl, identity, seed, {
+          encryptionProtocol: result.pin.encryptionProtocol, encryptionPublicKey: result.pin.encryptionPublicKey,
+        });
+      } finally {
+        seed.fill(0);
+      }
     } finally {
-      seed.fill(0);
+      this.creating.delete(reserved);
     }
   }
 
@@ -554,9 +562,18 @@ export class MeshGroups {
     groupId: string, nodeId: string, name: string, serverUrl: string, identity: DeviceIdentity, seed: Uint8Array,
     pin: Pick<PairingCredentials, 'encryptionProtocol' | 'encryptionPublicKey'>,
   ): Promise<void> {
-    const id = createRequestId('backend');
+    // A node that has a profile (added again, or created meanwhile) keeps it,
+    // at the new address and key.
+    const existing = this.profileOf(groupId, nodeId);
+    const id = existing?.id ?? createRequestId('backend');
     // The history key is in place before the first connect registers it.
     await this.deps.history.installSeed(id, seed);
+    if (existing) {
+      await this.deps.backends.update(id, {
+        name, serverUrl, deviceSecret: identity.secretKey, ...pin, transportVerified: true,
+      });
+      return;
+    }
     await this.deps.backends.addMeshNode({
       id, name, serverUrl, mesh: { groupId, nodeId },
       credentials: { deviceSecret: identity.secretKey, ...pin, transportVerified: true },
@@ -666,11 +683,20 @@ export class MeshGroups {
         if (member.kind !== 'node') continue;
         nodeIds.add(member.id);
         const info = infos.get(member.id);
-        const existing = profiles.find((profile) => profile.mesh?.groupId === group.groupId && profile.mesh.nodeId === member.id);
+        // One profile per node: a second one (two paths created it at once)
+        // goes, the first created stays.
+        const [existing, ...extra] = profiles
+          .filter((profile) => profile.mesh?.groupId === group.groupId && profile.mesh.nodeId === member.id)
+          .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.id.localeCompare(b.id));
+        for (const duplicate of extra) void this.deps.backends.removeMeshNode(duplicate.id);
         if (existing) {
+          const patch: Partial<BackendProfile> = {};
+          // The group names its nodes: the roster's name wins.
+          if (existing.name !== member.name) patch.name = member.name;
           if (info && (existing.encryptionProtocol !== info.transportProtocol || existing.encryptionPublicKey !== info.transportPublicKey)) {
-            void this.deps.backends.update(existing.id, { encryptionProtocol: info.transportProtocol, encryptionPublicKey: info.transportPublicKey, transportVerified: true });
+            Object.assign(patch, { encryptionProtocol: info.transportProtocol, encryptionPublicKey: info.transportPublicKey, transportVerified: true });
           }
+          if (Object.keys(patch).length) void this.deps.backends.update(existing.id, patch);
           continue;
         }
         const url = candidateUrls(group, info, member.id, { pinned: member.addresses })[0];

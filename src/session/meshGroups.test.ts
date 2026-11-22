@@ -395,4 +395,35 @@ describe('MeshGroups', () => {
     expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
     expect(env.backends.profile(targetId)?.serverUrl).toBe('http://10.0.0.9:7345');
   });
+
+  it('keeps one profile per node, named as the roster names it', async () => {
+    const env = setup();
+    await env.backends.hydrate();
+    env.mesh.attach();
+    await flush();
+    const { groupId } = await env.mesh.createGroup('Home');
+    const node = fakeNode(9);
+    env.nodesByUrl.set('http://10.0.0.9:7345', node);
+    env.pairing.result = {
+      status: 'approved', deviceId: 'dev_x', pin: { encryptionProtocol: 'x25519', encryptionPublicKey: 'AAAA' },
+      mesh: { groupId, nodeId: node.nodeId, nodePublicKey: node.publicKey, nodeName: 'nas' },
+    };
+    await env.mesh.addBackendWithCode(groupId, 'http://10.0.0.9:7345', 'ABCD-EFGH-IJKL-MNOP');
+    // Adding the node again keeps its one profile.
+    await env.mesh.addBackendWithCode(groupId, 'http://10.0.0.9:7345', 'ABCD-EFGH-IJKL-MNOP');
+    const ofNode = () => env.backends.profiles.filter((item) => item.mesh?.nodeId === node.nodeId);
+    expect(ofNode()).toHaveLength(1);
+    const kept = ofNode()[0];
+    // A second profile for the node (older builds raced to create one) goes,
+    // and a profile named otherwise takes the roster's name.
+    env.clock.now += 1_000;
+    await env.backends.addMeshNode({
+      id: 'backend-duplicate', name: '10.0.0.9', serverUrl: 'http://10.0.0.9:7345', mesh: { groupId, nodeId: node.nodeId },
+      credentials: { deviceSecret: kept.deviceSecret, encryptionProtocol: 'x25519', encryptionPublicKey: 'AAAA', transportVerified: true },
+    });
+    await env.backends.update(kept.id, { name: 'renamed' });
+    await flush();
+    expect(ofNode().map((item) => item.id)).toEqual([kept.id]);
+    expect(ofNode()[0].name).toBe('nas');
+  });
 });
