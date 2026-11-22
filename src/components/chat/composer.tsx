@@ -1,5 +1,4 @@
 import { requireOptionalNativeModule } from 'expo';
-import type { PasteEventPayload } from 'expo-clipboard';
 import { TextInputWrapper, type PasteEventPayload as InputPasteEvent } from 'expo-paste-input';
 import { useMemo, type ReactNode } from 'react';
 import { Platform, StyleSheet, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
@@ -37,7 +36,7 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
  */
 export function Composer({
   value, onChange, onSend, onStop, running, sending, disabled, canSend,
-  attachments, canAttach, onAttach, onPaste, onPasteImages, onRetryAttachment, onRemoveAttachment, controls, model,
+  attachments, canAttach, onAttach, onPasteImages, onRetryAttachment, onRemoveAttachment, controls, model,
   selection, onSelectionChange, suggestions, onReturn, skills,
 }: {
   value: string;
@@ -51,7 +50,6 @@ export function Composer({
   attachments: readonly ComposerAttachment[];
   canAttach: boolean;
   onAttach: (kind: AttachKind) => void;
-  onPaste: (payload: PasteEventPayload) => void;
   /** Images pasted into the text input, as temporary file URIs. */
   onPasteImages: (uris: string[]) => void;
   onRetryAttachment: (id: string) => void;
@@ -110,7 +108,7 @@ export function Composer({
         onStop={onStop}
         keepOpen={hasExtras}
         sendDisabled={disabled || sending || !canSend}
-        addControl={<AttachMenu onPick={onAttach} onPaste={onPaste} isDisabled={disabled || !canAttach} />}
+        addControl={<AttachMenu onPick={onAttach} isDisabled={disabled || !canAttach} />}
         toolbar={running && canSend ? (
           <>
             {controls}

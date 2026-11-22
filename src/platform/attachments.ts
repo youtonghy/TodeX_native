@@ -113,21 +113,12 @@ export function textSource(name: string, text: string): AttachmentSource {
 
 export type ClipboardContent = { kind: 'image'; source: AttachmentSource } | { kind: 'text'; text: string } | { kind: 'empty' };
 
-/** iOS 16+ pastes through the system Paste control, which needs no permission prompt (a programmatic read can come back empty). */
-export const systemPasteAvailable = Clipboard.isPasteButtonAvailable;
-
 /** A pasted image (a data URL) written to the cache as PNG. */
 async function pastedImage(dataUrl: string): Promise<ClipboardContent> {
   const name = `pasted-${Date.now()}.png`;
   const file = new File(Paths.cache, name);
   await file.write(dataUrl.replace(/^data:[^,]*,/, ''), { encoding: 'base64' });
   return { kind: 'image', source: await imageSource(file.uri, name, 'image/png', file.size) };
-}
-
-/** What the system Paste control handed over. */
-export function pastedContent(payload: Clipboard.PasteEventPayload): Promise<ClipboardContent> {
-  if (payload.type === 'image') return pastedImage(payload.data);
-  return Promise.resolve(payload.text ? { kind: 'text', text: payload.text } : { kind: 'empty' });
 }
 
 /** Images pasted into the composer's text input (`expo-paste-input` writes them to temporary files). */

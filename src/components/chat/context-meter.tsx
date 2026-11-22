@@ -47,7 +47,7 @@ export function ContextMeter({ session, backendId, provider, agentName, models, 
         accessibilityLabel={percent === null ? t('chat.contextPending') : t('chat.contextUsed', { percent: percent.toFixed(1) })}
         onPress={() => setOpen(true)}
         hitSlop={8}
-        className="size-9 items-center justify-center rounded-full active:bg-surface"
+        className="size-8 items-center justify-center rounded-full active:bg-surface"
       >
         <ProgressRing value={share ?? 0} size={18} tone={share !== null && share >= HIGH_SHARE ? 'warning' : 'primary'} />
       </Pressable>

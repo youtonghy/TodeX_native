@@ -3,7 +3,7 @@ import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2'
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
-import { pastedContent, pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
+import { pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { conversationList, historyKeys, modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
 import { composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
@@ -284,7 +284,6 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         attachments={items}
         canAttach={items.length < MAX_COMPOSER_ATTACHMENTS}
         onAttach={(kind) => { void attach(kind); }}
-        onPaste={(payload) => { void reading(async () => addClipboard(await pastedContent(payload))); }}
         onPasteImages={(uris) => { void reading(async () => addSources(await pastedImageFiles(uris))); }}
         onRetryAttachment={(id) => attachments.retry(id)}
         onRemoveAttachment={(id) => attachments.remove(id)}

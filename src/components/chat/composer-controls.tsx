@@ -1,11 +1,8 @@
-import { ClipboardPasteButton, type PasteEventPayload } from 'expo-clipboard';
-import { useState, type ComponentProps, type ReactNode } from 'react';
-import { View, type PressableProps } from 'react-native';
+import { type ComponentProps, type ReactNode } from 'react';
+import { type PressableProps } from 'react-native';
 import { useT } from '../../i18n';
-import { systemPasteAvailable } from '../../platform/attachments';
 import { Icon, iconSource } from '../icon';
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from '../beui/beui/components/menu';
-import { useThemeColors } from '../use-theme-colors';
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '../beui/beui/components/menu';
 import { ButtonRoot } from '../beui/beui/components/button';
 
 type IconName = ComponentProps<typeof Icon>['name'];
@@ -76,25 +73,23 @@ export function ComposerControl({ label, isDisabled, children, ...props }: Omit<
 export type AttachKind = 'photos' | 'files' | 'clipboard';
 
 /**
- * The paperclip button: photo library, files, or the clipboard. On iOS the
- * clipboard row is the system Paste control, which pastes without a
- * permission prompt.
+ * The + button: photo library, files, or the clipboard. The clipboard row
+ * reads it programmatically (iOS asks to allow the paste): the system Paste
+ * control does not draw inside beUI's menu, which opens in its own overlay
+ * window and scales in, so it left an empty row there.
  */
-export function AttachMenu({ onPick, onPaste, isDisabled }: {
+export function AttachMenu({ onPick, isDisabled }: {
   onPick: (kind: AttachKind) => void;
-  onPaste: (payload: PasteEventPayload) => void;
   isDisabled?: boolean;
 }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const [surface, foreground] = useThemeColors(['surface', 'foreground']);
   const items: { kind: AttachKind; icon: IconName; label: string }[] = [
     { kind: 'photos', icon: 'images-outline', label: t('chat.attachPhotos') },
     { kind: 'files', icon: 'document-outline', label: t('chat.attachFiles') },
-    ...(systemPasteAvailable ? [] : [{ kind: 'clipboard' as const, icon: 'clipboard-outline' as const, label: t('chat.attachClipboard') }]),
+    { kind: 'clipboard', icon: 'clipboard-outline', label: t('chat.attachClipboard') },
   ];
   return (
-    <Menu open={open} onOpenChange={setOpen}>
+    <Menu>
       <MenuTrigger accessibilityLabel={t('chat.addAttachment')} disabled={isDisabled} className={`size-10 items-center justify-center rounded-full bg-foreground/10 active:bg-foreground/20 ${isDisabled ? 'opacity-50' : ''}`}>
         <Icon name="add" size={22} className="text-foreground" />
       </MenuTrigger>
@@ -102,24 +97,6 @@ export function AttachMenu({ onPick, onPaste, isDisabled }: {
         {items.map((item) => (
           <MenuItem key={item.kind} icon={iconSource(item.icon)} onSelect={() => onPick(item.kind)}>{item.label}</MenuItem>
         ))}
-        {systemPasteAvailable ? <MenuSeparator /> : null}
-        {systemPasteAvailable ? (
-          // The system Paste control takes its own taps; the row only holds it, and the menu closes once it pastes.
-          <View className="px-2 py-1.5">
-            <ClipboardPasteButton
-              style={{ height: 40, width: 188 }}
-              backgroundColor={surface}
-              foregroundColor={foreground}
-              cornerStyle="medium"
-              acceptedContentTypes={['plain-text', 'image']}
-              imageOptions={{ format: 'png' }}
-              onPress={(payload) => {
-                setOpen(false);
-                onPaste(payload);
-              }}
-            />
-          </View>
-        ) : null}
       </MenuContent>
     </Menu>
   );
