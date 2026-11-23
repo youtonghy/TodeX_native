@@ -156,8 +156,8 @@ function setup() {
   const notices: MeshNotice[] = [];
   mesh.onNotice((notice) => notices.push(notice));
   /** Marks a profile's link open (or another phase) and tells the listeners. */
-  const setPhase = (id: string, phase: LinkStatus['phase']) => {
-    statuses.set((current) => ({ ...current, [id]: { ...INITIAL_LINK_STATUS, phase, version: phase === 'open' ? { name: 'todex-agentd', version: '1', deployment: 'host', pathMappings: [], mesh: 1 } : null } }));
+  const setPhase = (id: string, phase: LinkStatus['phase'], version: { meshHub?: boolean } = {}) => {
+    statuses.set((current) => ({ ...current, [id]: { ...INITIAL_LINK_STATUS, phase, version: phase === 'open' ? { name: 'todex-agentd', version: '1', deployment: 'host', pathMappings: [], mesh: 1, ...version } : null } }));
     const handle = handleFor(id);
     if (phase === 'open' && handle) listeners.forEach((listener) => listener.onOpen?.(handle));
   };
@@ -200,6 +200,37 @@ describe('MeshGroups', () => {
     env.setPhase(profile?.id ?? '', 'open');
     await flush();
     expect(node.chain?.head.members.some((member) => member.id === node.nodeId)).toBe(true);
+  });
+
+  it('makes a node a hub only once its backend says it can be one, and a hub always relays', async () => {
+    const env = setup();
+    await env.backends.hydrate();
+    env.mesh.attach();
+    await flush();
+    const { groupId } = await env.mesh.createGroup('Home');
+    const node = fakeNode(9);
+    env.nodesByUrl.set('http://10.0.0.9:7345', node);
+    env.pairing.result = {
+      status: 'approved', deviceId: 'dev_x', pin: { encryptionProtocol: 'x25519', encryptionPublicKey: 'AAAA' },
+      mesh: { groupId, nodeId: node.nodeId, nodePublicKey: node.publicKey },
+    };
+    await env.mesh.addBackendWithCode(groupId, 'http://10.0.0.9:7345', 'ABCD-EFGH-IJKL-MNOP');
+    const profileId = env.backends.profiles.find((item) => item.mesh?.nodeId === node.nodeId)?.id ?? '';
+    const memberOf = (statuses: Record<string, LinkStatus>) => env.mesh.views(statuses)[0].members.find((member) => member.id === node.nodeId);
+    const open = (meshHub?: boolean) => ({ [profileId]: { ...INITIAL_LINK_STATUS, phase: 'open' as const, version: { name: 'todex-agentd', version: '1', deployment: 'host' as const, pathMappings: [], mesh: 1, ...(meshHub ? { meshHub } : {}) } } });
+    // An older backend cannot be a hub; one that reports meshHub can.
+    env.setPhase(profileId, 'open');
+    await flush();
+    expect(memberOf(open())?.hubCapable).toBeUndefined();
+    expect(memberOf(open(true))?.hubCapable).toBe(true);
+    await env.mesh.updateNode(groupId, node.nodeId, { hub: true, relay: 'denied' });
+    expect(memberOf(open())).toMatchObject({ hub: true, hubCapable: true });
+    expect(memberOf(open())?.relay).toBeUndefined();
+    // The node received the roster that makes it a hub.
+    expect(node.chain?.head.members.find((member) => member.id === node.nodeId)?.hub).toBe(true);
+    await env.mesh.updateNode(groupId, node.nodeId, { hub: false, relay: 'denied' });
+    expect(memberOf(open())).toMatchObject({ relay: 'denied' });
+    expect(memberOf(open())?.hub).toBeUndefined();
   });
 
   it('lists a join request once, and approving it adds the device to the roster', async () => {

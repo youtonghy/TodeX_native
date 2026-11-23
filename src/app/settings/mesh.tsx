@@ -288,6 +288,7 @@ function MemberRow({ member, onSettings, onRemove }: { member: MeshMemberView; o
         <View className="flex-row flex-wrap items-center justify-end gap-1.5">
           {node ? (
             <>
+              {member.hub ? <Tag tone="success">{t('mesh.hub')}</Tag> : null}
               {member.via ? <Tag tone="accent">{t('mesh.viaRelay', { name: member.via })}</Tag> : null}
               <Tag tone={member.profileId ? phase.tone : 'default'}>{member.profileId ? t(phase.key) : t('mesh.nodeUnknown')}</Tag>
               {member.profileId && (member.phase === 'error' || member.phase === 'closed') ? (
@@ -466,13 +467,16 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
   busy: boolean;
   error: string;
   onClose: () => void;
-  onSave: (patch: { addresses: string[]; relay: MeshRelayRole; relayTarget: boolean }) => void;
+  onSave: (patch: { addresses: string[]; relay: MeshRelayRole; relayTarget: boolean; hub: boolean }) => void;
 }) {
   const t = useT();
   const [addresses, setAddresses] = useState<string[]>(member.addresses ?? []);
   const [draft, setDraft] = useState('');
   const [relay, setRelay] = useState<MeshRelayRole>(member.relay ?? 'allowed');
   const [relayTarget, setRelayTarget] = useState(member.relayTarget !== false);
+  const [hub, setHub] = useState(member.hub === true);
+  // A hub others cannot reach is no use: say so, but let the user decide.
+  const reachable = addresses.length > 0 || Boolean(member.info?.urls.some(isShareableMeshAddress));
   const candidate = draft.trim().replace(/\/+$/, '');
   const canAdd = isShareableMeshAddress(candidate) && !addresses.includes(candidate) && addresses.length < 16;
   return (
@@ -484,10 +488,18 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
       actions={(
         <>
           <Button variant="outline" onPress={onClose}>{t('common.cancel')}</Button>
-          <Button disabled={busy} onPress={() => onSave({ addresses, relay, relayTarget })} loading={busy}>{t('mesh.save')}</Button>
+          <Button disabled={busy} onPress={() => onSave({ addresses, relay, relayTarget, hub })} loading={busy}>{t('mesh.save')}</Button>
         </>
       )}
     >
+      <View className="flex-row items-center gap-3">
+        <View className="flex-1">
+          <Text size="sm" className="font-medium text-foreground">{t('mesh.hub')}</Text>
+          <Text size="sm" className="text-muted">{member.hubCapable ? t('mesh.hubHint') : t('mesh.hubUnsupported')}</Text>
+        </View>
+        <Switch accessibilityLabel={t('mesh.hub')} disabled={!member.hubCapable} checked={hub} onCheckedChange={() => setHub(!hub)} />
+      </View>
+      {hub && !reachable ? <Notice status="warning" title={t('mesh.hubNoAddress')} /> : null}
       <Text size="sm" className="font-medium text-foreground">{t('mesh.pinnedAddresses')}</Text>
       {addresses.map((address) => (
         <View key={address} className="flex-row items-center gap-2">
@@ -503,11 +515,12 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
       <View className="flex-row items-center gap-3">
         <View className="flex-1">
           <Text size="sm" className="font-medium text-foreground">{t('mesh.relayRole')}</Text>
-          <Text size="sm" className="text-muted">{t('mesh.relayRoleHint')}</Text>
+          <Text size="sm" className="text-muted">{hub ? t('mesh.relayRoleHub') : t('mesh.relayRoleHint')}</Text>
         </View>
         <SelectMenu
           label={t('mesh.relayRole')}
-          value={relay}
+          value={hub ? 'preferred' : relay}
+          isDisabled={hub}
           options={[{ id: 'preferred', label: t('mesh.relayPreferred') }, { id: 'allowed', label: t('mesh.relayAllowed') }, { id: 'denied', label: t('mesh.relayDenied') }]}
           onChange={setRelay}
         />

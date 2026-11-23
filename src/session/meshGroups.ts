@@ -119,6 +119,9 @@ export type MeshMemberView = MeshMember & {
   info?: MeshNodeInfo;
   /** Reached through this node (its name). */
   via?: string;
+  /** Nodes: their backend reported it can be a hub (`meshHub`); a hub
+   * already set stays editable. */
+  hubCapable?: boolean;
   online?: boolean;
   lastSeen?: number;
 };
@@ -231,6 +234,7 @@ export class MeshGroups {
           ...member, self,
           ...(profile ? { profileId: profile.id, phase: statuses[profile.id]?.phase ?? 'idle' } : {}),
           ...(profile?.mesh?.via ? { via: nameOf(profile.mesh.via) } : {}),
+          ...(member.kind === 'node' && (member.hub || (profile && statuses[profile.id]?.version?.meshHub)) ? { hubCapable: true } : {}),
           ...(info ? { info } : {}),
           ...(member.kind === 'device' ? {
             online: self || reports.some((report) => report.connected.some((item) => item.deviceId === member.id)),
@@ -238,7 +242,9 @@ export class MeshGroups {
           } : {}),
         };
       });
+      // Hubs first: a joining device tries the invite's nodes in order.
       const inviteNodes = members.filter((member) => member.kind === 'node')
+        .sort((a, b) => Number(Boolean(b.hub)) - Number(Boolean(a.hub)))
         .map((member) => ({ nodeId: member.id, name: member.name, urls: candidateUrls(group, member.info, member.id, { pinned: member.addresses }).filter(isShareableMeshAddress) }))
         .filter((node) => node.urls.length);
       const name = chain?.head.name ?? group.name;
@@ -483,14 +489,20 @@ export class MeshGroups {
     await this.forgetGroup(groupId);
   }
 
-  /** A node's roster entry: pinned addresses, relay role, reachable through a relay. */
-  async updateNode(groupId: string, nodeId: string, patch: { addresses?: string[]; relay?: MeshRelayRole; relayTarget?: boolean }): Promise<void> {
+  /** A node's roster entry: pinned addresses, relay role, reachable through
+   * a relay, hub (a hub always relays: its role is dropped). */
+  async updateNode(groupId: string, nodeId: string, patch: { addresses?: string[]; relay?: MeshRelayRole; relayTarget?: boolean; hub?: boolean }): Promise<void> {
     await this.editRoster(groupId, (chain) => ({
       members: chain.head.members.map((member) => {
         if (member.id !== nodeId || member.kind !== 'node') return member;
-        const next: MeshMember = { ...member, ...patch };
+        const { hub, ...rest } = patch;
+        const next: MeshMember = { ...member, ...rest };
+        if (hub !== undefined) {
+          if (hub) next.hub = true;
+          else delete next.hub;
+        }
         if (!next.addresses?.length) delete next.addresses;
-        if (next.relay === 'allowed') delete next.relay;
+        if (next.relay === 'allowed' || next.hub) delete next.relay;
         if (next.relayTarget !== false) delete next.relayTarget;
         return next;
       }),
@@ -668,6 +680,9 @@ export class MeshGroups {
         return;
       }
       if (outcome.changed || remembered) this.replaceGroup(group);
+      // New addresses (a hub hands out every node's latest info) are tried
+      // at once: nodes not open race again, relayed ones measure again.
+      if (Object.entries(group.nodeInfos).some(([nodeId, doc]) => stored.nodeInfos[nodeId]?.body !== doc.body)) this.rePath(group.groupId);
       if (outcome.push) {
         await this.request(profileId, meshCommands.statePush(group.chain, Object.values(group.nodeInfos))).catch(() => undefined);
       }
@@ -778,6 +793,21 @@ export class MeshGroups {
       // The link's own first attempt gets a moment before the paths race.
       if (now - state.notOpenSince < RACE_AFTER_MS || state.busy || now - state.racedAt < RACE_AGAIN_MS) continue;
       void this.race(profile, state);
+    }
+  }
+
+  /** Tries a group's nodes again after new addresses arrived. */
+  private rePath(groupId: string): void {
+    const statuses = this.deps.links.statuses.get();
+    for (const profile of this.profiles()) {
+      if (profile.mesh?.groupId !== groupId) continue;
+      const phase = statuses[profile.id]?.phase;
+      const state = this.pathState(profile.id);
+      if (phase === 'open') {
+        if (profile.mesh.via) void this.measure(profile, state);
+      } else if (phase === 'error' || phase === 'closed' || phase === 'connecting') {
+        void this.race(profile, state);
+      }
     }
   }
 
