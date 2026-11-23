@@ -4,7 +4,7 @@ import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type ScrollViewInstance, type NativeSyntheticEvent } from 'react-native';
-import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatComposer } from '../../../components/chat/chat-composer';
 import { PlanBar } from '../../../components/chat/plan-bar';
@@ -108,12 +108,11 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const { height: windowHeight } = useWindowDimensions();
   const livePlacements = useLiveViewPlacements();
   const [rowWidth, setRowWidth] = useState(0);
-  const [rowHeight, setRowHeight] = useState(0);
-  // Renders only when the keyboard shows, hides or changes size, not per animation frame.
-  const keyboardHeight = useKeyboardState((keyboard) => (keyboard.isVisible ? keyboard.height : 0));
-  // The cards above the composer take at most half of the height left under the header and above the
-  // keyboard, so on a small phone (an iPhone 13 mini with the keyboard up) the messages and composer stay.
-  const cardsMaxHeight = Math.max(0, ((rowHeight || windowHeight) - keyboardHeight) / 2);
+  // The height the messages, cards and composer share: under the header and above the keyboard.
+  const [chatHeight, setChatHeight] = useState(0);
+  // The cards above the composer take at most 40% of it, so on a small phone (an iPhone 13 mini with
+  // the keyboard and its candidate bar up) the newest messages and the composer stay on screen.
+  const cardsMaxHeight = (chatHeight || windowHeight) * 0.4;
   const [sheetOpen, setSheetOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
   const workbenchOpen = useWorkbenchOpen(rowWidth);
@@ -262,110 +261,110 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     : undefined;
 
   return (
-    <View className="flex-1 flex-row bg-background" onLayout={(event) => {
-      setRowWidth(event.nativeEvent.layout.width);
-      setRowHeight(event.nativeEvent.layout.height);
-    }}>
+    <View className="flex-1 flex-row bg-background" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
       <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
         <Stack.Screen options={screenOptions} />
         <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={90}>
-          {state.opening && !items.length ? (
-            <View className="flex-1 items-center justify-center gap-3">
-              <Spinner />
-              {link.phase !== 'open' ? <Text className="text-muted">{t('conversations.notConnected')}</Text> : null}
-            </View>
-          ) : (
-            <FlatList
-              inverted
-              className="flex-1"
-              contentContainerClassName="gap-4 px-4 py-4"
-              data={items}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => (
-                // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} />
-              )}
-              // A long history mounts a screenful at a time and keeps two screens either side.
-              initialNumToRender={10}
-              maxToRenderPerBatch={4}
-              windowSize={5}
-              ListEmptyComponent={(
-                <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
-                  <Text className="text-muted">{t('chat.emptyHint')}</Text>
-                </View>
-              )}
-              keyboardShouldPersistTaps="handled"
-              // Inverted: the list's end is the top, so scrolling up to it loads the previous task (the button stays for taps).
-              onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
-              onEndReachedThreshold={0.2}
-              onScroll={trackScroll}
-              scrollEventThrottle={100}
-            />
-          )}
-          <ScrollView ref={cardsRef} style={{ flexGrow: 0, maxHeight: cardsMaxHeight }} onContentSizeChange={revealRequests} contentContainerClassName="gap-2 px-3" keyboardShouldPersistTaps="handled">
-            {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
-            {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
-            {state.notice ? <Notice status="accent" title={state.notice.title} description={state.notice.description} onClose={() => session.clearNotice()} closeLabel={t('common.close')} /> : null}
-            {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
-            {runtime?.goal && !state.readOnly ? <GoalBar goal={runtime.goal} onChange={changeGoal} /> : null}
-            {runtime?.plan ? <PlanBar key={runtime.plan.turnId} plan={runtime.plan} /> : null}
-            {state.schedule ? (
-              <ScheduleBar
-                schedule={state.schedule}
-                heldCount={runtime?.followUps.items.length ?? 0}
-                timeZoneName={timeZoneName}
-                onSendNow={() => session.sendScheduledNow().then(afterSchedule)}
-                onReschedule={(at) => session.reschedule(at).then(afterSchedule)}
-                onCancel={() => session.reschedule(null).then(afterSchedule)}
+          {/* The avoiding view pads itself above the keyboard: this child's height is what is left. */}
+          <View className="flex-1" onLayout={(event) => setChatHeight(event.nativeEvent.layout.height)}>
+            {state.opening && !items.length ? (
+              <View className="flex-1 items-center justify-center gap-3">
+                <Spinner />
+                {link.phase !== 'open' ? <Text className="text-muted">{t('conversations.notConnected')}</Text> : null}
+              </View>
+            ) : (
+              <FlatList
+                inverted
+                className="flex-1"
+                contentContainerClassName="gap-4 px-4 py-4"
+                data={items}
+                keyExtractor={(item) => item.id}
+                renderItem={({ item }) => (
+                  // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
+                  <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} />
+                )}
+                // A long history mounts a screenful at a time and keeps two screens either side.
+                initialNumToRender={10}
+                maxToRenderPerBatch={4}
+                windowSize={5}
+                ListEmptyComponent={(
+                  <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
+                    <Text className="text-muted">{t('chat.emptyHint')}</Text>
+                  </View>
+                )}
+                keyboardShouldPersistTaps="handled"
+                // Inverted: the list's end is the top, so scrolling up to it loads the previous task (the button stays for taps).
+                onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
+                onEndReachedThreshold={0.2}
+                onScroll={trackScroll}
+                scrollEventThrottle={100}
               />
-            ) : null}
-            {state.conversationId ? (
-              <CompactionStatus
+            )}
+            <ScrollView ref={cardsRef} style={{ flexGrow: 0, maxHeight: cardsMaxHeight }} onContentSizeChange={revealRequests} contentContainerClassName="gap-2 px-3" keyboardShouldPersistTaps="handled">
+              {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
+              {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
+              {state.notice ? <Notice status="accent" title={state.notice.title} description={state.notice.description} onClose={() => session.clearNotice()} closeLabel={t('common.close')} /> : null}
+              {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
+              {runtime?.goal && !state.readOnly ? <GoalBar goal={runtime.goal} onChange={changeGoal} /> : null}
+              {runtime?.plan ? <PlanBar key={runtime.plan.turnId} plan={runtime.plan} /> : null}
+              {state.schedule ? (
+                <ScheduleBar
+                  schedule={state.schedule}
+                  heldCount={runtime?.followUps.items.length ?? 0}
+                  timeZoneName={timeZoneName}
+                  onSendNow={() => session.sendScheduledNow().then(afterSchedule)}
+                  onReschedule={(at) => session.reschedule(at).then(afterSchedule)}
+                  onCancel={() => session.reschedule(null).then(afterSchedule)}
+                />
+              ) : null}
+              {state.conversationId ? (
+                <CompactionStatus
+                  session={session}
+                  automatic={provider === 'codex'}
+                  onCompact={canCompact && !running ? () => { void session.compact('', privateConversation); } : undefined}
+                />
+              ) : null}
+              {runtime?.followUps.items.length ? (
+                <QueueCard queue={runtime.followUps} running={running} canPause={canPauseQueue} scheduled={state.schedule !== null} onEdit={editQueue} />
+              ) : null}
+              {/* Live views this device shows above the composer (Settings → Agent desktop tools); else they are workbench tabs. */}
+              {state.conversationId && livePlacements.browser === 'composer' ? (
+                <AgentBrowserLiveView variant="card" backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopBrowser} />
+              ) : null}
+              {state.conversationId && livePlacements.computer === 'composer' ? (
+                <ComputerLiveView variant="card" backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopComputer} />
+              ) : null}
+              {runtime?.pendingPermissions.length || loginWaiting ? (
+                <>
+                  <SshLoginCards backendId={backendId} conversationId={state.conversationId} conversationTitle={listTitle || title} />
+                  {runtime?.pendingPermissions.map((permission) => (
+                    <PermissionCard
+                      key={permission.id}
+                      conversationId={state.conversationId}
+                      permission={permission}
+                      deviceId={deviceId}
+                      planHint={planHint}
+                      folded={planFolded}
+                      onUnfold={unfoldPlan}
+                      onRespond={(selection, data) => session.respond(permission, selection, data)}
+                    />
+                  ))}
+                </>
+              ) : null}
+            </ScrollView>
+            {!state.readOnly ? (
+              <ChatComposer
                 session={session}
-                automatic={provider === 'codex'}
-                onCompact={canCompact && !running ? () => { void session.compact('', privateConversation); } : undefined}
+                backendId={backendId}
+                provider={provider}
+                workspacePath={workspacePath}
+                workspaceId={target.workspaceId}
+                onProviderChange={switchProvider}
+                running={running}
+                disabled={state.opening}
               />
             ) : null}
-            {runtime?.followUps.items.length ? (
-              <QueueCard queue={runtime.followUps} running={running} canPause={canPauseQueue} scheduled={state.schedule !== null} onEdit={editQueue} />
-            ) : null}
-            {/* Live views this device shows above the composer (Settings → Agent desktop tools); else they are workbench tabs. */}
-            {state.conversationId && livePlacements.browser === 'composer' ? (
-              <AgentBrowserLiveView variant="card" backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopBrowser} />
-            ) : null}
-            {state.conversationId && livePlacements.computer === 'composer' ? (
-              <ComputerLiveView variant="card" backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopComputer} />
-            ) : null}
-            {runtime?.pendingPermissions.length || loginWaiting ? (
-              <>
-                <SshLoginCards backendId={backendId} conversationId={state.conversationId} conversationTitle={listTitle || title} />
-                {runtime?.pendingPermissions.map((permission) => (
-                  <PermissionCard
-                    key={permission.id}
-                    conversationId={state.conversationId}
-                    permission={permission}
-                    deviceId={deviceId}
-                    planHint={planHint}
-                    folded={planFolded}
-                    onUnfold={unfoldPlan}
-                    onRespond={(selection, data) => session.respond(permission, selection, data)}
-                  />
-                ))}
-              </>
-            ) : null}
-          </ScrollView>
-          {!state.readOnly ? (
-            <ChatComposer
-              session={session}
-              backendId={backendId}
-              provider={provider}
-              workspacePath={workspacePath}
-              workspaceId={target.workspaceId}
-              onProviderChange={switchProvider}
-              running={running}
-              disabled={state.opening}
-            />
-          ) : null}
+          </View>
         </KeyboardAvoidingView>
         <ConversationActionsSheet item={menuItem} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} onRetry={canRetry && !running && runtime?.timeline.some((entry) => entry.kind === 'outgoing') ? retry : undefined} />
       </SafeAreaView>
