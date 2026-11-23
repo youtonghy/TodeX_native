@@ -77,10 +77,17 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     ...(historyCache ? { cache: historyCache } : {}),
     encrypted: (id) => historyKeys.view(id).state?.mode === 'e2e',
     onUnlocked: (listener) => historyKeys.onUnlocked(listener),
-    onCreated: (id, manifest) => {
+    onCreated: (id, manifest, title) => {
       smartWorkMode.adoptDraft(id, newDraftTarget(target.workspaceId), manifest.id, manifest.lastSequence, manifest.ephemeral === true);
       conversationList.upsert(id, manifest);
+      // The backend seals the title: show the one asked for until this device reads it.
+      if (title) conversationList.rememberTitle(id, manifest.id, title);
       router.setParams({ conversationId: manifest.id });
+    },
+    untitled: (id, conversationId) => conversationList.find(id, conversationId)?.title === '',
+    onTitled: (id, manifest, title) => {
+      conversationList.upsert(id, manifest);
+      conversationList.rememberTitle(id, manifest.id, title);
     },
     onPlanHandoff: (id, conversationId, sequence, live) => {
       const ephemeral = conversationList.find(id, conversationId)?.ephemeral ?? false;

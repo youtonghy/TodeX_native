@@ -22,6 +22,7 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
   const commands: { type: string; payload: Record<string, unknown> }[] = [];
   const replays: { before?: number; after?: number; detail: string | null }[] = [];
   const createBodies: unknown[] = [];
+  const patches: { path: string; body: unknown }[] = [];
   const json = (value: unknown) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: new TextEncoder().encode(JSON.stringify(value)) });
   const transport: SecureTransport = {
     mode: 'v2',
@@ -30,6 +31,11 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
       if (request.method === 'POST' && request.path === '/v2/conversations') {
         createBodies.push(JSON.parse(typeof request.body === 'string' ? request.body : new TextDecoder().decode(request.body)));
         const manifest: ConversationManifest = { schemaVersion: 3, id: 'new1', provider: 'codex', ownerId: 'o', workspace: '/w', status: 'idle', lastSequence: 0, createdAt: '', updatedAt: '' };
+        return json(manifest);
+      }
+      if (request.method === 'PATCH') {
+        patches.push({ path: request.path, body: JSON.parse(typeof request.body === 'string' ? request.body : new TextDecoder().decode(request.body)) });
+        const manifest: ConversationManifest = { schemaVersion: 3, id: 'c1', provider: 'codex', ownerId: 'o', workspace: '/w', status: 'idle', lastSequence: 0, createdAt: '', updatedAt: '' };
         return json(manifest);
       }
       const limit = Number(query.get('limit'));
@@ -70,10 +76,11 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
     decryptEvents: async (wire) => [...wire],
   };
   const created: string[] = [];
+  const titles: string[] = [];
   const deps = {
     links: { link: () => link, listen: (listener: LinkEvents) => { events_ = listener; return () => undefined; } },
     decryptor: async () => decryptor,
-    onCreated: (_backendId: string, manifest: ConversationManifest) => { created.push(manifest.id); },
+    onCreated: (_backendId: string, manifest: ConversationManifest, title: string) => { created.push(manifest.id); titles.push(title); },
     // Live events wait for a "frame": the next timer turn here.
     schedule: (task: () => void) => { const timer = setTimeout(task, 0); return () => clearTimeout(timer); },
   };
@@ -95,7 +102,7 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
       capabilities: { nativeResume: true, cancel: true, permissions: true, toolEvents: true, nativeSkills: false, nativeMcp: false, managedMcp: false, modelSelection: true, ...caps },
     } satisfies ProviderDescriptor],
   }));
-  return { deps, commands, live, serverError, reconnect, flush, created, events, createBodies, replays, answers, capabilities };
+  return { deps, commands, live, serverError, reconnect, flush, created, titles, events, createBodies, patches, replays, answers, capabilities };
 }
 
 test('opens from the journal tail, subscribes after it, and pages earlier history below the floor', async () => {
@@ -204,6 +211,45 @@ test('a draft is created on its first prompt, then prompted', async () => {
   expect(chat.state.get().conversationId).toBe('new1');
   expect(commands.map((command) => command.type)).toEqual(['conversation.subscribe', 'conversation.prompt']);
   expect(commands[1].payload).toEqual({ conversationId: 'new1', text: 'hello', model: 'gpt', reasoningEffort: 'high' });
+});
+
+test('a draft takes its title from the first message, on one line', async () => {
+  const { deps, createBodies, titles, flush } = setup([]);
+  const chat = new ChatSession('b1', { kind: 'draft', workspaceId: 'w', workspacePath: '/w', scratch: false, provider: 'codex' }, deps);
+  chat.open();
+  await chat.send('  修复登录页面\n在移动端点击按钮后没有任何反应的问题');
+  await flush();
+  expect(createBodies).toEqual([{ provider: 'codex', workspace: '/w', title: '修复登录页面 在移动端点击按钮后没有' }]);
+  expect(titles).toEqual(['修复登录页面 在移动端点击按钮后没有']);
+});
+
+test('a draft sent without text is created untitled', async () => {
+  const { deps, createBodies, titles, flush } = setup([]);
+  const chat = new ChatSession('b1', { kind: 'draft', workspaceId: 'none', workspacePath: '', scratch: true, provider: 'codex' }, deps);
+  chat.open();
+  await chat.send('', { content: [{ type: 'localImage', path: '/tmp/a.png' }] });
+  await flush();
+  expect(createBodies).toEqual([{ provider: 'codex', scratchWorkspace: true }]);
+  expect(titles).toEqual(['']);
+});
+
+test('an untitled conversation takes its title from the next message sent', async () => {
+  const { deps, patches, flush } = setup(finished());
+  const titled: string[] = [];
+  let untitled = true;
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 2, running: false, readOnly: false }, {
+    ...deps,
+    untitled: () => untitled,
+    onTitled: (_backendId: string, _manifest: ConversationManifest, title: string) => { titled.push(title); untitled = false; },
+  });
+  chat.open();
+  await flush();
+  await chat.send('write the release notes');
+  await flush();
+  await chat.send('and the changelog');
+  await flush();
+  expect(patches).toEqual([{ path: '/v2/conversations/c1', body: { title: 'write the release' } }]);
+  expect(titled).toEqual(['write the release']);
 });
 
 test('a prompt carries run modes and attachments, and may have no text', async () => {

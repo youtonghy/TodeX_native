@@ -80,8 +80,12 @@ export type QueueEdit = 'remove' | 'clear' | 'pause' | 'resume';
 export type ChatDeps = {
   links: HistoryLinks;
   decryptor: (backendId: string) => Promise<Pick<HistoryDecryptor, 'decryptPage' | 'decryptEvents'>>;
-  /** The backend created the draft's conversation. */
-  onCreated: (backendId: string, manifest: ConversationManifest) => void;
+  /** The backend created the draft's conversation, titled `title` (from the first message; '' for none). */
+  onCreated: (backendId: string, manifest: ConversationManifest, title: string) => void;
+  /** The conversation has no title yet (created without a message: scheduled, private); locked titles are not untitled. */
+  untitled?: (backendId: string, conversationId: string) => boolean;
+  /** An untitled conversation took its title from the first message sent here. */
+  onTitled?: (backendId: string, manifest: ConversationManifest, title: string) => void;
   /** Ids for queued messages (tests pin them). */
   newItemId?: () => string;
   /** New history keys arrived for a backend (rows that were locked may open). */
@@ -95,6 +99,14 @@ export type ChatDeps = {
   /** The backend keeps history end-to-end encrypted, so a retry must carry the original request. */
   encrypted?: (backendId: string) => boolean;
 };
+
+/** Characters of the first message a new conversation takes as its title (the desktop's). */
+const TITLE_LENGTH = 18;
+
+/** A conversation's title from its first message: one line, its first characters ('' for none). */
+export function conversationTitleFrom(text: string): string {
+  return Array.from(text.replace(/\s+/g, ' ').trim()).slice(0, TITLE_LENGTH).join('').trim();
+}
 
 /** A live `conversation.event` as received, before it is decrypted. */
 type LiveEvent = { payload: Record<string, unknown>; frames: unknown };
@@ -366,7 +378,9 @@ export class ChatSession {
     }
     this.patch({ sending: true, error: '' });
     try {
-      if (this.target.kind === 'draft') await this.createFromDraft(this.target);
+      const title = conversationTitleFrom(text);
+      if (this.target.kind === 'draft') await this.createFromDraft(this.target, title);
+      else if (title && this.deps.untitled?.(this.backendId, this.conversationId)) void this.giveTitle(this.conversationId, title);
       const fields = {
         text,
         ...(options.model ? { model: options.model } : {}),
@@ -620,16 +634,34 @@ export class ChatSession {
     this.patch({ notice: null });
   }
 
-  private async createFromDraft(draft: Extract<ChatTarget, { kind: 'draft' }>): Promise<void> {
+  /**
+   * Titles a conversation created without one (the desktop sets a generic
+   * title from the next message it sends). It does not hold up the message;
+   * a failure only leaves it untitled.
+   */
+  private async giveTitle(conversationId: string, title: string): Promise<void> {
+    const api = this.link?.api();
+    if (!api) return;
+    try {
+      const manifest = await api.updateConversation(conversationId, { title });
+      this.deps.onTitled?.(this.backendId, manifest, title);
+    } catch (error) {
+      console.warn('[chat] could not title the conversation', commandMessage(error));
+    }
+  }
+
+  private async createFromDraft(draft: Extract<ChatTarget, { kind: 'draft' }>, title: string): Promise<void> {
     const api = this.link?.api();
     if (!api) throw new Error(t('history.notConnected'));
+    // Titled by its first message, as the desktop's `materializeV2Conversation`.
+    const titled = title ? { title } : {};
     const manifest = await api.createConversation(draft.scratch
-      ? { provider: draft.provider, scratchWorkspace: true }
-      : { provider: draft.provider, workspace: draft.workspacePath });
+      ? { provider: draft.provider, scratchWorkspace: true, ...titled }
+      : { provider: draft.provider, workspace: draft.workspacePath, ...titled });
     this.target = { kind: 'conversation', conversationId: manifest.id, workspaceId: draft.workspaceId, lastSequence: manifest.lastSequence, running: false, readOnly: false, provider: draft.provider };
     this.floor = 0;
     this.patch({ conversationId: manifest.id, runtime: createConversationRuntime(manifest.id, draft.workspaceId) });
-    this.deps.onCreated(this.backendId, manifest);
+    this.deps.onCreated(this.backendId, manifest, title);
     await this.subscribe();
   }
 
