@@ -3,8 +3,8 @@ import { isSshLoginPending } from '@todex/protocol/ssh';
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type ScrollViewInstance, type NativeSyntheticEvent } from 'react-native';
+import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatComposer } from '../../../components/chat/chat-composer';
 import { PlanBar } from '../../../components/chat/plan-bar';
@@ -108,6 +108,12 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const { height: windowHeight } = useWindowDimensions();
   const livePlacements = useLiveViewPlacements();
   const [rowWidth, setRowWidth] = useState(0);
+  const [rowHeight, setRowHeight] = useState(0);
+  // Renders only when the keyboard shows, hides or changes size, not per animation frame.
+  const keyboardHeight = useKeyboardState((keyboard) => (keyboard.isVisible ? keyboard.height : 0));
+  // The cards above the composer take at most half of the height left under the header and above the
+  // keyboard, so on a small phone (an iPhone 13 mini with the keyboard up) the messages and composer stay.
+  const cardsMaxHeight = Math.max(0, ((rowHeight || windowHeight) - keyboardHeight) / 2);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
   const workbenchOpen = useWorkbenchOpen(rowWidth);
@@ -181,6 +187,15 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     setPlanFolded(away);
   }, []);
   const unfoldPlan = useCallback(() => setPlanFolded(false), []);
+  // The cards scroll once they outgrow their share: a new request or login, at the bottom, scrolls into view.
+  const cardsRef = useRef<ScrollViewInstance>(null);
+  const requestKey = `${runtime?.pendingPermissions.map((permission) => permission.id).join('|') ?? ''}|${loginWaiting ? 1 : 0}`;
+  const shownRequests = useRef('');
+  const revealRequests = useCallback(() => {
+    if (requestKey === shownRequests.current) return;
+    shownRequests.current = requestKey;
+    cardsRef.current?.scrollToEnd({ animated: false });
+  }, [requestKey]);
   let planHint: string | undefined;
   if (provider === SMART_WORK_MODE_PROVIDER && smartPhase === 'plan') {
     const models = modelCatalog.models(backendId, provider);
@@ -247,7 +262,10 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     : undefined;
 
   return (
-    <View className="flex-1 flex-row bg-background" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
+    <View className="flex-1 flex-row bg-background" onLayout={(event) => {
+      setRowWidth(event.nativeEvent.layout.width);
+      setRowHeight(event.nativeEvent.layout.height);
+    }}>
       <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
         <Stack.Screen options={screenOptions} />
         <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={90}>
@@ -284,7 +302,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               scrollEventThrottle={100}
             />
           )}
-          <View className="gap-2 px-3">
+          <ScrollView ref={cardsRef} style={{ flexGrow: 0, maxHeight: cardsMaxHeight }} onContentSizeChange={revealRequests} contentContainerClassName="gap-2 px-3" keyboardShouldPersistTaps="handled">
             {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} /> : null}
             {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
             {state.notice ? <Notice status="accent" title={state.notice.title} description={state.notice.description} onClose={() => session.clearNotice()} closeLabel={t('common.close')} /> : null}
@@ -319,8 +337,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               <ComputerLiveView variant="card" backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopComputer} />
             ) : null}
             {runtime?.pendingPermissions.length || loginWaiting ? (
-              // A question deck can be tall: the cards scroll and leave the composer half the screen.
-              <ScrollView style={{ maxHeight: windowHeight / 2 }} contentContainerClassName="gap-2" keyboardShouldPersistTaps="handled">
+              <>
                 <SshLoginCards backendId={backendId} conversationId={state.conversationId} conversationTitle={listTitle || title} />
                 {runtime?.pendingPermissions.map((permission) => (
                   <PermissionCard
@@ -334,9 +351,9 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                     onRespond={(selection, data) => session.respond(permission, selection, data)}
                   />
                 ))}
-              </ScrollView>
+              </>
             ) : null}
-          </View>
+          </ScrollView>
           {!state.readOnly ? (
             <ChatComposer
               session={session}
