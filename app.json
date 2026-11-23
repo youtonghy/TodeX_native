@@ -21,7 +21,8 @@
           "NSAllowsLocalNetworking": true
         }
       },
-      "bundleIdentifier": "com.youtonghy.todex"
+      "bundleIdentifier": "com.youtonghy.todex",
+      "appleTeamId": "6X47LXL6KT"
     },
     "android": {
       "adaptiveIcon": {
@@ -81,7 +82,8 @@
           "enableRemoteNotifications": false
         }
       ],
-      "./plugins/with-cleartext-http"
+      "./plugins/with-cleartext-http",
+      "expo-widgets"
     ],
     "experiments": {
       "typedRoutes": true,

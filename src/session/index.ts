@@ -2,6 +2,7 @@ import { AgentBrowserWatches } from './agentBrowser';
 import { BackgroundLink } from '../../modules/background-link';
 import { t } from '../i18n';
 import { configureNotifications, devicePresenter } from '../platform/notifications';
+import { liveActivityPresenter } from '../platform/liveActivity';
 import { BackgroundLinkController } from './backgroundLink';
 import { backends, isPaired } from './backends';
 import { openChatSessions } from './chat';
@@ -22,6 +23,7 @@ import { beginDevicePairing } from '@todex/protocol/devicePairing';
 import { defaultDeviceName } from '../platform/device';
 import { nativeFetch } from '../platform/fetch';
 import { ModelCatalog } from './models';
+import { LiveActivityService } from './liveActivity';
 import { NotificationService } from './notifications';
 import { preferences } from './preferences';
 import { pushChannel } from './pushChannel';
@@ -123,6 +125,19 @@ export const notifications = new NotificationService({
   report: (error) => console.warn('Notification failed', error),
 });
 
+/** iOS: running and waiting tasks in the Dynamic Island and on the Lock Screen. */
+export const liveActivity = new LiveActivityService({
+  presenter: liveActivityPresenter,
+  preferences: preferences.state,
+  conversations: conversationList,
+  wantTitle: (backendId, conversationId) => conversationList.wantTitles(backendId, [conversationId]),
+  backendName: (backendId) => backends.state.get().profiles.find((profile) => profile.id === backendId)?.name ?? '',
+  now: () => Date.now(),
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  report: (error) => console.warn('Live Activity failed', error),
+});
+
 /** Android: keeps the links open in the background while alerts want them. */
 export const backgroundLink = new BackgroundLinkController({
   service: {
@@ -161,6 +176,7 @@ export function startSession(): void {
   agentBrowser.attach();
   configureNotifications();
   notifications.attach();
+  liveActivity.attach();
   backgroundLink.attach();
   links.attach();
 }

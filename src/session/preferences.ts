@@ -30,6 +30,8 @@ export type AppPreferences = {
   notifications: boolean;
   /** Android: keep the backend links open in the background (a foreground service) so alerts keep arriving. */
   backgroundDelivery: boolean;
+  /** iOS: running and waiting tasks in the Dynamic Island and on the Lock Screen (`session/liveActivity.ts`). */
+  liveActivity: boolean;
   /** The agent browser's live view; the workbench, as on the desktop. */
   browserLiveView: LiveViewPlacement;
   /** Computer Use's live view; above the composer, since the phone's workbench covers the chat. */
@@ -42,12 +44,13 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT,
   notifications: false,
   backgroundDelivery: true,
+  liveActivity: true,
   browserLiveView: 'workbench',
   computerLiveView: 'composer',
 };
 
 const PREFERENCES_KEY = 'preferences.v1';
-const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'notifications', 'backgroundDelivery', 'browserLiveView', 'computerLiveView'];
+const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'notifications', 'backgroundDelivery', 'liveActivity', 'browserLiveView', 'computerLiveView'];
 
 function readPlacement(value: unknown, fallback: LiveViewPlacement): LiveViewPlacement {
   return value === 'workbench' || value === 'composer' ? value : fallback;
@@ -95,6 +98,7 @@ export class PreferenceStore {
         terminalFontSize: clampTerminalFontSize(saved.terminalFontSize),
         notifications: saved.notifications === true,
         backgroundDelivery: saved.backgroundDelivery !== false,
+        liveActivity: saved.liveActivity !== false,
         browserLiveView: readPlacement(saved.browserLiveView, DEFAULT_PREFERENCES.browserLiveView),
         computerLiveView: readPlacement(saved.computerLiveView, DEFAULT_PREFERENCES.computerLiveView),
       };
@@ -104,6 +108,7 @@ export class PreferenceStore {
         terminalFontSize: this.changed.has('terminalFontSize') ? current.terminalFontSize : loaded.terminalFontSize,
         notifications: this.changed.has('notifications') ? current.notifications : loaded.notifications,
         backgroundDelivery: this.changed.has('backgroundDelivery') ? current.backgroundDelivery : loaded.backgroundDelivery,
+        liveActivity: this.changed.has('liveActivity') ? current.liveActivity : loaded.liveActivity,
         browserLiveView: this.changed.has('browserLiveView') ? current.browserLiveView : loaded.browserLiveView,
         computerLiveView: this.changed.has('computerLiveView') ? current.computerLiveView : loaded.computerLiveView,
       }));
@@ -131,6 +136,10 @@ export class PreferenceStore {
 
   setBackgroundDelivery(enabled: boolean): void {
     this.update({ backgroundDelivery: enabled });
+  }
+
+  setLiveActivity(enabled: boolean): void {
+    this.update({ liveActivity: enabled });
   }
 
   setLiveView(tool: LiveViewTool, placement: LiveViewPlacement): void {
@@ -175,6 +184,11 @@ export function useNotificationPreferences(): { notifications: boolean; backgrou
   const notifications = useStore(preferences.state, (state) => state.notifications);
   const backgroundDelivery = useStore(preferences.state, (state) => state.backgroundDelivery);
   return { notifications, backgroundDelivery };
+}
+
+/** Whether the Live Activity (iOS) shows the tasks. */
+export function useLiveActivityPreference(): boolean {
+  return useStore(preferences.state, (state) => state.liveActivity);
 }
 
 /** Where the agent browser's and Computer Use's live views show on this device. */

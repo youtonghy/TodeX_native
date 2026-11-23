@@ -127,8 +127,15 @@ PODS:
     - ExpoModulesCore
   - ExpoSystemUI (58.0.7):
     - ExpoModulesCore
+  - ExpoUI (58.0.29):
+    - ExpoModulesCore
+    - ExpoModulesWorklets
+    - React-RCTFabric
   - ExpoWebBrowser (58.0.8):
     - ExpoModulesCore
+  - ExpoWidgets (58.0.29):
+    - ExpoModulesCore
+    - ExpoUI
   - fast_float (8.0.0):
     - ReactNativeDependencies
   - FBLazyVector (0.88.1):
@@ -2390,7 +2397,7 @@ DEPENDENCIES:
   - ComposerKeys (from `../modules/composer-keys/ios`)
   - DoubleConversion (from `build/rndeps-facades/DoubleConversion`)
   - "EXConstants (from `../node_modules/.pnpm/expo-constants@58.0.16_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-col_54441da1ec66e733a515a4abd551924b/node_modules/expo-constants/ios`)"
-  - "Expo (from `../node_modules/.pnpm/expo@58.0.24_d09345019defcee9ddede04457810709/node_modules/expo`)"
+  - "Expo (from `../node_modules/.pnpm/expo@58.0.24_22f57085861382d81a965e4f96ab2111/node_modules/expo`)"
   - "ExpoApplication (from `../node_modules/.pnpm/expo-application@58.1.2_expo@58.0.24/node_modules/expo-application/ios`)"
   - "ExpoAsset (from `../node_modules/.pnpm/expo-asset@58.0.21_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-color@8_2aff7b1861403984458641536665db9a/node_modules/expo-asset/ios`)"
   - "ExpoCamera (from `../node_modules/.pnpm/expo-camera@58.0.14_@types+emscripten@1.41.6_expo@58.0.24_react-native-web@0.21.4_react_e570363c0b487c0ebd00d8b2c52cc5ef/node_modules/expo-camera/ios/ExpoCamera.podspec`)"
@@ -2417,12 +2424,14 @@ DEPENDENCIES:
   - "ExpoModulesWorkletsAdapter (from `../node_modules/.pnpm/expo-modules-core@58.1.0_react-native-worklets@0.13.0_@babel+core@7.29.7_supports-color_bf6f762da8546cd847e7dd1173bb0394/node_modules/expo-modules-core`)"
   - "ExpoNotifications (from `../node_modules/.pnpm/expo-notifications@58.1.9_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-_01af24bb25b1d8004cf05009cc310058/node_modules/expo-notifications/ios`)"
   - "ExpoPasteInput (from `../node_modules/.pnpm/expo-paste-input@0.2.2_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-col_c96e01cbe3b17a081ee398e562c3e962/node_modules/expo-paste-input/ios`)"
-  - "ExpoRouter (from `../node_modules/.pnpm/expo-router@58.0.31_0b42da228dec938748c70e47b6ba1dd5/node_modules/expo-router/ios`)"
+  - "ExpoRouter (from `../node_modules/.pnpm/expo-router@58.0.31_53af306dbee77c3b75a6f362cd7487a1/node_modules/expo-router/ios`)"
   - "ExpoSecureStore (from `../node_modules/.pnpm/expo-secure-store@58.0.3_expo@58.0.24/node_modules/expo-secure-store/ios`)"
   - "ExpoSplashScreen (from `../node_modules/.pnpm/expo-splash-screen@58.0.14_expo@58.0.24_supports-color@8.1.1_typescript@6.0.3/node_modules/expo-splash-screen/ios`)"
   - "ExpoStatusBar (from `../node_modules/.pnpm/expo-status-bar@58.0.5_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-col_7b0fbf03e50a59409c3465151aff4604/node_modules/expo-status-bar/ios`)"
   - "ExpoSystemUI (from `../node_modules/.pnpm/expo-system-ui@58.0.7_expo@58.0.24_react-native-web@0.21.4_react-dom@19.3.0_react@19.3._e3ae35096be94908a21060bb56a64103/node_modules/expo-system-ui/ios`)"
+  - "ExpoUI (from `../node_modules/.pnpm/@expo+ui@58.0.29_@babel+core@7.29.7_supports-color@8.1.1__expo@58.0.24_react-dom@19.3.0_b85dfc6d268bef3f8fcbcf9f1f4b9d3c/node_modules/@expo/ui/ios`)"
   - "ExpoWebBrowser (from `../node_modules/.pnpm/expo-web-browser@58.0.8_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-co_c04f3796e1f84d5ad6e4c6f5750e097a/node_modules/expo-web-browser/ios`)"
+  - "ExpoWidgets (from `../node_modules/.pnpm/expo-widgets@58.0.29_@babel+core@7.29.7_supports-color@8.1.1__expo@58.0.24_react-dom@19_070d24fc5516c961f021252eca24fd66/node_modules/expo-widgets/ios`)"
   - fast_float (from `build/rndeps-facades/fast_float`)
   - FBLazyVector (from `build/rncore-facades/FBLazyVector`)
   - fmt (from `build/rndeps-facades/fmt`)
@@ -2534,7 +2543,7 @@ EXTERNAL SOURCES:
   EXConstants:
     :path: "../node_modules/.pnpm/expo-constants@58.0.16_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-col_54441da1ec66e733a515a4abd551924b/node_modules/expo-constants/ios"
   Expo:
-    :path: "../node_modules/.pnpm/expo@58.0.24_d09345019defcee9ddede04457810709/node_modules/expo"
+    :path: "../node_modules/.pnpm/expo@58.0.24_22f57085861382d81a965e4f96ab2111/node_modules/expo"
   ExpoApplication:
     :path: "../node_modules/.pnpm/expo-application@58.1.2_expo@58.0.24/node_modules/expo-application/ios"
   ExpoAsset:
@@ -2588,7 +2597,7 @@ EXTERNAL SOURCES:
   ExpoPasteInput:
     :path: "../node_modules/.pnpm/expo-paste-input@0.2.2_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-col_c96e01cbe3b17a081ee398e562c3e962/node_modules/expo-paste-input/ios"
   ExpoRouter:
-    :path: "../node_modules/.pnpm/expo-router@58.0.31_0b42da228dec938748c70e47b6ba1dd5/node_modules/expo-router/ios"
+    :path: "../node_modules/.pnpm/expo-router@58.0.31_53af306dbee77c3b75a6f362cd7487a1/node_modules/expo-router/ios"
   ExpoSecureStore:
     :path: "../node_modules/.pnpm/expo-secure-store@58.0.3_expo@58.0.24/node_modules/expo-secure-store/ios"
   ExpoSplashScreen:
@@ -2597,8 +2606,12 @@ EXTERNAL SOURCES:
     :path: "../node_modules/.pnpm/expo-status-bar@58.0.5_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-col_7b0fbf03e50a59409c3465151aff4604/node_modules/expo-status-bar/ios"
   ExpoSystemUI:
     :path: "../node_modules/.pnpm/expo-system-ui@58.0.7_expo@58.0.24_react-native-web@0.21.4_react-dom@19.3.0_react@19.3._e3ae35096be94908a21060bb56a64103/node_modules/expo-system-ui/ios"
+  ExpoUI:
+    :path: "../node_modules/.pnpm/@expo+ui@58.0.29_@babel+core@7.29.7_supports-color@8.1.1__expo@58.0.24_react-dom@19.3.0_b85dfc6d268bef3f8fcbcf9f1f4b9d3c/node_modules/@expo/ui/ios"
   ExpoWebBrowser:
     :path: "../node_modules/.pnpm/expo-web-browser@58.0.8_expo@58.0.24_react-native@0.88.1_@babel+core@7.29.7_supports-co_c04f3796e1f84d5ad6e4c6f5750e097a/node_modules/expo-web-browser/ios"
+  ExpoWidgets:
+    :path: "../node_modules/.pnpm/expo-widgets@58.0.29_@babel+core@7.29.7_supports-color@8.1.1__expo@58.0.24_react-dom@19_070d24fc5516c961f021252eca24fd66/node_modules/expo-widgets/ios"
   fast_float:
     :path: build/rndeps-facades/fast_float
   FBLazyVector:
@@ -2833,7 +2846,9 @@ SPEC CHECKSUMS:
   ExpoSplashScreen: 5df81b55f086d8acc7a24008537514f5379aa6f9
   ExpoStatusBar: 38eff05a54229c9a388cb56cef29117b8dc77eb1
   ExpoSystemUI: bfbae2409cccd81019ac00a8f57a8724f0534cfd
+  ExpoUI: 06100040c315a2404646dee1b4d1ba7ffbadfd1d
   ExpoWebBrowser: fdc977a19599233f9987ab9329a743d91e231e30
+  ExpoWidgets: 057aab0da9de51f2fdecdbc196f4e0c5f794b8b5
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
   FBLazyVector: 07cb4c5b92110c132f2bb73b908e87f35cbe0a19
   fmt: ba0886e864ebb21d14c98b2e12e164b8002f5b93
@@ -2932,6 +2947,6 @@ SPEC CHECKSUMS:
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: 41c0270520b9350b7a5efd434b523468f756cdfd
+PODFILE CHECKSUM: 343fd6934afae3bc0445f778e6f712f39feedd00
 
 COCOAPODS: 1.17.0

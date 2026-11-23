@@ -120,6 +120,7 @@ export default function SettingsScreen() {
       rows: [
         { id: 'notify', kind: 'switch', icon: 'bell', glyph: glyph('notifications-outline'), title: t('settings.notifyTaskDone'), on: notify.enabled, disabled: notify.busy, keywords: words('settings.notifyTaskDoneHint') },
         ...(notify.background ? [{ id: 'notifyBackground', kind: 'switch' as const, icon: 'bell' as const, glyph: glyph('radio-outline'), title: t('settingsPage.notifyBackground'), on: notify.backgroundOn, disabled: !notify.enabled, keywords: words('settingsPage.notifyBackgroundHint') }] : []),
+        ...(notify.liveActivity ? [{ id: 'liveActivity', kind: 'switch' as const, icon: 'bell' as const, glyph: glyph('pulse-outline'), title: t('settingsPage.liveActivity'), on: notify.liveActivityOn, keywords: words('settingsPage.liveActivityHint') }] : []),
       ],
     },
     {
@@ -170,6 +171,7 @@ export default function SettingsScreen() {
             if (id === 'notify') notify.toggle();
             else if (id === 'historyCache') void historyCache?.setEnabled(!cache.enabled).catch(cacheFailed);
             else if (id === 'notifyBackground') notify.toggleBackground();
+            else if (id === 'liveActivity') notify.toggleLiveActivity();
           }}
           onRowPress={(id) => {
             if (id === 'language' || id === 'fontSize') setPicking(id);
