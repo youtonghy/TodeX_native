@@ -1,7 +1,7 @@
 import type { ConversationManifest } from '@todex/protocol/v2';
 import type { WorkspaceRecord } from '@todex/protocol/todex';
 import { NONE_WORKSPACE_ID, type BackendConversations, type ConversationItem, type ConversationStatus, type WorkspaceItem } from './conversations';
-import { buildSidebarTree, createSidebarTreeBuilder, folderStatuses, nodeWorkspaces, type GroupNode, type SidebarTreeOptions, type TagNode, type TreeNode } from './sidebarTree';
+import { buildMergedSidebarTree, buildSidebarTree, createMergedSidebarTreeBuilder, createSidebarTreeBuilder, folderStatuses, nodeWorkspaces, type GroupNode, type SidebarTreeOptions, type TagNode, type TreeNode } from './sidebarTree';
 
 const record = (id: string, extra: Partial<WorkspaceRecord> = {}): WorkspaceRecord => ({
   id, name: id, path: `/w/${id}`, sessionId: '', tenantId: 'local', threadId: '', model: '', approvalPolicy: '', sandboxMode: '',
@@ -122,5 +122,79 @@ test('a builder keeps every node a change does not reach, so only that branch re
   // The builder agrees with a fresh build in every view.
   for (const extra of [{}, { tagView: true }, { query: 'login' }, { pins: new Set(['b1:c2']) }]) {
     expect(shape(build(failed, options(extra)))).toEqual(shape(buildSidebarTree(failed, options(extra))));
+  }
+});
+
+// A second backend: its own None, a workspace named like one on b1, and a share of b1's "Backend" group (the desktop groups across backends).
+const onB2 = (value: BackendConversations): BackendConversations => ({
+  ...value,
+  workspaces: value.workspaces.map((item) => ({ ...item, backendId: 'b2' })),
+  conversations: value.conversations.map((item) => ({ ...item, backendId: 'b2' })),
+});
+const second = onB2(data([
+  record('web', { sortOrder: 1, createdAt: 5 }),
+  record('cache', { sortOrder: 2, createdAt: 5, groupId: 'g1', groupName: 'Backend' }),
+  record('docs', { sortOrder: 6 }),
+], [
+  conversation('d1', 'web', 'running'),
+  conversation('d2', NONE_WORKSPACE_ID, 'idle', 'b2 scratch'),
+]));
+const sources = [{ backendId: 'b1', name: 'Laptop', data: sample }, { backendId: 'b2', name: 'Server', data: second }];
+
+const mergedShape = (nodes: TreeNode[]): unknown[] => nodes.map((node) => (node.kind === 'workspace'
+  ? `${node.label ?? node.workspace.id}@${node.workspace.backendId}`
+  : node.kind === 'group'
+    ? { group: node.name, workspaces: mergedShape(node.workspaces) }
+    : { tag: node.tag, entries: mergedShape(node.entries) }));
+
+test('the merged tree orders every backend\'s workspaces together, with one None row per backend in a group', () => {
+  const tree = buildMergedSidebarTree(sources, options());
+  expect(mergedShape(tree)).toEqual([
+    { group: 'No workspace', workspaces: ['Laptop@b1', 'Server@b2'] },
+    'web@b1',
+    'web@b2',
+    { group: 'Backend', workspaces: ['api@b1', 'cache@b2', 'db@b1'] },
+    'solo@b1',
+    'notes@b1',
+    'docs@b2',
+  ]);
+  const flat = tree.flatMap((node) => (node.kind === 'workspace' ? [node] : nodeWorkspaces(node)));
+  // Same-named workspaces stay apart, each with its backend's dot.
+  expect(new Set(flat.map((node) => node.key)).size).toBe(flat.length);
+  expect(flat.every((node) => node.showBackend)).toBe(true);
+  const none = tree[0];
+  expect(none.kind === 'group' && { builtIn: none.builtIn, backendIds: none.backendIds }).toEqual({ builtIn: true, backendIds: ['b1', 'b2'] });
+  const backend = tree.find((node): node is GroupNode => node.kind === 'group' && node.id === 'g1');
+  // A group change goes to every backend holding it; its fold is the merged list's own.
+  expect(backend && { backendIds: backend.backendIds, fold: backend.fold }).toEqual({ backendIds: ['b1', 'b2'], fold: '*:g1' });
+});
+
+test('a merged tree of one backend reads as that backend\'s own tree, without dots', () => {
+  const tree = buildMergedSidebarTree([sources[0]], options());
+  expect(shape(tree)).toEqual(shape(buildSidebarTree(sample, options())));
+  expect(tree.flatMap((node) => (node.kind === 'workspace' ? [node] : nodeWorkspaces(node))).some((node) => node.showBackend)).toBe(false);
+});
+
+test('a merged search matches titles and backend names across backends, and the tag view folds per section', () => {
+  expect(mergedShape(buildMergedSidebarTree(sources, options({ query: 'scratch' })))).toEqual([{ group: 'No workspace', workspaces: ['Laptop@b1', 'Server@b2'] }]);
+  expect(mergedShape(buildMergedSidebarTree(sources, options({ query: 'server' })))).toEqual([{ group: 'No workspace', workspaces: ['Server@b2'] }]);
+  const tagged = buildMergedSidebarTree(sources, options({ tagView: true }));
+  const untagged = tagged.find((node): node is TagNode => node.kind === 'tag' && node.tag === null);
+  expect(untagged && untagged.fold).toBe(`*:${untagged?.key}`);
+  expect(untagged && mergedShape(untagged.entries)).toContain('docs@b2');
+});
+
+test('the merged builder keeps the nodes of a backend a change does not reach', () => {
+  const build = createMergedSidebarTreeBuilder();
+  const first = build(sources, options());
+  // d1 (in b2's "web") moves on.
+  const moved = { ...second, conversations: second.conversations.map((item) => (item.id === 'd1' ? { ...item, updatedAt: 9 } : item)) };
+  const next = build([sources[0], { ...sources[1], data: moved }], options());
+  const byKey = (nodes: TreeNode[], key: string) => nodes.find((node) => node.key === key);
+  expect(byKey(next, 'b1:web')).toBe(byKey(first, 'b1:web'));
+  expect(byKey(next, 'b2:web')).not.toBe(byKey(first, 'b2:web'));
+  expect(byKey(next, 'b1:notes')).toBe(byKey(first, 'b1:notes'));
+  for (const extra of [{}, { tagView: true }, { query: 'login' }]) {
+    expect(mergedShape(build(sources, options(extra)))).toEqual(mergedShape(buildMergedSidebarTree(sources, options(extra))));
   }
 });

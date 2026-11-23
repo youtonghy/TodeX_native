@@ -3,7 +3,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { NONE_WORKSPACE_ID, conversationKey, type ConversationItem } from '../../session/conversations';
 import { sidebarTree } from '../../session/sidebar';
-import { folderStatuses, nodeWorkspaces, type GroupNode, type TagNode, type TreeNode, type WorkspaceNode } from '../../session/sidebarTree';
+import { foldKey, folderStatuses, nodeWorkspaces, type GroupNode, type TagNode, type TreeNode, type WorkspaceNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
 import { Icon } from '../icon';
 import { useThemeColors } from '../use-theme-colors';
@@ -16,26 +16,27 @@ import type { WorkspaceMenuTarget } from './workspace-actions';
 
 const PAGE = 5;
 
+/** A backend as its workspaces' dot shows it in the merged list. */
+export type TreeBackend = { name: string; color: string };
+
 /**
- * What every branch of one backend's tree shares. Keep it stable (memoized,
- * with stable callbacks): branches and rows are memoized, so a new context
- * renders the whole tree again. Folds, read positions and the selection are
- * not in it; each branch and row reads its own.
+ * What every branch of a tree (one backend's, or the merged list's) shares.
+ * Keep it stable (memoized, with stable callbacks): branches and rows are
+ * memoized, so a new context renders the whole tree again. Folds, read
+ * positions and the selection are not in it; each branch and row reads its own.
  */
 export type TreeContext = {
-  backendId: string;
+  /** Names and colours of the backends whose dots the tree shows. */
+  backends: ReadonlyMap<string, TreeBackend>;
   /** A search shows every branch open. */
   searching: boolean;
   pins: ReadonlySet<string>;
   onOpen: (item: ConversationItem) => void;
   onActions: (item: ConversationItem) => void;
-  onNew: (workspaceId: string) => void;
+  onNew: (backendId: string, workspaceId: string) => void;
   /** A long press on a workspace or group opens its menu (`WorkspaceActionsSheet`). */
   onWorkspaceMenu: (target: WorkspaceMenuTarget) => void;
 };
-
-/** Fold-state key of a group, tag section or workspace on this backend. */
-export const foldKey = (backendId: string, id: string) => `${backendId}:${id}`;
 
 const holdsSelected = (nodes: WorkspaceNode[], selected: string | null) =>
   selected !== null && nodes.some((node) => node.conversations.some((item) => conversationKey(item.backendId, item.id) === selected));
@@ -75,10 +76,11 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
   const [foreground, muted] = useThemeColors(['foreground', 'muted']);
   const [shown, setShown] = useState(PAGE);
   const { workspace, conversations, status } = node;
-  const key = foldKey(ctx.backendId, workspace.id);
+  const key = foldKey(workspace.backendId, workspace.id);
   const expanded = useStore(sidebarTree.state, (state) => state.expandedWorkspaces.includes(key));
   const open = ctx.searching || expanded;
-  const name = workspace.id === NONE_WORKSPACE_ID ? t('sidebar.noWorkspace') : workspace.name;
+  const name = node.label ?? (workspace.id === NONE_WORKSPACE_ID ? t('sidebar.noWorkspace') : workspace.name);
+  const backend = node.showBackend ? ctx.backends.get(workspace.backendId) : undefined;
   const selected = useStore(selectedConversation, (key) => !open && holdsSelected([node], key));
   const iconColor = workspace.record?.iconColor ?? (selected ? foreground : muted);
   const statusLabel = status === 'working' ? t('sidebar.statusWorking') : status === 'issue' ? t('sidebar.statusIssue') : status === 'unread' ? t('sidebar.statusUnread') : '';
@@ -88,9 +90,9 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
         depth={depth}
         selected={selected}
         expanded={open}
-        accessibilityLabel={[name, statusLabel].filter(Boolean).join(', ')}
+        accessibilityLabel={[name, backend && node.label === null ? backend.name : '', statusLabel].filter(Boolean).join(', ')}
         onPress={() => sidebarTree.toggleWorkspace(key)}
-        onLongPress={workspace.id === NONE_WORKSPACE_ID ? undefined : () => ctx.onWorkspaceMenu({ kind: 'workspace', backendId: ctx.backendId, workspaceId: workspace.id })}
+        onLongPress={workspace.id === NONE_WORKSPACE_ID ? undefined : () => ctx.onWorkspaceMenu({ kind: 'workspace', backendId: workspace.backendId, workspaceId: workspace.id })}
       >
         <View className="size-6 items-center justify-center">
           {status ? <WorkspaceStatusRing status={status} ringStyle={workspace.record?.ringStyle} /> : null}
@@ -99,7 +101,9 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
         <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted'}`}>
           {name}
         </Text>
-        <AddButton label={t('sidebar.newConversationIn', { name })} onPress={() => ctx.onNew(workspace.id)} />
+        {/* The desktop's backend dot, after the name. */}
+        {backend ? <View className="size-2.5 rounded-full border border-border" style={{ backgroundColor: backend.color }} /> : null}
+        <AddButton label={t('sidebar.newConversationIn', { name })} onPress={() => ctx.onNew(workspace.backendId, workspace.id)} />
         <Count value={conversations.length} />
         <Chevron open={open} />
       </TreeRow>
@@ -141,7 +145,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
 const FolderBranch = memo(function FolderBranch({ node, depth, ctx }: { node: GroupNode | TagNode; depth: number; ctx: TreeContext }) {
   const t = useT();
   const members = nodeWorkspaces(node);
-  const key = foldKey(ctx.backendId, node.kind === 'group' ? node.id : node.key);
+  const key = node.fold;
   const folded = useStore(sidebarTree.state, (state) => state.folded.includes(key));
   const open = ctx.searching || !folded;
   const name = node.kind === 'group' ? node.name || t('sidebar.newGroupName') : node.tag ?? t('sidebar.untagged');
@@ -155,7 +159,7 @@ const FolderBranch = memo(function FolderBranch({ node, depth, ctx }: { node: Gr
         expanded={open}
         accessibilityLabel={node.kind === 'group' ? t(open ? 'sidebar.collapseGroup' : 'sidebar.expandGroup', { name }) : name}
         onPress={() => sidebarTree.toggleFolded(key)}
-        onLongPress={node.kind === 'group' ? () => ctx.onWorkspaceMenu({ kind: 'group', backendId: ctx.backendId, groupId: node.id }) : undefined}
+        onLongPress={node.kind === 'group' && !node.builtIn ? () => ctx.onWorkspaceMenu({ kind: 'group', backendIds: node.backendIds, groupId: node.id }) : undefined}
       >
         <View className="size-6 items-center justify-center">
           <Icon name={icon} size={15} className={selected ? 'text-foreground' : 'text-muted'} />

@@ -4,11 +4,11 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
 import { conversationList } from '../../session';
 import { backendLabelColor, isPaired, type BackendProfile } from '../../session/backends';
-import { conversationKey, listedConversation, type ConversationItem } from '../../session/conversations';
+import { conversationKey, listedConversation, type BackendConversations as BackendList, type ConversationItem } from '../../session/conversations';
 import { newConversationAgent } from '../../session/models';
 import { links } from '../../session/links';
 import { sidebarTree } from '../../session/sidebar';
-import { createSidebarTreeBuilder, nodeWorkspaces, type TreeNode } from '../../session/sidebarTree';
+import { createMergedSidebarTreeBuilder, createSidebarTreeBuilder, foldKey, nodeWorkspaces, type SidebarSource, type TreeNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
 import { useBackends } from '../../session/useBackends';
 import { useBackendConversations, usePins, useSeen, useWantTitles } from '../../session/useConversations';
@@ -24,66 +24,44 @@ import { selectedConversation } from './selection';
 import { AppSections } from '../layout/app-sections';
 import { ConversationActionsSheet } from './conversation-actions';
 import { WorkspaceActionsSheet, type WorkspaceMenuTarget } from './workspace-actions';
-import { TreeBranch, foldKey, type TreeContext } from './workspace-tree';
+import { TreeBranch, type TreeBackend, type TreeContext } from './workspace-tree';
 import { Button } from '../beui/beui/components/button';
 import { Heading, Text } from '../text';
 import { Spinner } from '../spinner';
 
-/** Fold keys of the group and tag sections around the workspace that holds `selected`. */
-function revealPath(nodes: TreeNode[], selected: string): { workspaceId: string; folders: string[] } | null {
+/** Fold keys of the workspace that holds `selected` and of the group and tag sections around it. */
+function revealPath(nodes: TreeNode[], selected: string): { workspace: string; folders: string[] } | null {
   for (const node of nodes) {
     const workspaces = node.kind === 'workspace' ? [node] : nodeWorkspaces(node);
     const hit = workspaces.find((entry) => entry.conversations.some((item) => conversationKey(item.backendId, item.id) === selected));
     if (!hit) continue;
-    if (node.kind === 'workspace') return { workspaceId: hit.workspace.id, folders: [] };
+    const workspace = foldKey(hit.workspace.backendId, hit.workspace.id);
+    if (node.kind === 'workspace') return { workspace, folders: [] };
     const group = node.kind === 'group' ? node : node.entries.find((entry) => entry.kind === 'group' && entry.workspaces.includes(hit));
-    const folders = [node.kind === 'tag' ? node.key : '', group?.kind === 'group' ? group.id : ''].filter(Boolean);
-    return { workspaceId: hit.workspace.id, folders };
+    const folders = [node.kind === 'tag' ? node.fold : '', group?.kind === 'group' ? group.fold : ''].filter(Boolean);
+    return { workspace, folders };
   }
   return null;
 }
 
-/** One backend's workspaces, groups or tags, and conversations: the desktop's unified sidebar tree. */
-const NO_TITLES: readonly string[] = [];
-
-function BackendConversations({ profile, showHeader, query, pins, selected, onOpen, onActions, onWorkspaceMenu }: {
-  profile: BackendProfile;
-  showHeader: boolean;
-  query: string;
-  pins: ReadonlySet<string>;
-  selected: string | null;
-  onOpen: (item: ConversationItem) => void;
-  onActions: (item: ConversationItem) => void;
-  onWorkspaceMenu: (target: WorkspaceMenuTarget) => void;
-}) {
-  const t = useT();
-  const notify = useNotify();
-  const openDetail = useOpenDetail();
-  const data = useBackendConversations(profile.id);
-  // Searching matches titles: every one is needed then.
-  useWantTitles(profile.id, query ? undefined : NO_TITLES);
-  const seen = useSeen();
-  const link = useLinkStatus(profile.id);
-  const tagView = useStore(sidebarTree.state, (state) => state.tagView);
-  const labels = useMemo(() => ({ noWorkspace: t('sidebar.noWorkspace'), unnamedGroup: t('sidebar.newGroupName'), untagged: t('sidebar.untagged') }), [t]);
-  // Keeps the nodes a change does not reach, so the memoized branches under them do not render again.
-  const [buildTree] = useState(createSidebarTreeBuilder);
-  const tree = useMemo(
-    () => buildTree(data, { pins, seen, query, tagView, labels }),
-    [buildTree, data, pins, seen, query, tagView, labels],
-  );
-  // Picking a conversation opens the branches around it; folding them again afterwards is left alone (as on the desktop).
-  const loaded = data.loadedAt > 0;
+/** Picking a conversation opens the branches around it; folding them again afterwards is left alone (as on the desktop). */
+function useRevealSelected(tree: TreeNode[], selected: string | null, loaded: boolean, query: string): void {
   useEffect(() => {
     if (!selected || !loaded || query) return;
     const path = revealPath(tree, selected);
-    if (path) sidebarTree.reveal(foldKey(profile.id, path.workspaceId), path.folders.map((id) => foldKey(profile.id, id)));
+    if (path) sidebarTree.reveal(path.workspace, path.folders);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newly picked conversation (or the first load) reveals
   }, [selected, loaded]);
-  // Reads the list and agents when pressed, so it stays the same while they change.
-  const onNew = useCallback((workspaceId: string) => {
-    const { conversations } = conversationList.data(profile.id);
-    const providers = links.statuses.get()[profile.id]?.providers ?? [];
+}
+
+/** A workspace row's `+`: a draft there with the agent the desktop would pick. Reads the list and agents when pressed, so it stays the same while they change. */
+function useNewConversation(): (backendId: string, workspaceId: string) => void {
+  const t = useT();
+  const notify = useNotify();
+  const openDetail = useOpenDetail();
+  return useCallback((backendId: string, workspaceId: string) => {
+    const { conversations } = conversationList.data(backendId);
+    const providers = links.statuses.get()[backendId]?.providers ?? [];
     const current = selectedConversation.get();
     const active = conversations.find((item) => conversationKey(item.backendId, item.id) === current)?.id ?? null;
     const provider = newConversationAgent({ providers, conversations, activeConversationId: active, workspaceId });
@@ -91,31 +69,148 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
       notify({ status: 'warning', title: t('alert.noAgent'), description: t('alert.noAgentHint') });
       return;
     }
-    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: profile.id, conversationId: 'new', workspaceId, provider } });
-  }, [profile.id, notify, t, openDetail]);
+    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: 'new', workspaceId, provider } });
+  }, [notify, t, openDetail]);
+}
+
+function useTreeLabels() {
+  const t = useT();
+  return useMemo(() => ({ noWorkspace: t('sidebar.noWorkspace'), unnamedGroup: t('sidebar.newGroupName'), untagged: t('sidebar.untagged') }), [t]);
+}
+
+/** Pair or re-pair, for a backend that is not paired or whose link failed; nothing otherwise. */
+function PairButton({ profile }: { profile: BackendProfile }) {
+  const t = useT();
+  const link = useLinkStatus(profile.id);
+  if (isPaired(profile) && link.phase !== 'error') return null;
+  return (
+    <Button size="sm" variant="secondary" className="self-start" onPress={() => (profile.mesh ? router.push('/settings/mesh') : router.push({ pathname: '/backends/[id]', params: { id: profile.id } }))}>{isPaired(profile) ? t('pair.repair') : t('backends.pair')}</Button>
+  );
+}
+
+function BackendHeader({ profile }: { profile: BackendProfile }) {
+  return (
+    <View className="mb-1 flex-row items-center gap-2 px-2">
+      <View className="size-2.5 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />
+      <Heading size="sm" className="flex-1">{profile.name}</Heading>
+      <ConnectionChip profile={profile} />
+    </View>
+  );
+}
+
+/** The merged list has no section per backend: a backend that must pair again, or whose link failed, gets this line instead. */
+function BackendAttention({ profile }: { profile: BackendProfile }) {
+  const link = useLinkStatus(profile.id);
+  if (isPaired(profile) && link.phase !== 'error') return null;
+  return (
+    <View className="gap-1">
+      <BackendHeader profile={profile} />
+      <PairButton profile={profile} />
+    </View>
+  );
+}
+
+type TreeProps = {
+  query: string;
+  pins: ReadonlySet<string>;
+  selected: string | null;
+  onOpen: (item: ConversationItem) => void;
+  onActions: (item: ConversationItem) => void;
+  onWorkspaceMenu: (target: WorkspaceMenuTarget) => void;
+};
+
+const NO_TITLES: readonly string[] = [];
+const NO_BACKENDS: ReadonlyMap<string, TreeBackend> = new Map();
+
+/** One backend's workspaces, groups or tags, and conversations: the desktop's unified sidebar tree. */
+function BackendConversations({ profile, showHeader, query, pins, selected, onOpen, onActions, onWorkspaceMenu }: TreeProps & {
+  profile: BackendProfile;
+  showHeader: boolean;
+}) {
+  const t = useT();
+  const data = useBackendConversations(profile.id);
+  // Searching matches titles: every one is needed then.
+  useWantTitles(profile.id, query ? undefined : NO_TITLES);
+  const seen = useSeen();
+  const tagView = useStore(sidebarTree.state, (state) => state.tagView);
+  const labels = useTreeLabels();
+  // Keeps the nodes a change does not reach, so the memoized branches under them do not render again.
+  const [buildTree] = useState(createSidebarTreeBuilder);
+  const tree = useMemo(
+    () => buildTree(data, { pins, seen, query, tagView, labels }),
+    [buildTree, data, pins, seen, query, tagView, labels],
+  );
+  useRevealSelected(tree, selected, data.loadedAt > 0, query);
+  const onNew = useNewConversation();
   const searching = Boolean(query);
   const ctx = useMemo<TreeContext>(
-    () => ({ backendId: profile.id, searching, pins, onOpen, onActions, onNew, onWorkspaceMenu }),
-    [profile.id, searching, pins, onOpen, onActions, onNew, onWorkspaceMenu],
+    () => ({ backends: NO_BACKENDS, searching, pins, onOpen, onActions, onNew, onWorkspaceMenu }),
+    [searching, pins, onOpen, onActions, onNew, onWorkspaceMenu],
   );
   const empty = !data.conversations.some(listedConversation);
   // The cached list shows until the backend answers.
   const shown = data.loadedAt > 0 || data.fromCache === true;
   return (
     <View className="gap-1">
-      {showHeader ? (
-        <View className="mb-1 flex-row items-center gap-2 px-2">
-          <View className="size-2.5 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />
-          <Heading size="sm" className="flex-1">{profile.name}</Heading>
-          <ConnectionChip profile={profile} />
-        </View>
-      ) : null}
-      {!isPaired(profile) || link.phase === 'error' ? (
-        <Button size="sm" variant="secondary" className="self-start" onPress={() => (profile.mesh ? router.push('/settings/mesh') : router.push({ pathname: '/backends/[id]', params: { id: profile.id } }))}>{isPaired(profile) ? t('pair.repair') : t('backends.pair')}</Button>
-      ) : null}
+      {showHeader ? <BackendHeader profile={profile} /> : null}
+      <PairButton profile={profile} />
       {data.loading && !shown ? <Spinner size="small" className="self-start px-2" /> : null}
       {shown ? tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />) : null}
       {data.loadedAt && (query ? !tree.length : empty) ? (
+        <Text size="sm" className="px-2 text-muted">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+const EMPTY_DATA: BackendList = { workspaces: [], conversations: [], loading: false, error: '', loadedAt: 0 };
+
+/**
+ * Every backend's workspaces in one tree, as the desktop's sidebar lists
+ * them: one "None" row per backend (a group of them when there are several)
+ * and each workspace marked with its backend's dot.
+ */
+function MergedConversations({ profiles, query, pins, selected, onOpen, onActions, onWorkspaceMenu }: TreeProps & { profiles: BackendProfile[] }) {
+  const t = useT();
+  const all = useStore(conversationList.byBackend);
+  const ids = profiles.map((profile) => profile.id).join('\n');
+  // Searching matches titles: every one is needed then.
+  useEffect(() => {
+    if (!query || !ids) return;
+    for (const id of ids.split('\n')) conversationList.wantTitles(id);
+  }, [ids, query]);
+  const seen = useSeen();
+  const tagView = useStore(sidebarTree.state, (state) => state.tagView);
+  const labels = useTreeLabels();
+  // The cached list shows until the backend answers.
+  const sources = useMemo<SidebarSource[]>(() => profiles.flatMap((profile) => {
+    const data = all[profile.id] ?? EMPTY_DATA;
+    return data.loadedAt > 0 || data.fromCache === true ? [{ backendId: profile.id, name: profile.name, data }] : [];
+  }), [profiles, all]);
+  const [buildTree] = useState(createMergedSidebarTreeBuilder);
+  const tree = useMemo(
+    () => buildTree(sources, { pins, seen, query, tagView, labels }),
+    [buildTree, sources, pins, seen, query, tagView, labels],
+  );
+  // Revealed once the selected conversation's backend has answered.
+  const selectedLoaded = Boolean(selected && profiles.some((profile) => selected.startsWith(`${profile.id}:`) && (all[profile.id]?.loadedAt ?? 0) > 0));
+  useRevealSelected(tree, selected, selectedLoaded, query);
+  const onNew = useNewConversation();
+  const backends = useMemo(() => new Map(profiles.map((profile) => [profile.id, { name: profile.name, color: backendLabelColor(profile) }])), [profiles]);
+  const searching = Boolean(query);
+  const ctx = useMemo<TreeContext>(
+    () => ({ backends, searching, pins, onOpen, onActions, onNew, onWorkspaceMenu }),
+    [backends, searching, pins, onOpen, onActions, onNew, onWorkspaceMenu],
+  );
+  const loading = !sources.length && profiles.some((profile) => all[profile.id]?.loading);
+  const loaded = profiles.some((profile) => (all[profile.id]?.loadedAt ?? 0) > 0);
+  const empty = !sources.some((source) => source.data.conversations.some(listedConversation));
+  return (
+    <View className="gap-1">
+      {profiles.map((profile) => <BackendAttention key={profile.id} profile={profile} />)}
+      {loading ? <Spinner size="small" className="self-start px-2" /> : null}
+      {tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />)}
+      {loaded && (query ? !tree.length : empty) ? (
         <Text size="sm" className="px-2 text-muted">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
       ) : null}
     </View>
@@ -150,6 +245,8 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
   const [actionsFor, setActionsFor] = useState<ConversationItem | null>(null);
   const [workspaceMenu, setWorkspaceMenu] = useState<WorkspaceMenuTarget | null>(null);
   const tagView = useStore(sidebarTree.state, (state) => state.tagView);
+  const merged = useStore(sidebarTree.state, (state) => state.layout === 'merged');
+  const trimmed = query.trim().toLowerCase();
 
   const refresh = async () => {
     setRefreshing(true);
@@ -184,12 +281,22 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         </View>
         <GrantNotices profiles={profiles} />
         <RecoveryNotices profiles={profiles} />
-        {profiles.map((profile) => (
+        {merged ? (
+          <MergedConversations
+            profiles={profiles}
+            query={trimmed}
+            pins={pinSet}
+            selected={selected}
+            onOpen={open}
+            onActions={setActionsFor}
+            onWorkspaceMenu={setWorkspaceMenu}
+          />
+        ) : profiles.map((profile) => (
           <BackendConversations
             key={profile.id}
             profile={profile}
             showHeader={profiles.length > 1}
-            query={query.trim().toLowerCase()}
+            query={trimmed}
             pins={pinSet}
             selected={selected}
             onOpen={open}

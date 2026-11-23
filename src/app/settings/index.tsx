@@ -22,6 +22,7 @@ import {
   useTerminalFontSize,
   type LanguagePreference,
 } from '../../session/preferences';
+import { sidebarTree } from '../../session/sidebar';
 import { useBackends } from '../../session/useBackends';
 import { links } from '../../session/links';
 import { historyCache } from '../../session';
@@ -38,6 +39,7 @@ const FONT_SIZES = Array.from({ length: TERMINAL_FONT_SIZE_MAX - TERMINAL_FONT_S
 const glyph = (name: IconName) => <Icon name={name} size={18} className="text-foreground" />;
 const dot = (profile: BackendProfile) => <View className="size-3 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />;
 
+const LIST_LAYOUT_LABELS = { byBackend: 'settingsPage.conversationListByBackend', merged: 'settingsPage.conversationListMerged' } as const;
 const APPEARANCE_LABELS = { system: 'settings.themeSystem', light: 'settings.themeLight', dark: 'settings.themeDark' } as const;
 
 /** Rows that open another settings page, by row id. */
@@ -64,6 +66,7 @@ export default function SettingsScreen() {
   const language = useLanguagePreference();
   const fontSize = useTerminalFontSize();
   const appearance = useAppearancePreference();
+  const listLayout = useStore(sidebarTree.state, (state) => state.layout);
   const { profiles } = useBackends();
   // Only the backends' versions: the whole status changes far more often, and
   // each change rendered every (animated) row of the screen again.
@@ -73,7 +76,7 @@ export default function SettingsScreen() {
     return [id, version] as const;
   })), [versionKey]);
   const notify = useNotificationSettings();
-  const [picking, setPicking] = useState<'language' | 'fontSize' | null>(null);
+  const [picking, setPicking] = useState<'language' | 'fontSize' | 'listLayout' | null>(null);
   const cache = useStore(historyCache?.status ?? NO_CACHE);
   const [clearing, setClearing] = useState(false);
   const notice = useNotify();
@@ -103,6 +106,7 @@ export default function SettingsScreen() {
       rows: [
         { id: 'language', kind: 'value', icon: 'globe', glyph: glyph('language-outline'), title: t('common.language'), value: languages.find((item) => item.id === language)?.label ?? language, keywords: words('settingsPage.languageHint') },
         { id: 'appearance', kind: 'value', icon: 'moon', glyph: glyph('contrast-outline'), title: t('settings.appearance'), value: t(APPEARANCE_LABELS[appearance]), keywords: words('settings.themeHint') },
+        { id: 'listLayout', kind: 'value', icon: 'globe', glyph: glyph('list-outline'), title: t('settingsPage.conversationListLayout'), value: t(LIST_LAYOUT_LABELS[listLayout]), keywords: words('settingsPage.conversationListLayoutHint') },
         { id: 'fontSize', kind: 'value', icon: 'globe', glyph: glyph('text-outline'), title: t('settingsPage.terminalFontSize'), value: String(fontSize) },
         ...(historyCache ? [
           { id: 'historyCache', kind: 'switch' as const, icon: 'cloud' as const, glyph: glyph('layers-outline'), title: t('historyCache.title'), on: cache.enabled, keywords: words('historyCache.hint') },
@@ -174,7 +178,7 @@ export default function SettingsScreen() {
             else if (id === 'liveActivity') notify.toggleLiveActivity();
           }}
           onRowPress={(id) => {
-            if (id === 'language' || id === 'fontSize') setPicking(id);
+            if (id === 'language' || id === 'fontSize' || id === 'listLayout') setPicking(id);
             else if (id === 'historyCacheStored') setClearing(true);
             else if (LINKS[id]) router.push(LINKS[id]);
           }}
@@ -197,6 +201,15 @@ export default function SettingsScreen() {
       />
       {picking === 'language' ? (
         <OptionSheet title={t('common.language')} value={language} options={languages} onChange={(next) => preferences.setLanguage(next)} onClose={() => setPicking(null)} />
+      ) : null}
+      {picking === 'listLayout' ? (
+        <OptionSheet
+          title={t('settingsPage.conversationListLayout')}
+          value={listLayout}
+          options={(['byBackend', 'merged'] as const).map((id) => ({ id, label: t(LIST_LAYOUT_LABELS[id]) }))}
+          onChange={(next) => sidebarTree.setLayout(next)}
+          onClose={() => setPicking(null)}
+        />
       ) : null}
       {picking === 'fontSize' ? (
         <OptionSheet title={t('settingsPage.terminalFontSize')} value={String(fontSize)} options={FONT_SIZES.map((size) => ({ id: size, label: size }))} onChange={(next) => preferences.setTerminalFontSize(Number(next))} onClose={() => setPicking(null)} />

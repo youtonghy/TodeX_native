@@ -14,7 +14,10 @@ import { useNotify } from '../notify';
 import { Text } from '../text';
 
 /** What a long press in the tree opened: a workspace's menu or a group's. */
-export type WorkspaceMenuTarget = { kind: 'workspace'; backendId: string; workspaceId: string } | { kind: 'group'; backendId: string; groupId: string };
+export type WorkspaceMenuTarget =
+  | { kind: 'workspace'; backendId: string; workspaceId: string }
+  /** The merged list's groups may span backends: a group change goes to each (the desktop updates each member on its backend). */
+  | { kind: 'group'; backendIds: string[]; groupId: string };
 
 type Mode = 'menu' | 'tags' | 'move' | 'groupWith' | 'rename' | 'delete';
 type Row = { mode: Mode | 'edit' | 'leave' | 'ungroup'; label: MessageKey; icon: ComponentProps<typeof Icon>['name']; danger?: boolean };
@@ -32,7 +35,9 @@ export function WorkspaceActionsSheet({ target, onClose }: { target: WorkspaceMe
 function ActionsSheet({ target, onClose }: { target: WorkspaceMenuTarget; onClose: () => void }) {
   const t = useT();
   const notify = useNotify();
-  const data = useBackendConversations(target.backendId);
+  // A workspace's own backend; for a group, the first that holds it (its name and tags read from there).
+  const backendId = target.kind === 'workspace' ? target.backendId : target.backendIds[0] ?? '';
+  const data = useBackendConversations(backendId);
   const records = useMemo(() => data.workspaces.flatMap((item) => (item.record ? [item.record] : [])), [data.workspaces]);
   const entries = useMemo(() => groupWorkspaceEntries(sidebarOrder(records)), [records]);
   const workspace = target.kind === 'workspace' ? records.find((record) => record.id === target.workspaceId) : undefined;
@@ -56,7 +61,11 @@ function ActionsSheet({ target, onClose }: { target: WorkspaceMenuTarget; onClos
       else setError(message);
     }).finally(() => setBusy(false));
   };
-  const layout = (change: LayoutChange) => run(() => workspaceEditor.layout(target.backendId, change));
+  // In turn rather than at once, so a failure stops before the next backend.
+  const layoutEach = async (change: LayoutChange) => {
+    for (const id of target.kind === 'workspace' ? [target.backendId] : target.backendIds) await workspaceEditor.layout(id, change);
+  };
+  const layout = (change: LayoutChange) => run(() => layoutEach(change));
 
   if (target.kind === 'workspace' && !workspace) return null;
   const title = target.kind === 'workspace' ? workspace?.name ?? '' : group?.kind === 'group' ? group.name || t('sidebar.newGroupName') : '';
@@ -78,7 +87,7 @@ function ActionsSheet({ target, onClose }: { target: WorkspaceMenuTarget; onClos
     setError('');
     if (row.mode === 'edit') {
       onClose();
-      router.push({ pathname: '/workspaces/edit', params: { backendId: target.backendId, workspaceId: target.kind === 'workspace' ? target.workspaceId : '' } });
+      router.push({ pathname: '/workspaces/edit', params: { backendId, workspaceId: target.kind === 'workspace' ? target.workspaceId : '' } });
     } else if (row.mode === 'leave' && target.kind === 'workspace') {
       layout({ kind: 'leave', workspaceId: target.workspaceId });
     } else if (row.mode === 'ungroup' && target.kind === 'group') {
@@ -95,7 +104,7 @@ function ActionsSheet({ target, onClose }: { target: WorkspaceMenuTarget; onClos
   };
   const saveTags = (final: string[]) => run(() => (target.kind === 'workspace'
     ? workspaceEditor.update(target.backendId, target.workspaceId, { tags: final })
-    : workspaceEditor.layout(target.backendId, { kind: 'groupTags', groupId: target.groupId, tags: final })));
+    : layoutEach({ kind: 'groupTags', groupId: target.groupId, tags: final })));
   const suggestions = collectWorkspaceTags(records).filter((tag) => !tags.some((item) => item.toLowerCase() === tag.toLowerCase()));
 
   return (

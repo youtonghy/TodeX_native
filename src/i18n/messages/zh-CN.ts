@@ -1913,6 +1913,10 @@ export const zhCN: Messages = {
   'settingsPage.secretKeptHint': '已保存密钥。留空即保留，输入新值则替换。',
   'settingsPage.smartWorkModeHint': 'Claude Code 的计划模型、执行模型与计划技能',
   'settingsPage.terminalFontSize': '终端字号',
+  'settingsPage.conversationListLayout': '对话列表',
+  'settingsPage.conversationListLayoutHint': '按后端分区：每个后端的工作区各占一段；合并：所有后端的工作区放在一起，用工作区后面的圆点标出所属后端。',
+  'settingsPage.conversationListByBackend': '按后端分区',
+  'settingsPage.conversationListMerged': '合并',
   // Home, sidebar entries, scheduled conversations and plan limits (from the desktop)
   'sidebar.newConversation': '增加对话',
   'sidebar.home': '首页',

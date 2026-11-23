@@ -22,20 +22,32 @@ export type WorkspaceNode = {
   workspace: WorkspaceItem;
   conversations: ConversationItem[];
   status: WorkspaceStatus | null;
+  /** What the row reads as instead of the workspace's name: the backend's, for its "None" row in the merged list. */
+  label: string | null;
+  /** The merged list of several backends marks each workspace with its backend's dot. */
+  showBackend: boolean;
 };
 
 export type GroupNode = {
   kind: 'group';
   key: string;
-  /** Fold-state id (one per group, shared by every tag it is listed under). */
+  /** Group id (also the "None" group of the merged list, `NONE_WORKSPACE_ID`). */
   id: string;
+  /** Fold-state key, shared by every tag the group is listed under. */
+  fold: string;
   name: string;
   workspaces: WorkspaceNode[];
+  /** The backends holding the group's workspaces: a group change goes to each. */
+  backendIds: string[];
+  /** The merged list's "None" group: it has no menu. */
+  builtIn: boolean;
 };
 
 export type TagNode = {
   kind: 'tag';
   key: string;
+  /** Fold-state key. */
+  fold: string;
   /** null for the trailing untagged section. */
   tag: string | null;
   entries: (WorkspaceNode | GroupNode)[];
@@ -87,10 +99,14 @@ const sameItems = <T>(left: readonly T[], right: readonly T[]) =>
 function sameNode<T extends TreeNode>(old: TreeNode, node: T): old is T {
   if (old.key !== node.key) return false;
   if (old.kind === 'workspace' && node.kind === 'workspace') {
-    return old.workspace === node.workspace && old.status === node.status && sameItems(old.conversations, node.conversations);
+    return old.workspace === node.workspace && old.status === node.status && old.label === node.label && old.showBackend === node.showBackend
+      && sameItems(old.conversations, node.conversations);
   }
-  if (old.kind === 'group' && node.kind === 'group') return old.id === node.id && old.name === node.name && sameItems(old.workspaces, node.workspaces);
-  if (old.kind === 'tag' && node.kind === 'tag') return old.tag === node.tag && sameItems(old.entries, node.entries);
+  if (old.kind === 'group' && node.kind === 'group') {
+    return old.id === node.id && old.fold === node.fold && old.name === node.name && old.builtIn === node.builtIn
+      && sameItems(old.backendIds, node.backendIds) && sameItems(old.workspaces, node.workspaces);
+  }
+  if (old.kind === 'tag' && node.kind === 'tag') return old.fold === node.fold && old.tag === node.tag && sameItems(old.entries, node.entries);
   return false;
 }
 
@@ -115,7 +131,20 @@ function bucketConversations(conversations: ConversationItem[], pins: ReadonlySe
 
 const NO_CONVERSATIONS: ConversationItem[] = [];
 
+/** Fold-state key of a workspace, group or tag section: scoped to its backend, or to `*` in the merged list. */
+export const foldKey = (scope: string, id: string) => `${scope}:${id}`;
+
+/** The merged list's fold scope for groups and tag sections, which may span backends. */
+const MERGED_SCOPE = '*';
+
 type Share = <T extends TreeNode>(node: T) => T;
+
+/** One backend's list in a merged tree. */
+export type SidebarSource = { backendId: string; /** Its "None" row reads as this when several backends are listed. */ name: string; data: BackendConversations };
+
+type Source = SidebarSource & { buckets: Buckets };
+
+const backendOf = (data: BackendConversations) => data.workspaces[0]?.backendId ?? data.conversations[0]?.backendId ?? '';
 
 /**
  * One backend's sidebar tree, as the desktop's unified sidebar builds it:
@@ -126,7 +155,39 @@ type Share = <T extends TreeNode>(node: T) => T;
  * matching group or tag keeps everything under it.
  */
 export function buildSidebarTree(data: BackendConversations, options: SidebarTreeOptions): TreeNode[] {
-  return build(data, options, bucketConversations(data.conversations, options.pins, null), (node) => node);
+  const source = { backendId: backendOf(data), name: '', data, buckets: bucketConversations(data.conversations, options.pins, null) };
+  return build([source], false, options, (node) => node);
+}
+
+/** Every backend's workspaces in one tree (the desktop's sidebar over all its backends). */
+export function buildMergedSidebarTree(sources: SidebarSource[], options: SidebarTreeOptions): TreeNode[] {
+  return build(sources.map((source) => ({ ...source, buckets: bucketConversations(source.data.conversations, options.pins, null) })), true, options, (node) => node);
+}
+
+type BucketCache = { conversations: ConversationItem[]; pins: ReadonlySet<string>; value: Buckets };
+
+function cachedBuckets(cache: BucketCache | undefined, conversations: ConversationItem[], pins: ReadonlySet<string>): BucketCache {
+  if (cache && cache.conversations === conversations && cache.pins === pins) return cache;
+  const reusable = cache && cache.pins === pins ? cache.value : null;
+  return { conversations, pins, value: bucketConversations(conversations, pins, reusable) };
+}
+
+/** Keeps every node that shows the same as in the previous build (see `createSidebarTreeBuilder`). */
+function sharing(): { share: Share; done: () => void } {
+  let previous = new Map<string, TreeNode>();
+  let next = new Map<string, TreeNode>();
+  return {
+    share: (node) => {
+      const old = previous.get(node.key);
+      const kept = old && sameNode(old, node) ? old : node;
+      next.set(node.key, kept);
+      return kept;
+    },
+    done: () => {
+      previous = next;
+      next = new Map();
+    },
+  };
 }
 
 /**
@@ -136,47 +197,80 @@ export function buildSidebarTree(data: BackendConversations, options: SidebarTre
  * conversation renders only the branches above it.
  */
 export function createSidebarTreeBuilder(): (data: BackendConversations, options: SidebarTreeOptions) => TreeNode[] {
-  let previous = new Map<string, TreeNode>();
-  let buckets: { conversations: ConversationItem[]; pins: ReadonlySet<string>; value: Buckets } | null = null;
+  const { share, done } = sharing();
+  let buckets: BucketCache | undefined;
   return (data, options) => {
-    if (!buckets || buckets.conversations !== data.conversations || buckets.pins !== options.pins) {
-      const reusable = buckets && buckets.pins === options.pins ? buckets.value : null;
-      buckets = { conversations: data.conversations, pins: options.pins, value: bucketConversations(data.conversations, options.pins, reusable) };
-    }
-    const next = new Map<string, TreeNode>();
-    const tree = build(data, options, buckets.value, (node) => {
-      const old = previous.get(node.key);
-      const kept = old && sameNode(old, node) ? old : node;
-      next.set(node.key, kept);
-      return kept;
-    });
-    previous = next;
+    buckets = cachedBuckets(buckets, data.conversations, options.pins);
+    const tree = build([{ backendId: backendOf(data), name: '', data, buckets: buckets.value }], false, options, share);
+    done();
     return tree;
   };
 }
 
-function build(data: BackendConversations, options: SidebarTreeOptions, buckets: Buckets, share: Share): TreeNode[] {
+/** `buildMergedSidebarTree` with the same node and sort reuse as `createSidebarTreeBuilder`, per backend. */
+export function createMergedSidebarTreeBuilder(): (sources: SidebarSource[], options: SidebarTreeOptions) => TreeNode[] {
+  const { share, done } = sharing();
+  let buckets = new Map<string, BucketCache>();
+  return (sources, options) => {
+    const next = new Map<string, BucketCache>();
+    const withBuckets = sources.map((source) => {
+      const cache = cachedBuckets(buckets.get(source.backendId), source.data.conversations, options.pins);
+      next.set(source.backendId, cache);
+      return { ...source, buckets: cache.value };
+    });
+    buckets = next;
+    const tree = build(withBuckets, true, options, share);
+    done();
+    return tree;
+  };
+}
+
+/** The desktop sidebar's workspace order across backends: manual order, then creation, then id. */
+const byOrder = (a: WorkspaceRecord, b: WorkspaceRecord) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
+
+function build(sources: Source[], merged: boolean, options: SidebarTreeOptions, share: Share): TreeNode[] {
   const { seen, query, tagView, labels } = options;
-  const workspaces = orderedWorkspaces(data);
+  // Several backends in one tree: every workspace shows its backend's dot, and "None" is one row per backend.
+  const several = merged && sources.length > 1;
   const nodes = new Map<string, WorkspaceNode>();
-  for (const workspace of workspaces) {
-    const conversations = buckets.get(workspace.id)?.sorted ?? NO_CONVERSATIONS;
-    nodes.set(workspace.id, { kind: 'workspace', key: workspace.id, workspace, conversations, status: statusOf(conversations, seen) });
+  const records: WorkspaceRecord[] = [];
+  const nones: { node: WorkspaceNode; name: string }[] = [];
+  for (const source of sources) {
+    for (const workspace of orderedWorkspaces(source.data)) {
+      const conversations = source.buckets.get(workspace.id)?.sorted ?? NO_CONVERSATIONS;
+      // Workspace ids are unique per backend only.
+      const id = merged ? foldKey(source.backendId, workspace.id) : workspace.id;
+      const none = workspace.id === NONE_WORKSPACE_ID;
+      const node: WorkspaceNode = {
+        kind: 'workspace', key: id, workspace, conversations, status: statusOf(conversations, seen), label: null, showBackend: several,
+      };
+      if (none) nones.push({ node, name: source.name });
+      else nodes.set(id, node);
+      if (!none && workspace.record) records.push(merged ? { ...workspace.record, id } : workspace.record);
+    }
   }
-  const records = workspaces.flatMap((workspace) => (workspace.record ? [workspace.record] : []));
-  const none = nodes.get(NONE_WORKSPACE_ID);
+  if (merged) records.sort(byOrder);
+  // A single backend's groups and tags fold per backend, as before the merged list.
+  const foldScope = merged ? MERGED_SCOPE : sources[0]?.backendId ?? '';
+
+  const filterNode = (node: WorkspaceNode, scoped: WorkspaceNode, names: string[], tags: string[], keepAll: boolean): WorkspaceNode | null => {
+    if (!query || keepAll) return share(scoped);
+    if (names.some((name) => includes(name, query)) || tags.some((tag) => includes(tag, query))) return share(scoped);
+    const conversations = node.conversations.filter((item) => includes(item.title ?? '', query));
+    return conversations.length ? share({ ...scoped, conversations, status: statusOf(conversations, seen) }) : null;
+  };
 
   const workspaceNode = (record: WorkspaceRecord, scope: string, keepAll: boolean): WorkspaceNode | null => {
     const node = nodes.get(record.id);
     if (!node) return null;
     const scoped = scope ? { ...node, key: `${scope}/${node.key}` } : node;
-    if (!query || keepAll) return share(scoped);
-    const name = node.workspace.id === NONE_WORKSPACE_ID ? labels.noWorkspace : node.workspace.name;
-    const tags = [...(record.tags ?? []), ...(record.groupTags ?? [])];
-    if (includes(name, query) || tags.some((tag) => includes(tag, query))) return share(scoped);
-    const conversations = node.conversations.filter((item) => includes(item.title ?? '', query));
-    return conversations.length ? share({ ...scoped, conversations, status: statusOf(conversations, seen) }) : null;
+    return filterNode(node, scoped, [node.workspace.name], [...(record.tags ?? []), ...(record.groupTags ?? [])], keepAll);
   };
+
+  const backendsOf = (members: readonly WorkspaceRecord[]) => [...new Set(members.flatMap((record) => {
+    const node = nodes.get(record.id);
+    return node ? [node.workspace.backendId] : [];
+  }))];
 
   const entryNode = (entry: WorkspaceSidebarEntry, scope: string, keepAll: boolean): WorkspaceNode | GroupNode | null => {
     if (entry.kind === 'workspace') return workspaceNode(entry.workspace, scope, keepAll);
@@ -187,16 +281,31 @@ function build(data: BackendConversations, options: SidebarTreeOptions, buckets:
     });
     if (!members.length) return null;
     const key = `${scope ? `${scope}/` : ''}group:${entry.id}`;
-    return share<GroupNode>({ kind: 'group', key, id: entry.id, name: entry.name, workspaces: members });
+    return share<GroupNode>({
+      kind: 'group', key, id: entry.id, fold: foldKey(foldScope, entry.id), name: entry.name, workspaces: members, backendIds: backendsOf(entry.workspaces), builtIn: false,
+    });
   };
 
-  const noneNode = none ? (() => {
-    if (!query) return share(none);
-    if (includes(labels.noWorkspace, query)) return share(none);
-    const conversations = none.conversations.filter((item) => includes(item.title ?? '', query));
-    return conversations.length ? share({ ...none, conversations, status: statusOf(conversations, seen) }) : null;
-  })() : null;
-  const head: TreeNode[] = noneNode ? [noneNode] : [];
+  const head: TreeNode[] = [];
+  if (nones.length > 1) {
+    // The desktop's built-in "None" group: one row per backend, named by it.
+    const keep = Boolean(query) && includes(labels.noWorkspace, query);
+    const members = nones.flatMap(({ node, name }) => {
+      const named = { ...node, label: name };
+      const kept = filterNode(named, named, [name], [], keep);
+      return kept ? [kept] : [];
+    });
+    if (members.length) {
+      head.push(share<GroupNode>({
+        kind: 'group', key: `group:${NONE_WORKSPACE_ID}`, id: NONE_WORKSPACE_ID, fold: foldKey(foldScope, NONE_WORKSPACE_ID), name: labels.noWorkspace,
+        workspaces: members, backendIds: members.map((node) => node.workspace.backendId), builtIn: true,
+      }));
+    }
+  } else if (nones[0]) {
+    const { node } = nones[0];
+    const kept = filterNode(node, node, [labels.noWorkspace], [], false);
+    if (kept) head.push(kept);
+  }
   const entries = groupWorkspaceEntries(records);
 
   if (!tagView) {
@@ -212,6 +321,6 @@ function build(data: BackendConversations, options: SidebarTreeOptions, buckets:
       const node = entryNode(entry, key, keep);
       return node ? [node] : [];
     });
-    return children.length ? [share<TagNode>({ kind: 'tag', key, tag: section.tag, entries: children })] : [];
+    return children.length ? [share<TagNode>({ kind: 'tag', key, fold: foldKey(foldScope, key), tag: section.tag, entries: children })] : [];
   })];
 }

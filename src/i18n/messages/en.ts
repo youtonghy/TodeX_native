@@ -1916,6 +1916,10 @@ export const en = {
   'settingsPage.secretKeptHint': 'A key is stored. Leave the field empty to keep it, or type a new one to replace it.',
   'settingsPage.smartWorkModeHint': 'Claude Code plan and execute models and plan skill',
   'settingsPage.terminalFontSize': 'Terminal font size',
+  'settingsPage.conversationListLayout': 'Conversation list',
+  'settingsPage.conversationListLayoutHint': "By backend lists each backend's workspaces in its own section; merged lists every backend's workspaces together, each marked with its backend's dot.",
+  'settingsPage.conversationListByBackend': 'By backend',
+  'settingsPage.conversationListMerged': 'Merged',
   // Home, sidebar entries, scheduled conversations and plan limits (from the desktop)
   'sidebar.newConversation': 'New conversation',
   'sidebar.home': 'Home',

@@ -31,24 +31,34 @@ test('a toggle before the stored value arrives is kept, and junk reads as expand
 test('workspaces start folded; opened ones, group folds and the view survive a restart; picking a conversation reveals it', async () => {
   const { kv } = memoryKv();
   const first = new SidebarTreePreference(kv);
-  expect(first.state.get()).toEqual({ folded: [], expandedWorkspaces: [], tagView: false });
+  expect(first.state.get()).toEqual({ folded: [], expandedWorkspaces: [], tagView: false, layout: 'byBackend' });
   first.toggleFolded('b1:g1');
   first.toggleWorkspace('b1:ws');
   first.toggleTagView();
   const second = new SidebarTreePreference(kv);
   await second.hydrate();
-  expect(second.state.get()).toEqual({ folded: ['b1:g1'], expandedWorkspaces: ['b1:ws'], tagView: true });
+  expect(second.state.get()).toEqual({ folded: ['b1:g1'], expandedWorkspaces: ['b1:ws'], tagView: true, layout: 'byBackend' });
   second.toggleWorkspace('b1:ws');
   second.reveal('b1:other', ['b1:g1']);
-  expect(second.state.get()).toEqual({ folded: [], expandedWorkspaces: ['b1:other'], tagView: true });
+  expect(second.state.get()).toEqual({ folded: [], expandedWorkspaces: ['b1:other'], tagView: true, layout: 'byBackend' });
 
-  const junk = new SidebarTreePreference(memoryKv({ 'layout.sidebarTree.v2': { folded: 'x', tagView: 'yes' } }).kv);
+  const junk = new SidebarTreePreference(memoryKv({ 'layout.sidebarTree.v2': { folded: 'x', tagView: 'yes', layout: 'sideways' } }).kv);
   await junk.hydrate();
-  expect(junk.state.get()).toEqual({ folded: [], expandedWorkspaces: [], tagView: false });
+  expect(junk.state.get()).toEqual({ folded: [], expandedWorkspaces: [], tagView: false, layout: 'byBackend' });
 });
 
 test('the first layout keeps its group folds and view, but every workspace starts folded', async () => {
   const legacy = new SidebarTreePreference(memoryKv({ 'layout.sidebarTree.v1': { folded: ['b1:g1'], foldedWorkspaces: ['b1:ws'], tagView: true } }).kv);
   await legacy.hydrate();
-  expect(legacy.state.get()).toEqual({ folded: ['b1:g1'], expandedWorkspaces: [], tagView: true });
+  expect(legacy.state.get()).toEqual({ folded: ['b1:g1'], expandedWorkspaces: [], tagView: true, layout: 'byBackend' });
+});
+
+test('the conversation list layout starts by backend and the merged choice survives a restart, folds kept', async () => {
+  const { kv } = memoryKv();
+  const first = new SidebarTreePreference(kv);
+  first.toggleWorkspace('b1:ws');
+  first.setLayout('merged');
+  const second = new SidebarTreePreference(kv);
+  await second.hydrate();
+  expect(second.state.get()).toEqual({ folded: [], expandedWorkspaces: ['b1:ws'], tagView: false, layout: 'merged' });
 });

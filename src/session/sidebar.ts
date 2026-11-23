@@ -41,7 +41,11 @@ export type SidebarTreeState = {
   expandedWorkspaces: string[];
   /** Workspaces grouped by tag instead of by group. */
   tagView: boolean;
+  /** One section per backend, or every backend's workspaces in one tree, told apart by the backend's dot. */
+  layout: ConversationListLayout;
 };
+
+export type ConversationListLayout = 'byBackend' | 'merged';
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === 'string'))] : []);
 
@@ -52,7 +56,7 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? [...new Se
  * the user opens are remembered; groups and tag sections start open.
  */
 export class SidebarTreePreference {
-  readonly state: Store<SidebarTreeState> = createStore<SidebarTreeState>({ folded: [], expandedWorkspaces: [], tagView: false });
+  readonly state: Store<SidebarTreeState> = createStore<SidebarTreeState>({ folded: [], expandedWorkspaces: [], tagView: false, layout: 'byBackend' });
   private changed = false;
 
   constructor(private readonly kv: KeyValueStore = keyValueStore) {}
@@ -67,7 +71,7 @@ export class SidebarTreePreference {
     const legacy = saved ? null : await read(LEGACY_TREE_KEY);
     const value = saved ?? legacy;
     if (this.changed || !value) return;
-    this.state.set({ folded: strings(value.folded), expandedWorkspaces: saved ? strings(value.expandedWorkspaces) : [], tagView: value.tagView === true });
+    this.state.set({ folded: strings(value.folded), expandedWorkspaces: saved ? strings(value.expandedWorkspaces) : [], tagView: value.tagView === true, layout: value.layout === 'merged' ? 'merged' : 'byBackend' });
   }
 
   toggleFolded(key: string): void {
@@ -92,6 +96,10 @@ export class SidebarTreePreference {
       folded: folded.filter((key) => !folderKeys.includes(key)),
       expandedWorkspaces: expandedWorkspaces.includes(workspaceKey) ? expandedWorkspaces : [...expandedWorkspaces, workspaceKey],
     });
+  }
+
+  setLayout(layout: ConversationListLayout): void {
+    if (this.state.get().layout !== layout) this.update({ layout });
   }
 
   toggleTagView(): void {
