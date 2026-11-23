@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, KeyboardController, useKeyboardState } from 'react-native-keyboard-controller';
 import { useT, type MessageKey } from '../../i18n';
 import { terminals } from '../../session';
 import { useTerminalFontSize } from '../../session/preferences';
@@ -38,7 +39,10 @@ type Bar = 'none' | 'find' | 'cd';
 /**
  * One terminal tab: status and actions (find, change directory, stop,
  * restart, clear), the xterm view, and a row of keys a phone keyboard lacks.
- * Paths tapped in the output open through `onOpenPath`.
+ * Paths tapped in the output open through `onOpenPath`. The on-screen keyboard
+ * shrinks the pane, wherever it sits (its own screen, the phone's page sheet,
+ * the column beside the chat), so the key row rides on the keyboard and the
+ * terminal refits to keep the prompt in view.
  */
 export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSize, onReconnect, autoOpen = true }: {
   backendId: string;
@@ -62,6 +66,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   const [find, setFind] = useState<TerminalFind | null>(null);
   const [result, setResult] = useState<{ index: number; count: number } | null>(null);
   const [path, setPath] = useState('');
+  const keyboardShown = useKeyboardState((keyboard) => keyboard.isVisible);
   const stream = terminals.stream(backendId, terminalId);
   const { cwd, workspaceId, ssh } = launch;
   const sshHost = ssh?.host;
@@ -106,7 +111,8 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   };
 
   return (
-    <View className="flex-1">
+    // automaticOffset measures the pane in its window: under a header, in a page sheet or beside the chat.
+    <KeyboardAvoidingView behavior="padding" automaticOffset style={{ flex: 1 }}>
       <View className="h-11 flex-row items-center gap-1 border-b border-border pl-3 pr-1">
         <Tag tone={phase.color}>{t(phase.key)}</Tag>
         <Text size="xs" numberOfLines={1} className="ml-1 flex-1 text-muted">
@@ -171,7 +177,11 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
         {KEYS.map((key) => (
           <Button key={key.label} size="sm" variant="secondary" accessibilityLabel={t(key.a11y)} onPress={() => send(key.data)}>{key.label}</Button>
         ))}
+        {/* Tapping the terminal keeps it focused, so the keyboard needs a way down. */}
+        {keyboardShown ? (
+          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.hideKeyboard')} onPress={() => void KeyboardController.dismiss()} icon={iconSource('keyboard-hide')} />
+        ) : null}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }

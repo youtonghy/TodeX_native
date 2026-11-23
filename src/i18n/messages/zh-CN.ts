@@ -667,6 +667,7 @@ export const zhCN: Messages = {
   'workbench.keyDown': '下',
   'workbench.keyLeft': '左',
   'workbench.keyRight': '右',
+  'workbench.hideKeyboard': '收起键盘',
   'xterm.closeRunningTitle': '关闭这个终端？',
   'xterm.closeRunningDescription': '有命令仍在运行，关闭标签会将其停止。',
   'xterm.closeRunningConfirm': '关闭并停止',

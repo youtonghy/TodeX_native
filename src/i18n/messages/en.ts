@@ -670,6 +670,7 @@ export const en = {
   'workbench.keyDown': 'Down',
   'workbench.keyLeft': 'Left',
   'workbench.keyRight': 'Right',
+  'workbench.hideKeyboard': 'Hide keyboard',
   'xterm.closeRunningTitle': 'Close this terminal?',
   'xterm.closeRunningDescription': 'A command is still running. Closing the tab stops it.',
   'xterm.closeRunningConfirm': 'Close and stop',

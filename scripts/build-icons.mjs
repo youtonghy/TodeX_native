@@ -93,6 +93,7 @@ const ICONS = {
   'information-circle': 'info',
   'information-circle-outline': 'info',
   'key-outline': 'key',
+  'keyboard-hide': 'keyboard-off',
   language: 'languages',
   'language-outline': 'languages',
   'layers-outline': 'layers',
