@@ -76,7 +76,10 @@ export function SplitLayout({ children }: { children: ReactNode }) {
           <Sidebar width={sidebarWidth} />
         </Animated.View>
       ) : null}
-      <View className="flex-1">{children}</View>
+      {/* Screens keep clear of side insets: the iPhone Duo's cover screen has its camera and a column of status
+          icons along the right edge. A native safe area counts only what its view overlaps, so beside the open
+          sidebar the left one is 0, and views inside (the workbench column) add nothing again. */}
+      <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">{children}</SafeAreaView>
     </View>
   );
 }

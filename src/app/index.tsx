@@ -14,7 +14,8 @@ function NoConversation() {
   const t = useT();
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
-      <Stack.Screen options={{ title: '', headerTransparent: false, headerShadowVisible: false }} />
+      {/* Unfolding a phone turns the home screen into this one, and screen options merge: drop its button too. */}
+      <Stack.Screen options={{ title: '', headerTransparent: false, headerShadowVisible: false, headerRight: undefined }} />
       <Icon name="chatbubbles-outline" size={40} className="text-muted" />
       <Text className="text-center text-muted">{t('app.noConversationSelected')}</Text>
     </View>
@@ -36,6 +37,8 @@ export default function HomeScreen() {
         options={{
           title: t('app.name'),
           headerRight: () => <AppNavButtons />,
+          // Folding a phone turns the wide layout's empty pane back into this screen: back to the transparent header.
+          headerTransparent: undefined,
         }}
       />
       {/* Under a pushed conversation the list's running rings stop. */}
