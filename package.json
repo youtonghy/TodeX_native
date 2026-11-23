@@ -8,6 +8,7 @@
     "ios": "expo start --ios -c",
     "android:release": "expo run:android --variant release --no-bundler",
     "ios:release": "expo run:ios --configuration Release --no-bundler",
+    "ios:personal": "TODEX_IOS_PERSONAL_TEAM=1 expo prebuild --platform ios --clean && TODEX_IOS_PERSONAL_TEAM=1 expo run:ios --configuration Release --no-bundler",
     "web": "expo start --web -c",
     "lint": "expo lint",
     "verify": "expo export --platform all --output-dir dist",

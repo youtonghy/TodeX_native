@@ -96,6 +96,8 @@ pnpm android:release        # 或 pnpm ios:release
 EXPO_PUBLIC_PERF_PROBE=1 pnpm android:release   # 同时记录 [perf] JS 线程阻塞：adb logcat -s ReactNativeJS
 ```
 
+用免费 Apple ID（Personal Team）签名到 iPhone 时，改用 `pnpm ios:personal`：Personal Team 没有 App Groups，而实时活动的小组件扩展需要它，所以这个命令会在没有它们的情况下预构建 `ios/`（也不带 `appleTeamId`，让 Expo 自己选团队并续签 7 天的描述文件）。它会改写已提交的 `ios/` 工程，不要提交这些改动，用 `git checkout -- ios && git clean -fd ios && npx pod-install` 还原。
+
 检查：
 
 ```bash
