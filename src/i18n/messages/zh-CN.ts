@@ -448,6 +448,8 @@ export const zhCN: Messages = {
   'runStatus.planReviewSmartHint': '完整计划见上方。批准后切换到 {model}，以自动审批执行。',
   'runStatus.planApprove': '批准计划',
   'runStatus.planRequestChanges': '要求修改',
+  'runStatus.sendFeedback': '发送意见',
+  'runStatus.planShowApproval': '展开批准',
   'runStatus.safetyCheck': '安全检查',
   'runStatus.safetyCheckHint': '（完全访问模式下也会询问）',
   'runStatus.host': '主机',

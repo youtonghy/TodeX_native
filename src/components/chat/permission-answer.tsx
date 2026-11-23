@@ -298,11 +298,13 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
  * Plain approvals: one button per option. A plan review's "request changes"
  * also takes written feedback (the daemon accepts `reject_once` with
  * `{ feedback }` for `kind: "plan"`), and its buttons read as approving or
- * revising the plan.
+ * revising the plan. The feedback field stays closed until that button is
+ * pressed, so the card stays short above the composer.
  */
 export function PermissionButtons({ request, onSelect, busy }: { request: PendingRequest; onSelect: PermissionSelect; busy: boolean }) {
   const t = useT();
   const [feedback, setFeedback] = useState('');
+  const [writing, setWriting] = useState(false);
   const actions = permissionActions(request);
   const feedbackOption = actions.find((option) => permissionAcceptsFeedback(request, option));
   const planReview = request.data.kind === 'plan';
@@ -311,25 +313,35 @@ export function PermissionButtons({ request, onSelect, busy }: { request: Pendin
       : planReview && option === feedbackOption ? t('runStatus.planRequestChanges')
         : optionLabel(option, t)
   );
+  if (feedbackOption !== undefined && writing) {
+    const text = feedback.trim();
+    return (
+      <View className="gap-2">
+        <Field label={t('runStatus.feedbackLabel')}>
+          <TextArea autoFocus value={feedback} onChangeText={setFeedback} placeholder={t('runStatus.feedbackPlaceholder')} accessibilityLabel={t('runStatus.feedbackLabel')} />
+        </Field>
+        <View className="flex-row flex-wrap gap-2">
+          <Button size="sm" disabled={busy} onPress={() => onSelect(feedbackOption, text ? { feedback: text } : undefined)}>
+            {text ? t('runStatus.sendFeedback') : label(feedbackOption, false)}
+          </Button>
+          <Button size="sm" variant="secondary" disabled={busy} onPress={() => setWriting(false)}>{t('common.cancel')}</Button>
+        </View>
+      </View>
+    );
+  }
   return (
     <View className="gap-2">
-      {feedbackOption ? (
-        <Field label={t('runStatus.feedbackLabel')}>
-          <TextArea value={feedback} onChangeText={setFeedback} placeholder={t('runStatus.feedbackPlaceholder')} accessibilityLabel={t('runStatus.feedbackLabel')} />
-        </Field>
-      ) : null}
       <View className="flex-row flex-wrap gap-2">
         {actions.map((option) => {
           const reject = isRejectPermissionOption(option);
           const allow = typeof option === 'boolean' ? option : option.kind.startsWith('allow');
-          const withFeedback = option === feedbackOption && feedback.trim() !== '';
           return (
             <Button
               key={optionKey(option)}
               size="sm"
               variant={reject ? (typeof option !== 'boolean' && option.kind === 'abort_turn' ? 'destructive' : 'secondary') : 'primary'}
               disabled={busy}
-              onPress={() => onSelect(option, withFeedback ? { feedback: feedback.trim() } : undefined)}
+              onPress={() => (option === feedbackOption ? setWriting(true) : onSelect(option))}
               startIcon={allow ? iconSource('checkmark') : undefined}
             >
               {label(option, allow)}

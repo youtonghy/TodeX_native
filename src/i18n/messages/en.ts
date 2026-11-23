@@ -450,6 +450,8 @@ export const en = {
   'runStatus.planReviewSmartHint': 'The full plan is above. Approving switches to {model} and runs with auto-approval.',
   'runStatus.planApprove': 'Approve plan',
   'runStatus.planRequestChanges': 'Request changes',
+  'runStatus.sendFeedback': 'Send feedback',
+  'runStatus.planShowApproval': 'Show the approval',
   'runStatus.safetyCheck': 'Safety check',
   'runStatus.safetyCheckHint': '(asked even with full access)',
   'runStatus.host': 'Host',

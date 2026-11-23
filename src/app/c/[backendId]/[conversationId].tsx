@@ -2,8 +2,8 @@ import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
 import { isSshLoginPending } from '@todex/protocol/ssh';
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, ScrollView, View, useWindowDimensions } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatComposer } from '../../../components/chat/chat-composer';
@@ -55,6 +55,10 @@ const NEW = 'new';
  * (the navigation theme gives it the screen's background).
  */
 const OPAQUE_HEADER = { headerTransparent: false, headerShadowVisible: false } as const;
+
+/** How far (pt) above the newest rows a plan review folds, and how close it unfolds again. */
+const PLAN_FOLD_OFFSET = 160;
+const PLAN_UNFOLD_OFFSET = 40;
 
 /** Memoized: the screen above renders whenever its list entry moves (every frame of a running turn), the chat only when its props change. */
 const Chat = memo(function Chat({ backendId, target, title, provider: initialProvider, workspacePath, workspaceName }: {
@@ -165,6 +169,18 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const smartConfig = useStore(smartWorkMode.config);
   const smartPhase = useStore(smartWorkMode.conversations, (all) => (state.conversationId ? all[conversationKey(backendId, state.conversationId)]?.phase : undefined));
   useStore(modelCatalog.live);
+  // Scrolling up through the plan folds its review to one line; back at the newest rows it unfolds.
+  const [planFolded, setPlanFolded] = useState(false);
+  const scrolledAway = useRef(false);
+  const trackScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    // Inverted: the offset is the distance from the newest rows.
+    const y = event.nativeEvent.contentOffset.y;
+    const away = y > (scrolledAway.current ? PLAN_UNFOLD_OFFSET : PLAN_FOLD_OFFSET);
+    if (away === scrolledAway.current) return;
+    scrolledAway.current = away;
+    setPlanFolded(away);
+  }, []);
+  const unfoldPlan = useCallback(() => setPlanFolded(false), []);
   let planHint: string | undefined;
   if (provider === SMART_WORK_MODE_PROVIDER && smartPhase === 'plan') {
     const models = modelCatalog.models(backendId, provider);
@@ -264,6 +280,8 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
               // Inverted: the list's end is the top, so scrolling up to it loads the previous task (the button stays for taps).
               onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
               onEndReachedThreshold={0.2}
+              onScroll={trackScroll}
+              scrollEventThrottle={100}
             />
           )}
           <View className="gap-2 px-3">
@@ -311,6 +329,8 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                     permission={permission}
                     deviceId={deviceId}
                     planHint={planHint}
+                    folded={planFolded}
+                    onUnfold={unfoldPlan}
                     onRespond={(selection, data) => session.respond(permission, selection, data)}
                   />
                 ))}

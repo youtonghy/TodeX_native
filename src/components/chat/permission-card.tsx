@@ -2,7 +2,7 @@ import type { RuntimePermission } from '@todex/protocol/conversationRuntime';
 import { permissionForm, type PermissionAnswerData } from '@todex/protocol/permissionForm';
 import { permissionActions, permissionDeviceGate, permissionPlanText, permissionRequestSummary, type PermissionOption } from '@todex/protocol/todex';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { pendingRequestOf } from '../../session/chat';
 import { agentToolRequestTitle } from '../../session/notifications';
@@ -23,14 +23,19 @@ function Mono({ children }: { children: string }) {
  * A permission request above the composer (the desktop's
  * `PermissionRequestCard`): what will run, in full, and why the agent asked,
  * then the answer: buttons, a question deck or a form. Requests another
- * device must answer say where instead.
+ * device must answer say where instead. A plan review folds to one line
+ * while the user scrolls up through the plan (`folded`); the answer stays
+ * mounted, so feedback being written survives the fold.
  */
-export function PermissionCard({ conversationId, permission, deviceId, planHint, onRespond }: {
+export function PermissionCard({ conversationId, permission, deviceId, planHint, folded = false, onUnfold, onRespond }: {
   conversationId: string;
   permission: RuntimePermission;
   deviceId: string | undefined;
   /** A plan review's line under the title: what approving starts. */
   planHint?: string;
+  /** Fold a plan review to its title bar (other requests ignore it). */
+  folded?: boolean;
+  onUnfold?: () => void;
   /** Settles once the backend took the answer (or refused it). */
   onRespond: (selection: boolean | PermissionOption, data?: PermissionAnswerData) => Promise<unknown>;
 }) {
@@ -75,9 +80,23 @@ export function PermissionCard({ conversationId, permission, deviceId, planHint,
     answer = <PermissionButtons key={request.requestId} request={request} onSelect={select} busy={busy} />;
   }
 
+  const fold = planReview && folded;
   return (
     <Card size="sm" className="gap-3">
-      <View className="gap-2">
+      {fold ? (
+        <Pressable
+          className="flex-row items-center gap-2"
+          accessibilityRole="button"
+          accessibilityLabel={t('runStatus.planShowApproval')}
+          onPress={onUnfold}
+        >
+          <Icon name="document-text-outline" size={16} className="text-muted" />
+          <Text className="min-w-0 flex-1 font-semibold" numberOfLines={1}>{heading}</Text>
+          <Text size="sm" className="text-muted">{t('runStatus.planShowApproval')}</Text>
+          <Icon name="chevron-up" size={16} className="text-muted" />
+        </Pressable>
+      ) : null}
+      <View className={fold ? 'hidden' : 'gap-2'}>
         <View className="flex-row items-start gap-2">
           {planReview ? <Icon name="document-text-outline" size={16} className="mt-0.5 text-muted" />
             : summary.command ? <Icon name="terminal-outline" size={16} className="mt-0.5 text-muted" /> : null}
@@ -108,7 +127,7 @@ export function PermissionCard({ conversationId, permission, deviceId, planHint,
           </>
         ) : null}
       </View>
-      {answer}
+      <View className={fold ? 'hidden' : undefined}>{answer}</View>
     </Card>
   );
 }
