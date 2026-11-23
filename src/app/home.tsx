@@ -76,8 +76,7 @@ export default function HomeScreen() {
   const tasks = useMemo(() => {
     const byKey = new Map<string, ConversationItem>();
     const subtitle = (item: ConversationItem) => [
-      // A workspace named by its path shows the last folder; the line is short.
-      (workspaceNames.get(`${item.backendId}:${item.workspaceId}`) ?? '').split('/').filter(Boolean).pop() ?? '',
+      workspaceNames.get(`${item.backendId}:${item.workspaceId}`) ?? '',
       providerDisplayName(item.provider),
       paired.length > 1 ? paired.find((profile) => profile.id === item.backendId)?.name ?? '' : '',
     ].filter(Boolean).join(' · ');

@@ -73,6 +73,17 @@ export function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() || path;
 }
 
+/**
+ * The name the list shows (the desktop's `workspaceDisplayName`): a record
+ * whose name is a path (created elsewhere from its folder) shows its last
+ * folder instead.
+ */
+export function workspaceDisplayName(workspace: Pick<WorkspaceRecord, 'name' | 'path'>): string {
+  const name = workspace.name.trim();
+  if (name && !/[\\/]/.test(name)) return name;
+  return folderName(workspace.path) || name;
+}
+
 /** A sidebar layout change: groups made, renamed, left or dissolved. */
 export type LayoutChange =
   | { kind: 'move'; workspaceId: string; groupId: string }

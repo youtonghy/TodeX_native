@@ -36,7 +36,7 @@ export default function WorkspaceEditScreen() {
   const [editing] = useState(() => (params.workspaceId && params.backendId
     ? conversationList.data(params.backendId).workspaces.find((item) => item.id === params.workspaceId) ?? null
     : null));
-  const [name, setName] = useState(editing?.name ?? '');
+  const [name, setName] = useState(editing?.record?.name ?? editing?.name ?? '');
   const [path, setPath] = useState(editing?.path ?? '');
   const [listing, setListing] = useState<DirectoryListing | null>(null);
   const [browsing, setBrowsing] = useState(false);

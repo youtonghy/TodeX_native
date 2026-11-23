@@ -9,6 +9,7 @@ import type { HistoryLinks, UnlockListener } from './historyKeys';
 import type { LinkHandle } from './link';
 import type { AppStateSource } from './links';
 import { createStore, type Store } from './store';
+import { workspaceDisplayName } from './workspaces';
 
 /** The built-in workspace for conversations started without one (one per backend, as on the desktop). */
 export const NONE_WORKSPACE_ID = 'none';
@@ -515,7 +516,7 @@ export class ConversationList {
   }
 
   private toWorkspace(backendId: string, record: WorkspaceRecord): WorkspaceItem {
-    return { backendId, id: record.id, name: record.name, path: record.path, sortOrder: record.sortOrder ?? 0, createdAt: record.createdAt, record };
+    return { backendId, id: record.id, name: workspaceDisplayName(record), path: record.path, sortOrder: record.sortOrder ?? 0, createdAt: record.createdAt, record };
   }
 
   private toItem(backendId: string, manifest: ConversationManifest, workspaceIds: ReadonlySet<string>): ConversationItem {
