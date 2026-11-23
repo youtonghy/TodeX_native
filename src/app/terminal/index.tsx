@@ -220,7 +220,7 @@ export default function TerminalScreen() {
                   <View className="flex-row items-center gap-1">
                     {isPasswordHost(host) ? <Tag>{t('ssh.hosts.passwordAuth')}</Tag> : null}
                     {host.agentAccess ? <Icon name="shield-checkmark" size={15} className="text-success" accessibilityLabel={t('ssh.hosts.agentAccess')} /> : null}
-                    <HostMenu actions={actionsFor(host)} label={t('ssh.hosts.more')} />
+                    <HostMenu actions={actionsFor(host)} label={t('ssh.hosts.more', { alias: host.alias })} />
                   </View>
                 )}
               />

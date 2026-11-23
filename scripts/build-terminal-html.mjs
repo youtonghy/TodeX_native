@@ -43,7 +43,8 @@ const SEARCH_DECORATIONS = {
 };
 search.onDidChangeResults((event) => send({ type: 'findResult', index: event.resultIndex, count: event.resultCount }));
 // Paths and web addresses in the output open on a tap: files in the Files tab, addresses in the browser.
-const LINK = /https?:\/\/[^\s"'<>()]+|(?:~|\.{1,2})?\/[\w.@+-][\w.@+\/-]*(?::\d+(?::\d+)?)?|[\w.@+-]+\/[\w.@+\/-]*\.\w+(?::\d+(?::\d+)?)?/g;
+// Inside this template literal a regex's backslashes are doubled, so the page gets them single.
+const LINK = /https?:\\/\\/[^\\s"'<>()]+|(?:~|\\.{1,2})?\\/[\\w.@+-][\\w.@+\\/-]*(?::\\d+(?::\\d+)?)?|[\\w.@+-]+\\/[\\w.@+\\/-]*\\.\\w+(?::\\d+(?::\\d+)?)?/g;
 term.registerLinkProvider({
   provideLinks(y, callback) {
     const line = term.buffer.active.getLine(y - 1);
