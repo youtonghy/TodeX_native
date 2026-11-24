@@ -1,21 +1,24 @@
 import { providerDisplayName } from '@todex/protocol/v2';
 import { Stack } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
-import { AgentInbox, type AgentInboxCopy, type AgentTask } from '../components/beui/premium/screens/agent-inbox';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { Button } from '../components/beui/beui/components/button';
 import { UsageBudget, type UsageBudgetCopy, type UsagePeriod } from '../components/beui/premium/blocks/usage-budget';
-import { Card } from '../components/card';
+import type { AgentInboxCopy, AgentTask } from '../components/beui/premium/screens/agent-inbox';
 import { ProviderIcon } from '../components/conversations/sidebar-icons';
 import { formatTokens, relativeTime } from '../components/format';
+import { HomeWidget } from '../components/home/home-widget';
 import { PlanLimits, usePlanLimits } from '../components/home/plan-limits';
+import { TaskListCard } from '../components/home/task-list-card';
+import { iconSource } from '../components/icon';
 import { useOpenDetail } from '../components/layout/use-open-detail';
-import { useWideLayout } from '../components/layout/use-wide-layout';
 import { Text } from '../components/text';
 import { useThemeColors } from '../components/use-theme-colors';
 import { useT } from '../i18n';
 import { conversationList, usageLog } from '../session';
 import { isPaired } from '../session/backends';
 import { conversationKey, listedConversation, type ConversationItem } from '../session/conversations';
+import { effectiveSpan, HOME_LIST_WIDGETS, homeColumns, homeLayout, nextSpan, type HomeWidgetId } from '../session/homeLayout';
 import { homeSummary } from '../session/homeSummary';
 import { useStore } from '../session/store';
 import { usagePeriod } from '../session/usagePeriods';
@@ -24,35 +27,45 @@ import { useSeen } from '../session/useConversations';
 
 const MINUTE = 60_000;
 
-function StatCard({ title, value }: { title: string; value: string }) {
-  return (
-    <Card size="sm" className="gap-1">
-      <Text size="sm" numberOfLines={1} className="font-medium text-muted">{title}</Text>
-      <Text className="text-3xl font-semibold">{value}</Text>
-    </Card>
-  );
-}
+type Widget = {
+  /** The card's name for the customize buttons, and its title unless `title` is set. */
+  name: string;
+  title?: string;
+  count?: number;
+  /** The content draws its own title (the usage card). */
+  titled?: boolean;
+  flush?: boolean;
+  className?: string;
+  bodyClassName?: string;
+  body: (compact: boolean) => ReactNode;
+};
 
 /**
- * The home page (the desktop's `HomePanel`) on beUI Pro's agent inbox: the
- * counts of running and waiting conversations, today's conversations and
- * tokens, the usage card (beUI Pro's usage budget, in tokens and without a
- * budget) and plan limits, then every backend's running, waiting and today's
- * conversations, filtered by the inbox's tabs; a row opens its conversation.
- * Tokens count only conversations opened on this device: the backend keeps
- * no usage totals.
+ * The home page (the desktop's `HomePanel`): cards of every backend's
+ * running conversations, those waiting for the user and today's finished
+ * ones (beUI Pro's agent inbox rows), then the counts, the usage card (beUI
+ * Pro's usage budget, in tokens and without a budget) and plan limits. The
+ * user reorders, resizes, compacts, removes and adds back the cards (per
+ * device, `session/homeLayout.ts`). Two columns on a narrow page, four from
+ * `HOME_WIDE_WIDTH`. Tokens count only conversations opened on this device:
+ * the backend keeps no usage totals.
  */
 export default function HomeScreen() {
   const t = useT();
   const openDetail = useOpenDetail();
-  const { wide } = useWideLayout();
   const { profiles } = useBackends();
   const paired = useMemo(() => profiles.filter((profile) => isPaired(profile) && !profile.disabled), [profiles]);
   const all = useStore(conversationList.byBackend);
   const seen = useSeen();
   const usage = useStore(usageLog.byBackend);
+  const layout = useStore(homeLayout.layout);
   const plans = usePlanLimits(paired);
   const [iconColor, ...palette] = useThemeColors(['foreground', 'primary', 'success', 'warning', 'destructive', 'muted']);
+  const [editing, setEditing] = useState(false);
+  const screen = useWindowDimensions();
+  const [pageWidth, setPageWidth] = useState(0);
+  // The page's own width (beside the sidebar when wide); the window's until it is measured.
+  const columns = homeColumns(pageWidth || screen.width);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), MINUTE);
@@ -93,18 +106,15 @@ export default function HomeScreen() {
         updated: relativeTime(item.updatedAt, now),
       };
     };
-    const list: AgentTask[] = [
-      ...summary.running.map((item) => task(item, 'running', subtitle(item))),
-      ...summary.waiting.map(({ item, reason }) => (reason === 'permission'
-        ? task(item, 'approval', subtitle(item))
-        : task(item, reason === 'issue' ? 'failed' : 'done', `${t(reason === 'issue' ? 'sidebar.statusIssue' : 'sidebar.statusUnread')} · ${subtitle(item)}`))),
-    ];
-    const listed = new Set(list.map((item) => item.id));
-    for (const row of summary.today) {
-      if (listed.has(conversationKey(row.item.backendId, row.item.id))) continue;
-      list.push(task(row.item, 'done', [row.turns ? t('home.turns', { count: row.turns }) : '', row.tokens ? formatTokens(row.tokens) : '', subtitle(row.item)].filter(Boolean).join(' · ')));
-    }
-    return { list, byKey };
+    const running = summary.running.map((item) => task(item, 'running', subtitle(item)));
+    const waiting = summary.waiting.map(({ item, reason }) => (reason === 'permission'
+      ? task(item, 'approval', subtitle(item))
+      : task(item, reason === 'issue' ? 'failed' : 'done', `${t(reason === 'issue' ? 'sidebar.statusIssue' : 'sidebar.statusUnread')} · ${subtitle(item)}`)));
+    // Today's conversations that are neither running nor waiting.
+    const done = summary.today
+      .filter((row) => !byKey.has(conversationKey(row.item.backendId, row.item.id)))
+      .map((row) => task(row.item, 'done', [row.turns ? t('home.turns', { count: row.turns }) : '', row.tokens ? formatTokens(row.tokens) : '', subtitle(row.item)].filter(Boolean).join(' · ')));
+    return { running, waiting, done, byKey };
   }, [summary, workspaceNames, paired, iconColor, now, t]);
 
   const periods = useMemo((): UsagePeriod[] => {
@@ -126,7 +136,6 @@ export default function HomeScreen() {
   }, [conversations, usage, now, palette, iconColor, t]);
 
   const inboxCopy = useMemo<AgentInboxCopy>(() => ({
-    // The native header carries the title, the count cards the summary.
     title: '',
     summary: '',
     filters: { all: t('home.filterAll'), running: t('home.running'), approval: t('home.filterApproval'), done: t('home.filterDone') },
@@ -153,47 +162,114 @@ export default function HomeScreen() {
     tokens: (count) => t('home.turns', { count: Number(count) }),
   }), [t]);
 
-  const open = (task: AgentTask) => {
-    const item = tasks.byKey.get(task.id);
+  const { byKey } = tasks;
+  const open = useCallback((task: AgentTask) => {
+    const item = byKey.get(task.id);
     if (item) openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId: item.backendId, conversationId: item.id } });
+  }, [byKey, openDetail]);
+
+  const stat = (value: string) => <Text className="text-3xl font-semibold">{value}</Text>;
+  const list = (group: readonly AgentTask[], empty: string) => function List(compact: boolean) {
+    return <TaskListCard tasks={group} copy={inboxCopy} empty={empty} compact={compact} editing={editing} onOpen={open} />;
   };
-  const stats = [
-    { title: t('home.running'), value: String(summary.running.length) },
-    { title: t('home.waiting'), value: String(summary.waiting.length) },
-    { title: t('home.todayConversations'), value: String(summary.today.length) },
-    { title: t('home.todayTokens'), value: formatTokens(summary.todayTokens) },
-  ];
+  const widgets: Record<HomeWidgetId, Widget> = {
+    running: { name: t('home.running'), count: tasks.running.length, flush: true, body: list(tasks.running, t('home.runningEmpty')) },
+    waiting: { name: t('home.filterApproval'), count: tasks.waiting.length, flush: true, body: list(tasks.waiting, t('home.waitingEmpty')) },
+    done: { name: t('home.filterDone'), count: tasks.done.length, flush: true, body: list(tasks.done, t('home.todayEmpty')) },
+    // A count is titled by its statistic; "(count)" tells it from its list when adding cards back.
+    'running-count': { name: t('home.countCard', { name: t('home.running') }), title: t('home.running'), body: () => stat(String(summary.running.length)) },
+    'waiting-count': { name: t('home.countCard', { name: t('home.waiting') }), title: t('home.waiting'), body: () => stat(String(summary.waiting.length)) },
+    'today-count': { name: t('home.todayConversations'), body: () => stat(String(summary.today.length)) },
+    'today-tokens': { name: t('home.todayTokens'), body: () => stat(formatTokens(summary.todayTokens)) },
+    usage: {
+      name: t('home.usage'),
+      titled: true,
+      // beUI's usage card is drawn on the page background.
+      className: 'bg-background',
+      bodyClassName: 'p-4',
+      body: () => (
+        <View className="gap-3">
+          <UsageBudget periods={periods} budgeted={false} formatMoney={formatTokens} copy={usageCopy} />
+          <Text size="xs" className="text-muted">{t('home.tokensHint')}</Text>
+        </View>
+      ),
+    },
+    limits: { name: t('home.limits'), body: () => <PlanLimits plans={plans} showBackend={paired.length > 1} /> },
+  };
+
+  const shown = layout.filter((item) => !item.hidden);
+  const removed = layout.filter((item) => item.hidden);
 
   return (
     <>
-      <Stack.Screen options={{ title: t('sidebar.home') }} />
-      <AgentInbox
-        tasks={tasks.list}
-        onTaskPress={open}
-        onReview={open}
-        copy={inboxCopy}
-        scrollProps={{ contentInsetAdjustmentBehavior: 'automatic' }}
-        header={(
-          <View className="gap-3 px-4 pb-4">
-            <View className="flex-row flex-wrap" style={{ marginHorizontal: -6 }}>
-              {stats.map((stat) => (
-                <View key={stat.title} className="p-1.5" style={{ width: wide ? '25%' : '50%' }}>
-                  <StatCard title={stat.title} value={stat.value} />
-                </View>
-              ))}
-            </View>
-            {/* beUI's usage card is drawn on the page background. */}
-            <View className="rounded-3xl border border-border bg-background p-4">
-              <UsageBudget periods={periods} budgeted={false} formatMoney={formatTokens} copy={usageCopy} />
-            </View>
-            <Card className="gap-2">
-              <Text size="sm" className="font-medium text-muted">{t('home.limits')}</Text>
-              <PlanLimits plans={plans} showBackend={paired.length > 1} />
-            </Card>
-            <Text size="xs" className="px-1 text-muted">{t('home.tokensHint')}</Text>
-          </View>
-        )}
+      <Stack.Screen
+        options={{
+          title: t('sidebar.home'),
+          headerRight: () => (
+            <Button className="self-center" size="sm" variant={editing ? 'primary' : 'ghost'} onPress={() => setEditing((value) => !value)}>
+              {editing ? t('common.done') : t('home.customize')}
+            </Button>
+          ),
+        }}
       />
+      <ScrollView
+        className="flex-1 bg-background"
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerClassName="px-2.5 pb-10 pt-1"
+        onLayout={(event) => setPageWidth(event.nativeEvent.layout.width)}
+      >
+        {editing ? (
+          <View className="gap-2 px-1.5 pb-2">
+            <Text size="sm" className="text-muted">{t('home.editHintPhone')}</Text>
+            <View className="flex-row flex-wrap items-center gap-2">
+              {removed.length ? <Text size="sm" className="font-medium">{t('home.addCards')}</Text> : null}
+              {removed.map((item) => (
+                <Button key={item.id} size="sm" variant="outline" onPress={() => homeLayout.show(item.id)} startIcon={iconSource('add')}>{widgets[item.id].name}</Button>
+              ))}
+              <Button size="sm" variant="ghost" onPress={() => homeLayout.reset()}>{t('home.reset')}</Button>
+            </View>
+          </View>
+        ) : null}
+        {!shown.length ? (
+          <View className="items-center gap-1 py-10">
+            <Text className="font-medium">{t('home.emptyTitle')}</Text>
+            <Text size="sm" className="text-muted">{t('home.emptyHint')}</Text>
+          </View>
+        ) : null}
+        <View className="flex-row flex-wrap">
+          {shown.map((item, index) => {
+            const widget = widgets[item.id];
+            const span = effectiveSpan(item, columns);
+            const next = nextSpan(item, columns);
+            const compact = item.compact === true;
+            return (
+              <View key={item.id} className="p-1.5" style={{ width: `${(span / columns) * 100}%` }}>
+                <HomeWidget
+                  title={widget.title ?? widget.name}
+                  name={widget.name}
+                  count={widget.count}
+                  titled={widget.titled}
+                  flush={widget.flush}
+                  className={widget.className}
+                  bodyClassName={widget.bodyClassName}
+                  editing={editing}
+                  controls={{
+                    canUp: index > 0,
+                    canDown: index < shown.length - 1,
+                    onUp: () => homeLayout.move(item.id, -1),
+                    onDown: () => homeLayout.move(item.id, 1),
+                    onRemove: () => homeLayout.hide(item.id),
+                    ...(next === null ? {} : { sizeLabel: `${span}/${columns}`, onSize: () => homeLayout.setSpan(item.id, next) }),
+                    ...(HOME_LIST_WIDGETS.includes(item.id) ? { compact, onCompact: () => homeLayout.setCompact(item.id, !compact) } : {}),
+                  }}
+                >
+                  {widget.body(compact)}
+                </HomeWidget>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
     </>
   );
 }

@@ -22,6 +22,7 @@ import { smartWorkMode } from '../session/smartWorkMode';
 import { startSession, usageLog } from '../session';
 import { sidebar, sidebarTree } from '../session/sidebar';
 import { workbenchLayout } from '../session/workbenchLayout';
+import { homeLayout } from '../session/homeLayout';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 
@@ -84,6 +85,7 @@ export default function RootLayout() {
     void sidebar.hydrate();
     void sidebarTree.hydrate();
     void workbenchLayout.hydrate();
+    void homeLayout.hydrate();
     void usageLog.hydrate();
     void preferences.hydrate();
     void smartWorkMode.hydrate();
