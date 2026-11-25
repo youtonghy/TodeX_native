@@ -94,6 +94,7 @@ A development build loads its JavaScript from Metro and runs several times slowe
 ```bash
 pnpm android:release        # or pnpm ios:release
 EXPO_PUBLIC_PERF_PROBE=1 pnpm android:release   # also logs [perf] JS thread blocks: adb logcat -s ReactNativeJS
+EXPO_PUBLIC_PERF_PROBE=1 pnpm ios:release       # iOS: log stream --level info, subsystem com.facebook.react.log
 ```
 
 On an iPhone signed by a free Apple ID (a Personal Team), use `pnpm ios:personal` instead: Personal Teams get no App Groups, which the Live Activity's widget extension needs, so it prebuilds `ios/` without them (and without `appleTeamId`, so Expo picks the team and renews its 7-day profile). It rewrites the committed `ios/` project; do not commit that, and restore it with `git checkout -- ios && git clean -fd ios && npx pod-install`.

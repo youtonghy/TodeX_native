@@ -7,6 +7,13 @@ import { GRANT_WATCH_MS, HistoryKeys, grantPending, grantRunKey, incomingGrants,
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore } from './store';
 
+// Counts key derivations; behaves as the real one.
+jest.mock('@todex/protocol/historyCrypto', () => {
+  const actual = jest.requireActual<typeof import('@todex/protocol/historyCrypto')>('@todex/protocol/historyCrypto');
+  return { ...actual, historyRecipientKeyPairFromSeed: jest.fn(actual.historyRecipientKeyPairFromSeed) };
+});
+const derivations = historyRecipientKeyPairFromSeed as jest.MockedFunction<typeof historyRecipientKeyPairFromSeed>;
+
 type Recipient = { rid: string; kind: 'device' | 'recovery'; deviceId: string | null; publicKey: string; addedAt: string; revokedAt: string | null };
 
 /** The backend side of the §7 commands this test needs. */
@@ -312,4 +319,21 @@ test('the cached history goes when this device is revoked, re-keyed or the backe
   expect(three.forgotten).toEqual([]);
   await removed.remove('b1');
   expect(three.forgotten).toEqual(['b1']);
+});
+
+test('a reconnect does not derive the device key again; a new seed does', async () => {
+  const { keys, secretData, open } = setup();
+  open();
+  await keys.refresh('b1', true);
+  const rid = keys.view('b1').localRid;
+  derivations.mockClear();
+  await keys.refresh('b1', true);
+  expect(derivations).not.toHaveBeenCalled();
+  expect(keys.view('b1').localRid).toBe(rid);
+
+  // Another seed (restored from elsewhere): derived afresh, another rid.
+  secretData.set('todex.historySeed.v1.b1', encodeBase64Url(new Uint8Array(32).fill(7)));
+  await keys.refresh('b1', true);
+  expect(derivations).toHaveBeenCalled();
+  expect(keys.view('b1').localRid).not.toBe(rid);
 });

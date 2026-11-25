@@ -1,3 +1,4 @@
+import { sha256 } from '@noble/hashes/sha2.js';
 import { decodeBase64Url, encodeBase64Url } from '@todex/protocol/deviceAuth';
 import {
   generateHistoryRecipientKeyPair,
@@ -32,6 +33,7 @@ import { ProtocolCommandError } from './commands';
 import type { LinkEvents, LinkHandle } from './link';
 import type { HistoryTailCache } from './historyCache';
 import { createStore, type Store } from './store';
+import { perfTime } from '../dev/jsBlockProbe';
 
 export type HistoryView = {
   status: 'idle' | 'loading' | 'ready' | 'unavailable';
@@ -113,6 +115,8 @@ export class HistoryKeys {
   readonly grantRuns: Store<Record<string, GrantRun>> = createStore<Record<string, GrantRun>>({});
   private readonly grantControllers = new Map<string, AbortController>();
   private readonly decryptors = new Map<string, HistoryDecryptor>();
+  /** This device's recipient key per backend, by a digest of the seed it came from. */
+  private readonly publicKeys = new Map<string, { digest: string; publicKey: Uint8Array }>();
   private readonly seedsLoaded = new Map<string, Promise<void>>();
   private readonly registering = new Map<string, Promise<void>>();
   private readonly pendingUpdates = new Map<string, { unlock: Set<string> | 'all' | null; timer: ReturnType<typeof setTimeout> }>();
@@ -172,7 +176,7 @@ export class HistoryKeys {
     if (!loaded) {
       loaded = this.loadSeed(backendId).then((seed) => {
         if (!seed) return;
-        if (!decryptor.recipientIds.length) decryptor.setSeeds([seed]);
+        if (!decryptor.recipientIds.length) perfTime('history decryptor seed', () => decryptor.setSeeds([seed]));
         seed.fill(0);
       }, (error: unknown) => {
         // Unreadable now (keychain locked, damaged seed): decrypt nothing this
@@ -310,9 +314,7 @@ export class HistoryKeys {
       if (!seed) throw new Error(t('history.deviceKeyMissing'));
       let publicKey: Uint8Array;
       try {
-        const own = historyRecipientKeyPairFromSeed(seed);
-        own.secretKey.fill(0);
-        publicKey = own.publicKey;
+        publicKey = this.recipientPublicKey(backendId, seed);
       } finally {
         seed.fill(0);
       }
@@ -358,6 +360,7 @@ export class HistoryKeys {
     this.decryptors.get(backendId)?.clear();
     this.decryptors.delete(backendId);
     this.seedsLoaded.delete(backendId);
+    this.publicKeys.delete(backendId);
     this.views.set(({ [backendId]: _removed, ...rest }) => rest);
     await this.storage.secrets.remove(seedKey(backendId));
   }
@@ -399,9 +402,7 @@ export class HistoryKeys {
         await this.saveSeed(backendId, seed);
       }
       if (seed) {
-        const pair = historyRecipientKeyPairFromSeed(seed);
-        pair.secretKey.fill(0);
-        const { publicKey } = pair;
+        const publicKey = this.recipientPublicKey(backendId, seed);
         localRid = ridOf(publicKey);
         const decryptor = await this.decryptor(backendId);
         if (decryptor.recipientIds[0] !== localRid) decryptor.setSeeds([seed]);
@@ -525,6 +526,22 @@ export class HistoryKeys {
     const link = this.links.link(backendId);
     if (!link) return Promise.reject(new Error(t('history.notConnected')));
     return link.request(frame.type, frame.payload);
+  }
+
+  /**
+   * The public key of a seed, derived once per seed: the derivation is a full
+   * ML-KEM-768 + X25519 key generation in plain JavaScript, and every link
+   * open asks again for the same seed. Keyed by the seed's digest, so a new
+   * seed (re-keyed, restored) derives afresh; the seed itself is not kept.
+   */
+  private recipientPublicKey(backendId: string, seed: Uint8Array): Uint8Array {
+    const digest = encodeBase64Url(sha256(seed));
+    const known = this.publicKeys.get(backendId);
+    if (known?.digest === digest) return known.publicKey;
+    const pair = perfTime('history key derive', () => historyRecipientKeyPairFromSeed(seed));
+    pair.secretKey.fill(0);
+    this.publicKeys.set(backendId, { digest, publicKey: pair.publicKey });
+    return pair.publicKey;
   }
 
   private async loadSeed(backendId: string): Promise<Uint8Array | null> {

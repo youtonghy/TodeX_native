@@ -3,6 +3,7 @@ import { nativeFetch, nativeWebSocket } from '../platform/fetch';
 import { backends as defaultBackends, isPaired, type BackendProfile, type BackendStore } from './backends';
 import { BackendLink, INITIAL_LINK_STATUS, defaultLinkDeps, type LinkDeps, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore, type Store } from './store';
+import { perfTime } from '../dev/jsBlockProbe';
 
 /** What makes a link reusable: the same address, device key and pin. */
 function linkKey(profile: BackendProfile): string {
@@ -164,22 +165,23 @@ export class LinkManager {
 
   private onAppState(state: AppStateStatus): void {
     this.appState = state;
-    if (state === 'active') {
-      this.foreground = true;
-      this.clearBackgroundTimer();
-      // Reconnect at once instead of waiting out a back-off; a link that
-      // still looks open is checked, since a frozen socket may be dead (one
-      // silent past `LINK_SILENCE_LIMIT_MS` reconnects without a ping; a
-      // frozen app runs no timers, so this also covers one frozen past
-      // `BACKGROUND_LIMIT_MS` whose close never ran).
-      for (const { link } of this.entries.values()) {
-        if (this.isDisconnected(link.id)) continue;
-        if (link.status.get().phase !== 'open') link.retryNow();
-        else void link.checkAlive();
-      }
-      return;
+    if (state === 'active') perfTime('links active', () => this.onActive());
+    else if (state === 'background') this.scheduleBackgroundClose();
+  }
+
+  private onActive(): void {
+    this.foreground = true;
+    this.clearBackgroundTimer();
+    // Reconnect at once instead of waiting out a back-off; a link that
+    // still looks open is checked, since a frozen socket may be dead (one
+    // silent past `LINK_SILENCE_LIMIT_MS` reconnects without a ping; a
+    // frozen app runs no timers, so this also covers one frozen past
+    // `BACKGROUND_LIMIT_MS` whose close never ran).
+    for (const { link } of this.entries.values()) {
+      if (this.isDisconnected(link.id)) continue;
+      if (link.status.get().phase !== 'open') link.retryNow();
+      else void link.checkAlive();
     }
-    if (state === 'background') this.scheduleBackgroundClose();
   }
 
   private scheduleBackgroundClose(): void {

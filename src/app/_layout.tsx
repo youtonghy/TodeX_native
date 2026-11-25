@@ -1,7 +1,7 @@
 // Must run before anything imports the protocol layer: its modules create
 // TextDecoders and read crypto at load time.
 import '../platform/polyfills';
-import '../dev/jsBlockProbe';
+import { perfTime } from '../dev/jsBlockProbe';
 
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -81,7 +81,7 @@ function Screens() {
 export default function RootLayout() {
   const { hydrated } = useBackends();
   useEffect(() => {
-    void backends.hydrate().then(startSession);
+    void backends.hydrate().then(() => perfTime('start session', startSession));
     void sidebar.hydrate();
     void sidebarTree.hydrate();
     void workbenchLayout.hydrate();

@@ -65,3 +65,37 @@ test('keeps rejecting what fails verification, an empty chain and another group'
   expect(verifier.storedChain(group({ groupId: 'g2' }))).toBeNull();
   expect(verifier.storedChain(group({ chain: [] }))).toBeNull();
 });
+
+test('a fresh copy of the same documents (a node answering a sync) is not verified again', () => {
+  const { calls, verifier } = setup();
+  verifier.storedChain(group());
+  verifier.nodeInfosOf(group(), chain);
+  const copy = group({ chain: [doc('c1')], nodeInfos: { n1: doc('i1') } });
+  expect(verifier.storedChain(copy)).toBe(chain);
+  expect(verifier.verifiers.chain([doc('c1')])).toBe(chain);
+  expect(verifier.verifiers.nodeInfo(doc('i1'), 'pk1')).toBe(info);
+  expect(calls).toEqual({ chain: 1, nodeInfo: 1 });
+});
+
+test('the same body under another signature, or for another key, is verified afresh', () => {
+  const { calls, verifier } = setup();
+  verifier.verifiers.nodeInfo(doc('i1'), 'pk1');
+  verifier.verifiers.nodeInfo({ body: 'i1', sig: 'other' }, 'pk1');
+  expect(() => verifier.verifiers.nodeInfo(doc('i1'), 'pk2')).toThrow();
+  verifier.verifiers.chain([doc('c1')]);
+  verifier.verifiers.chain([{ body: 'c1', sig: 'other' }]);
+  expect(calls).toEqual({ chain: 2, nodeInfo: 3 });
+});
+
+test('the merge verifiers throw for what fails, and remember that it failed', () => {
+  let attempts = 0;
+  const failing = createMeshVerifier({
+    chain: () => { attempts += 1; throw new Error('bad signature'); },
+    nodeInfo: () => { attempts += 1; throw new Error('bad signature'); },
+  });
+  for (let i = 0; i < 2; i += 1) {
+    expect(() => failing.verifiers.chain([doc('c1')])).toThrow();
+    expect(() => failing.verifiers.nodeInfo({ ...doc('i1') }, 'pk1')).toThrow();
+  }
+  expect(attempts).toBe(2);
+});

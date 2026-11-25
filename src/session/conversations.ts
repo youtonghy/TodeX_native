@@ -10,6 +10,7 @@ import type { LinkHandle } from './link';
 import type { AppStateSource } from './links';
 import { createStore, type Store } from './store';
 import { workspaceDisplayName } from './workspaces';
+import { perfMark } from '../dev/jsBlockProbe';
 
 /** The built-in workspace for conversations started without one (one per backend, as on the desktop). */
 export const NONE_WORKSPACE_ID = 'none';
@@ -360,6 +361,7 @@ export class ConversationList {
     if (!cache) return;
     await Promise.all(backendIds.map(async (backendId) => {
       const stored = await cache.readList(backendId).catch(() => null);
+      const applying = performance.now();
       if (!stored || typeof stored !== 'object' || !('v' in stored) || stored.v !== LIST_FORMAT) return;
       const records = 'workspaces' in stored ? parseWorkspaceSyncResponse({ workspaces: stored.workspaces }) : [];
       const manifests = 'conversations' in stored && Array.isArray(stored.conversations) ? stored.conversations.filter(isManifest) : [];
@@ -372,6 +374,7 @@ export class ConversationList {
       const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
       const conversations = manifests.map((manifest) => this.toItem(backendId, manifest, workspaceIds));
       this.patch(backendId, (data) => (data.loadedAt ? data : { ...data, workspaces, conversations, fromCache: true }));
+      perfMark(`list restore ${conversations.length}`, applying);
     }));
   }
 
@@ -487,6 +490,7 @@ export class ConversationList {
         link.fetch({ method: 'GET', path: '/v2/workspaces', headers: { accept: 'application/json' } }),
         api.listConversations(),
       ]);
+      const applying = performance.now();
       const records = workspaceResponse.status >= 200 && workspaceResponse.status < 300
         ? parseWorkspaceSyncResponse(JSON.parse(new TextDecoder().decode(workspaceResponse.body)) as unknown)
         : [];
@@ -508,6 +512,7 @@ export class ConversationList {
         this.patch(backendId, () => ({ workspaces, conversations: items, loading: false, error: '', loadedAt: Date.now() }));
         this.saveList(backendId, records, conversations);
       }
+      perfMark(`list apply ${conversations.length}`, applying);
       await this.decryptTitles(backendId, items);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

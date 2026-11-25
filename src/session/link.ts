@@ -21,6 +21,7 @@ import type { BackendProfile } from './backends';
 import { ProtocolCommands } from './commands';
 import { createStore, type Store } from './store';
 import { describeConnectionError, describeTransportFailure, type TransportFailure } from './transportFailure';
+import { perfTime } from '../dev/jsBlockProbe';
 
 export type LinkPhase = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
 
@@ -263,7 +264,7 @@ export class BackendLink implements LinkHandle {
       this.fail({ message: t('conn.failure.invalid_server_url'), retryable: false, code: 'invalid_server_url', needsRepair: false });
       return;
     }
-    const device = deviceIdentityFromSecret(this.profile.deviceSecret);
+    const device = perfTime('device identity', () => deviceIdentityFromSecret(this.profile.deviceSecret));
     if (!device) {
       this.fail({ message: t('link.repairNeeded'), retryable: false, code: 'authentication_failed', needsRepair: true });
       return;

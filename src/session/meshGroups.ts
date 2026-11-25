@@ -56,12 +56,13 @@ import {
 import { recoveryWordsFromSeed } from '@todex/protocol/recoveryKey';
 import { createRequestId, normalizeServerUrl } from '@todex/protocol/todex';
 import { t } from '../i18n';
-import { nodeInfosOf, storedChain } from './meshVerify';
+import { meshVerifiers, nodeInfosOf, storedChain } from './meshVerify';
 import { keyValueStore, secretStore, type KeyValueStore, type SecretStore } from '../platform/storage';
 import type { BackendMeshNode, BackendProfile, BackendStore, PairingCredentials } from './backends';
 import type { LinkEvents, LinkHandle, LinkStatus } from './link';
 import { pairingMessage } from './pairingFlow';
 import { createStore, type Store } from './store';
+import { perfTime } from '../dev/jsBlockProbe';
 
 // Device groups on the phone (TodeX_backend docs/mesh-v1.md), ported from the
 // desktop's `useMeshGroups`: every node of a group gets a backend profile
@@ -670,7 +671,7 @@ export class MeshGroups {
         await this.deps.backends.update(profileId, { mesh: { ...profile.mesh, nodeId: state.nodeId } });
       }
       const remote = state.groups.find((item) => item.groupId === stored.groupId);
-      const outcome = mergeNodeState(stored, { nodeId: state.nodeId, nodeInfo: state.nodeInfo, chain: remote?.chain, nodeInfos: remote?.nodeInfos });
+      const outcome = perfTime('mesh merge', () => mergeNodeState(stored, { nodeId: state.nodeId, nodeInfo: state.nodeInfo, chain: remote?.chain, nodeInfos: remote?.nodeInfos }, meshVerifiers));
       let group = outcome.group;
       const remembered = profile.mesh.via ? null : rememberUrl(group, state.nodeId, profile.serverUrl);
       if (remembered) group = remembered;
