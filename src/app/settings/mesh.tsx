@@ -25,6 +25,7 @@ import { links } from '../../session/links';
 import { useStore } from '../../session/store';
 import { Button } from '../../components/beui/beui/components/button';
 import { Switch } from '../../components/beui/beui/components/switch';
+import { Tabs, TabsList, TabsTrigger } from '../../components/beui/beui/components/tabs';
 import { Text } from '../../components/text';
 import { Input } from '../../components/beui/beui/components/input';
 import { TextArea } from '../../components/text-area';
@@ -183,9 +184,17 @@ export default function MeshGroupsScreen() {
           description={t('mesh.recoveryHint')}
           actions={<Button onPress={close}>{t('mesh.recoverySaved')}</Button>}
         >
-          <Text selectable className="font-mono text-sm text-foreground">
-            {dialog.words.map((word, index) => `${index + 1}. ${word}`).join('   ')}
-          </Text>
+          {/* Three columns of numbered words: as one wrapping string, a narrow
+              phone (iPhone 13 mini) left a number at a line's end and its
+              word on the next. */}
+          <View className="flex-row flex-wrap gap-y-1.5">
+            {dialog.words.map((word, index) => (
+              <View key={index} className="w-1/3 flex-row items-baseline gap-1">
+                <Text size="xs" className="w-5 text-right font-mono text-muted">{index + 1}</Text>
+                <Text selectable size="sm" className="shrink font-mono text-foreground">{word}</Text>
+              </View>
+            ))}
+          </View>
         </Dialog>
       ) : null}
       {dialog?.kind === 'join' ? (
@@ -216,6 +225,7 @@ export default function MeshGroupsScreen() {
       {dialog?.kind === 'invite' ? <InviteDialog group={dialog.group} onClose={close} /> : null}
       {dialog?.kind === 'addBackend' ? (
         <AddBackendDialog
+          groupName={dialog.group.name}
           busy={busy}
           error={error}
           onClose={close}
@@ -278,34 +288,43 @@ function MemberRow({ member, onSettings, onRemove }: { member: MeshMemberView; o
   const t = useT();
   const node = member.kind === 'node';
   const phase = PHASES[member.phase ?? 'idle'];
+  // A pinned address first: what the node announces itself may be a private one (behind NAT).
+  const detail = node ? (member.addresses?.[0] ?? member.info?.urls[0] ?? member.id) : member.id;
   return (
     <ListGroupItem
       prefix={<Icon name={node ? 'server-outline' : 'phone-portrait-outline'} size={20} className="text-muted" />}
       title={member.self ? `${member.name} · ${t('mesh.thisDevice')}` : member.name}
-      // A pinned address first: what the node announces itself may be a private one (behind NAT).
-      description={node ? (member.addresses?.[0] ?? member.info?.urls[0] ?? member.id) : member.id}
-      suffix={(
-        <View className="flex-row flex-wrap items-center justify-end gap-1.5">
-          {node ? (
-            <>
-              {member.hub ? <Tag tone="success">{t('mesh.hub')}</Tag> : null}
-              {member.via ? <Tag tone="accent">{t('mesh.viaRelay', { name: member.via })}</Tag> : null}
-              <Tag tone={member.profileId ? phase.tone : 'default'}>{member.profileId ? t(phase.key) : t('mesh.nodeUnknown')}</Tag>
-              {member.profileId && (member.phase === 'error' || member.phase === 'closed') ? (
-                <Button size="sm" variant="outline" onPress={() => { if (member.profileId) meshGroups.retryNode(member.profileId); }}>{t('mesh.retry')}</Button>
-              ) : null}
-              <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.nodeSettings', { name: member.name })} onPress={onSettings} icon={iconSource('settings-outline')} />
-            </>
-          ) : (
-            <Tag tone={member.online ? 'success' : 'default'}>
-              {member.online ? t('mesh.online') : member.lastSeen ? t('mesh.lastSeen', { when: relativeTime(member.lastSeen) }) : t('mesh.offline')}
-            </Tag>
-          )}
+      // The status tags and Retry sit under the address, wrapping as needed: beside it,
+      // they left an iPhone 13 mini a column a few characters wide for the name and address.
+      description={(
+        <View className="gap-1.5">
+          <Text size="sm" className="text-muted">{detail}</Text>
+          <View className="flex-row flex-wrap items-center gap-1.5">
+            {node ? (
+              <>
+                <Tag tone={member.profileId ? phase.tone : 'default'}>{member.profileId ? t(phase.key) : t('mesh.nodeUnknown')}</Tag>
+                {member.hub ? <Tag tone="success">{t('mesh.hub')}</Tag> : null}
+                {member.via ? <Tag tone="accent">{t('mesh.viaRelay', { name: member.via })}</Tag> : null}
+                {member.profileId && (member.phase === 'error' || member.phase === 'closed') ? (
+                  <Button size="sm" variant="outline" onPress={() => { if (member.profileId) meshGroups.retryNode(member.profileId); }}>{t('mesh.retry')}</Button>
+                ) : null}
+              </>
+            ) : (
+              <Tag tone={member.online ? 'success' : 'default'}>
+                {member.online ? t('mesh.online') : member.lastSeen ? t('mesh.lastSeen', { when: relativeTime(member.lastSeen) }) : t('mesh.offline')}
+              </Tag>
+            )}
+          </View>
+        </View>
+      )}
+      suffix={node || !member.self ? (
+        <View className="flex-row items-center">
+          {node ? <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.nodeSettings', { name: member.name })} onPress={onSettings} icon={iconSource('settings-outline')} /> : null}
           {member.self ? null : (
             <Button size="icon" variant="ghost" accessibilityLabel={t('mesh.removeMember', { name: member.name })} onPress={onRemove} icon={iconSource('trash-outline')} />
           )}
         </View>
-      )}
+      ) : undefined}
     />
   );
 }
@@ -406,7 +425,8 @@ function InviteDialog({ group, onClose }: { group: MeshGroupView; onClose: () =>
   );
 }
 
-function AddBackendDialog({ busy, error, onClose, onAddPaired, onAddWithCode }: {
+function AddBackendDialog({ groupName, busy, error, onClose, onAddPaired, onAddWithCode }: {
+  groupName: string;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -428,7 +448,7 @@ function AddBackendDialog({ busy, error, onClose, onAddPaired, onAddWithCode }: 
     <Dialog
       isOpen
       onClose={onClose}
-      title={t('mesh.addBackend')}
+      title={t('mesh.addBackendTitle', { name: groupName })}
       description={mode === 'paired' ? t('mesh.addPairedHint') : t('mesh.addCodeHint')}
       actions={(
         <>
@@ -437,15 +457,28 @@ function AddBackendDialog({ busy, error, onClose, onAddPaired, onAddWithCode }: 
         </>
       )}
     >
-      <SelectMenu
-        label={t('mesh.addBackend')}
-        value={mode}
-        options={[{ id: 'paired', label: t('mesh.addPaired') }, { id: 'code', label: t('mesh.addWithCode') }]}
-        onChange={setMode}
-      />
+      {/* The desktop's segmented control and radio cards: the narrow, centred
+          selects this had cut a backend's name short on an iPhone 13 mini. */}
+      <Tabs value={mode} onValueChange={(next) => { if (next === 'paired' || next === 'code') setMode(next); }} variant="segment">
+        <TabsList>
+          <TabsTrigger value="paired">{t('mesh.addPaired')}</TabsTrigger>
+          <TabsTrigger value="code">{t('mesh.addWithCode')}</TabsTrigger>
+        </TabsList>
+      </Tabs>
       {mode === 'paired' ? (
         paired.length ? (
-          <SelectMenu label={t('mesh.addPaired')} value={selected} options={paired.map((profile) => ({ id: profile.id, label: profile.name }))} onChange={setSelected} />
+          <ListGroup>
+            {paired.map((profile) => (
+              <ListGroupItem
+                key={profile.id}
+                onPress={() => setSelected(profile.id)}
+                accessibilityLabel={profile.name}
+                title={profile.name}
+                description={profile.serverUrl}
+                suffix={profile.id === selected ? <Icon name="checkmark" size={18} className="text-primary" /> : undefined}
+              />
+            ))}
+          </ListGroup>
         ) : <Text size="sm" className="text-muted">{t('mesh.noPairedBackends')}</Text>
       ) : (
         <>
