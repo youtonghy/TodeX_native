@@ -316,6 +316,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
           keyExtractor={(entry) => entry.path}
           renderItem={({ item }) => (
             <ListGroupItem
+              truncate
               onPress={() => (item.kind === 'directory' ? setDirectory(item.path) : void preview(item.path))}
               prefix={<Icon name={item.kind === 'directory' ? 'folder-outline' : 'document-text-outline'} size={18} className="text-muted" />}
               title={item.name}

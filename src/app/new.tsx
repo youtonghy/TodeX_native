@@ -133,6 +133,7 @@ export default function NewConversationScreen() {
           <ListGroup>
             {workspaces.map((workspace) => (
               <ListGroupItem
+                truncate
                 key={workspace.id}
                 onPress={() => setPicked({ backendId, workspaceId: workspace.id })}
                 prefix={<Icon name={workspace.id === NONE_WORKSPACE_ID ? 'chatbubbles-outline' : 'folder-outline'} size={18} className="text-muted" />}

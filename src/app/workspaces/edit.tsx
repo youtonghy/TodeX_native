@@ -167,6 +167,7 @@ export default function WorkspaceEditScreen() {
             <ListGroup>
               {listing.parent ? (
                 <ListGroupItem
+                  truncate
                   prefix={<Icon name="return-up-back-outline" size={18} className="text-muted" />}
                   title=".."
                   onPress={() => { if (listing.parent) void browse(listing.parent); }}
@@ -174,6 +175,7 @@ export default function WorkspaceEditScreen() {
               ) : null}
               {listing.entries.map((entry) => (
                 <ListGroupItem
+                  truncate
                   key={entry.path}
                   prefix={<Icon name="folder-outline" size={18} className="text-muted" />}
                   title={entry.name}

@@ -95,6 +95,7 @@ export default function CliManagerScreen() {
       ? `${cli.currentVersion || t('cli.unavailable')}${cli.status === 'updateAvailable' && cli.latestVersion ? ` → ${cli.latestVersion}` : ''}`
       : undefined;
     const operationError = state.operations[cli.id]?.error;
+    const upgrade = canUpgrade(cli) || running(cli.id);
     return (
       <ListGroupItem
         key={cli.id}
@@ -102,9 +103,17 @@ export default function CliManagerScreen() {
         title={cli.name}
         description={(
           <View className="gap-0.5">
-            {version ? <Text size="sm" numberOfLines={1} className="text-muted">{version}</Text> : null}
+            {version ? <Text size="sm" className="text-muted">{version}</Text> : null}
             {cli.error && cli.error !== operationError ? (
               <Text size="sm" numberOfLines={3} className="text-destructive">{t('cli.namedError', { name: cli.name, error: cli.error })}</Text>
+            ) : null}
+            {/* Under the version rather than beside it: on a narrow phone
+                (iPhone 13 mini) a long version beside the button broke
+                mid-number. */}
+            {upgrade ? (
+              <View className="mt-1.5 flex-row">
+                <Button size="sm" variant="secondary" disabled={busy(cli.id)} onPress={() => { if (cli.kind === 'managed') void manager.start(cli.id, 'upgrade'); }} loading={running(cli.id)}>{running(cli.id) ? t('cli.upgradingNow') : target ? t('cli.upgradeTo', { version: target }) : t('cli.upgradeToLatest')}</Button>
+              </View>
             ) : null}
           </View>
         )}
@@ -112,9 +121,7 @@ export default function CliManagerScreen() {
         accessibilityLabel={cli.name}
         suffix={(
           <View className="flex-row items-center gap-1.5">
-            {canUpgrade(cli) || running(cli.id) ? (
-              <Button size="sm" variant="secondary" disabled={busy(cli.id)} onPress={() => { if (cli.kind === 'managed') void manager.start(cli.id, 'upgrade'); }} loading={running(cli.id)}>{running(cli.id) ? t('cli.upgradingNow') : target ? t('cli.upgradeTo', { version: target }) : t('cli.upgradeToLatest')}</Button>
-            ) : <Tag tone={status.tone}>{t(status.key)}</Tag>}
+            {upgrade ? null : <Tag tone={status.tone}>{t(status.key)}</Tag>}
             {hasPage(cli, providers) ? <Icon name="chevron-forward" size={16} className="text-muted" /> : null}
           </View>
         )}
@@ -185,7 +192,7 @@ export default function CliManagerScreen() {
               >
                 <Text className="font-semibold">{t('cli.installMore')}</Text>
                 <Tag>{available.length}</Tag>
-                <Text size="sm" numberOfLines={1} className="flex-1 text-muted">{t('cli.installMoreHint')}</Text>
+                <Text size="sm" className="flex-1 text-muted">{t('cli.installMoreHint')}</Text>
                 <Icon name={showAvailable ? 'chevron-up' : 'chevron-down'} size={18} className="text-muted" />
               </Pressable>
               {showAvailable ? (

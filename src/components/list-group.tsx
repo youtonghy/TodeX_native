@@ -23,9 +23,12 @@ export function ListGroup({ children, className }: { children: ReactNode; classN
 
 /**
  * A row: leading icon, title and description, trailing content; the whole row
- * is the touch target when `onPress` is given, tinted while pressed.
+ * is the touch target when `onPress` is given, tinted while pressed. Text
+ * wraps, so settings stay readable on a narrow phone (iPhone 13 mini); lists
+ * of names and paths pass `truncate` for one title line and two description
+ * lines.
  */
-export function ListGroupItem({ prefix, title, description, suffix, onPress, onLongPress, disabled, titleClassName, accessibilityLabel }: {
+export function ListGroupItem({ prefix, title, description, suffix, onPress, onLongPress, disabled, titleClassName, accessibilityLabel, truncate }: {
   prefix?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
@@ -35,13 +38,14 @@ export function ListGroupItem({ prefix, title, description, suffix, onPress, onL
   disabled?: boolean;
   titleClassName?: string;
   accessibilityLabel?: string;
+  truncate?: boolean;
 }) {
   const body = (
     <>
       {prefix ? <View className="items-center justify-center">{prefix}</View> : null}
       <View className="min-w-0 flex-1 gap-0.5">
-        {typeof title === 'string' ? <Text numberOfLines={1} className={`font-medium ${titleClassName ?? ''}`}>{title}</Text> : title}
-        {typeof description === 'string' ? <Text size="sm" numberOfLines={2} className="text-muted">{description}</Text> : description}
+        {typeof title === 'string' ? <Text numberOfLines={truncate ? 1 : undefined} className={`font-medium ${titleClassName ?? ''}`}>{title}</Text> : title}
+        {typeof description === 'string' ? <Text size="sm" numberOfLines={truncate ? 2 : undefined} className="text-muted">{description}</Text> : description}
       </View>
       {suffix}
     </>

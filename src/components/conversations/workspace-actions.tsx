@@ -173,6 +173,7 @@ function ActionsSheet({ target, onClose }: { target: WorkspaceMenuTarget; onClos
           <ListGroup>
             {mode === 'move' ? groups.map((item) => (
               <ListGroupItem
+                truncate
                 key={item.id}
                 disabled={busy || target.kind !== 'workspace'}
                 prefix={<Icon name="folder-outline" size={18} className="text-muted" />}
@@ -181,6 +182,7 @@ function ActionsSheet({ target, onClose }: { target: WorkspaceMenuTarget; onClos
               />
             )) : lone.map((item: WorkspaceRecord) => (
               <ListGroupItem
+                truncate
                 key={item.id}
                 disabled={busy || target.kind !== 'workspace'}
                 prefix={<Icon name="folder-outline" size={18} className="text-muted" />}

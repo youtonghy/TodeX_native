@@ -62,6 +62,7 @@ function Subtasks({ backendId, task, subtasks }: { backendId: string; task: Kanb
             const done = subtask.status === 'done';
             return (
               <ListGroupItem
+                truncate
                 key={subtask.id}
                 prefix={(
                   <Pressable
@@ -120,6 +121,7 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
         <ListGroup>
           {linked.map((item) => (
             <ListGroupItem
+              truncate
               key={item.id}
               prefix={<ProviderIcon provider={item.provider} color={muted} size={18} />}
               title={conversationTitle(item, t)}
@@ -152,6 +154,7 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
           <ListGroup>
             {linkable.map((item) => (
               <ListGroupItem
+                truncate
                 key={item.id}
                 prefix={<ProviderIcon provider={item.provider} color={muted} size={18} />}
                 title={conversationTitle(item, t)}

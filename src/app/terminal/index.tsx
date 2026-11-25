@@ -65,6 +65,7 @@ function OpenTerminalRow({ backendId, entry, onOpen }: { backendId: string; entr
   const label = entry.host === LOCAL_TERMINAL_HOST ? t('ssh.hosts.localChip') : entry.host;
   return (
     <ListGroupItem
+      truncate
       onPress={onOpen}
       prefix={<Icon name="terminal-outline" size={18} className="text-muted" />}
       title={label}
@@ -201,6 +202,7 @@ export default function TerminalScreen() {
           <ListGroup>
             {state?.localTerminal ? (
               <ListGroupItem
+                truncate
                 onPress={() => connect(LOCAL_TERMINAL_HOST, false)}
                 prefix={<Icon name="desktop-outline" size={18} className="text-muted" />}
                 title={t('ssh.hosts.localChip')}
@@ -210,6 +212,7 @@ export default function TerminalScreen() {
             ) : null}
             {hosts.map((host) => (
               <ListGroupItem
+                truncate
                 key={host.alias}
                 onPress={() => connect(host.alias, isPasswordHost(host))}
                 prefix={<Icon name="server-outline" size={18} className="text-muted" />}
