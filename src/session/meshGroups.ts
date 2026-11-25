@@ -1,4 +1,4 @@
-import { decodeBase64Url, deviceIdentityFromSecret, encodeBase64Url, generateDeviceIdentity, type DeviceIdentity } from '@todex/protocol/deviceAuth';
+import { decodeBase64Url, encodeBase64Url, generateDeviceIdentity, type DeviceIdentity } from '@todex/protocol/deviceAuth';
 import {
   DevicePairingRetryableError,
   PAIRING_POLL_INTERVAL_MS,
@@ -47,6 +47,7 @@ import {
   addMeshPathSample,
   meshPathCandidates,
   meshPathKeyOf,
+  meshPathLatency,
   pickMeshPath,
   probeMeshPath,
   raceMeshPaths,
@@ -62,7 +63,8 @@ import type { BackendMeshNode, BackendProfile, BackendStore, PairingCredentials 
 import type { LinkEvents, LinkHandle, LinkStatus } from './link';
 import { pairingMessage } from './pairingFlow';
 import { createStore, type Store } from './store';
-import { perfTime } from '../dev/jsBlockProbe';
+import { cachedDeviceIdentity } from './deviceIdentity';
+import { PERF_PROBE, perfNote, perfTime } from '../dev/jsBlockProbe';
 
 // Device groups on the phone (TodeX_backend docs/mesh-v1.md), ported from the
 // desktop's `useMeshGroups`: every node of a group gets a backend profile
@@ -87,6 +89,12 @@ const RACE_AFTER_MS = 2_000;
 const RACE_AGAIN_MS = 10_000;
 const RELAY_TICKET_MS = 24 * 60 * 60 * 1000;
 const RELAY_RENEW_MS = 60 * 60 * 1000;
+/**
+ * A relay ticket is signed again only once it has less than this left, so the
+ * races and the minute's measures do not sign one per relay each time. Well
+ * above `RELAY_RENEW_MS`: renewing a ticket always gets a fresh one.
+ */
+const RELAY_TICKET_REUSE_MS = RELAY_TICKET_MS / 2;
 const CHECK_INTERVAL_MS = 5_000;
 
 export type MeshJoinProgress =
@@ -147,6 +155,8 @@ type PathState = {
   racedAt: number;
   measuredAt: number;
   switchedAt: number;
+  /** Measured since the link last opened (reset whenever it is not open). */
+  measuredSinceOpen: boolean;
 };
 
 export type MeshGroupsDeps = {
@@ -180,6 +190,8 @@ export class MeshGroups {
   private readonly syncing = new Map<string, Promise<void>>();
   private readonly creating = new Set<string>();
   private readonly paths = new Map<string, PathState>();
+  /** Signed relay tickets by `deviceId\0relay\0target`, reused while they have `RELAY_TICKET_REUSE_MS` left. */
+  private readonly tickets = new Map<string, { ticket: string; expiresAt: number }>();
   private joinAbort: AbortController | null = null;
   private checking = false;
 
@@ -580,7 +592,7 @@ export class MeshGroups {
   }
 
   private async identityOf(groupId: string): Promise<DeviceIdentity> {
-    const identity = deviceIdentityFromSecret(await this.deps.storage.secrets.get(deviceSecretKey(groupId)));
+    const identity = cachedDeviceIdentity(await this.deps.storage.secrets.get(deviceSecretKey(groupId)));
     if (!identity) throw new Error(t('mesh.keyMissing'));
     return identity;
   }
@@ -786,9 +798,17 @@ export class MeshGroups {
           if (renewed) await this.moveTo(profile, renewed.url, renewed.via);
           continue;
         }
-        if (!state.busy && now - state.measuredAt >= MESH_PATH_MEASURE_MS) void this.measure(profile, state);
+        // A node that opened through a relay is measured at once rather than a
+        // minute later: a relay is often what a cold start or a reconnect kept
+        // from before, while the node's own address now answers.
+        const due = now - state.measuredAt >= MESH_PATH_MEASURE_MS || (Boolean(mesh.via) && !state.measuredSinceOpen);
+        if (!state.busy && due) {
+          state.measuredSinceOpen = true;
+          void this.measure(profile, state);
+        }
         continue;
       }
+      state.measuredSinceOpen = false;
       if (phase !== 'error' && phase !== 'closed' && phase !== 'connecting') continue;
       state.notOpenSince ??= now;
       // The link's own first attempt gets a moment before the paths race.
@@ -815,7 +835,7 @@ export class MeshGroups {
   private pathState(profileId: string): PathState {
     let state = this.paths.get(profileId);
     if (!state) {
-      state = { samples: new Map(), busy: false, notOpenSince: null, racedAt: 0, measuredAt: this.deps.now(), switchedAt: 0 };
+      state = { samples: new Map(), busy: false, notOpenSince: null, racedAt: 0, measuredAt: this.deps.now(), switchedAt: 0, measuredSinceOpen: false };
       this.paths.set(profileId, state);
     }
     return state;
@@ -831,6 +851,7 @@ export class MeshGroups {
       const winner = await raceMeshPaths(await this.candidates(profile), (path) => this.probe(mesh.nodeId, path), (path, ms) => {
         state.samples.set(path.key, addMeshPathSample(state.samples.get(path.key), ms));
       });
+      this.perfPaths('race', profile, state, winner?.path.key);
       const current = this.profile(profile.id);
       if (!winner || !current?.mesh || this.deps.links.statuses.get()[current.id]?.phase === 'open') return;
       // Not a move between working paths: the cooldown does not start.
@@ -862,6 +883,7 @@ export class MeshGroups {
       if (!current?.mesh) return;
       const now = this.deps.now();
       const key = pickMeshPath({ currentKey: meshPathKeyOf(current.serverUrl, current.mesh.via), samples: state.samples, now, lastSwitchAt: state.switchedAt });
+      this.perfPaths('measure', profile, state, key);
       const next = key ? candidates.find((path) => path.key === key) : undefined;
       if (!next) return;
       state.switchedAt = now;
@@ -869,6 +891,16 @@ export class MeshGroups {
     } finally {
       state.busy = false;
     }
+  }
+
+  /**
+   * With the probe on, `[perf] mesh <race|measure> <node>: <path>=<ms>… -> <path>`:
+   * each path's latency (x: no answer) and the one moved to, if any.
+   */
+  private perfPaths(label: string, profile: BackendProfile, state: PathState, picked: string | null | undefined): void {
+    if (!PERF_PROBE) return;
+    const paths = [...state.samples].map(([key, samples]) => `${key}=${meshPathLatency(samples) ?? 'x'}`).join(' ');
+    perfNote(`mesh ${label} ${profile.name}: ${paths}${picked ? ` -> ${picked}` : ''}`);
   }
 
   /** Real elapsed time: what is compared is how fast a path answers. */
@@ -894,16 +926,27 @@ export class MeshGroups {
         return url ? [{ nodeId: item.mesh!.nodeId, url }] : [];
       });
     const identity = relays.length && this.state.get().relay ? await this.identityOf(mesh.groupId) : null;
-    const secret = identity ? decodeBase64Url(identity.secretKey) : null;
-    const expiresAt = this.deps.now() + RELAY_TICKET_MS;
+    const now = this.deps.now();
+    const ticketFor = (relayNodeId: string) => {
+      if (!identity) throw new Error(t('mesh.keyMissing'));
+      // Each ticket is an Ed25519 signature in plain JavaScript; a race or a
+      // measure asks for one per relay, so a recent one is used again.
+      const id = `${identity.deviceId}\0${relayNodeId}\0${mesh.nodeId}`;
+      const kept = this.tickets.get(id);
+      if (kept && kept.expiresAt - now > RELAY_TICKET_REUSE_MS) return kept.ticket;
+      const expiresAt = now + RELAY_TICKET_MS;
+      const ticket = meshRelayTicket({ deviceSecretKey: decodeBase64Url(identity.secretKey), deviceId: identity.deviceId, relayNodeId, targetNodeId: mesh.nodeId, expiresAt });
+      this.tickets.set(id, { ticket, expiresAt });
+      return ticket;
+    };
     return meshPathCandidates({
-      chain, targetNodeId: mesh.nodeId, urls: urlsOf(mesh.nodeId), relays, relayEnabled: Boolean(identity),
-      ticketFor: (relayNodeId) => meshRelayTicket({ deviceSecretKey: secret!, deviceId: identity!.deviceId, relayNodeId, targetNodeId: mesh.nodeId, expiresAt }),
+      chain, targetNodeId: mesh.nodeId, urls: urlsOf(mesh.nodeId), relays, relayEnabled: Boolean(identity), ticketFor,
     });
   }
 
   private async moveTo(profile: BackendProfile, serverUrl: string, via?: string): Promise<void> {
     const { via: _via, ...node } = profile.mesh as BackendMeshNode;
+    perfNote(`mesh move ${profile.name} -> ${via ? `relay:${via}` : 'direct'}`);
     // The same key and pin: only the address (and the relay) changes.
     await this.deps.backends.update(profile.id, {
       serverUrl, mesh: via ? { ...node, via } : node,

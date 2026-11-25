@@ -39,17 +39,31 @@ import type { GoalAction } from './composerSuggestions';
 import { backendRateLimitState } from './followUps';
 import { activeSchedule, formatScheduleTime, setConversationSchedule } from './schedules';
 import { createStore, type Store } from './store';
+import { perfMark } from '../dev/jsBlockProbe';
 
-/** Events per history page (a page also caps at ~8 MiB server-side). */
-export const HISTORY_PAGE = 100;
+/**
+ * Events per history page (a page also caps at ~8 MiB server-side): the
+ * desktop's `HISTORY_PAGE_LIMIT`. Every page is a round trip of its own,
+ * twice as long through a device group relay, and an open waits for all the
+ * pages of its turn, so they are as large as one decrypt pass on the JS
+ * thread comfortably allows.
+ */
+export const HISTORY_PAGE = 300;
 const FORWARD_PAGE = 200;
 /** Events per page when expanding a folded step group (the desktop's `hydrateProcessGroup`). */
 const DETAIL_PAGE = 500;
 /**
  * Upper bound on pages one open or "load earlier" fetches while completing a
- * turn; a turn longer than that shows "load earlier" for the rest.
+ * turn (about 2,000 events); a turn longer than that shows "load earlier" for
+ * the rest.
  */
-const TURN_PAGES = 20;
+const TURN_PAGES = 7;
+/**
+ * Events per page when looking for a running turn's start: only plaintext
+ * lifecycle envelopes are read, nothing is decrypted (the desktop's turn
+ * boundary pages).
+ */
+const TURN_SEARCH_PAGE = 1000;
 
 type Detail = 'summary' | 'full';
 
@@ -674,6 +688,7 @@ export class ChatSession {
     // Not connected yet: the link's onOpen opens it.
     if (!api) return;
     this.opened = true;
+    const openAt = performance.now();
     try {
       if (this.fromCache && await this.catchUpFromCache(api)) {
         // The cached tail is the journal's: what came after it is in.
@@ -696,7 +711,9 @@ export class ChatSession {
       } else {
         this.seed(0);
       }
+      perfMark(`chat history ${this.fromCache ? 'after cache' : 'from journal'}`, openAt);
       await this.subscribe();
+      perfMark('chat subscribed', openAt);
       if (target.running) void this.resolveTurn();
     } catch (error) {
       this.patch({ error: commandMessage(error) });
@@ -895,7 +912,7 @@ export class ChatSession {
     const api = this.link?.api();
     for (let cursor = this.floor; api && cursor > 0 && !this.closed;) {
       if (this.state.get().runtime?.activeTurnId) return;
-      const page = await api.replayEventsBefore(this.conversationId, cursor, HISTORY_PAGE, 'summary');
+      const page = await api.replayEventsBefore(this.conversationId, cursor, TURN_SEARCH_PAGE, 'summary');
       // Lifecycle envelopes are readable without decrypting the payloads.
       for (let index = page.events.length - 1; index >= 0; index -= 1) {
         const event = page.events[index];
@@ -918,7 +935,19 @@ export class ChatSession {
    * at sealed full-detail frames (about 1 MiB each).
    */
   private async decryptedPage(request: Promise<ConversationReplay>, detail: Detail, capture?: { start: boolean }): Promise<ConversationReplay> {
+    const since = performance.now();
     const page = await request;
+    // The request (round trip, opening and parsing the page), then the decrypt.
+    perfMark(`chat page ${detail} ${page.events.length} fetched`, since);
+    const decryptAt = performance.now();
+    try {
+      return await this.decryptPageEvents(page, detail, capture);
+    } finally {
+      perfMark(`chat page ${detail} ${page.events.length} decrypted`, decryptAt);
+    }
+  }
+
+  private async decryptPageEvents(page: ConversationReplay, detail: Detail, capture?: { start: boolean }): Promise<ConversationReplay> {
     if (capture && this.deps.cache) {
       const events = detail === 'summary' ? page.events : page.events.filter((event) => !referencesFrames(event.payload));
       this.deps.cache.capture(this.backendId, this.conversationId, events, detail === 'summary' ? page.frames : undefined, { start: capture.start && detail === 'summary' });

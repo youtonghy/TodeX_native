@@ -71,6 +71,15 @@ export function perfMark(label: string, since: number): void {
   console.log(`[perf] ${label} ${Math.round(end - since)} ms ${at(end)}`);
 }
 
+/** Whether this build carries the probe, for code that wraps something only to time it. */
+export const PERF_PROBE = PROBE;
+
+/** With the probe on, logs `[perf] <text>` on the probe's clock; otherwise nothing. */
+export function perfNote(text: string): void {
+  if (!PROBE) return;
+  console.log(`[perf] ${text} ${at(performance.now())}`);
+}
+
 /** Runs `fn`; with the probe on, also logs its time when it took NAMED ms or more. */
 export function perfTime<T>(label: string, fn: () => T): T {
   if (!PROBE) return fn();

@@ -110,8 +110,11 @@ function setup() {
   /** Who answers `/v2/version` where, and how slowly (real ms); relays reach the targets in `relayable`. */
   const net = new Map<string, { nodeId: string; delayMs?: number }>();
   const relayable = new Set<string>();
+  /** Every URL probed, in order. */
+  const probed: string[] = [];
   const fetchImpl = (async (input: string) => {
     const url = String(input);
+    probed.push(url);
     const relay = /^(.*)\/v2\/mesh\/relay\/([^/]+)\/[^/]+\/v2\/version$/.exec(url);
     const base = relay ? relay[1] : url.replace(/\/v2\/version$/, '');
     const host = net.get(base);
@@ -161,7 +164,7 @@ function setup() {
     const handle = handleFor(id);
     if (phase === 'open' && handle) listeners.forEach((listener) => listener.onOpen?.(handle));
   };
-  return { mesh, backends, storage, nodesByUrl, pairing, installed, setPhase, clock, notices, net, relayable };
+  return { mesh, backends, storage, nodesByUrl, pairing, installed, setPhase, clock, notices, net, relayable, probed };
 }
 
 /** Lets probes with real delays finish. */
@@ -345,7 +348,7 @@ describe('MeshGroups', () => {
     expect(relayed?.encryptionPublicKey).toBe(pinned);
   });
 
-  it('moves an open node to a clearly faster path once a minute, and not back within the cooldown', async () => {
+  it('measures a node that opened through a relay at once, an open one once a minute, and keeps a cooldown', async () => {
     const env = setup();
     const { relay, target, targetId } = await relayAndTarget(env);
     // Reached through R (slow) while its own address answers fast again.
@@ -359,24 +362,67 @@ describe('MeshGroups', () => {
     expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
     env.setPhase(targetId, 'open');
     env.net.set('http://10.0.0.9:7345', { nodeId: target.nodeId, delayMs: 5 });
-    // Within the minute nothing is measured.
-    await env.mesh.checkReachability();
-    await settle(400);
-    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
-    env.clock.now += 60_000;
+    // Open through the relay: measured at once, without waiting the minute.
     await env.mesh.checkReachability();
     await settle(400);
     const direct = env.backends.profile(targetId);
     expect(direct?.mesh?.via).toBeUndefined();
     expect(direct?.serverUrl).toBe('http://10.0.0.9:7345');
-    // The relay turns faster, but a move came less than two minutes ago.
+    // Open on its own address: within the minute nothing is measured.
     env.setPhase(targetId, 'open');
     env.net.set('http://10.0.0.9:7345', { nodeId: target.nodeId, delayMs: 200 });
     env.net.set('http://10.0.0.8:7345', { nodeId: relay.nodeId, delayMs: 5 });
+    const probes = env.probed.length;
+    await env.mesh.checkReachability();
+    await settle(400);
+    expect(env.probed.length).toBe(probes);
+    // A minute on it is measured; the relay's median is not lower yet.
     env.clock.now += 60_000;
     await env.mesh.checkReachability();
     await settle(400);
+    expect(env.probed.length).toBeGreaterThan(probes);
     expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
+    // Two minutes after the last move, the clearly faster relay is taken.
+    env.clock.now += 60_000;
+    await env.mesh.checkReachability();
+    await settle(400);
+    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
+  });
+
+  it('signs a relay ticket once and reuses it, until it is renewed', async () => {
+    const env = setup();
+    const { relay, target, targetId } = await relayAndTarget(env);
+    env.relayable.add(target.nodeId);
+    env.setPhase(targetId, 'error');
+    await env.mesh.checkReachability();
+    env.clock.now += 2_000;
+    await env.mesh.checkReachability();
+    await settle();
+    const relayed = env.backends.profile(targetId)?.serverUrl ?? '';
+    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
+    const ticketOf = (url: string) => /\/v2\/mesh\/relay\/[^/]+\/([^/]+)/.exec(url)?.[1];
+    const ticket = ticketOf(relayed);
+    expect(ticket).toBeTruthy();
+    // Opened through the relay a minute later, it is measured: the probe
+    // carries the same ticket (signing anew would name a later expiry).
+    env.clock.now += 60_000;
+    env.setPhase(targetId, 'open');
+    const probes = env.probed.length;
+    await env.mesh.checkReachability();
+    await settle();
+    // R is measured too (through T): only the probes towards T count.
+    const relayProbes = env.probed.slice(probes).filter((url) => url.includes(`/v2/mesh/relay/${encodeURIComponent(target.nodeId)}/`));
+    expect(relayProbes.length).toBeGreaterThan(0);
+    expect(relayProbes.every((url) => ticketOf(url) === ticket)).toBe(true);
+    expect(env.backends.profile(targetId)?.serverUrl).toBe(relayed);
+    // Within the hour before it expires, the link moves to a fresh ticket.
+    env.clock.now += 23.5 * 60 * 60 * 1000;
+    await env.mesh.checkReachability();
+    await settle();
+    const renewed = env.backends.profile(targetId)?.serverUrl ?? '';
+    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
+    expect(ticketOf(renewed)).not.toBe(ticket);
+    expect(meshRelayExpiry(renewed)).toBeGreaterThan(meshRelayExpiry(relayed) ?? Infinity);
   });
   it('names a node added with a code after itself and pins the address it was reached at', async () => {
     const env = setup();

@@ -1,4 +1,4 @@
-import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
+import { cachedDeviceIdentity } from '../../../session/deviceIdentity';
 import { isSshLoginPending } from '@todex/protocol/ssh';
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
@@ -110,7 +110,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     return schedule ? `${schedule.at}|${schedule.interrupted === true ? 1 : 0}` : '';
   });
   const timeZoneName = useStore(kanbanTasks.sync, (all) => all[backendId]?.timeZone?.name);
-  const deviceId = useMemo(() => (profile ? deviceIdentityFromSecret(profile.deviceSecret)?.deviceId : undefined), [profile]);
+  const deviceId = useMemo(() => (profile ? cachedDeviceIdentity(profile.deviceSecret)?.deviceId : undefined), [profile]);
   const { wide } = useWideLayout();
   const { height: windowHeight } = useWindowDimensions();
   const livePlacements = useLiveViewPlacements();

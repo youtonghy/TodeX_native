@@ -1,6 +1,5 @@
 import { inspectServerUrl, nextReconnectDelayMs, probeBackendConnection, type ServerVersionInfo } from '@todex/protocol/connectionProbe';
 import type { ConnectionFailureCode } from '@todex/protocol/connectionError';
-import { deviceIdentityFromSecret } from '@todex/protocol/deviceAuth';
 import { TransportCryptoError } from '@todex/protocol/secureChannel';
 import {
   createSecureTransport,
@@ -21,7 +20,8 @@ import type { BackendProfile } from './backends';
 import { ProtocolCommands } from './commands';
 import { createStore, type Store } from './store';
 import { describeConnectionError, describeTransportFailure, type TransportFailure } from './transportFailure';
-import { perfTime } from '../dev/jsBlockProbe';
+import { cachedDeviceIdentity } from './deviceIdentity';
+import { perfMark, perfTime } from '../dev/jsBlockProbe';
 
 export type LinkPhase = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
 
@@ -136,6 +136,8 @@ export class BackendLink implements LinkHandle {
   private heartbeatMisses = 0;
   /** When the open socket last delivered a frame (`deps.now()`). */
   private lastHeardAt = 0;
+  /** When the current attempt started (`performance.now()`), for the probe's `[perf] link` lines. */
+  private attemptStartedAt = 0;
 
   constructor(
     readonly profile: BackendProfile,
@@ -264,7 +266,8 @@ export class BackendLink implements LinkHandle {
       this.fail({ message: t('conn.failure.invalid_server_url'), retryable: false, code: 'invalid_server_url', needsRepair: false });
       return;
     }
-    const device = perfTime('device identity', () => deviceIdentityFromSecret(this.profile.deviceSecret));
+    this.attemptStartedAt = performance.now();
+    const device = perfTime('device identity', () => cachedDeviceIdentity(this.profile.deviceSecret));
     if (!device) {
       this.fail({ message: t('link.repairNeeded'), retryable: false, code: 'authentication_failed', needsRepair: true });
       return;
@@ -275,8 +278,10 @@ export class BackendLink implements LinkHandle {
       encryptionPublicKey: this.profile.encryptionPublicKey,
       transportVerified: this.profile.transportVerified,
     };
+    let stageAt = performance.now();
     try {
       await this.deps.verifyPolicy(profile, { fetchImpl: this.deps.fetchImpl, signal: attempt.signal, timeoutMs: BACKEND_READY_TIMEOUT_MS });
+      perfMark(`${this.perfName()} policy`, stageAt);
     } catch (error) {
       if (!current()) return;
       this.fail(describeTransportFailure(error)
@@ -291,7 +296,9 @@ export class BackendLink implements LinkHandle {
       signer: deviceRequestSigner(device),
     });
     this.transport = transport;
+    stageAt = performance.now();
     const probe = await this.deps.probe({ serverUrl: inspected.origin, transport });
+    perfMark(`${this.perfName()} probe ${probe.ok ? 'ok' : probe.code || 'failed'}`, stageAt);
     if (!current()) return;
     if (probe.version || probe.providers.length) this.patch({ version: probe.version, providers: probe.providers });
     if (!probe.ok || probe.error) {
@@ -301,7 +308,13 @@ export class BackendLink implements LinkHandle {
     this.openSocket(transport, attempt);
   }
 
+  /** `link <name>`, plus `relay` when the address is a device group relay: how `[perf]` lines name this link. */
+  private perfName(): string {
+    return `link ${this.profile.name}${this.profile.mesh?.via ? ' relay' : ''}`;
+  }
+
   private openSocket(transport: SecureTransport, attempt: AbortController): void {
+    const socketAt = performance.now();
     let verified = false;
     let cryptoFailed = false;
     let verification: ReturnType<typeof startSocketVerification> | null = null;
@@ -309,6 +322,8 @@ export class BackendLink implements LinkHandle {
     const markVerified = () => {
       if (!isCurrent() || !socket.ready) return;
       verified = true;
+      perfMark(`${this.perfName()} socket`, socketAt);
+      perfMark(`${this.perfName()} open`, this.attemptStartedAt);
       this.lastHeardAt = this.deps.now();
       this.reconnectAttempt = 0;
       this.patch({ phase: 'open', error: '', code: '', needsRepair: false, epoch: this.status.get().epoch + 1 });

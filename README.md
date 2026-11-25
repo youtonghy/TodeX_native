@@ -93,7 +93,7 @@ A development build loads its JavaScript from Metro and runs several times slowe
 
 ```bash
 pnpm android:release        # or pnpm ios:release
-EXPO_PUBLIC_PERF_PROBE=1 pnpm android:release   # also logs [perf] JS thread blocks: adb logcat -s ReactNativeJS
+EXPO_PUBLIC_PERF_PROBE=1 pnpm android:release   # also logs [perf] JS thread blocks and load timings: adb logcat -s ReactNativeJS
 EXPO_PUBLIC_PERF_PROBE=1 pnpm ios:release       # iOS: log stream --level info, subsystem com.facebook.react.log
 ```
 
