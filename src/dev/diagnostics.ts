@@ -75,6 +75,18 @@ const checks: Check[] = [
     },
   },
   {
+    name: 'btoa / atob round trip (config sync skill files)',
+    run: () => {
+      // The protocol's configSync encodes skill files as UTF-8 bytes through btoa / atob.
+      let binary = '';
+      for (const byte of new TextEncoder().encode('你😀')) binary += String.fromCharCode(byte);
+      const encoded = btoa(binary);
+      expectEqual(encoded, '5L2g8J+YgA==', 'btoa');
+      const decoded = atob(encoded);
+      expectEqual(new TextDecoder().decode(Uint8Array.from(decoded, (char) => char.charCodeAt(0))), '你😀', 'atob');
+    },
+  },
+  {
     name: 'URL parts and setters',
     run: () => {
       const url = new URL('http://example.test:7345/base?a=1');

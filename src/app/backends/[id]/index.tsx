@@ -18,6 +18,7 @@ import { Button } from '../../../components/beui/beui/components/button';
 import { Card } from '../../../components/card';
 import { Text } from '../../../components/text';
 import { Input } from '../../../components/beui/beui/components/input';
+import { AgentConfigSuggestion } from '../../../components/settings/config-sync/agent-config-suggestion';
 
 /** One backend: name, colour, address, pairing state, removal. */
 export default function BackendDetailScreen() {
@@ -101,6 +102,8 @@ export default function BackendDetailScreen() {
             </View>
           </Card>
         ) : null}
+
+        <AgentConfigSuggestion profile={profile} />
 
         <Card className="gap-3">
           <View className="gap-2">

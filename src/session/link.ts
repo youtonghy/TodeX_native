@@ -84,8 +84,11 @@ export interface LinkHandle {
   readonly status: Store<LinkStatus>;
   /** Sends a v2 command; rejects with `ProtocolCommandError`. */
   request: (type: string, payload: Record<string, unknown>, timeoutMs?: number) => Promise<Record<string, unknown>>;
-  /** REST through this backend's sealed transport (only after a connect built it). */
-  api: () => V2ApiClient | null;
+  /**
+   * REST through this backend's sealed transport (only after a connect built
+   * it). `timeout` overrides the client's 30 s default per request.
+   */
+  api: (options?: { timeout?: number }) => V2ApiClient | null;
   /** One raw request through the sealed transport, for routes the API client lacks. */
   fetch: (request: SecureRequest) => Promise<SecureResponse>;
   /**
@@ -135,9 +138,9 @@ export class BackendLink implements LinkHandle {
     return this.profile.id;
   }
 
-  api(): V2ApiClient | null {
+  api(options: { timeout?: number } = {}): V2ApiClient | null {
     return this.transport
-      ? new V2ApiClient({ serverUrl: this.profile.serverUrl, transport: this.transport, historyEncryption: true })
+      ? new V2ApiClient({ serverUrl: this.profile.serverUrl, transport: this.transport, historyEncryption: true, timeout: options.timeout })
       : null;
   }
 

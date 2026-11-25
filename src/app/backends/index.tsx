@@ -8,6 +8,7 @@ import { useBackends } from '../../session/useBackends';
 import { Notice } from '../../components/notice';
 import { Button } from '../../components/beui/beui/components/button';
 import { Text } from '../../components/text';
+import { ConfigSyncEntry } from '../../components/settings/config-sync/config-sync-entry';
 
 export default function BackendsScreen() {
   const t = useT();
@@ -28,6 +29,8 @@ export default function BackendsScreen() {
           <Notice title={t('settings.noPointToPoint')} description={t('settings.noPointToPointHint')} />
         )}
         <Button variant="outline" onPress={() => router.push('/backends/add')}>{t('settings.addBackend')}</Button>
+        {/* As on the desktop, under the backend list; group nodes take part too. */}
+        <ConfigSyncEntry />
       </ScrollView>
     </>
   );

@@ -19,6 +19,7 @@ import { useStore } from '../../../session/store';
 import { Button } from '../../../components/beui/beui/components/button';
 import { Spinner } from '../../../components/spinner';
 import { Text } from '../../../components/text';
+import { ConfigSyncEntry } from '../../../components/settings/config-sync/config-sync-entry';
 
 const STATUS: Record<CliVersionStatus, { key: MessageKey; tone: TagTone }> = {
   upToDate: { key: 'cli.statusUpToDate', tone: 'success' },
@@ -153,6 +154,8 @@ export default function CliManagerScreen() {
               />
             ) : null}
           </ListGroup>
+          {/* Config sync spans two backends, so it sits beside, not under, this page's backend. */}
+          <ConfigSyncEntry />
 
           <SettingsSection
             title={backend.profile?.name}
