@@ -2,8 +2,7 @@ import type { ConversationManifest } from '@todex/protocol/v2';
 import type { AppStateStatus } from 'react-native';
 import type { BackendConversations, ConversationItem, ConversationStatus } from './conversations';
 import type { AppStateSource } from './links';
-import { BACKGROUND_DISCONNECT_MS } from './links';
-import { LIVE_ACTIVITY_LINGER_MS, LiveActivityService, liveActivityUrl, type LiveActivityContent } from './liveActivity';
+import { LIVE_ACTIVITY_LINGER_MS, LIVE_ACTIVITY_STALE_MS, LiveActivityService, liveActivityUrl, type LiveActivityContent } from './liveActivity';
 import { createStore } from './store';
 
 function item(id: string, status: ConversationStatus, extra: Partial<ConversationItem> = {}): ConversationItem {
@@ -119,7 +118,7 @@ test('the background marks it stale when the links close; coming back refreshes 
   await flush();
   appState('background');
   await flush();
-  expect(calls.at(-1)).toMatchObject({ kind: 'show', staleAt: now + BACKGROUND_DISCONNECT_MS });
+  expect(calls.at(-1)).toMatchObject({ kind: 'show', staleAt: now + LIVE_ACTIVITY_STALE_MS });
   appState('active');
   await flush();
   expect(calls.at(-1)).toMatchObject({ kind: 'show', staleAt: undefined });

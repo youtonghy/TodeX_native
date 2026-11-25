@@ -52,6 +52,12 @@ const SOCKET_VERIFICATION_TIMEOUT_MS = 10_000;
  * ping it like the desktop does and drop it after two missed pongs. */
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const HEARTBEAT_TIMEOUT_MS = 10_000;
+/**
+ * A socket that heard nothing for this long is gone: the backend drops a
+ * client that answers no ping for 90 s (`WS_CLIENT_TIMEOUT` in TodeX_backend
+ * `src/server/ws/socket.rs`). Typically the app was frozen in the background.
+ */
+export const LINK_SILENCE_LIMIT_MS = 90_000;
 const HEARTBEAT_MISSES = 2;
 
 export type LinkDeps = {
@@ -127,6 +133,8 @@ export class BackendLink implements LinkHandle {
   private wanted = false;
   private heartbeatTimer: unknown = null;
   private heartbeatMisses = 0;
+  /** When the open socket last delivered a frame (`deps.now()`). */
+  private lastHeardAt = 0;
 
   constructor(
     readonly profile: BackendProfile,
@@ -198,9 +206,17 @@ export class BackendLink implements LinkHandle {
     this.commands.dispose();
   }
 
-  /** Pings an open link (the app returned to the foreground); a dead socket reconnects at once. */
+  /**
+   * Pings an open link (the app returned to the foreground); a dead socket
+   * reconnects at once. One silent past `LINK_SILENCE_LIMIT_MS` (the app was
+   * frozen) reconnects without waiting for the ping to time out.
+   */
   async checkAlive(timeoutMs = 5000): Promise<void> {
     if (this.status.get().phase !== 'open') return;
+    if (this.deps.now() - this.lastHeardAt > LINK_SILENCE_LIMIT_MS) {
+      this.retryNow();
+      return;
+    }
     try {
       await this.request('server.ping', {}, timeoutMs);
     } catch {
@@ -292,6 +308,7 @@ export class BackendLink implements LinkHandle {
     const markVerified = () => {
       if (!isCurrent() || !socket.ready) return;
       verified = true;
+      this.lastHeardAt = this.deps.now();
       this.reconnectAttempt = 0;
       this.patch({ phase: 'open', error: '', code: '', needsRepair: false, epoch: this.status.get().epoch + 1 });
       this.startHeartbeat();
@@ -324,6 +341,7 @@ export class BackendLink implements LinkHandle {
       },
       onMessage: (text) => {
         if (!isCurrent()) return;
+        this.lastHeardAt = this.deps.now();
         // The verifier alone reads messages until its challenge succeeds.
         if (!verified) {
           verification?.handleMessage(text);

@@ -3042,5 +3042,5 @@ export const en = {
   'configSync.result.ok': 'Synced',
   'configSync.result.failed': 'Failed',
   // Config sync on the phone
-  'configSync.keepOpen': 'Keep TodeX open until the sync finishes: in the background the connection closes after 30 seconds.',
+  'configSync.keepOpen': 'Keep TodeX open until the sync finishes: the system pauses TodeX in the background, and the items not yet written fail.',
 } as const;

@@ -145,6 +145,7 @@ export const backgroundLink = new BackgroundLinkController({
     isRunning: BackgroundLink.isRunning,
     start: BackgroundLink.start,
     stop: BackgroundLink.stop,
+    setBackgroundTime: BackgroundLink.setBackgroundTime,
     onStopped: (listener) => {
       const subscription = BackgroundLink.addStopListener(listener);
       return () => subscription?.remove();

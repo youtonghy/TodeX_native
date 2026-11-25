@@ -16,11 +16,14 @@ export type AppStateSource = {
 };
 
 /**
- * After this long in the background every socket closes; returning reconnects.
- * Not while the keep-open condition holds (Android's background link service,
- * see `setBackgroundKeepOpen`).
+ * The links stay open in the background until the system freezes or ends the
+ * app (iOS suspends it once its background time runs out, see
+ * `modules/background-link`), so alerts keep arriving while the process runs.
+ * A device that never freezes a backgrounded app has them closed after this
+ * long instead; returning reconnects. No limit while the keep-open condition
+ * holds (Android's background link service, see `setBackgroundKeepOpen`).
  */
-export const BACKGROUND_DISCONNECT_MS = 30_000;
+export const BACKGROUND_LIMIT_MS = 10 * 60_000;
 
 type Entry = { link: BackendLink; key: string; unsubscribe: () => void };
 
@@ -113,7 +116,7 @@ export class LinkManager {
     this.backgroundRuleChanged();
   }
 
-  /** Re-applies the background rule: a backgrounded app whose links no longer may stay open closes them after the usual delay. */
+  /** Re-applies the background rule: a backgrounded app whose links no longer may stay open closes them after the usual limit. */
   backgroundRuleChanged(): void {
     if (this.appState === 'background' && this.foreground && !this.keepOpenInBackground()) this.scheduleBackgroundClose();
   }
@@ -165,7 +168,10 @@ export class LinkManager {
       this.foreground = true;
       this.clearBackgroundTimer();
       // Reconnect at once instead of waiting out a back-off; a link that
-      // still looks open is pinged, since a suspended socket may be dead.
+      // still looks open is checked, since a frozen socket may be dead (one
+      // silent past `LINK_SILENCE_LIMIT_MS` reconnects without a ping; a
+      // frozen app runs no timers, so this also covers one frozen past
+      // `BACKGROUND_LIMIT_MS` whose close never ran).
       for (const { link } of this.entries.values()) {
         if (this.isDisconnected(link.id)) continue;
         if (link.status.get().phase !== 'open') link.retryNow();
@@ -180,11 +186,11 @@ export class LinkManager {
     if (this.backgroundTimer !== null) return;
     this.backgroundTimer = this.deps.setTimeout(() => {
       this.backgroundTimer = null;
-      // Checked when the delay ends: the service may have stopped meanwhile.
+      // Checked when the limit ends: the service may have started meanwhile.
       if (this.keepOpenInBackground()) return;
       this.foreground = false;
       for (const { link } of this.entries.values()) link.stop();
-    }, BACKGROUND_DISCONNECT_MS);
+    }, BACKGROUND_LIMIT_MS);
   }
 
   private clearBackgroundTimer(): void {

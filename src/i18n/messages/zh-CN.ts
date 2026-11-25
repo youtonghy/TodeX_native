@@ -3039,5 +3039,5 @@ export const zhCN: Messages = {
   'configSync.result.ok': '已同步',
   'configSync.result.failed': '失败',
   // Config sync on the phone
-  'configSync.keepOpen': '同步完成前请保持 TodeX 在前台：进入后台 30 秒后连接会断开。',
+  'configSync.keepOpen': '同步完成前请保持 TodeX 在前台：系统会在后台暂停 TodeX，尚未写入的项目会失败。',
 };

@@ -4,7 +4,7 @@ import { EncryptionRequiredError, type SecureSocket, type SecureSocketOptions, t
 import type { SocketVerification } from '@todex/protocol/socketVerification';
 import type { BackendProfile } from './backends';
 import { ProtocolCommandError } from './commands';
-import { BackendLink, type LinkDeps } from './link';
+import { BackendLink, LINK_SILENCE_LIMIT_MS, type LinkDeps } from './link';
 
 const device = generateDeviceIdentity();
 const profile: BackendProfile = {
@@ -27,7 +27,7 @@ class FakeSocket implements SecureSocket {
   drop(code = 1006) { this.ready = false; this.closed = true; this.handlers.onClose?.({ code, reason: '' }); }
 }
 
-function setup(options: { policy?: () => Promise<void> } = {}) {
+function setup(options: { policy?: () => Promise<void>; now?: () => number } = {}) {
   const sockets: FakeSocket[] = [];
   let timers: { callback: () => void; ms: number; id: number }[] = [];
   let nextTimer = 0;
@@ -57,7 +57,7 @@ function setup(options: { policy?: () => Promise<void> } = {}) {
       return { done, settled: false, handleMessage: () => undefined, fail: () => undefined };
     },
     random: () => 0.5,
-    now: () => 0,
+    now: options.now ?? (() => 0),
     setTimeout: (callback, ms) => { nextTimer += 1; timers.push({ callback, ms, id: nextTimer }); return nextTimer; },
     clearTimeout: (handle) => { timers = timers.filter((timer) => timer.id !== handle); },
   };
@@ -154,6 +154,32 @@ test('two unanswered heartbeats drop a half-open socket and reconnect', async ()
   expect(sockets[0].closed).toBe(true);
   expect(link.status.get().phase).toBe('closed');
   expect(harness.timers.some((timer) => timer.ms === 1500)).toBe(true);
+  jest.useRealTimers();
+});
+
+test('back in the foreground, a link silent past the backend\'s timeout reconnects without waiting for a ping', async () => {
+  // Command timeouts run on the global timer.
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
+  let now = 0;
+  const { link, sockets, tick, verify } = setup({ now: () => now });
+  link.start();
+  await tick();
+  sockets[0].open();
+  verify();
+  await tick();
+  // Heard recently: it is pinged and stays.
+  now = LINK_SILENCE_LIMIT_MS;
+  void link.checkAlive();
+  expect(JSON.parse(sockets[0].sent.at(-1) ?? '{}').type).toBe('server.ping');
+  expect(sockets[0].closed).toBe(false);
+  // A frame resets the silence.
+  sockets[0].receive({ type: 'conversation.event', payload: {} });
+  now += LINK_SILENCE_LIMIT_MS + 1;
+  await link.checkAlive();
+  expect(sockets[0].closed).toBe(true);
+  expect(link.status.get().phase).toBe('connecting');
+  await tick();
+  expect(sockets).toHaveLength(2);
   jest.useRealTimers();
 });
 

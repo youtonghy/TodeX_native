@@ -3,7 +3,7 @@ import type { AppStateStatus } from 'react-native';
 import type { KeyValueStore, SecretStore } from '../platform/storage';
 import { BackendStore } from './backends';
 import type { LinkDeps } from './link';
-import { BACKGROUND_DISCONNECT_MS, LinkManager, type AppStateSource } from './links';
+import { BACKGROUND_LIMIT_MS, LinkManager, type AppStateSource } from './links';
 
 function memoryStore() {
   const kv: KeyValueStore = { getJson: async () => null, setJson: async () => undefined, remove: async () => undefined };
@@ -57,16 +57,20 @@ test('only paired backends get a link; a new key replaces it', async () => {
   expect(manager.statuses.get()[backend.id]).toBeUndefined();
 });
 
-test('backgrounding closes every link after a delay; returning reconnects', async () => {
+test('the links stay open in the background up to the limit; returning reconnects', async () => {
   const { store, manager, appState, timers, change } = setup();
   await store.hydrate();
   manager.attach(appState);
   const backend = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
   await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
   change('background');
-  const timer = timers.find((entry) => entry.ms === BACKGROUND_DISCONNECT_MS);
-  expect(timer).toBeDefined();
-  timer?.callback();
+  // Only the limit closes them, and only one close is ever pending.
+  expect(manager.statuses.get()[backend.id]?.phase).toBe('connecting');
+  change('inactive');
+  change('background');
+  const closeTimers = timers.filter((entry) => entry.ms === BACKGROUND_LIMIT_MS);
+  expect(closeTimers).toHaveLength(1);
+  closeTimers[0]?.callback();
   expect(manager.statuses.get()[backend.id]?.phase).toBe('idle');
   change('active');
   expect(manager.statuses.get()[backend.id]?.phase).toBe('connecting');
@@ -106,11 +110,11 @@ test('the links stay open in the background while the keep-open condition holds'
   let keepOpen = true;
   manager.setBackgroundKeepOpen(() => keepOpen);
   change('background');
-  const closeTimers = () => timers.filter((entry) => entry.ms === BACKGROUND_DISCONNECT_MS);
+  const closeTimers = () => timers.filter((entry) => entry.ms === BACKGROUND_LIMIT_MS);
   expect(closeTimers()).toHaveLength(1);
   closeTimers()[0]?.callback();
   expect(manager.statuses.get()[backend.id]?.phase).toBe('connecting');
-  // The service stopped: the usual delay starts again, then the links close.
+  // The service stopped: the usual limit starts again, then the links close.
   keepOpen = false;
   manager.backgroundRuleChanged();
   expect(closeTimers()).toHaveLength(2);

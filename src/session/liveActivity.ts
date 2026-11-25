@@ -1,8 +1,16 @@
 import { AppState } from 'react-native';
 import { t } from '../i18n';
 import { conversationKey, listedConversation, type BackendConversations, type ConversationItem, type ConversationStatus } from './conversations';
-import { BACKGROUND_DISCONNECT_MS, type AppStateSource } from './links';
+import type { AppStateSource } from './links';
 import type { ReadableStore } from './notifications';
+
+/**
+ * How long after leaving the foreground the activity reads as paused: about
+ * the background time iOS grants (`modules/background-link`), after which the
+ * app is suspended and stops updating it. Each update while still running in
+ * the background moves it on.
+ */
+export const LIVE_ACTIVITY_STALE_MS = 30_000;
 
 /** What the activity says about its task: one is running, needs the user, or (once all are over) how the last one ended. */
 export type LiveActivityPhase = 'running' | 'waiting' | 'done' | 'failed';
@@ -81,8 +89,8 @@ type Pick = { item: ConversationItem; phase: LiveActivityPhase };
  * the home page's; a backend's cached list (`loadedAt` 0) is not trusted.
  *
  * The backend has no push service, so nothing updates the activity once the
- * app is suspended: going to the background marks it stale after the links'
- * own background close, and its layout then says it is paused; coming back
+ * app is suspended: going to the background marks it stale after
+ * `LIVE_ACTIVITY_STALE_MS`, and its layout then says it is paused; coming back
  * shows the current state again.
  */
 export class LiveActivityService {
@@ -171,8 +179,8 @@ export class LiveActivityService {
     if (this.shown && this.shownStale === stale && sameContent(this.shown, content)) return;
     this.shown = content;
     this.shownStale = stale;
-    // Suspended, the app stops updating it once the links close in the background.
-    const staleAt = stale ? this.deps.now() + BACKGROUND_DISCONNECT_MS : undefined;
+    // Suspended, the app stops updating it once its background time runs out.
+    const staleAt = stale ? this.deps.now() + LIVE_ACTIVITY_STALE_MS : undefined;
     this.run(() => this.deps.presenter.show(content, staleAt));
   }
 

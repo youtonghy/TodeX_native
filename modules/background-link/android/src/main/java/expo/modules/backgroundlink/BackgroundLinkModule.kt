@@ -57,5 +57,9 @@ class BackgroundLinkModule : Module() {
       context.stopService(Intent(context, BackgroundLinkService::class.java))
       BackgroundLinkService.running = false
     }
+
+    // iOS's background time; Android keeps a backgrounded process running
+    // until it caches or freezes it, and has the service above for longer.
+    Function("setBackgroundTime") { _: Boolean -> }
   }
 }

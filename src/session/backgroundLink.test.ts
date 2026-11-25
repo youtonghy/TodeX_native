@@ -6,6 +6,7 @@ import { createStore } from './store';
 function setup(options: { supported?: boolean; refuse?: boolean } = {}) {
   let running = false;
   const calls: string[] = [];
+  const times: boolean[] = [];
   let stopListener: () => void = () => undefined;
   const prefs = createStore({ notifications: false, backgroundDelivery: true });
   const paired = createStore(true);
@@ -27,6 +28,7 @@ function setup(options: { supported?: boolean; refuse?: boolean } = {}) {
       },
       stop: () => { calls.push('stop'); running = false; },
       onStopped: (listener) => { stopListener = listener; return () => undefined; },
+      setBackgroundTime: (enabled) => { times.push(enabled); },
     },
     preferences: { state: prefs, setBackgroundDelivery: (backgroundDelivery) => prefs.set((state) => ({ ...state, backgroundDelivery })) },
     hasBackends: paired,
@@ -35,7 +37,7 @@ function setup(options: { supported?: boolean; refuse?: boolean } = {}) {
   });
   controller.attach(appState);
   return {
-    calls, prefs, paired,
+    calls, times, prefs, paired,
     keepOpen: () => keepOpen(),
     change: (state: AppStateStatus) => onChange(state),
     userStop: () => { running = false; stopListener(); },
@@ -82,4 +84,14 @@ test('without the native service, or when the system refuses, nothing changes', 
   refused.prefs.set({ notifications: true, backgroundDelivery: true });
   expect(refused.calls).toEqual(['start']);
   expect(refused.keepOpen()).toBe(false);
+});
+
+test('iOS background time is asked for while a backend is paired, whatever the alert settings', () => {
+  const { times, paired, prefs } = setup({ supported: false });
+  expect(times).toEqual([true]);
+  prefs.set({ notifications: true, backgroundDelivery: false });
+  paired.set(false);
+  expect(times).toEqual([true, false]);
+  paired.set(true);
+  expect(times).toEqual([true, false, true]);
 });
