@@ -366,6 +366,47 @@ test('a scheduled conversation queues messages; send now, reschedule and cancel 
   expect(commands.at(-1)).toEqual({ type: 'conversation.schedule', payload: { conversationId: 'c1', at: null } });
 });
 
+test('a scheduled send creates the draft, schedules it and holds the message with its settings', async () => {
+  const { deps, commands, created, flush, answers, capabilities } = setup([]);
+  capabilities({ backendQueue: true, scheduledConversations: true });
+  answers['conversation.schedule'] = (payload) => ({ schedule: payload.at ? { at: payload.at } : null });
+  const chat = new ChatSession('b1', { kind: 'draft', workspaceId: 'none', workspacePath: '', scratch: true, provider: 'codex' }, { ...deps, newItemId: () => 'm1' });
+  chat.open();
+  const at = new Date('2030-05-06T07:08:00.000Z');
+  expect(await chat.send('later', { model: 'gpt', permissionMode: 'auto', scheduleAt: at })).toBe(true);
+  await flush();
+  expect(created).toEqual(['new1']);
+  expect(commands.filter((command) => command.type === 'conversation.schedule' || command.type === 'conversation.queue.add')).toEqual([
+    { type: 'conversation.schedule', payload: { conversationId: 'new1', at: at.toISOString() } },
+    { type: 'conversation.queue.add', payload: { conversationId: 'new1', itemId: 'm1', text: 'later', model: 'gpt', permissionMode: 'auto' } },
+  ]);
+  expect(chat.state.get().schedule).toEqual({ at: at.toISOString() });
+  // Already scheduled: the time stays and the next message joins the held queue.
+  expect(await chat.send('also', { scheduleAt: new Date('2031-01-01T00:00:00.000Z') })).toBe(true);
+  expect(commands.at(-1)?.type).toBe('conversation.queue.add');
+  expect(commands.filter((command) => command.type === 'conversation.schedule')).toHaveLength(1);
+});
+
+test('a scheduled send needs a backend that can hold it, and a refused message withdraws its schedule', async () => {
+  const { deps, commands, flush, answers, capabilities } = setup(finished());
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 2, running: false, readOnly: false, provider: 'codex' }, deps);
+  chat.open();
+  await flush();
+  const at = new Date('2030-05-06T07:08:00.000Z');
+  capabilities({ backendQueue: true });
+  expect(await chat.send('later', { scheduleAt: at })).toBe(false);
+  expect(chat.state.get().error).toBe(t('sess.scheduleNeedsUpgrade'));
+  expect(commands.some((command) => command.type === 'conversation.schedule')).toBe(false);
+
+  capabilities({ backendQueue: true, scheduledConversations: true });
+  answers['conversation.schedule'] = (payload) => ({ schedule: payload.at ? { at: payload.at } : null });
+  answers['conversation.queue.add'] = () => { throw new Error('queue is full'); };
+  expect(await chat.send('later', { scheduleAt: at })).toBe(false);
+  expect(commands.filter((command) => command.type === 'conversation.schedule').map((command) => command.payload.at)).toEqual([at.toISOString(), null]);
+  expect(chat.state.get().schedule).toBeNull();
+  expect(chat.state.get().error).toBe('queue is full');
+});
+
 test('afterPlan is forwarded on prompt and queue, and plan_handoff distinguishes replay from live events', async () => {
   const handoffEvent = event(3, 'provider.event', { provider: 'claude-code', providerMethod: 'plan_handoff', metadata: { model: 'claude-opus-5-5', applied: 'now' } });
   const { deps, commands, flush, live } = setup([...finished(), handoffEvent]);

@@ -8,18 +8,16 @@ import { useOpenDetail } from '../components/layout/use-open-detail';
 import { useWideLayout } from '../components/layout/use-wide-layout';
 import { ListGroup, ListGroupItem } from '../components/list-group';
 import { Notice } from '../components/notice';
-import { ScheduleTimePicker } from '../components/schedule/schedule-time-picker';
 import { SelectMenu } from '../components/settings/select-menu';
 import { useThemeColors } from '../components/use-theme-colors';
 import { useT } from '../i18n';
-import { conversationList, kanbanTasks } from '../session';
+import { conversationList } from '../session';
 import { isPaired } from '../session/backends';
 import { NONE_WORKSPACE_ID, orderedWorkspaces } from '../session/conversations';
 import { lastTarget } from '../session/lastTarget';
 import { links } from '../session/links';
 import { newConversationAgent } from '../session/models';
 import { createPrivateConversation, privateDefaultProvider, providerPrivateMode } from '../session/privateConversations';
-import { createScheduledConversation, defaultScheduleTime, scheduleTimeProblem, supportsScheduledConversations } from '../session/schedules';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 import { useBackendConversations } from '../session/useConversations';
@@ -27,19 +25,17 @@ import { Button } from '../components/beui/beui/components/button';
 import { Text } from '../components/text';
 
 /**
- * A new conversation or a scheduled one, from the home list's entries. The
- * desktop starts either in its active workspace; the phone has none, so it
- * asks for the backend, workspace ("None" first) and agent, starting from
- * the last choice. A scheduled conversation also takes the send time (in the
- * backend's zone) and is created at once; a new one opens as a draft. A
- * private one (the desktop's `PrivateConversationDialog`) needs a real
+ * A new conversation, from the home list's entries. The desktop starts one
+ * in its active workspace; the phone has none, so it asks for the backend,
+ * workspace ("None" first) and agent, starting from the last choice. A new
+ * one opens as a draft (a scheduled send starts from its composer's timer).
+ * A private one (the desktop's `PrivateConversationDialog`) needs a real
  * workspace and an agent that can hold one, and is created at once so its
  * attachments can go to its private folder.
  */
 export default function NewConversationScreen() {
   const t = useT();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
-  const scheduled = mode === 'schedule';
   const isPrivate = mode === 'private';
   const openDetail = useOpenDetail();
   const { wide } = useWideLayout();
@@ -55,10 +51,7 @@ export default function NewConversationScreen() {
   const wantedWorkspace = picked?.backendId === backendId ? picked.workspaceId : last?.backendId === backendId ? last.workspaceId : NONE_WORKSPACE_ID;
   const workspaceId = workspaces.some((item) => item.id === wantedWorkspace) ? wantedWorkspace : isPrivate ? '' : NONE_WORKSPACE_ID;
   const providers = useStore(links.statuses, (all) => all[backendId]?.providers);
-  const usable = useMemo(
-    () => (providers ?? []).filter((item) => item.available && (!scheduled || supportsScheduledConversations(providers ?? [], item.id))),
-    [providers, scheduled],
-  );
+  const usable = useMemo(() => (providers ?? []).filter((item) => item.available), [providers]);
   const suggested = newConversationAgent({ providers: usable, conversations: data.conversations, activeConversationId: null, workspaceId });
   const [agent, setAgent] = useState<string | null>(null);
   // A private conversation offers every agent, those that cannot hold one greyed out.
@@ -66,11 +59,8 @@ export default function NewConversationScreen() {
     ? usable.find((item) => item.id === agent && providerPrivateMode(item))?.id ?? privateDefaultProvider(usable, suggested ?? undefined)
     : usable.find((item) => item.id === agent)?.id ?? suggested;
   const privateMode = isPrivate ? providerPrivateMode(usable.find((item) => item.id === provider)) : null;
-  const [at, setAt] = useState(defaultScheduleTime);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const timeZone = useStore(kanbanTasks.sync, (all) => all[backendId]?.timeZone ?? null);
-  const problem = scheduled ? scheduleTimeProblem(at) : null;
   const [iconColor] = useThemeColors(['foreground']);
 
   const open = (conversationId: string, extra: Record<string, string> = {}) => {
@@ -83,7 +73,7 @@ export default function NewConversationScreen() {
   const confirm = async () => {
     if (!provider || busy) return;
     lastTarget.remember({ backendId, workspaceId });
-    if (!scheduled && !isPrivate) {
+    if (!isPrivate) {
       open('new', { workspaceId, provider });
       return;
     }
@@ -94,16 +84,8 @@ export default function NewConversationScreen() {
     setError('');
     try {
       const workspace = workspaces.find((item) => item.id === workspaceId);
-      if (isPrivate) {
-        if (!workspace) return;
-        const manifest = await createPrivateConversation(api, { provider, workspace: workspace.path });
-        conversationList.upsert(backendId, manifest);
-        open(manifest.id);
-        return;
-      }
-      const { manifest } = await createScheduledConversation(api, (type, payload) => link.request(type, payload), {
-        provider, at, workspace: workspaceId === NONE_WORKSPACE_ID ? undefined : workspace?.path,
-      });
+      if (!workspace) return;
+      const manifest = await createPrivateConversation(api, { provider, workspace: workspace.path });
       conversationList.upsert(backendId, manifest);
       open(manifest.id);
     } catch (failure) {
@@ -115,9 +97,8 @@ export default function NewConversationScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: scheduled ? t('schedule.createTitle') : isPrivate ? t('private.createTitle') : t('sidebar.newConversation') }} />
+      <Stack.Screen options={{ title: isPrivate ? t('private.createTitle') : t('sidebar.newConversation') }} />
       <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled">
-        {scheduled ? <Text size="sm" className="text-muted">{t('schedule.hint')}</Text> : null}
         {isPrivate ? <Notice description={t('private.notice')} /> : null}
         {!paired.length ? <Notice status="warning" description={t('conversations.notConnected')} /> : null}
         {paired.length > 1 ? (
@@ -169,31 +150,21 @@ export default function NewConversationScreen() {
               ))}
             </View>
           ) : (
-            <Notice status="warning" description={scheduled ? t('sess.scheduleNeedsUpgrade') : t('alert.noAgentHint')} />
+            <Notice status="warning" description={t('alert.noAgentHint')} />
           )}
           {isPrivate && usable.length ? (
             privateMode ? <Text size="xs" className="text-muted">{t(privateMode === 'native' ? 'private.modeNative' : 'private.modeScrubbed')}</Text>
               : <Notice status="warning" description={t('private.backendUnsupportedHint')} />
           ) : null}
         </View>
-        {scheduled ? (
-          <View className="gap-2">
-            <Text size="sm" className="font-medium text-muted">{t('schedule.at')}</Text>
-            <ScheduleTimePicker value={at} onChange={setAt} timeZoneName={timeZone?.name} />
-            <Text size="xs" className="text-muted">
-              {timeZone ? t('kanban.scheduleZone', { zone: timeZone.name ?? `UTC${timeZone.offsetMinutes >= 0 ? '+' : ''}${timeZone.offsetMinutes / 60}` }) : t('kanban.scheduleZoneUnknown')}
-            </Text>
-            {problem ? <Text size="sm" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
-          </View>
-        ) : null}
         {isPrivate && !workspaceId ? <Text size="sm" className="text-muted">{t('private.pickWorkspace')}</Text> : null}
         {error ? <Notice status="danger" description={error} /> : null}
         <Button
           onPress={() => { void confirm(); }}
-          disabled={!provider || busy || problem !== null || (isPrivate && !workspaceId)}
+          disabled={!provider || busy || (isPrivate && !workspaceId)}
           loading={busy}
         >
-          {scheduled ? t('schedule.confirm') : isPrivate ? t('private.confirm') : t('sidebar.newConversation')}
+          {isPrivate ? t('private.confirm') : t('sidebar.newConversation')}
         </Button>
       </ScrollView>
     </>

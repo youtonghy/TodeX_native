@@ -23,9 +23,15 @@ function useNow(active: boolean): number {
   return now;
 }
 
-/** Changes a schedule's time, or sets one again after an interruption (the desktop dialog in reschedule mode). */
-export function RescheduleDialog({ open, initial, timeZoneName, onClose, onConfirm }: {
+/**
+ * Picks a send time (the desktop's `ScheduleConversationDialog`):
+ * `reschedule` changes a schedule's time or sets one again after an
+ * interruption; `create` schedules the composer's message, which goes with
+ * the conversation's own agent, model and modes.
+ */
+export function ScheduleTimeDialog({ open, mode, initial, timeZoneName, onClose, onConfirm }: {
   open: boolean;
+  mode: 'create' | 'reschedule';
   initial: Date;
   timeZoneName?: string;
   onClose: () => void;
@@ -39,17 +45,18 @@ export function RescheduleDialog({ open, initial, timeZoneName, onClose, onConfi
     <Dialog
       isOpen={open}
       onClose={onClose}
-      title={t('schedule.rescheduleTitle')}
+      title={mode === 'create' ? t('schedule.createTitle') : t('schedule.rescheduleTitle')}
       actions={(
         <>
           <Button variant="ghost" size="sm" onPress={onClose}>{t('common.cancel')}</Button>
           <Button size="sm" disabled={busy || problem !== null} onPress={() => {
             setBusy(true);
             void onConfirm(at).then((ok) => { setBusy(false); if (ok) onClose(); });
-          }} loading={busy}>{t('schedule.save')}</Button>
+          }} loading={busy}>{mode === 'create' ? t('schedule.confirm') : t('schedule.save')}</Button>
         </>
       )}
     >
+      {mode === 'create' ? <Text size="sm" className="text-muted">{t('schedule.hint')}</Text> : null}
       <ScheduleTimePicker value={at} onChange={setAt} timeZoneName={timeZoneName} />
       {problem ? <Text size="sm" className="text-destructive">{problem === 'past' ? t('kanban.schedulePast') : t('schedule.tooFar')}</Text> : null}
     </Dialog>
@@ -101,8 +108,9 @@ export function ScheduleBar({ schedule, heldCount, timeZoneName, onSendNow, onRe
         <Button size="sm" variant="ghost" disabled={busy} onPress={() => run(onCancel)}>{t('schedule.cancel')}</Button>
       </View>
       {rescheduling ? (
-        <RescheduleDialog
+        <ScheduleTimeDialog
           open
+          mode="reschedule"
           initial={schedule.interrupted || at.getTime() <= now ? new Date(now + 60 * MINUTE) : at}
           timeZoneName={timeZoneName}
           onClose={() => setRescheduling(false)}

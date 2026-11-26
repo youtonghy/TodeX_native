@@ -135,6 +135,13 @@ export type SendOptions = {
   content?: PromptContentRef[];
   /** Catalog skills attached with `@skill:` or `#`. */
   skills?: PromptSkillRef[];
+  /**
+   * Send at this time instead of now (the desktop's `scheduleChat`): a draft
+   * is created, the conversation is scheduled and the message held in its
+   * queue with these same settings. An already scheduled conversation keeps
+   * its time and holds the message with the rest.
+   */
+  scheduleAt?: Date;
 };
 
 /** A permission request in the form the protocol's helpers read. */
@@ -385,7 +392,20 @@ export class ChatSession {
     const busy = this.target.kind === 'conversation' && (runtime?.status === 'running' || runtime?.status === 'waitingPermission');
     const rateLimit = backendRateLimitState(runtime?.followUps);
     const scheduled = activeSchedule(this.state.get().schedule) !== undefined;
-    const queue = scheduled || busy || (this.target.kind === 'conversation' && rateLimit.waiting);
+    const scheduleAt = scheduled ? undefined : options.scheduleAt;
+    if (scheduleAt) {
+      // A running conversation cannot be scheduled (API.md, `conversation.schedule`).
+      if (busy) {
+        this.patch({ error: t('schedule.busy') });
+        return false;
+      }
+      const capabilities = this.capabilities();
+      if (!capabilities?.backendQueue || !capabilities.scheduledConversations) {
+        this.patch({ error: t('sess.scheduleNeedsUpgrade') });
+        return false;
+      }
+    }
+    const queue = scheduled || Boolean(scheduleAt) || busy || (this.target.kind === 'conversation' && rateLimit.waiting);
     if (queue && !scheduled && this.capabilities()?.backendQueue === false) {
       this.patch({ error: t('sess.queueNeedsUpgrade') });
       return false;
@@ -395,6 +415,12 @@ export class ChatSession {
       const title = conversationTitleFrom(text);
       if (this.target.kind === 'draft') await this.createFromDraft(this.target, title);
       else if (title && this.deps.untitled?.(this.backendId, this.conversationId)) void this.giveTitle(this.conversationId, title);
+      const request = (type: string, payload: Record<string, unknown>) => link.request(type, payload);
+      let armed = false;
+      if (scheduleAt) {
+        this.patch({ schedule: await setConversationSchedule(request, this.conversationId, scheduleAt) });
+        armed = true;
+      }
       const fields = {
         text,
         ...(options.model ? { model: options.model } : {}),
@@ -410,8 +436,20 @@ export class ChatSession {
         // one turn at a time: the backend holds the message (the desktop's
         // `queueV2FollowUp`). The item id makes a resend after a lost answer harmless.
         const frame = followUpQueueFrame('add', this.conversationId, { ...fields, itemId: this.newItemId() });
-        const result = await link.request(frame.type, frame.payload, 30_000);
-        if (!scheduled && !busy && rateLimit.waiting && result.status !== 'started') {
+        let result: Record<string, unknown>;
+        try {
+          result = await link.request(frame.type, frame.payload, 30_000);
+        } catch (error) {
+          // A refused message leaves no empty schedule behind; one whose answer was lost may be held.
+          if (armed && !(error instanceof ProtocolCommandError && error.state === 'unknown')) {
+            await setConversationSchedule(request, this.conversationId, null).then(
+              (schedule) => this.patch({ schedule }),
+              () => undefined,
+            );
+          }
+          throw error;
+        }
+        if (!scheduled && !scheduleAt && !busy && rateLimit.waiting && result.status !== 'started') {
           this.patch({ notice: {
             title: t('sess.sessionLimitQueued'),
             description: t('sess.sessionLimitQueuedHint', { reset: Number.isFinite(rateLimit.resumeAt) ? formatScheduleTime(new Date(rateLimit.resumeAt)) : '—' }),

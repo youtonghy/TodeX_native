@@ -1,10 +1,10 @@
 import { conversationScheduleFrame } from '@todex/protocol/conversationCommands';
-import { parseConversationSchedule, type ConversationManifest, type ConversationSchedule, type ProviderCapabilities, type ProviderDescriptor, type ProviderKind, type V2ApiClient } from '@todex/protocol/v2';
+import { parseConversationSchedule, type ConversationSchedule, type ProviderCapabilities, type ProviderDescriptor } from '@todex/protocol/v2';
 
 /** What scheduling reads of an agent's descriptor. */
 export type SchedulableProvider = Pick<ProviderDescriptor, 'id' | 'available'> & { capabilities: Pick<ProviderCapabilities, 'backendQueue' | 'scheduledConversations'> };
 
-// Scheduled conversations, ported from the desktop's `createScheduledConversation`,
+// Scheduled send, ported from the desktop's `scheduleChat`,
 // `scheduleConversation` and `sendScheduledNow` (`useTodeXSession`): the
 // backend holds the conversation's follow-up queue until the set time, and
 // messages sent meanwhile are queued (`conversation.queue.add`), not prompted.
@@ -37,23 +37,6 @@ export async function setConversationSchedule(request: ScheduleRequest, conversa
   const frame = conversationScheduleFrame(conversationId, at ? at.toISOString() : null);
   const result = await request(frame.type, frame.payload);
   return parseConversationSchedule(result.schedule) ?? null;
-}
-
-/**
- * Creates a conversation and arms its schedule right away: a schedule needs
- * a conversation on the backend, so unlike a draft it exists before its
- * first message. `workspace` is the workspace path, or undefined for "None".
- */
-export async function createScheduledConversation(
-  api: Pick<V2ApiClient, 'createConversation'>,
-  request: ScheduleRequest,
-  options: { provider: ProviderKind; workspace?: string; at: Date },
-): Promise<{ manifest: ConversationManifest; schedule: ConversationSchedule | null }> {
-  const manifest = await api.createConversation(options.workspace
-    ? { provider: options.provider, workspace: options.workspace }
-    : { provider: options.provider, scratchWorkspace: true });
-  const schedule = await setConversationSchedule(request, manifest.id, options.at);
-  return { manifest: { ...manifest, ...(schedule ? { schedule } : {}) }, schedule };
 }
 
 const MINUTE = 60_000;

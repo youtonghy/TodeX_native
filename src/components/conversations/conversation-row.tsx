@@ -111,7 +111,7 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
           name="timer-outline"
           size={14}
           className={schedule.interrupted ? 'text-destructive' : 'text-foreground'}
-          accessibilityLabel={schedule.interrupted ? t('schedule.tooltipInterrupted') : t('schedule.create')}
+          accessibilityLabel={schedule.interrupted ? t('schedule.tooltipInterrupted') : t('schedule.feature')}
         />
       ) : null}
       {awaiting ? <Tag tone="warning">{t('home.waitPermission')}</Tag> : badge === 'working' ? <Tag>{t('sidebar.running')}</Tag> : null}

@@ -1,5 +1,5 @@
 import type { ProviderKind } from '@todex/protocol/v2';
-import { activeSchedule, createScheduledConversation, defaultScheduleTime, scheduleTimeLeft, scheduleTimeProblem, supportsScheduledConversations } from './schedules';
+import { activeSchedule, defaultScheduleTime, scheduleTimeLeft, scheduleTimeProblem, supportsScheduledConversations } from './schedules';
 
 const provider = (id: ProviderKind, capabilities: { backendQueue?: boolean; scheduledConversations?: boolean }, available = true) => ({
   id, available, capabilities: { backendQueue: capabilities.backendQueue === true, scheduledConversations: capabilities.scheduledConversations === true },
@@ -24,18 +24,6 @@ test('times must be ahead and within 366 days; interrupted schedules hold nothin
   expect(scheduleTimeProblem(new Date(now + 367 * 86_400_000), now)).toBe('tooFar');
   expect(activeSchedule({ at: 'x', interrupted: true })).toBeUndefined();
   expect(activeSchedule(null)).toBeUndefined();
-});
-
-test('a scheduled conversation is created on the backend, then armed', async () => {
-  const calls: unknown[] = [];
-  const api = { createConversation: async (input: unknown) => { calls.push(input); return { schemaVersion: 3, id: 'c9', provider: 'codex', ownerId: 'o', workspace: '/w', status: 'idle', lastSequence: 0, createdAt: '', updatedAt: '' } as const; } };
-  const request = async (type: string, payload: Record<string, unknown>) => { calls.push({ type, payload }); return { schedule: { at: payload.at } }; };
-  const at = new Date('2030-05-06T07:08:00.000Z');
-  const result = await createScheduledConversation(api, request, { provider: 'codex', workspace: '/w', at });
-  expect(calls).toEqual([{ provider: 'codex', workspace: '/w' }, { type: 'conversation.schedule', payload: { conversationId: 'c9', at: at.toISOString() } }]);
-  expect(result.manifest.schedule).toEqual({ at: at.toISOString() });
-  await createScheduledConversation(api, request, { provider: 'codex', at });
-  expect(calls[2]).toEqual({ provider: 'codex', scratchWorkspace: true });
 });
 
 test('time left reads in days, hours or minutes; the default is an hour ahead on the minute', () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
-import { conversationList, historyKeys, modelCatalog } from '../../session';
+import { conversationList, historyKeys, kanbanTasks, modelCatalog } from '../../session';
 import type { ChatSession } from '../../session/chat';
 import { composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
 import { clientSlashCommands, compactCommand, goalCommand, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
@@ -16,7 +16,10 @@ import { mergeSmartSkill, SMART_EXECUTE_PERMISSION, smartWorkMode } from '../../
 import { useStore } from '../../session/store';
 import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type AttachmentSource } from '../../session/uploads';
 import { useLinkStatus } from '../../session/useLinks';
-import { Icon } from '../icon';
+import { activeSchedule, defaultScheduleTime, supportsScheduledConversations } from '../../session/schedules';
+import { Button } from '../beui/beui/components/button';
+import { ScheduleTimeDialog } from '../schedule/schedule-bar';
+import { Icon, iconSource } from '../icon';
 import { useNotify } from '../notify';
 import { useThemeColors } from '../use-theme-colors';
 import { Composer } from './composer';
@@ -70,6 +73,9 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   // event, and reading it here re-rendered the composer for each of them.
   const conversationId = useStore(session.state, (state) => state.conversationId);
   const sending = useStore(session.state, (state) => state.sending);
+  const schedule = useStore(session.state, (state) => state.schedule);
+  const timeZoneName = useStore(kanbanTasks.sync, (all) => all[backendId]?.timeZone?.name);
+  const [schedulingSend, setSchedulingSend] = useState(false);
   const link = useLinkStatus(backendId);
   // What this composer held when it was last closed, then text another
   // screen left for it (a plan task's prompt, a file added from the Files tab), taken once.
@@ -230,28 +236,29 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     setText(next);
   };
 
-  const send = async () => {
+  /** Sends now, or at `scheduleAt` (scheduled send); resolves whether the message was accepted. */
+  const send = async (scheduleAt?: Date): Promise<boolean> => {
     // `/compact [instructions]` runs as a control action where the agent has one; otherwise it goes as text.
     const compact = canCompact ? compactCommand(text) : null;
     if (compact) {
       const message = text;
       setText('');
       if (!await session.compact(compact.instructions, ephemeral)) setText((current) => current || message);
-      return;
+      return true;
     }
     // `/goal …` sets or changes the agent's goal; `/goal` alone stays in the composer.
     const goal = canGoal ? goalCommand(text) : null;
     if (goal) {
-      if (goal.action === 'set' && !goal.objective) return;
+      if (goal.action === 'set' && !goal.objective) return false;
       const message = text;
       setText('');
       if (!await session.goal(goal.action, goal.objective)) setText((current) => current || message);
-      return;
+      return true;
     }
     const blocked = attachments.blocker() ?? (missingPermission ? t('sess.permissionSelectRequired') : null);
     if (blocked) {
       notify({ status: 'warning', title: blocked });
-      return;
+      return false;
     }
     if (smartMissingSkill && smartWorkMode.warnMissingSkillOnce(backendId, targetId, smartMissingSkill)) {
       notify({ status: 'warning', title: t('smart.skillMissing', { skill: smartMissingSkill }) });
@@ -262,6 +269,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
       ...sendOptions,
       content: attachments.content(),
       skills: mergeSmartSkill(promptSkills(skills), smartSkill),
+      ...(scheduleAt ? { scheduleAt } : {}),
     });
     if (accepted) {
       attachments.clear();
@@ -269,7 +277,15 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     }
     // A prompt the backend rejected comes back to the composer.
     else setText((current) => current || message);
+    return accepted;
   };
+
+  // Scheduled send (the desktop's composer timer): only the time is picked.
+  // A scheduled conversation already holds what is sent, and a running one cannot be scheduled.
+  const canScheduleSend = supportsScheduledConversations(link.providers, provider) && !ephemeral && !activeSchedule(schedule);
+  const scheduleSendDisabled = disabled || sending || running
+    || !(text.trim() || items.length || skills.length) || text.trim().startsWith('/');
+
 
   return (
     <>
@@ -376,18 +392,42 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
             ) : null}
           </>
         )}
-        trailing={conversationId ? (
-          <ContextMeter
-          session={session}
-          backendId={backendId}
-          provider={provider}
-          agentName={agentName}
-          models={models}
-          modelId={choice.model}
-          onCompact={canCompact && !running && !sending ? () => { void session.compact('', ephemeral); } : undefined}
-          />
-        ) : null}
+        trailing={(
+          <>
+            {canScheduleSend ? (
+              <Button
+                size="icon"
+                variant="ghost"
+                accessibilityLabel={running ? t('schedule.busy') : t('schedule.send')}
+                disabled={scheduleSendDisabled}
+                onPress={() => setSchedulingSend(true)}
+                icon={iconSource('timer-outline')}
+              />
+            ) : null}
+            {conversationId ? (
+              <ContextMeter
+                session={session}
+                backendId={backendId}
+                provider={provider}
+                agentName={agentName}
+                models={models}
+                modelId={choice.model}
+                onCompact={canCompact && !running && !sending ? () => { void session.compact('', ephemeral); } : undefined}
+              />
+            ) : null}
+          </>
+        )}
       />
+      {schedulingSend ? (
+        <ScheduleTimeDialog
+          open
+          mode="create"
+          initial={defaultScheduleTime()}
+          timeZoneName={timeZoneName}
+          onClose={() => setSchedulingSend(false)}
+          onConfirm={(at) => send(at)}
+        />
+      ) : null}
       <ModelSheet
         isOpen={pickingModel}
         onOpenChange={setPickingModel}
