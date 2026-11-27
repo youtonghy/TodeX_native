@@ -1,6 +1,7 @@
 import type { ConversationManifest, ProviderCapabilities } from '@todex/protocol/v2';
 import { t } from '../i18n';
-import { createPrivateConversation, privateDefaultProvider, providerPrivateMode } from './privateConversations';
+import { promptFields } from './chat';
+import { createPrivateConversation, privateDefaultProvider, providerPrivateMode, sendPrivateMessage } from './privateConversations';
 
 const caps = (privateConversations?: 'native' | 'scrubbed'): ProviderCapabilities => ({
   nativeResume: true, cancel: true, permissions: true, toolEvents: true, nativeSkills: false, nativeMcp: false, managedMcp: false, modelSelection: true,
@@ -29,4 +30,31 @@ test('a private conversation is created with ephemeral; one the backend made ord
   api.createConversation.mockResolvedValueOnce(manifest);
   await expect(createPrivateConversation(api, { provider: 'codex', workspace: '/w' })).rejects.toThrow(t('private.backendUnsupported'));
   expect(api.deleteConversation).toHaveBeenCalledWith('p1');
+});
+
+test('a private send creates the conversation titled by the message, then prompts it with the composer fields', async () => {
+  const calls: unknown[] = [];
+  const api = {
+    createConversation: async (input: unknown) => { calls.push(input); return { ...manifest, ephemeral: true }; },
+    deleteConversation: async () => { throw new Error('unused'); },
+  };
+  const request = async (type: string, payload: Record<string, unknown>) => { calls.push({ type, payload }); return {}; };
+  const fields = promptFields('hi there', { model: 'gpt', permissionMode: 'auto', skills: [] });
+  const created = await sendPrivateMessage(api, request, { provider: 'codex', workspace: '/w', title: 'hi there', fields });
+  expect(created.id).toBe('p1');
+  expect(calls).toEqual([
+    { provider: 'codex', workspace: '/w', ephemeral: true, title: 'hi there' },
+    { type: 'conversation.prompt', payload: { conversationId: 'p1', text: 'hi there', model: 'gpt', permissionMode: 'auto' } },
+  ]);
+});
+
+test('a private send to a backend that cannot keep it private sends nothing', async () => {
+  const sent: string[] = [];
+  const api = {
+    createConversation: async () => manifest,
+    deleteConversation: async () => undefined,
+  };
+  await expect(sendPrivateMessage(api, async (type) => { sent.push(type); return {}; }, { provider: 'codex', workspace: '/w', fields: { text: 'x' } }))
+    .rejects.toThrow(t('private.backendUnsupported'));
+  expect(sent).toEqual([]);
 });

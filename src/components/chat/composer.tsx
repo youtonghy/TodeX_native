@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { TextInputWrapper, type PasteEventPayload as InputPasteEvent } from 'expo-paste-input';
-import { useMemo, type ReactNode } from 'react';
-import { Platform, StyleSheet, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native';
+import { useMemo, type ReactNode, type RefObject } from 'react';
+import { Platform, StyleSheet, View, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent, type ViewInstance } from 'react-native';
 import { useUniwind } from 'uniwind';
 import { ComposerKeys } from '../../../modules/composer-keys';
 import { useT } from '../../i18n';
@@ -37,7 +37,7 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
 export function Composer({
   value, onChange, onSend, onStop, running, sending, disabled, canSend,
   attachments, canAttach, onAttach, onPasteImages, onRetryAttachment, onRemoveAttachment, controls, trailing,
-  selection, onSelectionChange, suggestions, onReturn, skills,
+  selection, onSelectionChange, suggestions, onReturn, skills, onSendLongPress, sendHint, sendRef,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -66,6 +66,11 @@ export function Composer({
   onReturn?: () => boolean;
   /** Skills attached to the next prompt, shown with the attachments. */
   skills?: ReactNode;
+  /** Holding send opens more ways to send (the send wheel), even with nothing typed. */
+  onSendLongPress?: () => void;
+  sendHint?: string;
+  /** Wraps the send button, so the wheel can open around it. */
+  sendRef?: RefObject<ViewInstance | null>;
 }) {
   const t = useT();
   const { theme } = useUniwind();
@@ -105,6 +110,9 @@ export function Composer({
         onStop={onStop}
         keepOpen={hasExtras}
         sendDisabled={disabled || sending || !canSend}
+        onSendLongPress={disabled ? undefined : onSendLongPress}
+        sendHint={sendHint}
+        sendRef={sendRef}
         addControl={<AttachMenu onPick={onAttach} isDisabled={disabled || !canAttach} />}
         toolbar={controls}
         trailing={running && canSend ? (

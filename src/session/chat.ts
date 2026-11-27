@@ -144,6 +144,22 @@ export type SendOptions = {
   scheduleAt?: Date;
 };
 
+/** A prompt's payload besides its conversation (the desktop's `v2PromptFields`). */
+export function promptFields(text: string, options: Omit<SendOptions, 'scheduleAt'> = {}): Record<string, unknown> {
+  const content = options.content ?? [];
+  const skills = options.skills ?? [];
+  return {
+    text,
+    ...(options.model ? { model: options.model } : {}),
+    ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
+    ...(options.permissionMode ? { permissionMode: options.permissionMode } : {}),
+    ...(options.workMode ? { workMode: options.workMode } : {}),
+    ...(options.afterPlan ? { afterPlan: options.afterPlan } : {}),
+    ...(skills.length ? { skills } : {}),
+    ...(content.length ? { content } : {}),
+  };
+}
+
 /** A permission request in the form the protocol's helpers read. */
 export function pendingRequestOf(conversationId: string, permission: RuntimePermission): PendingRequest | null {
   return classifyPendingRequest({
@@ -421,16 +437,7 @@ export class ChatSession {
         this.patch({ schedule: await setConversationSchedule(request, this.conversationId, scheduleAt) });
         armed = true;
       }
-      const fields = {
-        text,
-        ...(options.model ? { model: options.model } : {}),
-        ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
-        ...(options.permissionMode ? { permissionMode: options.permissionMode } : {}),
-        ...(options.workMode ? { workMode: options.workMode } : {}),
-        ...(options.afterPlan ? { afterPlan: options.afterPlan } : {}),
-        ...(skills.length ? { skills } : {}),
-        ...(content.length ? { content } : {}),
-      };
+      const fields = promptFields(text, { ...options, content, skills });
       if (queue) {
         // A scheduled conversation refuses prompts and a running one takes
         // one turn at a time: the backend holds the message (the desktop's

@@ -1,11 +1,12 @@
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, type ViewInstance } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { conversationList, historyKeys, kanbanTasks, modelCatalog } from '../../session';
-import type { ChatSession } from '../../session/chat';
+import { conversationTitleFrom, promptFields, type ChatSession } from '../../session/chat';
 import { composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
 import { clientSlashCommands, compactCommand, goalCommand, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
 import type { ConversationItem } from '../../session/conversations';
@@ -16,10 +17,13 @@ import { mergeSmartSkill, SMART_EXECUTE_PERMISSION, smartWorkMode } from '../../
 import { useStore } from '../../session/store';
 import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type AttachmentSource } from '../../session/uploads';
 import { useLinkStatus } from '../../session/useLinks';
-import { activeSchedule, defaultScheduleTime, supportsScheduledConversations } from '../../session/schedules';
-import { Button } from '../beui/beui/components/button';
+import { activeSchedule, defaultScheduleTime, formatScheduleTime, supportsScheduledConversations } from '../../session/schedules';
+import { providerPrivateMode, sendPrivateMessage } from '../../session/privateConversations';
 import { ScheduleTimeDialog } from '../schedule/schedule-bar';
-import { Icon, iconSource } from '../icon';
+import { Icon } from '../icon';
+import { useOpenDetail } from '../layout/use-open-detail';
+import { useWideLayout } from '../layout/use-wide-layout';
+import { SendWheel, type SendWheelAnchor, type SendWheelItem } from './send-wheel';
 import { useNotify } from '../notify';
 import { useThemeColors } from '../use-theme-colors';
 import { Composer } from './composer';
@@ -76,6 +80,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const schedule = useStore(session.state, (state) => state.schedule);
   const timeZoneName = useStore(kanbanTasks.sync, (all) => all[backendId]?.timeZone?.name);
   const [schedulingSend, setSchedulingSend] = useState(false);
+  // How the next message goes, set on the send wheel and applied by sending (the desktop's `composerSendModes`).
+  const [sendMode, setSendMode] = useState<{ kind: 'schedule'; at: Date } | { kind: 'private' } | null>(null);
+  const [wheel, setWheel] = useState<SendWheelAnchor | null>(null);
+  const sendRef = useRef<ViewInstance>(null);
+  const openDetail = useOpenDetail();
+  const { wide } = useWideLayout();
   const link = useLinkStatus(backendId);
   // What this composer held when it was last closed, then text another
   // screen left for it (a plan task's prompt, a file added from the Files tab), taken once.
@@ -280,11 +290,71 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     return accepted;
   };
 
-  // Scheduled send (the desktop's composer timer): only the time is picked.
-  // A scheduled conversation already holds what is sent, and a running one cannot be scheduled.
-  const canScheduleSend = supportsScheduledConversations(link.providers, provider) && !ephemeral && !activeSchedule(schedule);
-  const scheduleSendDisabled = disabled || sending || running
-    || !(text.trim() || items.length || skills.length) || text.trim().startsWith('/');
+  /**
+   * Sends the message as a new private conversation in this workspace with
+   * the composer's agent and settings (the desktop's `sendPrivateChat`), then
+   * opens it; this conversation stays as it was.
+   */
+  const sendPrivate = async () => {
+    const message = text;
+    if (!message.trim() && !skills.length) return;
+    if (missingPermission) {
+      notify({ status: 'warning', title: t('sess.permissionSelectRequired') });
+      return;
+    }
+    const target = links.link(backendId);
+    const api = target?.api();
+    if (!target || !api) return;
+    setText('');
+    try {
+      const manifest = await sendPrivateMessage(api, (type, payload) => target.request(type, payload, 30_000), {
+        provider,
+        workspace: workspacePath,
+        title: conversationTitleFrom(message),
+        fields: promptFields(message, { ...sendOptions, skills: mergeSmartSkill(promptSkills(skills), smartSkill) }),
+      });
+      conversationList.upsert(backendId, manifest);
+      setSkills([]);
+      setSendMode(null);
+      const href = { pathname: '/c/[backendId]/[conversationId]' as const, params: { backendId, conversationId: manifest.id } };
+      if (wide) openDetail(href);
+      else router.replace(href);
+    } catch (error) {
+      notify({ status: 'danger', title: t('proto.sendFailed'), description: error instanceof Error ? error.message : String(error) });
+      setText((current) => current || message);
+    }
+  };
+
+  /** Send applies the mode set on the wheel. */
+  const submit = async () => {
+    if (sendMode?.kind === 'private') return sendPrivate();
+    if (sendMode?.kind === 'schedule') {
+      if (await send(sendMode.at)) setSendMode(null);
+      return;
+    }
+    await send();
+  };
+
+  // The send wheel: scheduled send keeps this conversation's agent, model and
+  // modes; a private send starts a private conversation with them. The two
+  // exclude each other (a private conversation cannot be scheduled).
+  const privateReason = !workspacePath ? t('private.needsWorkspace')
+    : !providerPrivateMode(link.providers.find((item) => item.id === provider)) ? t('private.agentUnsupported')
+      : items.length ? t('sendWheel.privateNoAttachments') : undefined;
+  const wheelItems: SendWheelItem[] = ephemeral ? [] : [
+    ...(supportsScheduledConversations(link.providers, provider) ? [{
+      id: 'schedule',
+      label: t('schedule.send'),
+      icon: 'timer-outline' as const,
+      reason: activeSchedule(schedule) ? t('sendWheel.alreadyScheduled') : undefined,
+      selected: sendMode?.kind === 'schedule',
+    }] : []),
+    { id: 'private', label: t('sendWheel.private'), icon: 'eye-off-outline', reason: privateReason, selected: sendMode?.kind === 'private' },
+  ];
+  const openWheel = () => sendRef.current?.measureInWindow((x, y, width, height) => setWheel({ x, y, width, height }));
+  const sendModeLabel = sendMode?.kind === 'schedule'
+    ? t('sendWheel.scheduledFor', { at: formatScheduleTime(sendMode.at) })
+    : sendMode ? t('sendWheel.privateSet') : '';
 
 
   return (
@@ -292,16 +362,19 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
       <Composer
         value={text}
         onChange={change}
-        onSend={() => { void send(); }}
+        onSend={() => { void submit(); }}
+        onSendLongPress={wheelItems.length ? openWheel : undefined}
+        sendHint={wheelItems.length ? t('sendWheel.holdHint') : undefined}
+        sendRef={sendRef}
         onStop={() => { void session.stop(); }}
         running={running}
         sending={sending}
         disabled={disabled}
         canSend={Boolean(text.trim()) || items.length > 0 || skills.length > 0}
         attachments={items}
-        canAttach={items.length < MAX_COMPOSER_ATTACHMENTS}
+        canAttach={items.length < MAX_COMPOSER_ATTACHMENTS && sendMode?.kind !== 'private'}
         onAttach={(kind) => { void attach(kind); }}
-        onPasteImages={(uris) => { void reading(async () => addSources(await pastedImageFiles(uris))); }}
+        onPasteImages={(uris) => { if (sendMode?.kind !== 'private') void reading(async () => addSources(await pastedImageFiles(uris))); }}
         onRetryAttachment={(id) => attachments.retry(id)}
         onRemoveAttachment={(id) => attachments.remove(id)}
         selection={moveCaret}
@@ -394,15 +467,19 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         )}
         trailing={(
           <>
-            {canScheduleSend ? (
-              <Button
-                size="icon"
-                variant="ghost"
-                accessibilityLabel={running ? t('schedule.busy') : t('schedule.send')}
-                disabled={scheduleSendDisabled}
-                onPress={() => setSchedulingSend(true)}
-                icon={iconSource('timer-outline')}
-              />
+            {sendMode ? (
+              // How the next message goes; pressing it goes back to sending now.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${sendModeLabel} · ${t('sendWheel.clear')}`}
+                onPress={() => setSendMode(null)}
+                className="h-9 flex-row items-center gap-1.5 rounded-full border border-primary px-2.5 active:opacity-70"
+              >
+                <Icon name={sendMode.kind === 'schedule' ? 'timer-outline' : 'eye-off-outline'} size={16} className="text-primary" />
+                <Text size="sm" className="font-medium text-primary">
+                  {sendMode.kind === 'schedule' ? formatScheduleTime(sendMode.at).slice(11) : t('sendWheel.private')}
+                </Text>
+              </Pressable>
             ) : null}
             {conversationId ? (
               <ContextMeter
@@ -418,14 +495,28 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
           </>
         )}
       />
+      <SendWheel
+        open={wheel !== null}
+        anchor={wheel}
+        items={wheelItems}
+        onSelect={(id) => {
+          if (id === 'schedule') setSchedulingSend(true);
+          else if (id === 'private') setSendMode({ kind: 'private' });
+        }}
+        onClose={() => setWheel(null)}
+      />
       {schedulingSend ? (
+        // Picks the time only: the message goes when it is sent.
         <ScheduleTimeDialog
           open
           mode="create"
-          initial={defaultScheduleTime()}
+          initial={sendMode?.kind === 'schedule' ? sendMode.at : defaultScheduleTime()}
           timeZoneName={timeZoneName}
           onClose={() => setSchedulingSend(false)}
-          onConfirm={(at) => send(at)}
+          onConfirm={(at) => {
+            setSendMode({ kind: 'schedule', at });
+            return Promise.resolve(true);
+          }}
         />
       ) : null}
       <ModelSheet
