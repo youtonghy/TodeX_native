@@ -314,6 +314,7 @@ export const zhCN: Messages = {
   'history.clientUpgradeRequired': '此后端的会话历史已端到端加密，当前客户端版本无法读取，请升级 TodeX。',
   'history.storageLow': '后端所在磁盘可用空间不足 1 GiB，暂时无法发送新消息，请清理磁盘后重试。',
   'history.retryNeedsPrompt': '历史已加密且原始消息无法在此设备解密，无法重试。',
+  'history.retryReadFailed': '无法从后端读回原始消息，未重试。',
   'history.accessRevoked': '此设备的历史访问已被吊销，需由其他已授权设备恢复',
   'history.recoveryMissing': '尚未设置恢复密钥：所有设备丢失后历史将无法解密。',
   'history.recoveryNotice': '此后端尚未设置恢复密钥：所有设备丢失后历史将无法解密。',

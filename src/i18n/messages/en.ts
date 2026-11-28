@@ -316,6 +316,7 @@ export const en = {
   'history.clientUpgradeRequired': 'This backend\'s history is end-to-end encrypted and this client version cannot read it. Please update TodeX.',
   'history.storageLow': 'The backend\'s disk has less than 1 GiB free, so new messages cannot be sent. Free up space and try again.',
   'history.retryNeedsPrompt': 'History is encrypted and the original message cannot be decrypted on this device, so it cannot be retried.',
+  'history.retryReadFailed': 'The original message could not be read back from the backend, so it was not retried.',
   'history.accessRevoked': 'This device\'s history access was revoked. Another authorized device must restore it.',
   'history.recoveryMissing': 'No recovery key yet: if every device is lost, the history can no longer be decrypted.',
   'history.recoveryNotice': 'No recovery key is set for this backend: if every device is lost, its history can no longer be decrypted.',

@@ -784,6 +784,66 @@ test('opened again after a close, the first open\'s late page is dropped', async
   expect(chat.state.get().opening).toBe(false);
 });
 
+test('a retry still reading its message back when the chat closes is not sent', async () => {
+  const content = [{ type: 'localImage', path: '/u/a.png' }];
+  const page = gate();
+  let holding = false;
+  const { deps, commands, flush, capabilities } = setup(failed({ retryRequest: { text: 'build it', content } }), withoutRequest, () => (holding ? page.held : Promise.resolve()));
+  capabilities({ controlActions: ['retry'] });
+  const chat = open({ ...deps, encrypted: () => true }, 4);
+  await flush();
+  holding = true;
+  const retried = chat.retry();
+  await flush();
+  chat.close();
+  page.release();
+  expect(await retried).toBe(false);
+  // Neither the full request nor the bare prompt (which the backend would refuse with CONFLICT).
+  expect(commands.some((command) => command.type === 'conversation.retry')).toBe(false);
+});
+
+test('a retry whose message the journal no longer returns says so instead of sending the bare prompt', async () => {
+  const { deps, commands, flush, capabilities, events } = setup(failed({ retryRequest: { text: 'build it', content: [] } }), withoutRequest);
+  capabilities({ controlActions: ['retry'] });
+  const chat = open({ ...deps, encrypted: () => true }, 4);
+  await flush();
+  events.splice(1, 1);
+  expect(await chat.retry()).toBe(false);
+  expect(chat.state.get().error).toBe(t('history.retryReadFailed'));
+  expect(commands.some((command) => command.type === 'conversation.retry')).toBe(false);
+});
+
+test('offline, a chat closed while its cache was read opens from the cache when opened again', async () => {
+  const events = [event(1, 'message.created', { role: 'user', text: 'go', turnId: 't1' }), ...journal(20).slice(1)];
+  const { deps, flush } = setup(events);
+  const link = deps.links.link();
+  const offline: LinkHandle = { ...link, api: () => null };
+  const firstRead = gate();
+  let reads = 0;
+  const cache = {
+    read: jest.fn(async () => {
+      if (reads++ === 0) await firstRead.held;
+      return { events: events.map((item) => ({ ...item })), frames: {} };
+    }),
+    capture: jest.fn(),
+    discard: jest.fn(async () => undefined),
+  };
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 20, running: false, readOnly: false }, { ...deps, links: { ...deps.links, link: () => offline }, cache });
+  chat.open();
+  await flush();
+  chat.close();
+  chat.open();
+  await flush();
+  expect(cache.read).toHaveBeenCalledTimes(2);
+  const runtime = chat.state.get().runtime;
+  expect(runtime?.appliedSequence).toBe(20);
+  expect(chat.state.get().opening).toBe(false);
+  // The first open's read, answered late, changes nothing.
+  firstRead.release();
+  await flush();
+  expect(chat.state.get().runtime).toBe(runtime);
+});
+
 /** Test journals are plaintext: `sealed` wraps a payload as if encrypted, `opened` is the decryptor's way back. */
 const sealed = (item: ConversationEvent): ConversationEvent => ({ ...item, payload: { $enc: { v: 1 }, plain: item.payload } });
 const opened = (payload: unknown): unknown => (payload && typeof payload === 'object' && 'plain' in payload ? payload.plain : payload);

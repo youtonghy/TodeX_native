@@ -328,6 +328,11 @@ export class ChatSession {
   close(): void {
     this.closed = true;
     this.epoch += 1;
+    // A cache read or open still pending is dropped with this epoch, so the
+    // next open starts over: it reads the cache again (offline it is all
+    // there is) and, once a link is up, opens from the journal.
+    this.cacheChecked = false;
+    this.opened = false;
     this.live.discard();
     openChatSessions.set((sessions) => sessions.filter((session) => session !== this));
     this.stopListening();
@@ -541,14 +546,28 @@ export class ChatSession {
       this.patch({ error: t('sess.operationUnsupported') });
       return false;
     }
+    // Leaving the chat drops a retry still reading its message back: that
+    // page comes back empty, which must not read as "no retryRequest" and
+    // send the bare prompt (a backend holding the message's content refuses
+    // that with CONFLICT).
+    const epoch = this.epoch;
     try {
       let fields: Record<string, unknown> = {};
       if (this.deps.encrypted?.(this.backendId)) {
         const sequence = historyRetrySequence(runtime.timeline);
         const api = link.api();
-        const request = sequence === null || !api ? null
-          : historyRetryRequest((await this.decryptedPage(api.replayEvents(this.conversationId, sequence - 1, 1, 'full'), 'full'))
-            .events.find((event) => event.sequence === sequence)?.payload);
+        let request: ReturnType<typeof historyRetryRequest> = null;
+        if (sequence !== null && api) {
+          const page = await this.decryptedPage(api.replayEvents(this.conversationId, sequence - 1, 1, 'full'), 'full');
+          if (this.stale(epoch)) return false;
+          const message = page.events.find((event) => event.sequence === sequence);
+          if (!message) {
+            this.patch({ error: t('history.retryReadFailed') });
+            return false;
+          }
+          // Messages written before `retryRequest` existed retry with the text this device decrypted.
+          request = historyRetryRequest(message.payload);
+        }
         const prompt = request ? null : historyRetryPrompt(runtime.timeline);
         if (!request && prompt === null) {
           this.patch({ error: t('history.retryNeedsPrompt') });
@@ -556,6 +575,7 @@ export class ChatSession {
         }
         fields = request ? { text: request.text, content: request.content } : { prompt };
       }
+      if (this.stale(epoch)) return false;
       await link.request('conversation.retry', { conversationId: this.conversationId, ...fields });
       return true;
     } catch (error) {
