@@ -1,10 +1,10 @@
-import { parseMarkdownBlocks, parseMarkdownInline, type MarkdownBlock } from '@todex/protocol/markdown';
+import { parseMarkdownInline, type MarkdownBlock } from '@todex/protocol/markdown';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
 import { memo, useMemo } from 'react';
 import { ScrollView, Text as NativeText, View } from 'react-native';
-import { perfTime } from '../../dev/jsBlockProbe';
 import { useT } from '../../i18n';
+import { endsInOpenFence, markdownBlocks, sameBlock } from '../../session/markdownBlocks';
 import { CodeSnippet } from '../code/code-view';
 import { fenceLanguage } from '../code/highlight';
 import { iconSource } from '../icon';
@@ -93,58 +93,17 @@ const Block = memo(function Block({ block, open }: { block: MarkdownBlock; open:
   }
 }, (previous, next) => previous.open === next.open && sameBlock(previous.block, next.block));
 
-/** Blocks are parsed afresh for every text: the same content renders the same. */
-function sameBlock(a: MarkdownBlock, b: MarkdownBlock): boolean {
-  if (a.type !== b.type) return false;
-  switch (a.type) {
-    case 'codeblock': return b.type === 'codeblock' && a.code === b.code && a.language === b.language;
-    case 'ordered': return b.type === 'ordered' && a.text === b.text && a.ordinal === b.ordinal;
-    case 'rule': return true;
-    case 'table': return b.type === 'table' && sameCells([a.header, ...a.rows], [b.header, ...b.rows]);
-    default: return 'text' in b && a.text === b.text;
-  }
-}
-
-function sameCells(a: readonly (readonly string[])[], b: readonly (readonly string[])[]): boolean {
-  return a.length === b.length && a.every((row, index) => row.length === b[index].length && row.every((cell, column) => cell === b[index][column]));
-}
-
-// Long replies keep their blocks across mounts: one scrolled out of the chat's
-// window and back, or opened again, is not parsed again. Short ones parse in
-// no time and are not kept.
-const KEEP_BLOCKS_FROM = 4_000;
-const KEPT_BLOCKS = 32;
-const keptBlocks = new Map<string, MarkdownBlock[]>();
-
-function markdownBlocks(text: string): MarkdownBlock[] {
-  if (text.length < KEEP_BLOCKS_FROM) return parseMarkdownBlocks(text);
-  const kept = keptBlocks.get(text);
-  if (kept) {
-    keptBlocks.delete(text);
-    keptBlocks.set(text, kept);
-    return kept;
-  }
-  const blocks = perfTime(`markdown parse ${text.length} chars`, () => parseMarkdownBlocks(text));
-  keptBlocks.set(text, blocks);
-  if (keptBlocks.size > KEPT_BLOCKS) {
-    const [oldest] = keptBlocks.keys();
-    keptBlocks.delete(oldest);
-  }
-  return blocks;
-}
-
-/** The text ends inside a code fence: a streaming reply has not closed it yet. */
-function endsInOpenFence(text: string, blocks: readonly MarkdownBlock[]): boolean {
-  return blocks[blocks.length - 1]?.type === 'codeblock' && !/(?:^|\n)[ \t]*(?:`{3,}|~{3,})[ \t]*$/.test(text.trimEnd());
-}
-
 /** Assistant Markdown through the protocol's parser (the same blocks the desktop renders). */
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const blocks = useMemo(() => markdownBlocks(text), [text]);
   // While a reply streams only its last block changes; the memoized blocks
   // before it keep their render, and a code block still being written is not
   // highlighted again for every delta.
-  const open = endsInOpenFence(text, blocks);
+  return <MarkdownBlocks blocks={blocks} open={endsInOpenFence(text, blocks)} />;
+});
+
+/** Parsed blocks (all of a text's, or one row's run of a long reply); `open`: the last one is a code fence still being written. */
+export const MarkdownBlocks = memo(function MarkdownBlocks({ blocks, open }: { blocks: readonly MarkdownBlock[]; open: boolean }) {
   return (
     <View className="gap-2">
       {blocks.map((block, index) => <Block key={index} block={block} open={open && index === blocks.length - 1} />)}

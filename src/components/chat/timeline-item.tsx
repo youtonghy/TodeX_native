@@ -1,4 +1,5 @@
 import type { BackgroundTask } from '@todex/protocol/conversationRuntime';
+import type { MarkdownBlock } from '@todex/protocol/markdown';
 import { isThinkingProgressEntry, type TimelineEntry } from '@todex/protocol/mobileParity';
 import type { ProviderKind } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
@@ -11,7 +12,7 @@ import { useStore } from '../../session/store';
 import { formatElapsed, groupLabel, isToolEntry, thinkingStepTitle, toolStep, type ToolStepState } from '../../session/toolSteps';
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon, iconSource } from '../icon';
-import { Markdown } from './markdown';
+import { Markdown, MarkdownBlocks } from './markdown';
 import { Dialog } from '../dialog';
 import { Button } from '../beui/beui/components/button';
 import { Spinner } from '../spinner';
@@ -20,10 +21,19 @@ import { useNow } from '../use-now';
 
 export { providerNoticeText, providerTriggerText };
 
+/**
+ * A long reply's blocks, parsed once when the rows are built: all of them, or
+ * (a reply split into several rows) this row's run. `open`: its last block is
+ * a code fence still being written. `continued`: a run after the reply's
+ * first, drawn flush against the one above it.
+ */
+export type ReplyPart = { blocks: readonly MarkdownBlock[]; open: boolean; continued: boolean };
+
 export type ChatItem =
   // `retry`: the newest failure since the last message, which can send that message again.
   // `newestReply`: the conversation's latest reply, where a fork keeps the whole history.
-  | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean; retry?: boolean; newestReply?: boolean }
+  // `part`: a long reply's parsed blocks; of a split reply, only the last row has `lastOfTurn` (its copy and fork).
+  | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean; retry?: boolean; newestReply?: boolean; part?: ReplyPart }
   // `background`: ids of the group's tool rows that launched a background task the agent still waits on.
   | { type: 'executionGroup'; id: string; entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean; background: readonly string[] }
   // The tasks the agent waits on after (or during) its turn, with the tool call that launched each, by its tool id.
@@ -49,8 +59,9 @@ export type ForkScope = 'all' | 'latest' | 'none';
 /** Forks the conversation, through `throughTurnId` when given. */
 export type ForkHandler = (throughTurnId?: string) => void;
 
-function Reply({ entry, lastOfTurn, newestReply, forkScope, onFork }: {
+function Reply({ entry, part, lastOfTurn, newestReply, forkScope, onFork }: {
   entry: TimelineEntry;
+  part?: ReplyPart;
   lastOfTurn: boolean;
   newestReply: boolean;
   forkScope: ForkScope;
@@ -66,8 +77,9 @@ function Reply({ entry, lastOfTurn, newestReply, forkScope, onFork }: {
     else setConfirming(true);
   };
   return (
-    <View className="gap-1">
-      <Markdown text={text} />
+    // The list's rows are further apart than a reply's blocks: a continued run takes that back.
+    <View className={part?.continued ? '-mt-2 gap-1' : 'gap-1'}>
+      {part ? <MarkdownBlocks blocks={part.blocks} open={part.open} /> : <Markdown text={text} />}
       {lastOfTurn ? (
         <View className="flex-row items-center">
           <Button size="icon" variant="ghost" accessibilityLabel={t('chat.copyReply')} onPress={() => { void Clipboard.setStringAsync(text); }} icon={iconSource('copy-outline')} />
@@ -418,7 +430,7 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   const { entry } = item;
   if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
   if (entry.kind === 'incoming' && !entry.detailLocked) {
-    return <Reply entry={entry} lastOfTurn={item.lastOfTurn} newestReply={item.newestReply === true} forkScope={forkScope} onFork={onFork} />;
+    return <Reply entry={entry} part={item.part} lastOfTurn={item.lastOfTurn} newestReply={item.newestReply === true} forkScope={forkScope} onFork={onFork} />;
   }
   if (entry.plan !== undefined && !entry.detailLocked) return <PlanCard plan={entry.plan} />;
   // The agent's narration between step runs reads like its reply (the desktop keeps it out of the folded trace).

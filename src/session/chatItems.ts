@@ -1,5 +1,6 @@
 import { activeChatProcessId, buildChatRenderItems } from '@todex/protocol/chatRenderItems';
 import { awaitedBackgroundTasks, type ConversationRuntime } from '@todex/protocol/conversationRuntime';
+import type { MarkdownBlock } from '@todex/protocol/markdown';
 import {
   isCollapsibleProgressEntry,
   isStepProgressEntry,
@@ -7,8 +8,9 @@ import {
   latestIncomingEntryIds,
   type TimelineEntry,
 } from '@todex/protocol/mobileParity';
-import type { ChatItem } from '../components/chat/timeline-item';
+import type { ChatItem, ReplyPart } from '../components/chat/timeline-item';
 import type { MessageKey, MessageParams } from '../i18n';
+import { blockChars, endsInOpenFence, keepMarkdownBlocks, KEEP_BLOCKS_FROM, markdownBlocks, replyParts, sameBlocks, SPLIT_REPLY_FROM } from './markdownBlocks';
 import { isToolEntry, launchesBackgroundTask } from './toolSteps';
 
 export type Translator = (key: MessageKey, params?: MessageParams) => string;
@@ -143,7 +145,12 @@ export function isErrorEntry(entry: TimelineEntry): boolean {
  * (the desktop's `buildChatRenderItems`), a "replying" row while a turn runs
  * without visible output yet, and "load earlier" at the top.
  */
-export function buildChatItems(runtime: ConversationRuntime, options: { hasEarlier: boolean }): ChatItem[] {
+/** A reply's parsed blocks; `keep` once its text is final (see `markdownBlocks`). */
+export type ReplyBlocks = (entry: TimelineEntry, keep: boolean) => MarkdownBlock[];
+
+const replyText = (entry: TimelineEntry) => entry.subtitle || entry.title;
+
+export function buildChatItems(runtime: ConversationRuntime, options: { hasEarlier: boolean; blocks?: ReplyBlocks }): ChatItem[] {
   // The runtime keeps its timeline newest first; grouping reads it in order.
   const chronological = [...runtime.timeline].reverse()
     .filter((entry) => (isVisibleConversationEntry(entry) || isCollapsibleProgressEntry(entry)) && isChatTimelineEntry(entry));
@@ -187,12 +194,15 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
     const item = rendered[index];
     if (item.type === 'entry' && item.entry.kind === 'incoming' && lastOfTurn.has(item.entry.id)) newestReplyId = item.entry.id;
   }
-  const items: ChatItem[] = rendered.map((item): ChatItem => (item.type === 'entry'
-    ? {
+  const blocksOf = options.blocks ?? ((entry: TimelineEntry, keep: boolean) => markdownBlocks(replyText(entry), keep));
+  // The running turn's replies may still grow.
+  const live = (entry: TimelineEntry) => running && Boolean(runtime.activeTurnId) && entry.turnId === runtime.activeTurnId;
+  const items: ChatItem[] = rendered.flatMap((item): ChatItem[] => (item.type === 'entry'
+    ? replyRows({
       type: 'entry', id: unique(item.entry.id), entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id), retry: item.entry.id === retryId,
       newestReply: item.entry.id === newestReplyId,
-    }
-    : {
+    }, blocksOf, live(item.entry), unique)
+    : [{
       type: 'executionGroup',
       id: unique(item.id),
       entries: item.entries,
@@ -200,13 +210,42 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
       background: backgroundLaunches(item.entries, toolUseIds, launchers),
       // The desktop's `progressGroupLabel`: a group holding an unanswered approval says so.
       awaitingApproval: item.entries.some((entry) => entry.requestId !== undefined && pending.has(entry.requestId)),
-    }));
+    }]));
   const last = items[items.length - 1];
   const streaming = last?.type === 'entry' && last.entry.kind === 'incoming' && last.entry.turnId === runtime.activeTurnId;
   if (tasks.length) items.push({ type: 'backgroundTasks', id: 'background-tasks', tasks, launchers, running });
   else if (running && !streaming && !(last?.type === 'executionGroup' && last.active)) items.push({ type: 'replying', id: 'replying' });
   if (options.hasEarlier) items.unshift({ type: 'loadEarlier', id: 'load-earlier' });
   return items.reverse();
+}
+
+type EntryItem = Extract<ChatItem, { type: 'entry' }>;
+
+/**
+ * A long reply's row with its blocks parsed here (`ReplyPart`), or, past
+ * `SPLIT_REPLY_FROM`, a row per run of blocks: the list then mounts the runs
+ * on screen and leaves the rest to its window. The first row keeps the
+ * entry's id; only the last has the footer (copy and fork) and the open fence.
+ */
+function replyRows(item: EntryItem, blocksOf: ReplyBlocks, live: boolean, unique: (id: string) => string): EntryItem[] {
+  const { entry } = item;
+  const text = replyText(entry);
+  if (entry.kind !== 'incoming' || entry.detailLocked || text.length < KEEP_BLOCKS_FROM) return [item];
+  const blocks = blocksOf(entry, !live);
+  const open = endsInOpenFence(text, blocks);
+  if (text.length < SPLIT_REPLY_FROM) return [{ ...item, part: { blocks, open, continued: false } }];
+  const parts = replyParts(blocks);
+  return parts.map((run, index) => {
+    const last = index === parts.length - 1;
+    return {
+      ...item,
+      id: index ? unique(`${entry.id}:part${index}`) : item.id,
+      lastOfTurn: last && item.lastOfTurn,
+      retry: last && item.retry,
+      newestReply: last && item.newestReply,
+      part: { blocks: run, open: last && open, continued: index > 0 },
+    };
+  });
 }
 
 const NO_LAUNCHES: readonly string[] = [];
@@ -224,6 +263,11 @@ function backgroundLaunches(entries: readonly TimelineEntry[], toolUseIds: reado
   return ids.length ? ids : NO_LAUNCHES;
 }
 
+function samePart(previous: ReplyPart | undefined, next: ReplyPart | undefined): boolean {
+  if (!previous || !next) return previous === next;
+  return previous.open === next.open && previous.continued === next.continued && sameBlocks(previous.blocks, next.blocks);
+}
+
 const sameList = <T,>(left: readonly T[], right: readonly T[]) => left.length === right.length && left.every((value, index) => value === right[index]);
 
 function sameItem(previous: ChatItem, next: ChatItem): boolean {
@@ -232,8 +276,11 @@ function sameItem(previous: ChatItem, next: ChatItem): boolean {
       return next.type === 'backgroundTasks' && previous.running === next.running && sameList(previous.tasks, next.tasks)
         && sameList(Object.values(previous.launchers), Object.values(next.launchers));
     case 'entry':
-      return next.type === 'entry' && previous.entry === next.entry && previous.lastOfTurn === next.lastOfTurn && previous.retry === next.retry
-        && previous.newestReply === next.newestReply;
+      if (next.type !== 'entry' || previous.lastOfTurn !== next.lastOfTurn || previous.retry !== next.retry || previous.newestReply !== next.newestReply) return false;
+      if (previous.entry === next.entry) return samePart(previous.part, next.part);
+      // Without its footer a reply's row shows only its blocks: a split reply
+      // growing below a run (a new entry object for every delta) leaves it as it is.
+      return !next.lastOfTurn && previous.entry.id === next.entry.id && previous.part !== undefined && samePart(previous.part, next.part);
     case 'executionGroup':
       return next.type === 'executionGroup' && previous.active === next.active && previous.awaitingApproval === next.awaitingApproval
         && sameList(previous.background, next.background)
@@ -251,8 +298,25 @@ function sameItem(previous: ChatItem, next: ChatItem): boolean {
  */
 export function createChatItemsBuilder(): (runtime: ConversationRuntime, options: { hasEarlier: boolean }) => ChatItem[] {
   let previous = new Map<string, ChatItem>();
+  // Blocks by entry object (the runtime keeps unchanged entries): a rebuild
+  // does not look a long text up again, and a reply that stops growing is
+  // kept without parsing it again.
+  const parsed = new WeakMap<TimelineEntry, { blocks: MarkdownBlock[]; kept: boolean }>();
+  const blocks: ReplyBlocks = (entry, keep) => {
+    const hit = parsed.get(entry);
+    if (hit) {
+      if (keep && !hit.kept) {
+        keepMarkdownBlocks(replyText(entry), hit.blocks);
+        parsed.set(entry, { blocks: hit.blocks, kept: true });
+      }
+      return hit.blocks;
+    }
+    const fresh = markdownBlocks(replyText(entry), keep);
+    parsed.set(entry, { blocks: fresh, kept: keep });
+    return fresh;
+  };
   return (runtime, options) => {
-    const items = buildChatItems(runtime, options).map((item) => {
+    const items = buildChatItems(runtime, { ...options, blocks }).map((item) => {
       const kept = previous.get(item.id);
       return kept && sameItem(kept, item) ? kept : item;
     });
@@ -277,7 +341,7 @@ export function firstFrameRows(items: readonly ChatItem[]): number {
   let rows = 0;
   for (const item of items) {
     rows += 1;
-    chars += item.type === 'entry' ? (item.entry.subtitle || item.entry.title).length : 200;
+    chars += item.type === 'entry' ? (item.part ? item.part.blocks.reduce((sum, block) => sum + blockChars(block), 0) : replyText(item.entry).length) : 200;
     if (rows >= FIRST_FRAME_MAX_ROWS || (rows >= FIRST_FRAME_MIN_ROWS && chars >= FIRST_FRAME_CHARS)) break;
   }
   return Math.max(rows, FIRST_FRAME_MIN_ROWS);

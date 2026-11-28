@@ -287,3 +287,52 @@ test('the first frame mounts about a screen of text: ten short rows, few long re
   expect(firstFrameRows(buildChatItems(turns(12, 'x'.repeat(1_200)), { hasEarlier: false }))).toBe(5);
   expect(firstFrameRows([])).toBe(2);
 });
+
+describe('a long reply', () => {
+  // 40 paragraphs of 500 characters: about 20 KB, split into runs of about 2,500.
+  const paragraphs = Array.from({ length: 40 }, (_, index) => `${index} ${'w'.repeat(497)}`);
+  const text = paragraphs.join('\n\n');
+  const reply = (body: string, done: boolean) => project(
+    event(1, 'message.created', { text: 'write it', turnId: 't', role: 'user' }),
+    event(2, 'turn.started', { turnId: 't' }),
+    event(3, 'message.delta', { text: body, turnId: 't' }),
+    ...(done ? [event(4, 'turn.completed', { turnId: 't' })] : []),
+  );
+  const replyRows = (items: ReturnType<typeof buildChatItems>) => items.filter((item) => item.type === 'entry' && item.entry.kind === 'incoming');
+
+  test('is split into rows of runs of its blocks; the first keeps its id, only the last has the footer', () => {
+    const rows = replyRows(buildChatItems(reply(text, true), { hasEarlier: false }));
+    expect(rows.length).toBe(8);
+    // Newest first: the reply's last run is the first row.
+    const chronological = [...rows].reverse();
+    const blocks = chronological.flatMap((row) => (row.type === 'entry' ? row.part?.blocks ?? [] : []));
+    expect(blocks.map((block) => ('text' in block ? block.text : ''))).toEqual(paragraphs);
+    expect(chronological.map((row) => row.type === 'entry' && row.lastOfTurn)).toEqual([false, false, false, false, false, false, false, true]);
+    expect(chronological.map((row) => row.type === 'entry' && row.part?.continued)).toEqual([false, true, true, true, true, true, true, true]);
+    const entryId = chronological[0]?.type === 'entry' ? chronological[0].entry.id : '';
+    expect(chronological[0]?.id).toBe(entryId);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+  });
+
+  test('mounts only its newest runs in the first frame', () => {
+    const items = buildChatItems(reply(text, true), { hasEarlier: false });
+    expect(firstFrameRows(items)).toBe(2);
+  });
+
+  test('streaming, keeps the rows of its earlier runs as more text arrives', () => {
+    const build = createChatItemsBuilder();
+    const before = replyRows(build(reply(text, false), { hasEarlier: false }));
+    const after = replyRows(build(reply(`${text} more`, false), { hasEarlier: false }));
+    expect(after.length).toBe(before.length);
+    // Only the last run (newest first: the first row) changed.
+    expect(after[0]).not.toBe(before[0]);
+    expect(after.slice(1).every((row, index) => row === before[index + 1])).toBe(true);
+  });
+
+  test('a mid-length reply keeps one row and carries its parsed blocks', () => {
+    const rows = replyRows(buildChatItems(reply(paragraphs.slice(0, 10).join('\n\n'), true), { hasEarlier: false }));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.type === 'entry' && rows[0].part?.blocks.length).toBe(10);
+    expect(rows[0]?.type === 'entry' && rows[0].lastOfTurn).toBe(true);
+  });
+});
