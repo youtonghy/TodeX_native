@@ -4,6 +4,9 @@ Usage: python3 -I scripts/perf/ios_bench.py <label> <out-dir> [chats]
 (see docs/performance-measurement.md for the environment and fixtures)
 Runs, against whatever build is installed:
   start x4          cold process, 7 s window
+  A, B-weak, E, M x5  history cache off, one process each: the short control, the 48-turn
+                    conversation behind the weak-network proxy (TODEX_PERF_WEAK_FLAG), the
+                    80-line code block, and the relayed 96-turn conversation with three swipes
   C-cold x5         history cache off; each in a new process (first) and again in it (repeat)
   C-warm x5         cache on, same process, after one fill
   M-warm-scroll x5  cache on, the relayed 96-turn conversation, three swipes
@@ -22,6 +25,8 @@ from pathlib import Path
 UDID = os.environ['TODEX_PERF_IOS_UDID']
 BUNDLE = 'com.youtonghy.todex'
 DIRECT = Path(os.environ['TODEX_PERF_DIRECT_SCENARIOS'])
+# A file the weak-network proxy in front of the direct backend checks: present, it delays and limits.
+WEAK = Path(os.environ['TODEX_PERF_WEAK_FLAG'])
 MESH = Path(os.environ['TODEX_PERF_MESH_SCENARIOS'])
 
 
@@ -139,12 +144,14 @@ def main():
             relaunch()
             time.sleep(7)
             lines = probe.since(offset)
-            keep(f'start-{index}', lines, {'opens': len(values(lines, r'link .* open (\d+) ms'))})
+            keep(f'start-{index}', lines, {'opens': values(lines, r'link .* open (\d+) ms')})
 
         backend = {p['name']: p['id'] for p in profiles()}
         direct = json.loads(DIRECT.read_text())
         scenarios = direct['scenarios']
         scenarios = scenarios.values() if isinstance(scenarios, dict) else scenarios
+        scenarios = list(scenarios)
+        route_of = {key: f"c/{backend['iOS-PERF-Direct']}/{next(s['id'] for s in scenarios if s['title'].startswith('PERF ' + key))}" for key in 'ABCE'}
         c_id = next(s['id'] for s in scenarios if s['title'].startswith('PERF C'))
         mesh = json.loads(MESH.read_text())
         m_id = next(c['id'] for c in next(n for n in mesh['nodes'] if n['port'] == 17447)['conversations'] if c['key'] == 'long')
@@ -173,6 +180,17 @@ def main():
             time.sleep(0.8)
 
         set_cache(False)
+        for key, weak, seconds, swipe in (('A', False, 4, False), ('B-weak', True, 6, False), ('E', False, 4, False), ('M', False, 8, True)):
+            relaunch()
+            time.sleep(7)
+            route = m_route if key == 'M' else route_of[key[0]]
+            try:
+                if weak:
+                    WEAK.touch()
+                for index in range(1, 6):
+                    open_chat(f'{key}-cold-{index}', route, seconds, swipe)
+            finally:
+                WEAK.unlink(missing_ok=True)
         for index in range(1, 6):
             relaunch()
             time.sleep(7)

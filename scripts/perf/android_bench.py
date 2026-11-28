@@ -4,6 +4,9 @@ Usage: python3 -I scripts/perf/android_bench.py <label> <out-dir>
 (see docs/performance-measurement.md for the environment and fixtures)
 Against the installed build:
   start x4         cold process; the JS blocks of its first 8 s
+  A, B-weak, M x5  history cache off, one process each: the short control, the 48-turn
+                   conversation behind the weak-network proxy (TODEX_PERF_WEAK_FLAG), and the
+                   device group's 96-turn conversation
   C-cold x5        history cache off; each in a new process (first) and again in it (repeat)
   C-warm x5        cache on, same process, after one fill
 Each window's [perf] lines are kept under <out-dir>/<label>/.
@@ -20,6 +23,8 @@ from pathlib import Path
 ADB = ['adb', '-s', os.environ.get('TODEX_PERF_ANDROID_SERIAL', 'emulator-5554')]
 PKG = 'com.youtonghy.todex'
 TARGET = 'Long Markdown reply'
+# A file the weak-network proxy in front of the direct backend checks: present, it delays and limits.
+WEAK = Path(os.environ['TODEX_PERF_WEAK_FLAG'])
 
 
 def shell(*args):
@@ -126,8 +131,8 @@ def main():
         records.append(record)
         print(json.dumps(record), flush=True)
 
-    def open_c(case, process):
-        rows = [n for n in nodes() if n.get('class') == 'android.widget.Button' and TARGET in label(n)]
+    def open_c(case, process, target=TARGET):
+        rows = [n for n in nodes() if n.get('class') == 'android.widget.Button' and target in label(n)]
         assert len(rows) == 1, f'{case}: {len(rows)} targets'
         marker(case)
         hit(rows[0])
@@ -143,8 +148,19 @@ def main():
         for index in range(1, 5):
             key = f'start-{index}'
             process = restart(key)
-            keep(key, perf_since(key, process), {})
+            lines = perf_since(key, process)
+            keep(key, lines, {'opens': values(lines, r'link .* open (\d+) ms')})
         cache(False)
+        for key, target, weak in (('A', 'Short control', False), ('B-weak', '48 short', True), ('M', 'Mesh B Long', False)):
+            process = restart(f'{key}-cold-start')
+            search(target)
+            try:
+                if weak:
+                    WEAK.touch()
+                for index in range(1, 6):
+                    open_c(f'{key}-cold-{index}', process, target)
+            finally:
+                WEAK.unlink(missing_ok=True)
         for index in range(1, 6):
             process = restart(f'C-cold-start-{index}')
             search(TARGET)
