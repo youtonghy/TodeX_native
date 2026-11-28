@@ -57,7 +57,7 @@ import {
 import { recoveryWordsFromSeed } from '@todex/protocol/recoveryKey';
 import { createRequestId, normalizeServerUrl } from '@todex/protocol/todex';
 import { t } from '../i18n';
-import { meshVerifiers, nodeInfosOf, storedChain } from './meshVerify';
+import { meshVerifiers, nodeInfosOf, primeMeshGroup, storedChain } from './meshVerify';
 import { keyValueStore, secretStore, type KeyValueStore, type SecretStore } from '../platform/storage';
 import type { BackendMeshNode, BackendProfile, BackendStore, PairingCredentials } from './backends';
 import type { LinkEvents, LinkHandle, LinkStatus } from './link';
@@ -186,7 +186,11 @@ export type MeshGroupsDeps = {
   /** One-off checks: a node's race once its 2 s are up. */
   setTimeout: (callback: () => void, ms: number) => unknown;
   clearTimeout: (handle: unknown) => void;
+  /** Gives the JS thread back while loaded groups are verified (a timer turn by default). */
+  yieldTurn?: () => Promise<void>;
 };
+
+const yieldTurn = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
 export class MeshGroups {
   readonly state: Store<MeshState> = createStore<MeshState>({
@@ -577,7 +581,17 @@ export class MeshGroups {
       this.deps.storage.kv.getJson(PREFS_KEY).catch(() => null),
     ]);
     const relay = (prefs as { relay?: unknown } | null)?.relay !== false;
-    this.state.set((state) => ({ ...state, loaded: true, groups: normalizeStoredMeshGroups(groups), relay }));
+    const loaded = normalizeStoredMeshGroups(groups);
+    // Verified ahead, a document at a time: once in the state every reader
+    // (reconcile, the path checks, the screens) verifies them synchronously,
+    // which at start-up held the JS thread for about 250 ms in one go. Until
+    // then the groups are not loaded, so nothing reads them.
+    const pause = this.deps.yieldTurn ?? yieldTurn;
+    for (const group of loaded) {
+      await pause();
+      await primeMeshGroup(group, pause);
+    }
+    this.state.set((state) => ({ ...state, loaded: true, groups: loaded, relay }));
     this.reconcile();
   }
 
