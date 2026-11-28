@@ -132,7 +132,12 @@ def main():
         print(json.dumps(record), flush=True)
 
     def open_c(case, process, target=TARGET):
-        rows = [n for n in nodes() if n.get('class') == 'android.widget.Button' and target in label(n)]
+        # A device group's node may still be loading its list.
+        for _ in range(10):
+            rows = [n for n in nodes() if n.get('class') == 'android.widget.Button' and target in label(n)]
+            if rows:
+                break
+            time.sleep(1)
         assert len(rows) == 1, f'{case}: {len(rows)} targets'
         marker(case)
         hit(rows[0])
