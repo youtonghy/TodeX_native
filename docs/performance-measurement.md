@@ -1,0 +1,28 @@
+# 性能测量说明
+
+会话打开和冷启动的数字只在 release 构建上测，并用 `EXPO_PUBLIC_PERF_PROBE=1` 打开探针（`src/dev/jsBlockProbe.ts`）。
+
+## 构建
+
+- Android：从要测的提交 `git archive` 出 native 和 protocol 两份源码，放成相邻目录，`expo prebuild --platform android` 后 `./gradlew :app:assembleRelease`。记录两个提交和 APK 的 SHA-256。
+- iOS：`xcodebuild -configuration Release` 时加 `CODE_SIGN_IDENTITY=-` 做 ad-hoc 签名。完全不签名（`CODE_SIGNING_ALLOWED=NO`）的包在模拟器上读不到钥匙串，后端档案加载失败，应用会显示为没有后端。记录 `main.jsbundle` 的 SHA-256。
+
+旧包和新包在同一天、宿主空闲（load average 低于 4，没有编译）时连着测，覆盖安装以保留配对数据。
+
+## 脚本
+
+`scripts/perf/ios_bench.py` 和 `scripts/perf/android_bench.py` 对已安装的包测冷启动 4 次、C 缓存关时的新进程首次与同进程再开各 5 次、C 缓存命中 5 次；iOS 另测中继 96 轮会话缓存命中并滑动 5 次。每个窗口的 `[perf]` 行和汇总写到输出目录。
+
+```sh
+TODEX_PERF_IOS_UDID=<模拟器> TODEX_PERF_DIRECT_SCENARIOS=<直连后端的 scenarios.json> \
+TODEX_PERF_MESH_SCENARIOS=<设备组的 scenarios.json> python3 -I scripts/perf/ios_bench.py new <输出目录>
+TODEX_PERF_ANDROID_SERIAL=<设备> python3 -I scripts/perf/android_bench.py new <输出目录>
+```
+
+两个脚本都假定模拟器已配对一个直连后端（`iOS-PERF-Direct` / `PERF-Direct`）和含 `Perf Mesh A`、`Perf Mesh B` 的设备组，会话由测试夹具生成；夹具和配对材料不进仓库。Android 模拟器要保持亮屏（`adb shell svc power stayon true`），否则应用在后台、探针不输出。
+
+## 口径
+
+- 每组区分新进程首次和同进程再开；同进程再开能复用密钥和解析结果，不能和新进程首次合并。
+- 探针的缺口是 20 ms 定时器被推迟的时间。几条链路同时打开时，许多短任务连在一起也会推迟它，所以缺口不一定是单个长任务。
+- 模拟器会低估纯 JavaScript 密码学在手机上的耗时，结论要在真机上复核。
