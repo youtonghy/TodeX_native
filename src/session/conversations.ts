@@ -1,6 +1,7 @@
 import { AppState } from 'react-native';
 import { scheduleAnimationFrame, type FrameScheduler } from '@todex/protocol/frameBatch';
 import { normalizeConversationEvent, type ConversationManifest } from '@todex/protocol/v2';
+import { CONVERSATION_READ_EVENT, ReadReporter, conversationReadFrame, parseConversationReadPosition, readSequenceOf } from '@todex/protocol/readPositions';
 import { parseWorkspaceSyncResponse, type WorkspaceRecord } from '@todex/protocol/todex';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
 import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
@@ -31,6 +32,12 @@ export type ConversationItem = {
   legacyPlaintext: boolean;
   /** RAM-only on the backend: nothing about it is persisted here. */
   ephemeral: boolean;
+  /**
+   * The backend's read position, shared by all of the user's devices
+   * (manifest `readSequence`, moved by `conversation.read`); absent on
+   * backends without `readSync` and on conversations nobody read since.
+   */
+  readSequence?: number;
   manifest: ConversationManifest;
 };
 
@@ -130,16 +137,20 @@ export const conversationKey = (backendId: string, conversationId: string) => `$
 export type ConversationBadge = 'working' | 'issue' | 'unread' | null;
 
 /**
- * The list's status dot, given the conversation's read position: working beats an issue beats unread.
+ * The list's status dot, given this device's read position: working beats an issue beats unread.
  * As the desktop's `getConversationStatus`, an issue is an attention marker for a `failed` status
  * (its `/error|failed/` test, which `interrupted` from a daemon restart or a paused workflow does
- * not match) that clears once the conversation was read past the failure. Read positions are per
- * device, so a conversation never opened here gets no marker at all: one read on another device
- * would otherwise stay flagged on the phone (failures are still notified as they happen).
+ * not match) that clears once the conversation was read past the failure. The read position is
+ * the later of this device's and the backend's shared one (`readSequence`, any device's), so a
+ * reply read elsewhere stops waiting here too. Without a shared position (an older backend, or a
+ * conversation nobody read or wrote to since read sync) only this device's counts, and a
+ * conversation never opened here gets no marker: one read on another device would otherwise stay
+ * flagged on the phone (failures are still notified as they happen).
  */
 export function badgeAt(item: ConversationItem, seenSequence: number | undefined): ConversationBadge {
   if (item.status === 'running' || item.status === 'waiting_permission') return 'working';
-  if (seenSequence === undefined || item.lastSequence <= seenSequence) return null;
+  const read = item.readSequence === undefined ? seenSequence : Math.max(item.readSequence, seenSequence ?? -1);
+  if (read === undefined || item.lastSequence <= read) return null;
   return item.status === 'failed' ? 'issue' : 'unread';
 }
 
@@ -188,7 +199,8 @@ function sameJson(left: object | null, right: object | null): boolean {
 function sameConversation(a: ConversationItem, b: ConversationItem): boolean {
   return a.workspaceId === b.workspaceId && a.title === b.title && a.provider === b.provider && a.status === b.status
     && a.lastSequence === b.lastSequence && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt
-    && a.legacyPlaintext === b.legacyPlaintext && a.ephemeral === b.ephemeral && sameJson(a.manifest, b.manifest);
+    && a.legacyPlaintext === b.legacyPlaintext && a.ephemeral === b.ephemeral && a.readSequence === b.readSequence
+    && sameJson(a.manifest, b.manifest);
 }
 
 function sameWorkspace(a: WorkspaceItem, b: WorkspaceItem): boolean {
@@ -255,6 +267,8 @@ export class ConversationList {
   private cancelFrame: (() => void) | null = null;
   private cancelSlow: (() => void) | null = null;
   private seenSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Per backend with `readSync`: sends this device's read positions (`conversation.read`). */
+  private readonly readers = new Map<string, ReadReporter>();
 
   constructor(
     private readonly links: HistoryLinks,
@@ -282,9 +296,14 @@ export class ConversationList {
         void this.refresh(link.id);
         this.startTimer(link);
       },
-      onClose: (link) => this.stopTimer(link.id),
+      onClose: (link) => {
+        this.stopTimer(link.id);
+        this.readers.get(link.id)?.dispose();
+        this.readers.delete(link.id);
+      },
       onMessage: (link, message) => {
         if (message.type === 'conversation.event') this.applyEvent(link.id, message.payload);
+        else if (message.type === CONVERSATION_READ_EVENT) this.applyRead(link.id, message.payload);
       },
     });
     const stopUnlock = this.history.onUnlocked((backendId) => {
@@ -303,6 +322,8 @@ export class ConversationList {
       stopUnlock();
       appStateSubscription.remove();
       for (const id of [...this.timers.keys()]) this.stopTimer(id);
+      for (const reader of this.readers.values()) reader.dispose();
+      this.readers.clear();
       this.persist();
     };
   }
@@ -444,9 +465,44 @@ export class ConversationList {
     const item = this.find(backendId, conversationId);
     if (!item || item.ephemeral) return;
     const key = conversationKey(backendId, conversationId);
+    this.reader(backendId)?.mark(conversationId, sequence);
     if ((this.pendingSeen?.[key] ?? this.seen.get()[key] ?? -1) >= sequence) return;
     this.pendingSeen = { ...this.pendingSeen, [key]: sequence };
     this.scheduleSlow();
+  }
+
+  /**
+   * The reporter of a backend that shares read positions (`readSync` in its
+   * version), created on first use; undefined for older backends, which
+   * keep read positions on each device.
+   */
+  private reader(backendId: string): ReadReporter | undefined {
+    const existing = this.readers.get(backendId);
+    if (existing) return existing;
+    const link = this.links.link(backendId);
+    if (!link || link.status.get().version?.readSync !== 1) return undefined;
+    const reader = new ReadReporter({
+      send: (conversationId, sequence) => {
+        const frame = conversationReadFrame(conversationId, sequence);
+        return link.request(frame.type, frame.payload);
+      },
+      // A failed send is not retried on its own: the next read sends again,
+      // and this device's own position still clears the marker here.
+      onError: (error) => console.warn('[conversations] read position not sent', error instanceof Error ? error.message : error),
+    });
+    for (const item of this.data(backendId).conversations) reader.learn(item.id, item.readSequence);
+    this.readers.set(backendId, reader);
+    return reader;
+  }
+
+  /** Another device (or a send) moved a conversation's shared read position. */
+  private applyRead(backendId: string, payload: unknown): void {
+    const position = parseConversationReadPosition(payload);
+    if (!position) return;
+    this.readers.get(backendId)?.learn(position.conversationId, position.readSequence);
+    this.queue(backendId, position.conversationId, (entry) => (
+      (entry.readSequence ?? -1) >= position.readSequence ? entry : { ...entry, readSequence: position.readSequence }
+    ));
   }
 
   /**
@@ -505,7 +561,16 @@ export class ConversationList {
       // Child conversations (Agent Calling) are not listed; the ones opened here stay.
       const listed = new Set(conversations.map((manifest) => manifest.id));
       const children = previous.conversations.filter((item) => item.manifest.parentConversationId && !listed.has(item.id));
-      const items = shareEntries(previous.conversations, [...conversations.map((manifest) => this.toItem(backendId, manifest, workspaceIds)), ...children], sameConversation);
+      // A read position only moves forward: an answer older than a `conversation.read` event keeps the event's.
+      const readBefore = new Map(previous.conversations.map((item) => [item.id, item.readSequence]));
+      const fresh = conversations.map((manifest) => {
+        const item = this.toItem(backendId, manifest, workspaceIds);
+        const before = readBefore.get(item.id);
+        return before !== undefined && (item.readSequence ?? -1) < before ? { ...item, readSequence: before } : item;
+      });
+      const items = shareEntries(previous.conversations, [...fresh, ...children], sameConversation);
+      const reader = this.readers.get(backendId);
+      if (reader) for (const item of items) reader.learn(item.id, item.readSequence);
       const unchanged = previous.loadedAt > 0 && !previous.loading && !previous.error
         && workspaces === previous.workspaces && items === previous.conversations;
       if (!unchanged) {
@@ -542,6 +607,7 @@ export class ConversationList {
       updatedAt: time(manifest.updatedAt),
       legacyPlaintext: manifest.legacyPlaintext === true,
       ephemeral: manifest.ephemeral === true,
+      ...(readSequenceOf(manifest.readSequence) !== undefined ? { readSequence: manifest.readSequence } : {}),
       manifest,
     };
   }

@@ -66,3 +66,17 @@ test('the usage log keeps changed records per backend, skips private ones and su
   expect(reloaded.byBackend.get().b.map((record) => record.id)).toEqual(['u1']);
 });
 
+
+test('a reply seen on any device stops waiting and reads as finished; an approval keeps waiting', () => {
+  const conversations = (readSequence: number) => [
+    item('reply', 'idle', { updatedAt: NOW - 1000, lastSequence: 9, readSequence }),
+    item('ask', 'waiting_permission', { lastSequence: 9, readSequence }),
+  ];
+  // Never opened on this device: the shared position still says nobody saw the reply.
+  const before = homeSummary({ conversations: conversations(4), seen: {}, usage: {}, now: NOW });
+  expect(before.waiting.map(({ item: entry, reason }) => [entry.id, reason])).toEqual([['reply', 'unread'], ['ask', 'permission']]);
+  // Seen elsewhere, nothing sent since: finished (today's list), the approval still waits.
+  const after = homeSummary({ conversations: conversations(9), seen: {}, usage: {}, now: NOW });
+  expect(after.waiting.map(({ item: entry }) => entry.id)).toEqual(['ask']);
+  expect(after.today.map((row) => row.item.id)).toContain('reply');
+});

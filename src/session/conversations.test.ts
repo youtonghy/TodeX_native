@@ -12,7 +12,8 @@ const manifest = (id: string, extra: Partial<ConversationManifest> = {}): Conver
   status: 'idle', lastSequence: 4, createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z', ...extra,
 });
 
-function setup(conversations: ConversationManifest[], options: ConstructorParameters<typeof ConversationList>[4] = {}) {
+function setup(initial: ConversationManifest[], options: ConstructorParameters<typeof ConversationList>[4] = {}) {
+  let conversations = initial;
   const json = (value: unknown) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: new TextEncoder().encode(JSON.stringify(value)) });
   const transport: SecureTransport = {
     mode: 'v2',
@@ -26,7 +27,7 @@ function setup(conversations: ConversationManifest[], options: ConstructorParame
   };
   const status = createStore<LinkStatus>({ ...INITIAL_LINK_STATUS, phase: 'open' });
   const link: LinkHandle = {
-    id: 'b1', status, request: async () => ({}),
+    id: 'b1', status, request: jest.fn(async (_type: string, payload: Record<string, unknown>) => ({ conversationId: payload.conversationId, readSequence: payload.sequence })),
     api: () => new V2ApiClient({ serverUrl: 'http://h', transport, historyEncryption: true }),
     fetch: (request) => transport.fetch(request),
   };
@@ -52,7 +53,9 @@ function setup(conversations: ConversationManifest[], options: ConstructorParame
   let notifications = 0;
   list.byBackend.subscribe(() => { notifications += 1; });
   return {
-    list, decryptor, kv, stop,
+    list, decryptor, kv, stop, status, link,
+    setConversations: (next: ConversationManifest[]) => { conversations = next; },
+    readEvent: (payload: unknown) => events.onMessage?.(link, { type: 'conversation.read', payload: payload as Record<string, unknown> }, {}),
     frame: () => { for (const task of frames.splice(0)) task(); },
     notifications: () => notifications,
     appState: (state: AppStateStatus) => onAppState(state),
@@ -298,4 +301,47 @@ test('a child conversation opened here stays across refreshes; the sidebar still
   await list.refresh('b1');
   expect(list.find('b1', 'child')?.manifest.parentConversationId).toBe('a');
   expect(list.data('b1').conversations.map((item) => item.id)).toEqual(['a', 'child']);
+});
+
+test('the shared read position clears the dot on every device and only moves forward', async () => {
+  const { list, status, link, readEvent, setConversations } = setup([
+    manifest('read', { lastSequence: 6, readSequence: 6 }),
+    manifest('waiting', { lastSequence: 9, readSequence: 4 }),
+    manifest('legacy', { lastSequence: 9 }),
+  ]);
+  status.set({ ...status.get(), version: { name: 'todex-agentd', version: '1', deployment: 'host', pathMappings: [], readSync: 1 } });
+  await list.refresh('b1');
+  const badge = (id: string) => {
+    const item = list.find('b1', id);
+    return item && conversationBadge(item, list.seen.get());
+  };
+  // Never opened here, yet a reply nobody has seen waits; one read elsewhere does not.
+  expect(badge('read')).toBeNull();
+  expect(badge('waiting')).toBe('unread');
+  // No shared position yet (from before read sync): read, as before.
+  expect(badge('legacy')).toBeNull();
+
+  // Read on another device.
+  readEvent({ conversationId: 'waiting', readSequence: 9 });
+  list.flush();
+  expect(badge('waiting')).toBeNull();
+  // A list answered before that event does not bring the dot back.
+  setConversations([manifest('read', { lastSequence: 6, readSequence: 6 }), manifest('waiting', { lastSequence: 9, readSequence: 4 }), manifest('legacy', { lastSequence: 9 })]);
+  await list.refresh('b1');
+  expect(list.find('b1', 'waiting')?.readSequence).toBe(9);
+
+  // Reading here reports to the backend once, and not what it already holds.
+  list.markSeen('b1', 'legacy', 9);
+  list.markSeen('b1', 'waiting', 9);
+  expect(link.request).toHaveBeenCalledTimes(1);
+  expect(link.request).toHaveBeenCalledWith('conversation.read', { conversationId: 'legacy', sequence: 9 });
+});
+
+test('backends without read sync keep read positions on the device', async () => {
+  const { list, link } = setup([manifest('a', { lastSequence: 9 })]);
+  await list.refresh('b1');
+  list.markSeen('b1', 'a', 9);
+  list.flush();
+  expect(list.seen.get()['b1:a']).toBe(9);
+  expect(link.request).not.toHaveBeenCalled();
 });
