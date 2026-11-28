@@ -115,8 +115,12 @@ export class HistoryKeys {
   readonly grantRuns: Store<Record<string, GrantRun>> = createStore<Record<string, GrantRun>>({});
   private readonly grantControllers = new Map<string, AbortController>();
   private readonly decryptors = new Map<string, HistoryDecryptor>();
-  /** This device's recipient key per backend, by a digest of the seed it came from. */
-  private readonly publicKeys = new Map<string, { digest: string; publicKey: Uint8Array }>();
+  /**
+   * Recipient public keys by a digest of the seed they come from: a device
+   * group's nodes share their group's seed, and the decryptor already derived
+   * the key when it took the seed. Public keys only; the seeds are not kept.
+   */
+  private readonly publicKeys = new Map<string, Uint8Array>();
   private readonly seedsLoaded = new Map<string, Promise<void>>();
   private readonly registering = new Map<string, Promise<void>>();
   private readonly pendingUpdates = new Map<string, { unlock: Set<string> | 'all' | null; timer: ReturnType<typeof setTimeout> }>();
@@ -176,7 +180,12 @@ export class HistoryKeys {
     if (!loaded) {
       loaded = this.loadSeed(backendId).then((seed) => {
         if (!seed) return;
-        if (!decryptor.recipientIds.length) perfTime('history decryptor seed', () => decryptor.setSeeds([seed]));
+        if (!decryptor.recipientIds.length) {
+          perfTime('history decryptor seed', () => decryptor.setSeeds([seed]));
+          // Derived just now: registering and the state read take it from here.
+          const publicKey = decryptor.recipientPublicKey;
+          if (publicKey) this.publicKeys.set(seedDigest(seed), publicKey);
+        }
         seed.fill(0);
       }, (error: unknown) => {
         // Unreadable now (keychain locked, damaged seed): decrypt nothing this
@@ -314,7 +323,7 @@ export class HistoryKeys {
       if (!seed) throw new Error(t('history.deviceKeyMissing'));
       let publicKey: Uint8Array;
       try {
-        publicKey = this.recipientPublicKey(backendId, seed);
+        publicKey = this.recipientPublicKey(seed);
       } finally {
         seed.fill(0);
       }
@@ -360,7 +369,6 @@ export class HistoryKeys {
     this.decryptors.get(backendId)?.clear();
     this.decryptors.delete(backendId);
     this.seedsLoaded.delete(backendId);
-    this.publicKeys.delete(backendId);
     this.views.set(({ [backendId]: _removed, ...rest }) => rest);
     await this.storage.secrets.remove(seedKey(backendId));
   }
@@ -402,9 +410,10 @@ export class HistoryKeys {
         await this.saveSeed(backendId, seed);
       }
       if (seed) {
-        const publicKey = this.recipientPublicKey(backendId, seed);
-        localRid = ridOf(publicKey);
+        // The decryptor first: taking the seed, it derives the public key once for both.
         const decryptor = await this.decryptor(backendId);
+        const publicKey = this.recipientPublicKey(seed);
+        localRid = ridOf(publicKey);
         if (decryptor.recipientIds[0] !== localRid) decryptor.setSeeds([seed]);
         decryptor.forgetMissing();
         seed.fill(0);
@@ -534,13 +543,13 @@ export class HistoryKeys {
    * open asks again for the same seed. Keyed by the seed's digest, so a new
    * seed (re-keyed, restored) derives afresh; the seed itself is not kept.
    */
-  private recipientPublicKey(backendId: string, seed: Uint8Array): Uint8Array {
-    const digest = encodeBase64Url(sha256(seed));
-    const known = this.publicKeys.get(backendId);
-    if (known?.digest === digest) return known.publicKey;
+  private recipientPublicKey(seed: Uint8Array): Uint8Array {
+    const digest = seedDigest(seed);
+    const known = this.publicKeys.get(digest);
+    if (known) return known;
     const pair = perfTime('history key derive', () => historyRecipientKeyPairFromSeed(seed));
     pair.secretKey.fill(0);
-    this.publicKeys.set(backendId, { digest, publicKey: pair.publicKey });
+    this.publicKeys.set(digest, pair.publicKey);
     return pair.publicKey;
   }
 
@@ -561,4 +570,9 @@ export class HistoryKeys {
   private patch(backendId: string, patch: Partial<HistoryView>): void {
     this.views.set((views) => ({ ...views, [backendId]: { ...(views[backendId] ?? IDLE_VIEW), ...patch } }));
   }
+}
+
+/** Names a seed without keeping it (`HistoryKeys.publicKeys`). */
+function seedDigest(seed: Uint8Array): string {
+  return encodeBase64Url(sha256(seed));
 }

@@ -321,6 +321,18 @@ test('the cached history goes when this device is revoked, re-keyed or the backe
   expect(three.forgotten).toEqual(['b1']);
 });
 
+test('after a restart the saved seed is derived once, for the decryptor and the public key alike', async () => {
+  const first = setup();
+  await first.keys.refresh('b1', true);
+  const { keys, secretData, backend } = setup(fakeBackend());
+  secretData.set('todex.historySeed.v1.b1', first.secretData.get('todex.historySeed.v1.b1') ?? '');
+  derivations.mockClear();
+  await keys.refresh('b1', true);
+  expect(derivations).toHaveBeenCalledTimes(1);
+  expect(keys.view('b1').localRid).toBe(first.keys.view('b1').localRid);
+  expect(keys.view('b1').localRid).toBe(backend.rid());
+});
+
 test('a reconnect does not derive the device key again; a new seed does', async () => {
   const { keys, secretData, open } = setup();
   open();
