@@ -1,6 +1,6 @@
 import type { ConversationSchedule } from '@todex/protocol/v2';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Keyboard, View } from 'react-native';
 import { useT } from '../../i18n';
 import { formatScheduleTime, scheduleTimeLeft, scheduleTimeProblem } from '../../session/schedules';
 import { Dialog } from '../dialog';
@@ -41,6 +41,11 @@ export function ScheduleTimeDialog({ open, mode, initial, timeZoneName, onClose,
   const [at, setAt] = useState(initial);
   const [busy, setBusy] = useState(false);
   const problem = scheduleTimeProblem(at);
+  // The composer usually still has the keyboard up; the picker takes no
+  // typing, and on a small phone the keyboard leaves it too little height.
+  useEffect(() => {
+    if (open) Keyboard.dismiss();
+  }, [open]);
   return (
     <Dialog
       isOpen={open}

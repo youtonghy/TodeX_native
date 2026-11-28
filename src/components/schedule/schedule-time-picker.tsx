@@ -1,6 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, View, type LayoutChangeEvent } from 'react-native';
 import { useT } from '../../i18n';
 import { formatScheduleTime, MAX_SCHEDULE_DAYS } from '../../session/schedules';
 import { Button } from '../beui/beui/components/button';
@@ -17,9 +17,50 @@ function parseTyped(text: string): Date | null {
 }
 
 /**
+ * iOS's inline calendar sizes itself (wider with a larger text size) and
+ * does not shrink to its parent, so on a narrow phone such as the iPhone 13
+ * mini its last weekday columns are cut off. Measure it against the room it
+ * has and fall back to the compact date and time buttons when it overflows;
+ * hidden until measured, so the cut-off calendar never shows.
+ */
+function IosPicker(props: { value: Date; minimumDate: Date; maximumDate: Date; onChange: (at: Date) => void; timeZoneName?: string }) {
+  const [room, setRoom] = useState<number | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  const measured = room !== null && width !== null;
+  const inline = !measured || width <= room;
+  const { onChange, timeZoneName, ...rest } = props;
+  return (
+    <View onLayout={(event: LayoutChangeEvent) => setRoom(event.nativeEvent.layout.width)} style={{ opacity: measured ? 1 : 0 }}>
+      {inline ? (
+        <View style={{ alignSelf: 'flex-start' }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
+          <DateTimePicker
+            {...rest}
+            mode="datetime"
+            display="inline"
+            minuteInterval={5}
+            onValueChange={(_event, date) => onChange(date)}
+            {...(timeZoneName ? { timeZoneName } : {})}
+          />
+        </View>
+      ) : (
+        <DateTimePicker
+          {...rest}
+          mode="datetime"
+          display="compact"
+          minuteInterval={5}
+          onValueChange={(_event, date) => onChange(date)}
+          style={{ alignSelf: 'flex-start' }}
+          {...(timeZoneName ? { timeZoneName } : {})}
+        />
+      )}
+    </View>
+  );
+}
+
+/**
  * When a scheduled conversation sends: the native date and time picker (one
- * inline picker on iOS, date then time dialogs on Android, typed text on
- * web). With the backend's zone known, the picker shows that zone's wall
+ * inline picker on iOS, or compact buttons where it does not fit; date then
+ * time dialogs on Android, typed text on web). With the backend's zone known, the picker shows that zone's wall
  * clock, as the desktop schedules in the backend's time.
  */
 export function ScheduleTimePicker({ value, onChange, timeZoneName }: { value: Date; onChange: (at: Date) => void; timeZoneName?: string }) {
@@ -31,16 +72,7 @@ export function ScheduleTimePicker({ value, onChange, timeZoneName }: { value: D
 
   if (Platform.OS === 'ios') {
     return (
-      <DateTimePicker
-        value={value}
-        mode="datetime"
-        display="inline"
-        minimumDate={now}
-        maximumDate={max}
-        minuteInterval={5}
-        onValueChange={(_event, date) => onChange(date)}
-        {...zone}
-      />
+      <IosPicker value={value} minimumDate={now} maximumDate={max} onChange={onChange} timeZoneName={timeZoneName} />
     );
   }
   if (Platform.OS === 'android') {
