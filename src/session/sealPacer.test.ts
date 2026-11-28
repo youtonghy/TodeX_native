@@ -2,18 +2,19 @@ import type { SecureRequest, SecureResponse, SecureTransport } from '@todex/prot
 import { pacedTransport } from './link';
 import { SealPacer } from './sealPacer';
 
-/** A pacer on hand-run timers. */
+/** A pacer on hand-run timers and a hand-run clock (each seal takes no time unless the test moves it). */
 function setup(active = true) {
   const timers: (() => void)[] = [];
   let foreground = active;
-  const pacer = new SealPacer((callback) => { timers.push(callback); return timers.length; }, () => foreground);
+  let clock = 0;
+  const pacer = new SealPacer((callback) => { timers.push(callback); return timers.length; }, () => foreground, () => clock);
   const turn = async () => {
     const callback = timers.shift();
     callback?.();
     await Promise.resolve();
     await Promise.resolve();
   };
-  return { pacer, timers, turn, setForeground: (value: boolean) => { foreground = value; } };
+  return { pacer, timers, turn, setForeground: (value: boolean) => { foreground = value; }, advance: (ms: number) => { clock += ms; } };
 }
 
 test('the first request of a turn is sealed at once, the others one per turn in order', async () => {
@@ -33,6 +34,17 @@ test('the first request of a turn is sealed at once, the others one per turn in 
   await turn();
   void pacer.run(seal('d'));
   expect(sealed).toEqual(['a', 'b', 'c', 'd']);
+});
+
+test('a request a while after the last seal goes at once, before the timer turn', () => {
+  const { pacer, advance } = setup();
+  const sealed: string[] = [];
+  const seal = (name: string) => () => { sealed.push(name); return Promise.resolve(name); };
+  void pacer.run(seal('a'));
+  // A response came back meanwhile: the thread was free between the two.
+  advance(10);
+  void pacer.run(seal('b'));
+  expect(sealed).toEqual(['a', 'b']);
 });
 
 test('outside the foreground requests are sealed at once, and leaving it releases those waiting', async () => {
