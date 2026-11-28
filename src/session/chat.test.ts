@@ -75,9 +75,9 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
   };
   let events_: LinkEvents = {};
   // Plaintext journal: decryption passes events through.
-  const decryptor: Pick<HistoryDecryptor, 'decryptPage' | 'decryptEvents'> = {
-    decryptPage: async (page) => page,
+  const decryptor: Pick<HistoryDecryptor, 'decryptEvents' | 'prefetchKeys'> = {
     decryptEvents: async (wire) => [...wire],
+    prefetchKeys: async () => undefined,
   };
   const created: string[] = [];
   const titles: string[] = [];
@@ -893,8 +893,9 @@ describe('a page of ciphertext', () => {
   const open = (onYield: (chat: ChatSession) => void) => {
     const { deps, flush } = setup(journal(100).map(sealed));
     let slices = 0;
-    const decryptor: Pick<HistoryDecryptor, 'decryptPage' | 'decryptEvents'> = {
-      decryptPage: async (page) => page,
+    let prefetches = 0;
+    const decryptor: Pick<HistoryDecryptor, 'decryptEvents' | 'prefetchKeys'> = {
+      prefetchKeys: async () => { prefetches += 1; },
       decryptEvents: async (wire) => {
         slices += 1;
         return wire.map((item) => ({ ...item, payload: opened(item.payload) }));
@@ -906,14 +907,15 @@ describe('a page of ciphertext', () => {
       yieldTurn: async () => onYield(chat),
     });
     chat.open();
-    return { chat, flush, slices: () => slices };
+    return { chat, flush, slices: () => slices, prefetches: () => prefetches };
   };
 
   test('is decrypted in slices that give the JS thread back between them', async () => {
     let yields = 0;
-    const { chat, flush, slices } = open(() => { yields += 1; });
+    const { chat, flush, slices, prefetches } = open(() => { yields += 1; });
     await flush();
-    // 100 events in slices of 24.
+    // 100 events in slices of 24, their keys fetched once for the page.
+    expect(prefetches()).toBe(1);
     expect(slices()).toBe(5);
     expect(yields).toBe(4);
     expect(chat.state.get().runtime?.appliedSequence).toBe(100);

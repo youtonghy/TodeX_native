@@ -113,7 +113,7 @@ export type QueueEdit = 'remove' | 'clear' | 'pause' | 'resume';
 
 export type ChatDeps = {
   links: HistoryLinks;
-  decryptor: (backendId: string) => Promise<Pick<HistoryDecryptor, 'decryptPage' | 'decryptEvents'>>;
+  decryptor: (backendId: string) => Promise<Pick<HistoryDecryptor, 'decryptEvents' | 'prefetchKeys'>>;
   /** The backend created the draft's conversation, titled `title` (from the first message; '' for none). */
   onCreated: (backendId: string, manifest: ConversationManifest, title: string) => void;
   /** The conversation has no title yet (created without a message: scheduled, private); locked titles are not untitled. */
@@ -1116,6 +1116,9 @@ export class ChatSession {
     let opened: readonly HistoryWireEvent[] = events;
     if (historyEventsNeedDecryption(events)) {
       const decryptor = await this.deps.decryptor(this.backendId);
+      // The whole page's keys in one request: each slice would fetch its own.
+      await decryptor.prefetchKeys(events, { frames, detail, conversationId: this.conversationId });
+      if (this.stale(epoch)) return null;
       const yieldTurnNow = this.deps.yieldTurn ?? yieldTurn;
       const decrypted: HistoryWireEvent[] = [];
       let sliceAt = performance.now();
