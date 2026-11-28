@@ -1,42 +1,8 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { FlatList, ScrollView, Text, View } from 'react-native';
+import { runLater } from '../later';
 import { highlightLines, type CodeToken, type HighlightLanguage } from './highlight';
-
-/** Theme colours for highlight.js scopes (the first segment decides: `title.function` → `title`). */
-const SCOPE_CLASSES: Record<string, string> = {
-  keyword: 'text-syntax-keyword',
-  'selector-tag': 'text-syntax-keyword',
-  tag: 'text-syntax-keyword',
-  doctag: 'text-syntax-keyword',
-  'meta-keyword': 'text-syntax-keyword',
-  string: 'text-success',
-  regexp: 'text-success',
-  addition: 'text-success',
-  'template-tag': 'text-success',
-  'template-variable': 'text-success',
-  number: 'text-warning',
-  literal: 'text-warning',
-  symbol: 'text-warning',
-  bullet: 'text-warning',
-  link: 'text-warning',
-  type: 'text-destructive',
-  built_in: 'text-destructive',
-  deletion: 'text-destructive',
-  'selector-class': 'text-destructive',
-  comment: 'text-muted italic',
-  quote: 'text-muted italic',
-  meta: 'text-muted',
-  title: 'font-semibold',
-  section: 'font-semibold',
-  name: 'font-semibold',
-  strong: 'font-semibold',
-  emphasis: 'italic',
-};
-
-function scopeClass(scope: string | undefined): string | undefined {
-  if (!scope) return undefined;
-  return SCOPE_CLASSES[scope] ?? SCOPE_CLASSES[scope.split('.')[0]];
-}
+import { cachedCodeRuns, highlightCodeRuns, isSmallSnippet, scopeClass, type CodeRun } from './snippet';
 
 const CODE_TEXT = 'font-mono text-[12px] leading-[18px] text-foreground';
 
@@ -51,17 +17,28 @@ export function CodeLine({ tokens }: { tokens: readonly CodeToken[] }) {
   );
 }
 
-/** A short snippet (a Markdown code block): highlighted lines in one text, no virtualisation. */
+/**
+ * A Markdown code block: one text of merged style runs, no virtualisation. A
+ * large block shows its text uncoloured first and colours in a later task,
+ * so opening a chat with long code is not held up by highlighting it; one
+ * highlighted before (kept by `highlightCodeRuns`) colours at once.
+ */
 export const CodeSnippet = memo(function CodeSnippet({ code, language }: { code: string; language: HighlightLanguage }) {
-  const lines = useMemo(() => highlightLines(code.replace(/\n$/, ''), language), [code, language]);
+  const source = code.replace(/\n$/, '');
+  const immediate = useMemo(
+    () => cachedCodeRuns(source, language)
+      ?? (language === 'plaintext' || isSmallSnippet(source) ? highlightCodeRuns(source, language) : undefined),
+    [source, language],
+  );
+  const [late, setLate] = useState<{ source: string; language: HighlightLanguage; runs: CodeRun[] } | null>(null);
+  useEffect(() => {
+    if (immediate) return undefined;
+    return runLater(() => setLate({ source, language, runs: highlightCodeRuns(source, language) }));
+  }, [immediate, source, language]);
+  const runs = immediate ?? (late?.source === source && late.language === language ? late.runs : undefined);
   return (
     <Text className={CODE_TEXT}>
-      {lines.map((tokens, line) => (
-        <Text key={line}>
-          {line ? '\n' : ''}
-          {tokens.map((token, index) => <Text key={index} className={scopeClass(token.scope)}>{token.text}</Text>)}
-        </Text>
-      ))}
+      {runs ? runs.map((run, index) => (run.className ? <Text key={index} className={run.className}>{run.text}</Text> : run.text)) : source}
     </Text>
   );
 });

@@ -30,7 +30,7 @@ import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/work
 import { useT } from '../../../i18n';
 import { conversationActions, conversationList, historyCache, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
 import { ChatSession, type ChatTarget, type QueueEdit } from '../../../session/chat';
-import { createChatItemsBuilder } from '../../../session/chatItems';
+import { createChatItemsBuilder, firstFrameRows } from '../../../session/chatItems';
 import { perfMark } from '../../../dev/jsBlockProbe';
 import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
@@ -219,6 +219,9 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   // Rows an update did not touch keep their objects, so only those it did re-render.
   const [buildItems] = useState(createChatItemsBuilder);
   const items = useMemo(() => (runtime ? buildItems(runtime, { hasEarlier: state.hasEarlier }) : []), [buildItems, runtime, state.hasEarlier]);
+  // Fixed once the first rows arrive: the list reads it when it mounts.
+  const [initialRows, setInitialRows] = useState(0);
+  if (!initialRows && items.length) setInitialRows(firstFrameRows(items));
   const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
   const hydrate = useCallback<HydrateRanges>((ranges) => session.hydrate(ranges), [session]);
   const editQueue = useCallback((edit: QueueEdit, itemId?: string) => session.editQueue(edit, itemId), [session]);
@@ -291,7 +294,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                   <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} />
                 )}
                 // A long history mounts a screenful at a time and keeps two screens either side.
-                initialNumToRender={10}
+                initialNumToRender={initialRows || 10}
                 maxToRenderPerBatch={4}
                 windowSize={5}
                 ListEmptyComponent={(

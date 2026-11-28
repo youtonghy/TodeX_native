@@ -1,7 +1,7 @@
 import { applyConversationRuntimeEvents, createConversationRuntime } from '@todex/protocol/conversationRuntime';
 import type { ConversationEvent } from '@todex/protocol/v2';
 import { t } from '../i18n';
-import { buildChatItems, createChatItemsBuilder, providerNoticeText, providerTriggerText } from './chatItems';
+import { buildChatItems, createChatItemsBuilder, firstFrameRows, providerNoticeText, providerTriggerText } from './chatItems';
 
 const event = (sequence: number, type: string, payload: Record<string, unknown> = {}): ConversationEvent => ({
   schemaVersion: 2, eventId: `e${sequence}`, conversationId: 'c', sequence, time: '2026-10-01T00:00:00Z', type, payload,
@@ -272,4 +272,18 @@ test('only the conversation\'s newest reply is marked as the place a fork keeps 
   );
   const replies = buildChatItems(runtime, { hasEarlier: false }).filter((item) => item.type === 'entry' && item.entry.kind === 'incoming');
   expect(replies.map((item) => item.type === 'entry' && [item.entry.subtitle, item.newestReply])).toEqual([['Second.', true], ['First.', false]]);
+});
+
+test('the first frame mounts about a screen of text: ten short rows, few long replies', () => {
+  const turns = (count: number, reply: string) => project(...Array.from({ length: count }, (_, index) => [
+    event(index * 4 + 1, 'message.created', { text: `question ${index}`, turnId: `t${index}`, role: 'user' }),
+    event(index * 4 + 2, 'turn.started', { turnId: `t${index}` }),
+    event(index * 4 + 3, 'message.delta', { text: reply, turnId: `t${index}` }),
+    event(index * 4 + 4, 'turn.completed', { turnId: `t${index}` }),
+  ]).flat());
+  expect(firstFrameRows(buildChatItems(turns(12, 'Short answer.'), { hasEarlier: false }))).toBe(10);
+  // Newest first: the long reply and the question it answers.
+  expect(firstFrameRows(buildChatItems(turns(12, 'x'.repeat(50_000)), { hasEarlier: false }))).toBe(2);
+  expect(firstFrameRows(buildChatItems(turns(12, 'x'.repeat(1_200)), { hasEarlier: false }))).toBe(5);
+  expect(firstFrameRows([])).toBe(2);
 });

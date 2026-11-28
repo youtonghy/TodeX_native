@@ -260,3 +260,25 @@ export function createChatItemsBuilder(): (runtime: ConversationRuntime, options
     return items;
   };
 }
+
+/** About a screenful and a half of reply text: what the chat's first frame mounts at most. */
+const FIRST_FRAME_CHARS = 3_000;
+const FIRST_FRAME_MIN_ROWS = 2;
+const FIRST_FRAME_MAX_ROWS = 10;
+
+/**
+ * How many of the newest rows (`items` is newest first) the chat mounts in
+ * the frame that shows it: rows until their text fills about a screen, 2 to
+ * 10. Short turns keep ten rows; a few long replies are not all laid out
+ * before anything shows, and the list mounts the rest as it scrolls.
+ */
+export function firstFrameRows(items: readonly ChatItem[]): number {
+  let chars = 0;
+  let rows = 0;
+  for (const item of items) {
+    rows += 1;
+    chars += item.type === 'entry' ? (item.entry.subtitle || item.entry.title).length : 200;
+    if (rows >= FIRST_FRAME_MAX_ROWS || (rows >= FIRST_FRAME_MIN_ROWS && chars >= FIRST_FRAME_CHARS)) break;
+  }
+  return Math.max(rows, FIRST_FRAME_MIN_ROWS);
+}
