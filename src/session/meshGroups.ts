@@ -83,8 +83,12 @@ const GROUPS_KEY = 'meshGroups.v1';
 const PREFS_KEY = 'meshPrefs.v1';
 const deviceSecretKey = (groupId: string) => `todex.meshDevice.v1.${groupId}`;
 const historySeedKey = (groupId: string) => `todex.meshHistory.v1.${groupId}`;
-/** Unreachable this long before the next address is tried. */
-/** A node not open this long races its paths; again at most every 10 s. */
+/**
+ * A node not open this long races its paths; again at most every 10 s. A node
+ * first seen not open is checked again when its 2 s are up, rather than at the
+ * next round of `CHECK_INTERVAL_MS`, which made a cold start with a node's own
+ * address down wait about 10 s for its relay.
+ */
 const RACE_AFTER_MS = 2_000;
 const RACE_AGAIN_MS = 10_000;
 const RELAY_TICKET_MS = 24 * 60 * 60 * 1000;
@@ -179,6 +183,9 @@ export type MeshGroupsDeps = {
   now: () => number;
   setInterval: (callback: () => void, ms: number) => unknown;
   clearInterval: (handle: unknown) => void;
+  /** One-off checks: a node's race once its 2 s are up. */
+  setTimeout: (callback: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
 };
 
 export class MeshGroups {
@@ -194,11 +201,16 @@ export class MeshGroups {
   private readonly tickets = new Map<string, { ticket: string; expiresAt: number }>();
   private joinAbort: AbortController | null = null;
   private checking = false;
+  /** A check was asked for while one ran: it runs once that one ends. */
+  private checkAgain = false;
+  private attached = false;
+  private readonly checkTimers = new Set<unknown>();
 
   constructor(private readonly deps: MeshGroupsDeps) {}
 
   /** Loads the groups and follows the links and profiles; returns a stop function. */
   attach(): () => void {
+    this.attached = true;
     this.deps.history.setAutoGrantDevices((backendId) => this.autoGrantDeviceIds(backendId));
     const stopLinks = this.deps.links.listen({
       onOpen: (link) => { if (this.profile(link.id)?.mesh) void this.syncProfile(link.id); },
@@ -212,17 +224,44 @@ export class MeshGroups {
       },
     });
     const stopProfiles = this.deps.backends.state.subscribe(() => this.reconcile());
-    const timer = this.deps.setInterval(() => {
-      if (this.checking) return;
-      this.checking = true;
-      void this.checkReachability().finally(() => { this.checking = false; });
-    }, CHECK_INTERVAL_MS);
-    void this.load();
+    const timer = this.deps.setInterval(() => this.runCheck(false), CHECK_INTERVAL_MS);
+    // The first round right away: a node's 2 s start when the app does, not at the first round.
+    void this.load().then(() => this.runCheck(false));
     return () => {
+      this.attached = false;
       stopLinks();
       stopProfiles();
       this.deps.clearInterval(timer);
+      for (const handle of this.checkTimers) this.deps.clearTimeout(handle);
+      this.checkTimers.clear();
     };
+  }
+
+  /** Runs `checkReachability` unless a round is running; `asked` (a one-off check) then runs once it ends. */
+  private runCheck(asked: boolean): void {
+    if (this.checking) {
+      this.checkAgain ||= asked;
+      return;
+    }
+    this.checking = true;
+    void this.checkReachability().finally(() => {
+      this.checking = false;
+      if (this.checkAgain) {
+        this.checkAgain = false;
+        this.runCheck(false);
+      }
+    });
+  }
+
+  /** A one-off round `ms` from now. */
+  private checkIn(ms: number): void {
+    // A round still running when the groups were detached asks for none.
+    if (!this.attached) return;
+    const handle = this.deps.setTimeout(() => {
+      this.checkTimers.delete(handle);
+      this.runCheck(true);
+    }, ms);
+    this.checkTimers.add(handle);
   }
 
   onNotice(listener: (notice: MeshNotice) => void): () => void {
@@ -810,7 +849,10 @@ export class MeshGroups {
       }
       state.measuredSinceOpen = false;
       if (phase !== 'error' && phase !== 'closed' && phase !== 'connecting') continue;
-      state.notOpenSince ??= now;
+      if (state.notOpenSince === null) {
+        state.notOpenSince = now;
+        this.checkIn(RACE_AFTER_MS);
+      }
       // The link's own first attempt gets a moment before the paths race.
       if (now - state.notOpenSince < RACE_AFTER_MS || state.busy || now - state.racedAt < RACE_AGAIN_MS) continue;
       void this.race(profile, state);

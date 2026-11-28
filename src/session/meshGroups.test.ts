@@ -112,6 +112,8 @@ function setup() {
   const relayable = new Set<string>();
   /** Every URL probed, in order. */
   const probed: string[] = [];
+  /** One-off checks the groups asked for, not yet run. */
+  const timers: { callback: () => void; ms: number }[] = [];
   const fetchImpl = (async (input: string) => {
     const url = String(input);
     probed.push(url);
@@ -153,6 +155,8 @@ function setup() {
     now: () => clock.now,
     setInterval: () => 0,
     clearInterval: () => undefined,
+    setTimeout: (callback, ms) => { timers.push({ callback, ms }); return timers.length; },
+    clearTimeout: () => undefined,
   };
   const clock = { now: 1_000_000 };
   const mesh = new MeshGroups(deps);
@@ -164,7 +168,7 @@ function setup() {
     const handle = handleFor(id);
     if (phase === 'open' && handle) listeners.forEach((listener) => listener.onOpen?.(handle));
   };
-  return { mesh, backends, storage, nodesByUrl, pairing, installed, setPhase, clock, notices, net, relayable, probed };
+  return { mesh, backends, storage, nodesByUrl, pairing, installed, setPhase, clock, notices, net, relayable, probed, timers };
 }
 
 /** Lets probes with real delays finish. */
@@ -442,6 +446,26 @@ describe('MeshGroups', () => {
     expect(member?.name).toBe('gs-dev');
     expect(member?.addresses).toEqual(['http://203.0.113.9:7345']);
     expect(env.backends.profiles.find((item) => item.mesh?.nodeId === node.nodeId)?.name).toBe('gs-dev');
+  });
+
+  it('checks a node again when its two seconds are up, not at the next round', async () => {
+    const env = setup();
+    const { relay, target, targetId } = await relayAndTarget(env);
+    target.setUrls(['http://10.0.0.9:7345']);
+    env.relayable.add(target.nodeId);
+    env.timers.length = 0;
+    env.setPhase(targetId, 'error');
+    await env.mesh.checkReachability();
+    expect(env.backends.profile(targetId)?.mesh?.via).toBeUndefined();
+    // Seen not open: one check is asked for when the link's own attempt has had its moment.
+    expect(env.timers.map((timer) => timer.ms)).toEqual([2_000]);
+    // Still not open at the next round: no second check is asked for.
+    await env.mesh.checkReachability();
+    expect(env.timers).toHaveLength(1);
+    env.clock.now += 2_000;
+    env.timers[0].callback();
+    await settle();
+    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
   });
 
   it('races again at once on retry, and leaves relays out when this device does not relay', async () => {
