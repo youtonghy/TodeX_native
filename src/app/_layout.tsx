@@ -1,7 +1,7 @@
 // Must run before anything imports the protocol layer: its modules create
 // TextDecoders and read crypto at load time.
 import '../platform/polyfills';
-import { perfTime } from '../dev/jsBlockProbe';
+import { perfNote, perfTime } from '../dev/jsBlockProbe';
 
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -90,6 +90,8 @@ export default function RootLayout() {
     void preferences.hydrate();
     void smartWorkMode.hydrate();
   }, []);
+  // The probe's mark for the first frame with content (everything before it is start-up).
+  useEffect(() => { if (hydrated) perfNote('app first frame'); }, [hydrated]);
   if (!hydrated) return null;
 
   return (

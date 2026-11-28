@@ -28,6 +28,7 @@ import { TreeBranch, type TreeBackend, type TreeContext } from './workspace-tree
 import { Button } from '../beui/beui/components/button';
 import { Heading, Text } from '../text';
 import { Spinner } from '../spinner';
+import { perfTime } from '../../dev/jsBlockProbe';
 
 /** Fold keys of the workspace that holds `selected` and of the group and tag sections around it. */
 function revealPath(nodes: TreeNode[], selected: string): { workspace: string; folders: string[] } | null {
@@ -137,7 +138,7 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
   // Keeps the nodes a change does not reach, so the memoized branches under them do not render again.
   const [buildTree] = useState(createSidebarTreeBuilder);
   const tree = useMemo(
-    () => buildTree(data, { pins, seen, query, tagView, labels }),
+    () => perfTime('sidebar tree', () => buildTree(data, { pins, seen, query, tagView, labels })),
     [buildTree, data, pins, seen, query, tagView, labels],
   );
   useRevealSelected(tree, selected, data.loadedAt > 0, query);
@@ -189,7 +190,7 @@ function MergedConversations({ profiles, query, pins, selected, onOpen, onAction
   }), [profiles, all]);
   const [buildTree] = useState(createMergedSidebarTreeBuilder);
   const tree = useMemo(
-    () => buildTree(sources, { pins, seen, query, tagView, labels }),
+    () => perfTime('sidebar tree merged', () => buildTree(sources, { pins, seen, query, tagView, labels })),
     [buildTree, sources, pins, seen, query, tagView, labels],
   );
   // Revealed once the selected conversation's backend has answered.

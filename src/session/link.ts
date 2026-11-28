@@ -21,7 +21,7 @@ import { ProtocolCommands } from './commands';
 import { createStore, type Store } from './store';
 import { describeConnectionError, describeTransportFailure, type TransportFailure } from './transportFailure';
 import { cachedDeviceIdentity } from './deviceIdentity';
-import { perfMark, perfTime } from '../dev/jsBlockProbe';
+import { PERF_PROBE, perfMark, perfTime } from '../dev/jsBlockProbe';
 
 export type LinkPhase = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
 
@@ -289,12 +289,12 @@ export class BackendLink implements LinkHandle {
       return;
     }
     if (!current()) return;
-    const transport = this.deps.createTransport({
+    const transport = probedTransport(perfTime(`${this.perfName()} transport`, () => this.deps.createTransport({
       profile,
       fetchImpl: this.deps.fetchImpl,
       WebSocketImpl: this.deps.WebSocketImpl,
       signer: deviceRequestSigner(device),
-    });
+    })), this.perfName());
     this.transport = transport;
     stageAt = performance.now();
     const probe = await this.deps.probe({ serverUrl: inspected.origin, transport });
@@ -475,4 +475,21 @@ export class BackendLink implements LinkHandle {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * With the JS block probe on, the transport also names each request's own
+ * synchronous work (`<link> seal <path>`, from 5 ms): sealing the request
+ * (a fresh key agreement) and signing it happen before its first await, in
+ * plain JavaScript. Without the probe it is the transport itself.
+ */
+function probedTransport(transport: SecureTransport, name: string): SecureTransport {
+  if (!PERF_PROBE) return transport;
+  // Delegates rather than spreads: a transport's methods may live on its prototype.
+  return {
+    mode: transport.mode,
+    fetch: (request) => perfTime(`${name} seal ${request.path.split('?')[0]}`, () => transport.fetch(request)),
+    fetchStream: (request) => perfTime(`${name} seal ${request.path.split('?')[0]}`, () => transport.fetchStream(request)),
+    openSocket: (options) => transport.openSocket(options),
+  };
 }

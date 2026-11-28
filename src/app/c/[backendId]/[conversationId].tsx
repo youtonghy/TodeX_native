@@ -31,7 +31,7 @@ import { useT } from '../../../i18n';
 import { conversationActions, conversationList, historyCache, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../../session';
 import { ChatSession, type ChatTarget, type QueueEdit } from '../../../session/chat';
 import { createChatItemsBuilder, firstFrameRows } from '../../../session/chatItems';
-import { perfMark } from '../../../dev/jsBlockProbe';
+import { perfMark, perfTime } from '../../../dev/jsBlockProbe';
 import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
 import { links } from '../../../session/links';
@@ -218,7 +218,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
 
   // Rows an update did not touch keep their objects, so only those it did re-render.
   const [buildItems] = useState(createChatItemsBuilder);
-  const items = useMemo(() => (runtime ? buildItems(runtime, { hasEarlier: state.hasEarlier }) : []), [buildItems, runtime, state.hasEarlier]);
+  const items = useMemo(() => (runtime ? perfTime('chat items', () => buildItems(runtime, { hasEarlier: state.hasEarlier })) : []), [buildItems, runtime, state.hasEarlier]);
   // Fixed once the first rows arrive: the list reads it when it mounts.
   const [initialRows, setInitialRows] = useState(0);
   if (!initialRows && items.length) setInitialRows(firstFrameRows(items));

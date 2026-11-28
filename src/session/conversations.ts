@@ -10,7 +10,7 @@ import type { LinkHandle } from './link';
 import type { AppStateSource } from './links';
 import { createStore, type Store } from './store';
 import { workspaceDisplayName } from './workspaces';
-import { perfMark } from '../dev/jsBlockProbe';
+import { PERF_PROBE, perfMark } from '../dev/jsBlockProbe';
 
 /** The built-in workspace for conversations started without one (one per backend, as on the desktop). */
 export const NONE_WORKSPACE_ID = 'none';
@@ -564,7 +564,10 @@ export class ConversationList {
           const ct = item.manifest.titleEnc?.ct ?? '';
           let title: string | null = null;
           try {
+            const decryptAt = performance.now();
             title = await decryptor.decryptTitle(item.id, item.manifest.titleEnc);
+            // Its key's unwrap (X-Wing, plain JavaScript) the first time, for the JS block probe.
+            if (PERF_PROBE && performance.now() - decryptAt >= 5) perfMark('title decrypt', decryptAt);
             // A title without a key for this device stays locked until keys arrive.
             this.titles.set(key, { ct, title });
           } catch {
