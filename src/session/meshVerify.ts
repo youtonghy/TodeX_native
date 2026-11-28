@@ -1,113 +1,17 @@
-import { verifyMeshChain, verifyMeshNodeInfo, type MeshChain, type MeshNodeInfo, type MeshSignedDoc } from '@todex/protocol/mesh';
-import type { MeshVerifiers, StoredMeshGroup } from '@todex/protocol/meshClient';
+import { verifyMeshChain, verifyMeshNodeInfo } from '@todex/protocol/mesh';
+import { createMeshVerifier } from '@todex/protocol/meshVerify';
 import { perfTime } from '../dev/jsBlockProbe';
 
-/** Verdicts kept by content, oldest dropped first. */
-const CHAINS_KEPT = 16;
-const INFOS_KEPT = 256;
-
-function remember<V>(map: Map<string, V>, limit: number, key: string, value: V): void {
-  map.set(key, value);
-  if (map.size > limit) {
-    const oldest = map.keys().next();
-    if (!oldest.done) map.delete(oldest.value);
-  }
-}
-
-// Bodies and signatures are base64url, so neither separator occurs in them.
-const docKey = (doc: MeshSignedDoc) => `${doc.body}\0${doc.sig}`;
-
 /**
- * The protocol's `storedChain` / `nodeInfosOf`, and verifiers for its
- * `mergeNodeState`, remembering each verdict. Verifying a group's chain and
- * node infos checks every signature in plain JavaScript (about 150 ms on a
- * phone for a small group), and the reachability check, the settings page and
- * every sync ask again for data that has not changed. Verdicts are kept by the
- * stored object (stored chains and documents are never edited in place: a
- * change stores new arrays and objects) and by content, since a node's answer
- * to each sync, a freshly parsed copy of the same documents, would otherwise
- * be verified again every time a link opens. A verdict depends only on the
- * documents (body and signature) and the key, so content is a sound key.
+ * The protocol's remembering `storedChain` / `nodeInfosOf`, and verifiers for
+ * its `mergeNodeState`. Verifying a group's chain and node infos checks every
+ * signature in plain JavaScript (about 150 ms on a phone for a small group),
+ * and the reachability check, the settings page and every sync ask again for
+ * data that has not changed; each set of documents is verified once (see
+ * `createMeshVerifier`). The checks that do run are timed for the JS block
+ * probe.
  */
-export function createMeshVerifier(verify: MeshVerifiers = { chain: verifyMeshChain, nodeInfo: verifyMeshNodeInfo }) {
-  const chainsByDocs = new WeakMap<readonly MeshSignedDoc[], MeshChain | null>();
-  const chainsByContent = new Map<string, MeshChain | null>();
-  const infosByDoc = new WeakMap<MeshSignedDoc, Map<string, MeshNodeInfo | null>>();
-  const infosByContent = new Map<string, MeshNodeInfo | null>();
-
-  function chainOf(docs: readonly MeshSignedDoc[]): MeshChain | null {
-    let chain = chainsByDocs.get(docs);
-    if (chain !== undefined) return chain;
-    const key = docs.map(docKey).join('\n');
-    chain = chainsByContent.get(key);
-    if (chain === undefined) {
-      try {
-        chain = perfTime('mesh verify chain', () => verify.chain(docs));
-      } catch {
-        chain = null;
-      }
-      remember(chainsByContent, CHAINS_KEPT, key, chain);
-    }
-    chainsByDocs.set(docs, chain);
-    return chain;
-  }
-
-  function nodeInfo(doc: MeshSignedDoc, publicKey: string): MeshNodeInfo | null {
-    let byKey = infosByDoc.get(doc);
-    if (!byKey) {
-      byKey = new Map();
-      infosByDoc.set(doc, byKey);
-    }
-    let info = byKey.get(publicKey);
-    if (info !== undefined) return info;
-    const key = `${publicKey}\0${docKey(doc)}`;
-    info = infosByContent.get(key);
-    if (info === undefined) {
-      try {
-        info = perfTime('mesh verify node info', () => verify.nodeInfo(doc, publicKey));
-      } catch {
-        // A document the roster key does not sign is ignored.
-        info = null;
-      }
-      remember(infosByContent, INFOS_KEPT, key, info);
-    }
-    byKey.set(publicKey, info);
-    return info;
-  }
-
-  function storedChain(group: StoredMeshGroup): MeshChain | null {
-    if (!group.chain.length) return null;
-    const chain = chainOf(group.chain);
-    return chain && chain.groupId === group.groupId ? chain : null;
-  }
-
-  /** Verified info of every node of `chain`, as the protocol's `nodeInfosOf`. */
-  function nodeInfosOf(group: StoredMeshGroup, chain: MeshChain): Map<string, MeshNodeInfo> {
-    const result = new Map<string, MeshNodeInfo>();
-    for (const member of chain.head.members) {
-      if (member.kind !== 'node') continue;
-      const doc = group.nodeInfos[member.id];
-      const info = doc ? nodeInfo(doc, member.publicKey) : null;
-      if (info) result.set(member.id, info);
-    }
-    return result;
-  }
-
-  /** For the protocol's `mergeNodeState`, which expects a failed check to throw. */
-  const verifiers: MeshVerifiers = {
-    chain: (docs) => {
-      const chain = chainOf(docs);
-      if (!chain) throw new Error('mesh chain does not verify');
-      return chain;
-    },
-    nodeInfo: (doc, publicKey) => {
-      const info = nodeInfo(doc, publicKey);
-      if (!info) throw new Error('mesh node info does not verify');
-      return info;
-    },
-  };
-
-  return { storedChain, nodeInfosOf, verifiers };
-}
-
-export const { storedChain, nodeInfosOf, verifiers: meshVerifiers } = createMeshVerifier();
+export const { storedChain, nodeInfosOf, verifiers: meshVerifiers } = createMeshVerifier({
+  chain: (docs) => perfTime('mesh verify chain', () => verifyMeshChain(docs)),
+  nodeInfo: (doc, publicKey) => perfTime('mesh verify node info', () => verifyMeshNodeInfo(doc, publicKey)),
+});
