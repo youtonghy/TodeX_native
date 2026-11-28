@@ -1,6 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Platform, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useT } from '../../i18n';
 import { formatScheduleTime, MAX_SCHEDULE_DAYS } from '../../session/schedules';
 import { Button } from '../beui/beui/components/button';
@@ -17,51 +17,48 @@ function parseTyped(text: string): Date | null {
 }
 
 /**
- * iOS's inline calendar sizes itself (wider with a larger text size) and
- * does not shrink to its parent, so on a narrow phone such as the iPhone 13
- * mini its last weekday columns are cut off. Measure it against the room it
- * has and fall back to the compact date and time buttons when it overflows;
- * hidden until measured, so the cut-off calendar never shows.
+ * iOS's date picker in wheels: the date, hour and minute turn in place, with
+ * nothing that opens on top. The compact and inline styles open their date or
+ * time in a popover, which UIKit presents under the dialog's full-window
+ * overlay, out of sight and reach. The wheels size themselves (330 pt) and
+ * do not narrow to a frame they are given, so the picker spans the dialog's
+ * padding (`-mx-5`, which `Dialog`'s body leaves room for: 333 pt on an
+ * iPhone 13 mini) and, in a narrower body still, is scaled to fit rather
+ * than cut off. Hidden until measured.
  */
-function IosPicker(props: { value: Date; minimumDate: Date; maximumDate: Date; onChange: (at: Date) => void; timeZoneName?: string }) {
-  const [room, setRoom] = useState<number | null>(null);
-  const [width, setWidth] = useState<number | null>(null);
-  const measured = room !== null && width !== null;
-  const inline = !measured || width <= room;
-  const { onChange, timeZoneName, ...rest } = props;
+function IosPicker({ onChange, timeZoneName, ...rest }: { value: Date; minimumDate: Date; maximumDate: Date; onChange: (at: Date) => void; timeZoneName?: string }) {
+  const [room, setRoom] = useState(0);
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const scale = size && room ? Math.min(1, room / size.width) : 1;
   return (
-    <View onLayout={(event: LayoutChangeEvent) => setRoom(event.nativeEvent.layout.width)} style={{ opacity: measured ? 1 : 0 }}>
-      {inline ? (
-        <View style={{ alignSelf: 'flex-start' }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
+    <View className="-mx-5 items-center" onLayout={(event: LayoutChangeEvent) => setRoom(event.nativeEvent.layout.width)}>
+      <View style={size ? { width: size.width * scale, height: size.height * scale } : styles.measuring}>
+        <View
+          style={[styles.natural, { transform: [{ scale }] }]}
+          onLayout={(event: LayoutChangeEvent) => {
+            const { width, height } = event.nativeEvent.layout;
+            setSize((old) => (old && old.width === width && old.height === height ? old : { width, height }));
+          }}
+        >
           <DateTimePicker
             {...rest}
             mode="datetime"
-            display="inline"
+            display="spinner"
             minuteInterval={5}
             onValueChange={(_event, date) => onChange(date)}
             {...(timeZoneName ? { timeZoneName } : {})}
           />
         </View>
-      ) : (
-        <DateTimePicker
-          {...rest}
-          mode="datetime"
-          display="compact"
-          minuteInterval={5}
-          onValueChange={(_event, date) => onChange(date)}
-          style={{ alignSelf: 'flex-start' }}
-          {...(timeZoneName ? { timeZoneName } : {})}
-        />
-      )}
+      </View>
     </View>
   );
 }
 
 /**
- * When a scheduled conversation sends: the native date and time picker (one
- * inline picker on iOS, or compact buttons where it does not fit; date then
- * time dialogs on Android, typed text on web). With the backend's zone known, the picker shows that zone's wall
- * clock, as the desktop schedules in the backend's time.
+ * When a scheduled conversation sends: the native date and time picker
+ * (wheels on iOS, date then time dialogs on Android, typed text on web).
+ * With the backend's zone known, the picker shows that zone's wall clock, as
+ * the desktop schedules in the backend's time.
  */
 export function ScheduleTimePicker({ value, onChange, timeZoneName }: { value: Date; onChange: (at: Date) => void; timeZoneName?: string }) {
   const t = useT();
@@ -101,3 +98,9 @@ export function ScheduleTimePicker({ value, onChange, timeZoneName }: { value: D
         }} placeholder="2026-12-01 09:00" accessibilityLabel={t('schedule.at')} autoCapitalize="none" autoCorrect={false} />
   );
 }
+
+const styles = StyleSheet.create({
+  // Laid out at its own size, scaled from its top left corner.
+  natural: { alignSelf: 'flex-start', transformOrigin: 'top left' },
+  measuring: { opacity: 0, alignSelf: 'flex-start' },
+});

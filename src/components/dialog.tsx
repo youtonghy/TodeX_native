@@ -18,7 +18,9 @@ import { Heading, Text } from './text';
  * It sits in its own window (beUI's Overlay), so it also shows above native
  * page sheets. It stays inside the safe area and above the keyboard; when it
  * does not fit (a tall form with the keyboard up on an iPhone 13 mini), its
- * body scrolls between the fixed title and actions.
+ * body scrolls between the fixed title and actions. The body spans the
+ * panel's padding and pads its content instead, so a child that needs the
+ * width (a native picker) can bleed into it with `-mx-5`.
  */
 export function Dialog({ isOpen, onClose, title, description, children, actions }: {
   isOpen: boolean;
@@ -71,7 +73,7 @@ export function Dialog({ isOpen, onClose, title, description, children, actions 
         >
           <Heading size="md">{title}</Heading>
           {description || children ? (
-            <ScrollView style={styles.body} contentContainerClassName="gap-3" keyboardShouldPersistTaps="handled">
+            <ScrollView style={styles.body} contentContainerClassName="gap-3 px-5" keyboardShouldPersistTaps="handled">
               {description ? <Text size="sm" className="text-muted">{description}</Text> : null}
               {children}
             </ScrollView>
@@ -86,5 +88,6 @@ export function Dialog({ isOpen, onClose, title, description, children, actions 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   panel: { maxHeight: '100%' },
-  body: { flexGrow: 0, flexShrink: 1 },
+  // The panel's p-5, which the body's content pads again.
+  body: { flexGrow: 0, flexShrink: 1, marginHorizontal: -20 },
 });
