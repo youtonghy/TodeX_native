@@ -146,6 +146,10 @@ def main():
             lines = probe.since(offset)
             keep(f'start-{index}', lines, {'opens': values(lines, r'link .* open (\d+) ms')})
 
+        if len(sys.argv) >= 4:
+            # In English, as the start-ups would have launched it: the controls are found by label.
+            relaunch()
+            time.sleep(7)
         backend = {p['name']: p['id'] for p in profiles()}
         direct = json.loads(DIRECT.read_text())
         scenarios = direct['scenarios']
