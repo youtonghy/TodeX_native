@@ -487,6 +487,40 @@ test('a cached tail opens the conversation; only what follows it is fetched', as
   expect(chat.state.get().runtime?.appliedSequence).toBe(250);
 });
 
+test('a long cached tail shows its newest page first, then the rest joins below on the same window as one pass', async () => {
+  // Two turns: t1 at 1–200 (prompt at 2), t2 at 201–300 (prompt at 202).
+  const events = [
+    event(1, 'turn.started', { turnId: 't1' }),
+    event(2, 'message.created', { role: 'user', text: 'first', turnId: 't1' }),
+    ...Array.from({ length: 197 }, (_, index) => event(index + 3, 'message.delta', { text: `a${index} `, turnId: 't1' })),
+    event(200, 'turn.completed', { turnId: 't1' }),
+    event(201, 'turn.started', { turnId: 't2' }),
+    event(202, 'message.created', { role: 'user', text: 'second', turnId: 't2' }),
+    ...Array.from({ length: 98 }, (_, index) => event(index + 203, 'message.delta', { text: `b${index} `, turnId: 't2' })),
+  ];
+  const { deps, flush } = setup(events);
+  const cache = fakeCache(events);
+  const seen: { hasEarlier: boolean; loadingEarlier: boolean; opening: boolean; prompts: string[] }[] = [];
+  const prompts = (chat: ChatSession) => (chat.state.get().runtime?.timeline ?? []).filter((entry) => entry.kind === 'outgoing').map((entry) => entry.subtitle);
+  const chat: ChatSession = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 300, running: false, readOnly: false }, {
+    ...deps,
+    cache,
+    // The turn the first rows get before the older part is decrypted.
+    yieldTurn: async () => {
+      const state = chat.state.get();
+      seen.push({ hasEarlier: state.hasEarlier, loadingEarlier: state.loadingEarlier, opening: state.opening, prompts: prompts(chat) });
+    },
+  });
+  chat.open();
+  await flush();
+  expect(seen[0]).toEqual({ hasEarlier: true, loadingEarlier: true, opening: false, prompts: ['second'] });
+  const state = chat.state.get();
+  expect(prompts(chat)).toEqual(['second', 'first']);
+  expect(state.hasEarlier).toBe(false);
+  expect(state.loadingEarlier).toBe(false);
+  expect(state.runtime?.appliedSequence).toBe(300);
+});
+
 test('a cached tail the journal disagrees with is dropped and the window opens from the journal', async () => {
   const events = journal(250);
   const { deps, flush, replays } = setup(events);

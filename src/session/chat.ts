@@ -25,7 +25,7 @@ import {
   type WorkMode,
 } from '@todex/protocol/v2';
 import { ConversationEventBatcher, scheduleAnimationFrame, type FrameScheduler } from '@todex/protocol/frameBatch';
-import { historyEventsNeedDecryption, historyRetryPrompt, historyRetryRequest, historyRetrySequence, parseFrames, type HistoryDecryptor } from '@todex/protocol/historyEncryption';
+import { historyEventsNeedDecryption, historyRetryPrompt, historyRetryRequest, historyRetrySequence, parseFrames, type HistoryDecryptor, type HistoryFrames, type HistoryWireEvent } from '@todex/protocol/historyEncryption';
 import { followUpQueueFrame } from '@todex/protocol/conversationCommands';
 import { classifyPendingRequest, permissionDecision, type PendingRequest, type PermissionOption } from '@todex/protocol/todex';
 import { t } from '../i18n';
@@ -787,6 +787,8 @@ export class ChatSession {
     if (!api || this.stale(epoch)) return;
     this.opened = true;
     const openAt = performance.now();
+    // Read before the catch-up clears it, for the probe's label.
+    const afterCache = this.fromCache !== null;
     try {
       if (this.fromCache && await this.catchUpFromCache(api, epoch)) {
         // The cached tail is the journal's: what came after it is in.
@@ -811,7 +813,7 @@ export class ChatSession {
         this.seed(0);
       }
       if (this.stale(epoch)) return;
-      perfMark(`chat history ${this.fromCache ? 'after cache' : 'from journal'}`, openAt);
+      perfMark(`chat history ${afterCache ? 'after cache' : 'from journal'}`, openAt);
       await this.subscribe();
       perfMark('chat subscribed', openAt);
       if (target.running) void this.resolveTurn();
@@ -826,29 +828,70 @@ export class ChatSession {
    * Shows the cached tail at once (decrypted here; keys come from the cached
    * wraps, so this works offline), on whole turns like the journal's window.
    * Skipped when the journal is far ahead of it.
+   *
+   * The tail holds up to 300 events; decrypting and projecting them in one go
+   * held the JS thread for about 340 ms on the iOS simulator. So the newest
+   * `OPEN_PAGE` events (what a journal open fetches first) are decrypted in
+   * slices and shown, and the rest of the tail then joins below them the way
+   * "load earlier" does, ending on the same window as a single pass.
    */
   private async openFromCache(target: Extract<ChatTarget, { kind: 'conversation' }>, epoch: number): Promise<void> {
     const cache = this.deps.cache;
     if (!cache || target.lastSequence <= 0) return;
+    const readAt = performance.now();
     const tail = await cache.read(this.backendId, target.conversationId);
+    perfMark(`chat cache read ${tail?.events.length ?? 0}`, readAt);
     const newest = tail?.events[tail.events.length - 1];
     if (!tail || !newest || this.stale(epoch) || this.state.get().runtime) return;
     const sequence = typeof newest.sequence === 'number' ? newest.sequence : 0;
     if (!sequence || typeof newest.eventId !== 'string' || target.lastSequence - sequence > HISTORY_CACHE_REOPEN_GAP) return;
     try {
-      const decryptor = await this.deps.decryptor(this.backendId);
-      const page = await decryptor.decryptPage({ conversationId: target.conversationId, events: tail.events, frames: tail.frames }, 'summary', target.conversationId);
-      const events = page.events.map(normalizeConversationEvent).filter((event): event is ConversationEvent => event !== null);
-      if (!events.length || this.stale(epoch) || this.state.get().runtime) return;
-      const floor = turnStartFloor(events, (events[0]?.sequence ?? 1) - 1);
+      const frames = parseFrames(tail.frames);
+      const split = Math.max(0, tail.events.length - OPEN_PAGE);
+      const decryptAt = performance.now();
+      const recent = await this.openSliced(tail.events.slice(split), frames, 'summary', epoch);
+      perfMark(`chat cache ${tail.events.length - split} decrypted`, decryptAt);
+      if (!recent?.length || this.stale(epoch) || this.state.get().runtime) return;
+      const projectAt = performance.now();
+      const floor = turnStartFloor(recent, (recent[0]?.sequence ?? 1) - 1);
       this.seed(floor);
-      this.ingest(events.filter((event) => event.sequence > floor));
+      this.ingest(recent.filter((event) => event.sequence > floor));
+      perfMark('chat cache projected', projectAt);
       // A turn longer than the cached tail starts below it: once online, the
       // window pages back to its prompt as a journal open does.
-      this.fromCache = { sequence, eventId: newest.eventId, wholeTurn: hasUserMessage(events) };
+      this.fromCache = { sequence, eventId: newest.eventId, wholeTurn: hasUserMessage(recent) };
       this.patch({ opening: false });
+      if (split > 0) await this.prependCachedOlder(tail.events.slice(0, split), recent.filter((event) => event.sequence <= floor), frames, epoch);
     } catch {
       // Keys unreachable offline, or a damaged entry: the journal opens it.
+    }
+  }
+
+  /**
+   * The cached tail's older part, below the window `openFromCache` showed
+   * (`skipped`: the shown page's events under its floor): decrypted after the
+   * first rows had their turn, and prepended from its oldest prompt's turn, as
+   * a single pass over the whole tail would have started the window. Holds
+   * "load earlier" meanwhile, which would page the same range in again.
+   */
+  private async prependCachedOlder(older: readonly HistoryWireEvent[], skipped: readonly ConversationEvent[], frames: HistoryFrames, epoch: number): Promise<void> {
+    this.patch({ loadingEarlier: true });
+    try {
+      await (this.deps.yieldTurn ?? yieldTurn)();
+      if (this.stale(epoch)) return;
+      const decryptAt = performance.now();
+      const opened = await this.openSliced(older, frames, 'summary', epoch);
+      perfMark(`chat cache ${older.length} older decrypted`, decryptAt);
+      if (!opened || this.stale(epoch)) return;
+      const below = [...opened, ...skipped];
+      const current = this.state.get().runtime;
+      if (!current || !hasUserMessage(below)) return;
+      const start = turnStartFloor(below, (below[0]?.sequence ?? 1) - 1);
+      this.floor = start;
+      if (this.fromCache) this.fromCache = { ...this.fromCache, wholeTurn: true };
+      this.patch({ runtime: prependConversationRuntimeEvents(current, below.filter((event) => event.sequence > start)), hasEarlier: start > 0 });
+    } finally {
+      if (!this.stale(epoch)) this.patch({ loadingEarlier: false });
     }
   }
 
@@ -1060,25 +1103,33 @@ export class ChatSession {
       this.deps.cache.capture(this.backendId, this.conversationId, events, detail === 'summary' ? page.frames : undefined, { start: capture.start && detail === 'summary' });
     }
     const { frames: wireFrames, ...rest } = page;
-    let opened: readonly ConversationEvent[] = page.events;
-    if (historyEventsNeedDecryption(page.events)) {
-      // The protocol's `decryptPage`, in slices: frames are parsed once for the page.
+    const events = await this.openSliced(page.events, parseFrames(wireFrames), detail, epoch);
+    return events ? { ...rest, events } : { ...rest, events: [], hasMore: false };
+  }
+
+  /**
+   * The protocol's `decryptPage`, in slices that give the JS thread back
+   * (frames are parsed once by the caller), then normalized. `null` once the
+   * session closed: the rest is not decrypted.
+   */
+  private async openSliced(events: readonly HistoryWireEvent[], frames: HistoryFrames, detail: Detail, epoch: number): Promise<ConversationEvent[] | null> {
+    let opened: readonly HistoryWireEvent[] = events;
+    if (historyEventsNeedDecryption(events)) {
       const decryptor = await this.deps.decryptor(this.backendId);
-      const frames = parseFrames(wireFrames);
       const yieldTurnNow = this.deps.yieldTurn ?? yieldTurn;
-      const decrypted: ConversationEvent[] = [];
+      const decrypted: HistoryWireEvent[] = [];
       let sliceAt = performance.now();
-      for (let start = 0; start < page.events.length; start += DECRYPT_SLICE) {
+      for (let start = 0; start < events.length; start += DECRYPT_SLICE) {
         if (start && performance.now() - sliceAt >= DECRYPT_SLICE_MS) {
           await yieldTurnNow();
-          if (this.stale(epoch)) return { ...rest, events: [], hasMore: false };
+          if (this.stale(epoch)) return null;
           sliceAt = performance.now();
         }
-        decrypted.push(...await decryptor.decryptEvents(page.events.slice(start, start + DECRYPT_SLICE), { frames, detail, conversationId: this.conversationId }));
+        decrypted.push(...await decryptor.decryptEvents(events.slice(start, start + DECRYPT_SLICE), { frames, detail, conversationId: this.conversationId }));
       }
       opened = decrypted;
     }
-    return { ...rest, events: opened.map(normalizeConversationEvent).filter((event): event is ConversationEvent => event !== null) };
+    return opened.map(normalizeConversationEvent).filter((event): event is ConversationEvent => event !== null);
   }
 
   /** Work started before the latest close (or the session is closed now). */
