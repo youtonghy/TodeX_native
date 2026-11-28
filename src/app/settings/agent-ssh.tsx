@@ -186,6 +186,7 @@ function AgentSshSettings({ backend }: { backend: PanelBackend }) {
                     <ListGroupItem
                       title={t('agentSshApproval.scope')}
                       description={t('agentSshApproval.scopeHint')}
+                      wrapSuffix
                       suffix={(
                         <SelectMenu
                           label={t('agentSshApproval.scope')}

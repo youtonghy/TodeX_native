@@ -26,9 +26,11 @@ export function ListGroup({ children, className }: { children: ReactNode; classN
  * is the touch target when `onPress` is given, tinted while pressed. Text
  * wraps, so settings stay readable on a narrow phone (iPhone 13 mini); lists
  * of names and paths pass `truncate` for one title line and two description
- * lines.
+ * lines. A wide control beside a description (a select, a model picker) passes
+ * `wrapSuffix`: it moves under the text when both do not fit on one line, so
+ * the description is not squeezed into a narrow column.
  */
-export function ListGroupItem({ prefix, title, description, suffix, onPress, onLongPress, disabled, titleClassName, accessibilityLabel, truncate }: {
+export function ListGroupItem({ prefix, title, description, suffix, onPress, onLongPress, disabled, titleClassName, accessibilityLabel, truncate, wrapSuffix }: {
   prefix?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
@@ -39,15 +41,28 @@ export function ListGroupItem({ prefix, title, description, suffix, onPress, onL
   titleClassName?: string;
   accessibilityLabel?: string;
   truncate?: boolean;
+  wrapSuffix?: boolean;
 }) {
+  const text = (
+    <View className={`min-w-0 gap-0.5 ${wrapSuffix ? 'grow basis-44' : 'flex-1'}`}>
+      {typeof title === 'string' ? <Text numberOfLines={truncate ? 1 : undefined} className={`font-medium ${titleClassName ?? ''}`}>{title}</Text> : title}
+      {typeof description === 'string' ? <Text size="sm" numberOfLines={truncate ? 2 : undefined} className="text-muted">{description}</Text> : description}
+    </View>
+  );
   const body = (
     <>
       {prefix ? <View className="items-center justify-center">{prefix}</View> : null}
-      <View className="min-w-0 flex-1 gap-0.5">
-        {typeof title === 'string' ? <Text numberOfLines={truncate ? 1 : undefined} className={`font-medium ${titleClassName ?? ''}`}>{title}</Text> : title}
-        {typeof description === 'string' ? <Text size="sm" numberOfLines={truncate ? 2 : undefined} className="text-muted">{description}</Text> : description}
-      </View>
-      {suffix}
+      {wrapSuffix ? (
+        <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-3.5 gap-y-2">
+          {text}
+          {suffix}
+        </View>
+      ) : (
+        <>
+          {text}
+          {suffix}
+        </>
+      )}
     </>
   );
   const row = 'min-h-14 flex-row items-center gap-3.5 px-4 py-2.5';

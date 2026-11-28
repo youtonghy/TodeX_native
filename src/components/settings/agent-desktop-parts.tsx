@@ -144,6 +144,7 @@ export function LiveViewPlacementRow({ tool }: { tool: LiveViewTool }) {
     <ListGroupItem
       title={t('agentDesktop.placement')}
       description={<RowHint>{t('agentDesktop.placementHint')}</RowHint>}
+      wrapSuffix
       suffix={<SelectMenu label={t('agentDesktop.placement')} value={placements[tool]} options={options} onChange={(next) => preferences.setLiveView(tool, next)} />}
     />
   );

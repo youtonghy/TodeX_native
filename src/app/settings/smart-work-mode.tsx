@@ -76,6 +76,7 @@ function SmartWorkModeContent({ backend }: { backend: PanelBackend }) {
           <ListGroupItem
             title={t('smart.model')}
             description={t('smart.planModelHint')}
+            wrapSuffix
             suffix={(
               <StageModelPicker
                 label={`${t('smart.planStage')} · ${t('smart.model')}`}
@@ -103,6 +104,7 @@ function SmartWorkModeContent({ backend }: { backend: PanelBackend }) {
           <ListGroupItem
             title={t('smart.model')}
             description={t('smart.executeModelHint')}
+            wrapSuffix
             suffix={(
               <StageModelPicker
                 label={`${t('smart.executeStage')} · ${t('smart.model')}`}
@@ -116,6 +118,7 @@ function SmartWorkModeContent({ backend }: { backend: PanelBackend }) {
           <ListGroupItem
             title={t('smart.permission')}
             description={t('smart.permissionHint')}
+            wrapSuffix
             suffix={<Text size="sm" className="text-muted">{t('smart.permissionAuto')}</Text>}
           />
         </ListGroup>
@@ -153,6 +156,7 @@ function PlanSkillRow({ caps, backend, configuredSkill, isDisabled, onChange }: 
     <ListGroupItem
       title={t('smart.skill')}
       description={t('smart.skillHint')}
+      wrapSuffix
       suffix={(
         <SelectMenu
           label={t('smart.skill')}

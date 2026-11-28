@@ -54,6 +54,7 @@ export function BackendScopeRow({ backend }: { backend: PanelBackend }) {
       <ListGroupItem
         title={t('backendSelect.label')}
         description={t('backendSelect.settingsHint')}
+        wrapSuffix
         suffix={(
           <SelectMenu
             label={t('backendSelect.label')}

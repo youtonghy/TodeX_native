@@ -129,6 +129,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
           <ListGroupItem
             title={t('cleanup.ageRule')}
             description={t('cleanup.ageHint')}
+            wrapSuffix
             suffix={(
               <SelectMenu
                 label={t('cleanup.ageRule')}
@@ -143,6 +144,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
             <ListGroupItem
               title={t('cleanup.capacityRule')}
               description={t('cleanup.capacityHint')}
+              wrapSuffix
               suffix={(
                 <SelectMenu
                   label={t('cleanup.capacityRule')}
@@ -158,6 +160,7 @@ export function NativeHistoryPanel({ backend, provider, label }: { backend: Pane
             <ListGroupItem
               title={t('cleanup.claudeRetention')}
               description={t('cleanup.claudeRetentionHint')}
+              wrapSuffix
               suffix={(
                 <SelectMenu
                   label={t('cleanup.claudeRetention')}

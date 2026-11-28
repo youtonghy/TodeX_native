@@ -83,6 +83,7 @@ function ComputerUseSettings({ backend }: { backend: PanelBackend }) {
                   <ListGroupItem
                     title={t('computerSettings.engine')}
                     description={<RowHint>{t('computerSettings.engineHint', { host: status.host })}</RowHint>}
+                    wrapSuffix
                     suffix={(
                       <SelectMenu<AgentComputerEngine>
                         label={t('computerSettings.engine')}

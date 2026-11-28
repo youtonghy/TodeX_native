@@ -150,6 +150,7 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
                     <ListGroupItem
                       title={t('agentBrowser.engine')}
                       description={<RowHint>{t('agentBrowser.engineHint', { host: status.host })}</RowHint>}
+                      wrapSuffix
                       suffix={(
                         <SelectMenu<AgentBrowserEngine>
                           label={t('agentBrowser.engine')}
@@ -202,6 +203,7 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
                       <ListGroupItem
                         title={t('agentBrowser.hostApproval')}
                         description={<RowHint>{t(status.hostApproval === 'auto' ? 'agentBrowser.hostApprovalAutoHint' : 'agentBrowser.hostApprovalAskHint')}</RowHint>}
+                        wrapSuffix
                         suffix={(
                           <SelectMenu<AgentBrowserHostApproval>
                             label={t('agentBrowser.hostApproval')}
@@ -248,6 +250,7 @@ function AgentBrowserSettings({ backend }: { backend: PanelBackend }) {
                           prefix={<Icon name="folder-outline" size={20} className="text-muted" />}
                           title={workspace.name || workspace.path}
                           description={workspace.path && workspace.path !== workspace.name ? workspace.path : undefined}
+                          wrapSuffix
                           suffix={(
                             <SelectMenu
                               label={t('agentDesktop.partitionForWorkspace', { workspace: workspace.name || workspace.path })}

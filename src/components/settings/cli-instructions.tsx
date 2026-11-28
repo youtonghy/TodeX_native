@@ -58,6 +58,7 @@ export function CliInstructionsEditor({ provider, api }: { provider: CliSettings
       <ListGroup>
         <ListGroupItem
           title={t('cliInstructions.source')}
+          wrapSuffix
           suffix={(
             <SelectMenu
               label={t('cliInstructions.source')}
