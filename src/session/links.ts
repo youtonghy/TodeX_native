@@ -49,6 +49,9 @@ export class LinkManager {
   /** Every link's sealed requests, one per turn while in the foreground. */
   private readonly pacer: SealPacer;
   private readonly linkDeps: LinkDeps;
+  /** Links waiting to start, one per timer turn (`startSoon`). */
+  private starting: BackendLink[] = [];
+  private startScheduled = false;
 
   constructor(
     private readonly backends: BackendStore = defaultBackends,
@@ -143,8 +146,37 @@ export class LinkManager {
       const unsubscribe = link.status.subscribe(() => this.publish(profile.id, link.status.get()));
       this.entries.set(profile.id, { link, key: linkKey(profile), unsubscribe });
       this.publish(profile.id, link.status.get());
-      if (this.foreground && !this.isDisconnected(profile.id)) link.start();
+      if (this.foreground && !this.isDisconnected(profile.id)) this.startSoon(link);
     }
+  }
+
+  /**
+   * Starts links one per timer turn. A link's start runs work in plain
+   * JavaScript before its first await (the device key's first use, the
+   * pinned key's check), and starting every backend at once held the JS
+   * thread for one long block at start-up, the first frame's work included.
+   * Outside the foreground it starts at once: Android stops JS timers there.
+   */
+  private startSoon(link: BackendLink): void {
+    if (this.appState !== 'active') {
+      link.start();
+      return;
+    }
+    this.starting.push(link);
+    if (this.startScheduled) return;
+    this.startScheduled = true;
+    this.deps.setTimeout(() => this.startNext(), 0);
+  }
+
+  private startNext(): void {
+    const link = this.starting.shift();
+    if (!link) {
+      this.startScheduled = false;
+      return;
+    }
+    // Dropped, disconnected or sent to the background meanwhile: not started here.
+    if (this.entries.get(link.id)?.link === link && this.foreground && !this.isDisconnected(link.id)) link.start();
+    this.deps.setTimeout(() => this.startNext(), 0);
   }
 
   private drop(id: string): void {

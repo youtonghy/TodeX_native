@@ -32,13 +32,22 @@ function setup() {
   };
   const store = memoryStore();
   const manager = new LinkManager(store, deps);
-  return { store, manager, timers, policyCalls, appState, change: (state: AppStateStatus) => onChange(state) };
+  /** Runs the turns links start in, one each (`startSoon`). */
+  const startTurns = (count = Infinity) => {
+    for (let run = 0; run < count; run += 1) {
+      const index = timers.findIndex((entry) => entry.ms === 0);
+      if (index < 0) return;
+      const [timer] = timers.splice(index, 1);
+      timer?.callback();
+    }
+  };
+  return { store, manager, timers, policyCalls, appState, startTurns, change: (state: AppStateStatus) => onChange(state) };
 }
 
 const pin = (secret: string) => ({ deviceSecret: secret, encryptionProtocol: 'ml-kem-768' as const, encryptionPublicKey: 'pub', transportVerified: true });
 
 test('only paired backends get a link; a new key replaces it', async () => {
-  const { store, manager, appState, policyCalls } = setup();
+  const { store, manager, appState, policyCalls, startTurns } = setup();
   await store.hydrate();
   manager.attach(appState);
   const backend = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
@@ -46,11 +55,13 @@ test('only paired backends get a link; a new key replaces it', async () => {
   await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
   const first = manager.link(backend.id);
   expect(first).toBeDefined();
+  startTurns();
   expect(manager.statuses.get()[backend.id]?.phase).toBe('connecting');
   await store.update(backend.id, { name: 'Renamed' });
   expect(manager.link(backend.id)).toBe(first);
   await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
   expect(manager.link(backend.id)).not.toBe(first);
+  startTurns();
   expect(policyCalls).toHaveLength(2);
   await store.update(backend.id, { serverUrl: 'http://10.0.0.3:7345' });
   expect(manager.link(backend.id)).toBeUndefined();
@@ -58,11 +69,12 @@ test('only paired backends get a link; a new key replaces it', async () => {
 });
 
 test('the links stay open in the background up to the limit; returning reconnects', async () => {
-  const { store, manager, appState, timers, change } = setup();
+  const { store, manager, appState, timers, change, startTurns } = setup();
   await store.hydrate();
   manager.attach(appState);
   const backend = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
   await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
+  startTurns();
   change('background');
   // Only the limit closes them, and only one close is ever pending.
   expect(manager.statuses.get()[backend.id]?.phase).toBe('connecting');
@@ -77,11 +89,12 @@ test('the links stay open in the background up to the limit; returning reconnect
 });
 
 test('a disconnected backend stays closed, also after returning to the foreground, until connected', async () => {
-  const { store, manager, appState, change, policyCalls } = setup();
+  const { store, manager, appState, change, policyCalls, startTurns } = setup();
   await store.hydrate();
   manager.attach(appState);
   const backend = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
   await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
+  startTurns();
   manager.disconnect(backend.id);
   expect(manager.statuses.get()[backend.id]?.phase).toBe('idle');
   expect(manager.disconnected.get()).toEqual([backend.id]);
@@ -102,11 +115,12 @@ test('a disconnected backend stays closed, also after returning to the foregroun
 });
 
 test('the links stay open in the background while the keep-open condition holds', async () => {
-  const { store, manager, appState, timers, change } = setup();
+  const { store, manager, appState, timers, change, startTurns } = setup();
   await store.hydrate();
   manager.attach(appState);
   const backend = await store.add({ name: 'Lab', serverUrl: 'http://10.0.0.2:7345' });
   await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
+  startTurns();
   let keepOpen = true;
   manager.setBackgroundKeepOpen(() => keepOpen);
   change('background');
@@ -124,4 +138,25 @@ test('the links stay open in the background while the keep-open condition holds'
   change('active');
   manager.backgroundRuleChanged();
   expect(closeTimers()).toHaveLength(2);
+});
+
+test('in the foreground links start one per turn; one disconnected meanwhile does not start', async () => {
+  const { store, manager, appState, policyCalls, startTurns } = setup();
+  await store.hydrate();
+  manager.attach(appState);
+  const ids: string[] = [];
+  for (const host of ['10.0.0.2', '10.0.0.3', '10.0.0.4']) {
+    const backend = await store.add({ name: host, serverUrl: `http://${host}:7345` });
+    await store.applyPairing(backend.id, pin(generateDeviceIdentity().secretKey));
+    ids.push(backend.id);
+  }
+  // Every link exists and shows at once; none has started yet.
+  expect(ids.every((id) => manager.statuses.get()[id]?.phase === 'idle')).toBe(true);
+  expect(policyCalls).toHaveLength(0);
+  startTurns(1);
+  expect(policyCalls).toEqual(['http://10.0.0.2:7345']);
+  manager.disconnect(ids[1] ?? '');
+  startTurns();
+  expect(policyCalls).toEqual(['http://10.0.0.2:7345', 'http://10.0.0.4:7345']);
+  expect(manager.statuses.get()[ids[1] ?? '']?.phase).toBe('idle');
 });
