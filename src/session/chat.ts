@@ -1,14 +1,18 @@
 import {
+  adoptConversationRuntimeControlEvents,
   adoptConversationRuntimeTurn,
   applyConversationRuntimeEvents,
   createConversationRuntime,
   hydrateConversationRuntimeEvents,
   parseFollowUpQueue,
+  parseSubscribeControlState,
   prependConversationRuntimeEvents,
   type ConversationRuntime,
   type RuntimePermission,
+  type SubscribeControlState,
 } from '@todex/protocol/conversationRuntime';
 import {
+  canonicalConversationEventType,
   HISTORY_ENCRYPTION_CAPABILITY,
   normalizeConversationEvent,
   type ConversationEvent,
@@ -58,6 +62,11 @@ export const HISTORY_PAGE = 300;
  * desktop opens with one `HISTORY_PAGE_LIMIT` page.
  */
 const OPEN_PAGE = 100;
+/**
+ * Dialogs below the window read back per subscribe at most (one request
+ * each): a conversation rarely has more than one or two waiting.
+ */
+const CONTROL_READS = 8;
 const FORWARD_PAGE = 200;
 /** Events per page when expanding a folded step group (the desktop's `hydrateProcessGroup`). */
 const DETAIL_PAGE = 500;
@@ -226,6 +235,13 @@ export class ChatSession {
   private stopListening: () => void = () => undefined;
   private readonly newItemId: () => string;
   private cacheChecked = false;
+  /**
+   * Permissions this session saw resolved and whether it saw a goal update:
+   * a dialog read back from below the window must not come back once its
+   * answer arrived, and the window's own goal is newer than one below it.
+   */
+  private readonly resolvedPermissions = new Set<string>();
+  private sawGoalUpdate = false;
   /** The cached tail shown before the journal answered: its newest event, checked against the journal. */
   private fromCache: { sequence: number; eventId: string; wholeTurn: boolean } | null = null;
   /**
@@ -947,9 +963,58 @@ export class ChatSession {
       // The backfill stopped short of the journal's end: page the rest over HTTP.
       if (result.hasMore === true) this.enqueue(() => this.fillForward());
       this.enqueue(() => this.refreshQueue());
+      const control = parseSubscribeControlState(result);
+      // Off the queue: live events must not wait for the reads.
+      if (control) {
+        void this.adoptControlState(control).catch(() => {
+          // Unreadable now (offline, keys missing): the window shows what it
+          // holds, and the next subscribe reports them again.
+        });
+      }
     } catch (error) {
       this.patch({ error: commandMessage(error) });
     }
+  }
+
+  /**
+   * The window opens at the newest turn, so a dialog still waiting below it
+   * (an agent call's or a session-scoped one outlives its turn) and the
+   * current goal were missing. The backend names them on subscribe (TodeX_backend
+   * docs/API.md); this reads back the ones below the window, after the first
+   * rows, and adopts only those two (`adoptConversationRuntimeControlEvents`).
+   * Dialogs the backend cannot answer any more (a fork's copy, an abandoned
+   * request) stay out.
+   */
+  private async adoptControlState(control: SubscribeControlState): Promise<void> {
+    const api = this.link?.api();
+    const runtime = this.state.get().runtime;
+    if (!api || !runtime || this.closed) return;
+    const epoch = this.epoch;
+    const held = new Set(runtime.pendingPermissions.map((permission) => permission.id));
+    const reads: { sequence: number; detail: Detail }[] = control.pendingPermissions
+      .filter((permission) => permission.answerable && !held.has(permission.permissionId) && !this.resolvedPermissions.has(permission.permissionId))
+      .flatMap((permission) => (permission.sequence !== undefined && permission.sequence <= this.floor ? [permission.sequence] : []))
+      .slice(-CONTROL_READS)
+      // The backend keeps dialogs whole at summary detail; a goal may be folded there.
+      .map((sequence) => ({ sequence, detail: 'summary' as const }));
+    const goal = control.goalSequence;
+    if (goal !== undefined && goal <= this.floor && !this.sawGoalUpdate && runtime.goal === null) reads.push({ sequence: goal, detail: 'full' });
+    if (!reads.length) return;
+    const events: ConversationEvent[] = [];
+    for (const read of reads) {
+      const page = await this.decryptedPage(api.replayEvents(this.conversationId, read.sequence - 1, 1, read.detail), read.detail);
+      if (this.stale(epoch)) return;
+      const event = page.events.find((item) => item.sequence === read.sequence);
+      if (event) events.push(event);
+    }
+    // Answered, or the window's goal changed, while they were read.
+    const current = this.state.get().runtime;
+    const fresh = events.filter((event) => (canonicalConversationEventType(event) === 'goal.updated'
+      ? !this.sawGoalUpdate
+      : !this.resolvedPermissions.has(permissionIdOf(event))));
+    if (!current || !fresh.length) return;
+    const next = adoptConversationRuntimeControlEvents(current, fresh);
+    if (next !== current) this.patch({ runtime: next });
   }
 
   /**
@@ -997,6 +1062,11 @@ export class ChatSession {
 
   /** Applies events in sequence order; a gap is filled forward over HTTP. */
   private ingest(events: readonly ConversationEvent[], live = false): void {
+    for (const event of events) {
+      const type = canonicalConversationEventType(event);
+      if (type === 'permission.resolved') this.resolvedPermissions.add(permissionIdOf(event));
+      else if (type === 'goal.updated') this.sawGoalUpdate = true;
+    }
     const runtime = this.state.get().runtime;
     if (!runtime) {
       for (const event of events) this.buffered.push({ event, live });
@@ -1147,6 +1217,14 @@ export class ChatSession {
   private patch(patch: Partial<ChatState>): void {
     this.state.set((state) => ({ ...state, ...patch }));
   }
+}
+
+/** The dialog an approval event is about (`permissionId`, or an older `requestId`). */
+function permissionIdOf(event: ConversationEvent): string {
+  const payload = event.payload;
+  if (!payload || typeof payload !== 'object') return '';
+  const id = 'permissionId' in payload ? payload.permissionId : 'requestId' in payload ? payload.requestId : undefined;
+  return typeof id === 'string' ? id : '';
 }
 
 /** A payload sealed into frames points at them (`$enc.fr`). */

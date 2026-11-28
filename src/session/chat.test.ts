@@ -878,6 +878,71 @@ test('offline, a chat closed while its cache was read opens from the cache when 
   expect(chat.state.get().runtime).toBe(runtime);
 });
 
+describe('state below the window', () => {
+  // 250 events: an agent call's dialog at 80 that outlives its turn, a goal
+  // at 90, and the newest turn from 151 (the window: 151–250).
+  const history = () => {
+    const events = journal(250);
+    events[79] = event(80, 'permission.requested', { turnId: 't1', permissionId: 'perm_ssh', lifetime: 'call', options: [{ id: 'allow', kind: 'allow_once', name: 'Allow' }] });
+    events[89] = event(90, 'goal.updated', { goal: { objective: 'ship it', status: 'active' } });
+    events[149] = event(150, 'turn.completed', { turnId: 't1' });
+    events[150] = event(151, 'turn.started', { turnId: 't2' });
+    events[151] = event(152, 'message.created', { role: 'user', text: 'next', turnId: 't2' });
+    for (let index = 152; index < 250; index += 1) events[index] = event(index + 1, 'message.delta', { text: `${index} `, turnId: 't2' });
+    return events;
+  };
+  const controlState = { pendingPermissions: [{ permissionId: 'perm_ssh', sequence: 80, answerable: true }], goalSequence: 90 };
+  const open = (deps: ChatDeps) => {
+    const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 250, running: true, readOnly: false }, deps);
+    chat.open();
+    return chat;
+  };
+
+  test('a dialog still waiting and the goal are read back and adopted, nothing else', async () => {
+    const { deps, flush, answers, replays, live } = setup(history());
+    answers['conversation.subscribe'] = () => ({ subscribed: true, hasMore: false, ...controlState });
+    const chat = open(deps);
+    await flush();
+    const runtime = chat.state.get().runtime;
+    expect(runtime?.pendingPermissions.map((permission) => permission.id)).toEqual(['perm_ssh']);
+    expect(runtime?.goal?.objective).toBe('ship it');
+    // Read back one by one; nothing below the window became a row.
+    expect(replays).toContainEqual({ after: 79, detail: 'summary' });
+    expect(replays).toContainEqual({ after: 89, detail: null });
+    expect(runtime?.timeline.every((entry) => entry.sequence === undefined || entry.sequence > 150)).toBe(true);
+    // The answer arrives live and removes it.
+    live(event(251, 'permission.resolved', { permissionId: 'perm_ssh' }));
+    await flush();
+    expect(chat.state.get().runtime?.pendingPermissions).toEqual([]);
+  });
+
+  test('a dialog answered while it was read back, or that cannot be answered, stays out', async () => {
+    const gateRead = gate();
+    let holding = false;
+    const { deps, flush, answers, live } = setup(history(), undefined, () => (holding ? gateRead.held : Promise.resolve()));
+    answers['conversation.subscribe'] = () => {
+      holding = true;
+      return { subscribed: true, hasMore: false, pendingPermissions: [...controlState.pendingPermissions, { permissionId: 'perm_fork', sequence: 70, answerable: false }] };
+    };
+    const chat = open(deps);
+    await flush();
+    live(event(251, 'permission.resolved', { permissionId: 'perm_ssh' }));
+    await flush();
+    gateRead.release();
+    await flush();
+    expect(chat.state.get().runtime?.pendingPermissions).toEqual([]);
+  });
+
+  test('an older backend reports nothing and nothing is read back', async () => {
+    const { deps, flush, replays } = setup(history());
+    const chat = open(deps);
+    await flush();
+    expect(chat.state.get().runtime?.pendingPermissions).toEqual([]);
+    expect(chat.state.get().runtime?.goal).toBeNull();
+    expect(replays.some((replay) => replay.after === 79 || replay.after === 89)).toBe(false);
+  });
+});
+
 /** Test journals are plaintext: `sealed` wraps a payload as if encrypted, `opened` is the decryptor's way back. */
 const sealed = (item: ConversationEvent): ConversationEvent => ({ ...item, payload: { $enc: { v: 1 }, plain: item.payload } });
 const opened = (payload: unknown): unknown => (payload && typeof payload === 'object' && 'plain' in payload ? payload.plain : payload);
