@@ -17,8 +17,11 @@ const finished = () => [event(1, 'turn.started', { turnId: 't1' }), event(2, 'tu
 /** A turn started at 1 that is still running, then deltas up to `length`. */
 const journal = (length: number) => [event(1, 'turn.started', { turnId: 't1' }), ...Array.from({ length: length - 1 }, (_, index) => event(index + 2, 'message.delta', { text: `${index} `, turnId: 't1' }))];
 
-/** `summary` stands in for a `detail=summary` page's version of an event (the backend strips process payloads). */
-function setup(events: ConversationEvent[], summary: (item: ConversationEvent) => ConversationEvent = (item) => item) {
+/**
+ * `summary` stands in for a `detail=summary` page's version of an event (the backend strips process payloads).
+ * `hold`: each history page is answered once it resolves (a slow link).
+ */
+function setup(events: ConversationEvent[], summary: (item: ConversationEvent) => ConversationEvent = (item) => item, hold?: () => Promise<void>) {
   const commands: { type: string; payload: Record<string, unknown> }[] = [];
   const replays: { before?: number; after?: number; detail: string | null }[] = [];
   const createBodies: unknown[] = [];
@@ -38,6 +41,7 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
         const manifest: ConversationManifest = { schemaVersion: 3, id: 'c1', provider: 'codex', ownerId: 'o', workspace: '/w', status: 'idle', lastSequence: 0, createdAt: '', updatedAt: '' };
         return json(manifest);
       }
+      await hold?.();
       const limit = Number(query.get('limit'));
       const detail = query.get('detail');
       const shown = (list: ConversationEvent[]) => (detail === 'summary' ? list.map(summary) : list);
@@ -120,17 +124,19 @@ test('opens from the journal tail, subscribes after it, and pages earlier histor
 
 test('load earlier pages back to the previous user message, not one fixed page', async () => {
   const prompt = (sequence: number, text: string) => event(sequence, 'message.created', { role: 'user', text, turnId: `t${sequence}` });
-  const events = journal(400);
-  events[9] = prompt(10, 'first task');
-  events[119] = prompt(120, 'second task');
-  const { deps, flush } = setup(events);
-  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 400, running: false, readOnly: false }, deps);
+  const events = journal(700);
+  events[199] = prompt(200, 'first task');
+  events[419] = prompt(420, 'second task');
+  const { deps, flush, replays } = setup(events);
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 700, running: false, readOnly: false }, deps);
   chat.open();
   await flush();
   const outgoing = () => chat.state.get().runtime?.timeline.filter((entry) => entry.kind === 'outgoing').map((entry) => entry.subtitle) ?? [];
-  // The open pages back (301–400, 201–300, 101–200) until the window holds the prompt at 120, and starts there.
+  // The open's first page (601–700) holds no prompt: it pages back in larger pages (301–600)
+  // until the window holds the prompt at 420, and starts there.
+  expect(replays.map((replay) => replay.before)).toEqual([700, 600]);
   expect(outgoing()).toEqual(['second task']);
-  expect(chat.state.get().runtime?.timeline.some((entry) => (entry.sequence ?? 0) < 120)).toBe(false);
+  expect(chat.state.get().runtime?.timeline.some((entry) => (entry.sequence ?? 0) < 420)).toBe(false);
   expect(chat.state.get().hasEarlier).toBe(true);
   let updates = 0;
   let last = chat.state.get().runtime;
@@ -141,7 +147,7 @@ test('load earlier pages back to the previous user message, not one fixed page',
   });
   await chat.loadEarlier();
   stop();
-  // The whole earlier turn (prompt at 10 and its 109 events) lands in one update.
+  // The whole earlier turn (prompt at 200 and its 219 events) lands in one update.
   expect(updates).toBe(1);
   expect(outgoing()).toEqual(['second task', 'first task']);
   expect(chat.state.get().hasEarlier).toBe(true);
@@ -734,4 +740,100 @@ test('goal actions go to the agent that has goals, the objective only with set',
   capabilities({ controlActions: ['cancel'] });
   expect(await chat.goal('clear')).toBe(false);
   expect(chat.state.get().error).toBe(t('sess.goalUnsupported'));
+});
+
+/** A promise held until `release()`. */
+function gate() {
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  return { held, release: () => release() };
+}
+
+test('a history page that arrives after the chat closed is neither applied, cached nor decrypted', async () => {
+  const page = gate();
+  const { deps, flush } = setup(journal(20), undefined, () => page.held);
+  const cache = { read: jest.fn(async () => null), capture: jest.fn(), discard: jest.fn(async () => undefined) };
+  const decryptor = jest.fn(deps.decryptor);
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 20, running: false, readOnly: false }, { ...deps, cache, decryptor });
+  chat.open();
+  await flush();
+  chat.close();
+  page.release();
+  await flush();
+  expect(chat.state.get().runtime).toBeNull();
+  expect(chat.state.get().error).toBe('');
+  expect(cache.capture).not.toHaveBeenCalled();
+  expect(decryptor).not.toHaveBeenCalled();
+});
+
+test('opened again after a close, the first open\'s late page is dropped', async () => {
+  const first = gate();
+  let pages = 0;
+  const { deps, flush } = setup(journal(20), undefined, () => (pages++ === 0 ? first.held : Promise.resolve()));
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 20, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  chat.close();
+  chat.open();
+  await flush();
+  const runtime = chat.state.get().runtime;
+  expect(runtime?.appliedSequence).toBe(20);
+  first.release();
+  await flush();
+  expect(chat.state.get().runtime).toBe(runtime);
+  expect(chat.state.get().opening).toBe(false);
+});
+
+/** Test journals are plaintext: `sealed` wraps a payload as if encrypted, `opened` is the decryptor's way back. */
+const sealed = (item: ConversationEvent): ConversationEvent => ({ ...item, payload: { $enc: { v: 1 }, plain: item.payload } });
+const opened = (payload: unknown): unknown => (payload && typeof payload === 'object' && 'plain' in payload ? payload.plain : payload);
+
+describe('a page of ciphertext', () => {
+  let clock = 0;
+  beforeEach(() => {
+    // Every reading of the clock is 20 ms later: each slice runs past its budget.
+    jest.spyOn(performance, 'now').mockImplementation(() => (clock += 20));
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  const open = (onYield: (chat: ChatSession) => void) => {
+    const { deps, flush } = setup(journal(100).map(sealed));
+    let slices = 0;
+    const decryptor: Pick<HistoryDecryptor, 'decryptPage' | 'decryptEvents'> = {
+      decryptPage: async (page) => page,
+      decryptEvents: async (wire) => {
+        slices += 1;
+        return wire.map((item) => ({ ...item, payload: opened(item.payload) }));
+      },
+    };
+    const chat: ChatSession = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 100, running: false, readOnly: false }, {
+      ...deps,
+      decryptor: async () => decryptor,
+      yieldTurn: async () => onYield(chat),
+    });
+    chat.open();
+    return { chat, flush, slices: () => slices };
+  };
+
+  test('is decrypted in slices that give the JS thread back between them', async () => {
+    let yields = 0;
+    const { chat, flush, slices } = open(() => { yields += 1; });
+    await flush();
+    // 100 events in slices of 24.
+    expect(slices()).toBe(5);
+    expect(yields).toBe(4);
+    expect(chat.state.get().runtime?.appliedSequence).toBe(100);
+    expect(chat.state.get().runtime?.timeline.some((entry) => entry.subtitle?.includes('0 '))).toBe(true);
+  });
+
+  test('stops decrypting once the chat closes', async () => {
+    let yields = 0;
+    const { chat, flush, slices } = open((session) => {
+      yields += 1;
+      if (yields === 2) session.close();
+    });
+    await flush();
+    expect(slices()).toBe(2);
+    expect(chat.state.get().runtime).toBeNull();
+  });
 });
