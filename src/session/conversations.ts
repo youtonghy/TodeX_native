@@ -620,6 +620,10 @@ export class ConversationList {
     for (const item of pending) this.decrypting.add(conversationKey(backendId, item.id));
     const yieldTurn_ = this.options.yieldTurn ?? yieldTurn;
     try {
+      // A turn first: loading the seed derives its key pair (the first use of
+      // that code in a process took about 130 ms on the iOS simulator), which
+      // should not join the list's restore and first render.
+      await yieldTurn_();
       const decryptor = await this.history.decryptor(backendId);
       // One at a time, a turn before each: a title's first decrypt unwraps
       // its conversation's key (ML-KEM-768 + X25519 in plain JavaScript,
