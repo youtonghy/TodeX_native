@@ -11,15 +11,17 @@
 
 ## 脚本
 
-`scripts/perf/ios_bench.py` 和 `scripts/perf/android_bench.py` 对已安装的包测冷启动 4 次、C 缓存关时的新进程首次与同进程再开各 5 次、C 缓存命中 5 次；iOS 另测中继 96 轮会话缓存命中并滑动 5 次。每个窗口的 `[perf]` 行和汇总写到输出目录。
+`scripts/perf/ios_bench.py` 和 `scripts/perf/android_bench.py` 对已安装的包测：冷启动 4 次（含各链路打开时间）；缓存关时 A 短会话、B 弱网 48 轮、设备组 96 轮各 5 次（iOS 另测 E 代码块，96 轮会话打开后滑动三次）；C 缓存关时的新进程首次与同进程再开各 5 次；C 缓存命中 5 次。iOS 另测中继 96 轮会话缓存命中并滑动 5 次。每个窗口的 `[perf]` 行和汇总写到输出目录。
 
 ```sh
 TODEX_PERF_IOS_UDID=<模拟器> TODEX_PERF_DIRECT_SCENARIOS=<直连后端的 scenarios.json> \
-TODEX_PERF_MESH_SCENARIOS=<设备组的 scenarios.json> python3 -I scripts/perf/ios_bench.py new <输出目录>
-TODEX_PERF_ANDROID_SERIAL=<设备> python3 -I scripts/perf/android_bench.py new <输出目录>
+TODEX_PERF_MESH_SCENARIOS=<设备组的 scenarios.json> TODEX_PERF_WEAK_FLAG=<限速代理的标志文件> \
+  python3 -I scripts/perf/ios_bench.py new <输出目录>
+TODEX_PERF_ANDROID_SERIAL=<设备> TODEX_PERF_WEAK_FLAG=<限速代理的标志文件> \
+  python3 -I scripts/perf/android_bench.py new <输出目录>
 ```
 
-两个脚本都假定模拟器已配对一个直连后端（`iOS-PERF-Direct` / `PERF-Direct`）和含 `Perf Mesh A`、`Perf Mesh B` 的设备组，会话由测试夹具生成；夹具和配对材料不进仓库。Android 模拟器要保持亮屏（`adb shell svc power stayon true`），否则应用在后台、探针不输出。
+两个脚本都假定模拟器已配对一个直连后端（`iOS-PERF-Direct` / `PERF-Direct`）和含 `Perf Mesh A`、`Perf Mesh B` 的设备组，会话由测试夹具生成；直连后端前面有一个只听回环地址的限速代理，标志文件存在时每个方向加 60 ms 延迟、每条 TCP 流限 4 Mbit/s。夹具、代理和配对材料不进仓库。Android 模拟器要保持亮屏（`adb shell svc power stayon true`），否则应用在后台、探针不输出。
 
 ## 口径
 
