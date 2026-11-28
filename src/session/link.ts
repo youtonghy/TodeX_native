@@ -72,6 +72,8 @@ export type LinkDeps = {
   now: () => number;
   setTimeout: (callback: () => void, ms: number) => unknown;
   clearTimeout: (handle: unknown) => void;
+  /** Runs a request's sealing in a turn of its own (`SealPacer`, shared by the links); at once without it. */
+  pace?: <T>(seal: () => Promise<T>) => Promise<T>;
 };
 
 export const defaultLinkDeps: Omit<LinkDeps, 'fetchImpl'> = {
@@ -289,12 +291,12 @@ export class BackendLink implements LinkHandle {
       return;
     }
     if (!current()) return;
-    const transport = probedTransport(perfTime(`${this.perfName()} transport`, () => this.deps.createTransport({
+    const transport = pacedTransport(probedTransport(perfTime(`${this.perfName()} transport`, () => this.deps.createTransport({
       profile,
       fetchImpl: this.deps.fetchImpl,
       WebSocketImpl: this.deps.WebSocketImpl,
       signer: deviceRequestSigner(device),
-    })), this.perfName());
+    })), this.perfName()), this.deps.pace);
     this.transport = transport;
     stageAt = performance.now();
     const probe = await this.deps.probe({ serverUrl: inspected.origin, transport });
@@ -490,6 +492,25 @@ function probedTransport(transport: SecureTransport, name: string): SecureTransp
     mode: transport.mode,
     fetch: (request) => perfTime(`${name} seal ${request.path.split('?')[0]}`, () => transport.fetch(request)),
     fetchStream: (request) => perfTime(`${name} seal ${request.path.split('?')[0]}`, () => transport.fetchStream(request)),
+    openSocket: (options) => transport.openSocket(options),
+  };
+}
+
+/**
+ * The transport with each request's sealing run through `pace` (one per
+ * turn across the links, `SealPacer`). A request cancelled while it waited
+ * is not sealed.
+ */
+export function pacedTransport(transport: SecureTransport, pace: LinkDeps['pace']): SecureTransport {
+  if (!pace) return transport;
+  const paced = <T,>(request: SecureRequest, send: () => Promise<T>) => pace(() => {
+    if (request.signal?.aborted) return Promise.reject(request.signal.reason);
+    return send();
+  });
+  return {
+    mode: transport.mode,
+    fetch: (request) => paced(request, () => transport.fetch(request)),
+    fetchStream: (request) => paced(request, () => transport.fetchStream(request)),
     openSocket: (options) => transport.openSocket(options),
   };
 }

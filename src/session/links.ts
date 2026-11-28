@@ -2,6 +2,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { nativeFetch, nativeWebSocket } from '../platform/fetch';
 import { backends as defaultBackends, isPaired, type BackendProfile, type BackendStore } from './backends';
 import { BackendLink, INITIAL_LINK_STATUS, defaultLinkDeps, type LinkDeps, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
+import { SealPacer } from './sealPacer';
 import { createStore, type Store } from './store';
 import { perfTime } from '../dev/jsBlockProbe';
 
@@ -45,11 +46,17 @@ export class LinkManager {
   private appState: string = 'active';
   private backgroundTimer: unknown = null;
   private keepOpenInBackground: () => boolean = () => false;
+  /** Every link's sealed requests, one per turn while in the foreground. */
+  private readonly pacer: SealPacer;
+  private readonly linkDeps: LinkDeps;
 
   constructor(
     private readonly backends: BackendStore = defaultBackends,
     private readonly deps: LinkDeps = { ...defaultLinkDeps, fetchImpl: nativeFetch, WebSocketImpl: nativeWebSocket },
-  ) {}
+  ) {
+    this.pacer = new SealPacer(deps.setTimeout, () => this.appState === 'active');
+    this.linkDeps = { ...deps, pace: deps.pace ?? ((seal) => this.pacer.run(seal)) };
+  }
 
   /** Starts following the profiles and the app's foreground state; returns a stop function. */
   attach(appState: AppStateSource = AppState): () => void {
@@ -132,7 +139,7 @@ export class LinkManager {
     }
     for (const profile of wanted.values()) {
       if (this.entries.has(profile.id)) continue;
-      const link = new BackendLink(profile, this.deps, this.fanOut());
+      const link = new BackendLink(profile, this.linkDeps, this.fanOut());
       const unsubscribe = link.status.subscribe(() => this.publish(profile.id, link.status.get()));
       this.entries.set(profile.id, { link, key: linkKey(profile), unsubscribe });
       this.publish(profile.id, link.status.get());
@@ -165,6 +172,8 @@ export class LinkManager {
 
   private onAppState(state: AppStateStatus): void {
     this.appState = state;
+    // Timers may stop now: nothing may wait for one.
+    if (state !== 'active') this.pacer.flush();
     if (state === 'active') perfTime('links active', () => this.onActive());
     else if (state === 'background') this.scheduleBackgroundClose();
   }
