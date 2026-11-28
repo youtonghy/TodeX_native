@@ -1,6 +1,7 @@
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { ProviderIcon } from '../../components/conversations/sidebar-icons';
 import { Icon, iconSource } from '../../components/icon';
 import { ChoiceChips } from '../../components/kanban/choice-chips';
@@ -200,7 +201,7 @@ export default function TaskScreen() {
           headerRight: () => <TaskActionsMenu backendId={backendId} task={task} canShift onDelete={setDeleting} />,
         }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-6 p-4 pb-12" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <KeyboardAwareScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-6 p-4 pb-12" keyboardShouldPersistTaps="handled" bottomOffset={16}>
         <View className="gap-2">
           <View className="flex-row flex-wrap items-center gap-1.5">
             {task.priority ? <Tag tone={PRIORITY_TONE[task.priority]}>{t(PRIORITY_LABEL[task.priority])}</Tag> : null}
@@ -253,7 +254,7 @@ export default function TaskScreen() {
 
         {!parent ? <Subtasks backendId={backendId} task={task} subtasks={subtasks} /> : null}
         <Conversations backendId={backendId} task={task} all={all} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <DeleteTaskDialog backendId={backendId} task={deleting} onClose={() => setDeleting(null)} onDeleted={() => {
         setLeaving(true);
         router.back();

@@ -1,6 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button } from '../../components/beui/beui/components/button';
 import { Input } from '../../components/beui/beui/components/input';
 import { Dialog } from '../../components/dialog';
@@ -117,12 +118,12 @@ export default function WorkspaceEditScreen() {
           ),
         }}
       />
-      <ScrollView
+      <KeyboardAwareScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1 bg-background"
         contentContainerClassName="gap-5 p-4 pb-10"
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
+        bottomOffset={16}
       >
         {error ? <Notice status="danger" description={error} onClose={() => setError('')} closeLabel={t('common.close')} /> : null}
         {!paired.length ? <Notice status="warning" description={t('conversations.notConnected')} /> : null}
@@ -185,7 +186,7 @@ export default function WorkspaceEditScreen() {
             </ListGroup>
           ) : null}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <Dialog
         isOpen={newFolder !== null}
         onClose={() => setNewFolder(null)}

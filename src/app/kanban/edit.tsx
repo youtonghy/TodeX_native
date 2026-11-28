@@ -1,6 +1,6 @@
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Field } from '../../components/field';
 import { ChoiceChips } from '../../components/kanban/choice-chips';
 import { PRIORITY_LABEL, STATUS_LABEL, boardWorkspaces, validDueDate } from '../../components/kanban/kanban-data';
@@ -86,12 +86,14 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
           ),
         }}
       />
-      <ScrollView
+      {/* Not `automaticallyAdjustKeyboardInsets`: with the transparent header
+          it scrolled the focused title under the header (iPhone 13 mini). */}
+      <KeyboardAwareScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1 bg-background"
         contentContainerClassName="gap-5 p-4 pb-10"
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
+        bottomOffset={16}
       >
         {error ? <Notice status="danger" description={error} /> : null}
         <Field label={t('kanban.titlePlaceholder')} isRequired>
@@ -125,7 +127,7 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
             )}
           </Field>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </>
   );
 }
