@@ -75,8 +75,6 @@ const EMPTY: BackendConversations = { workspaces: [], conversations: [], loading
 const REFRESH_INTERVAL_MS = 60_000;
 /** Changes that move no status (a newer sequence or time, a read position) wait this long, so a streamed reply updates the list a few times a second rather than every frame. */
 const SLOW_UPDATE_MS = 400;
-const TITLE_CONCURRENCY = 4;
-
 /** Lets touches and frames in between titles: each one is a key unwrap in plain JavaScript. */
 const yieldTurn = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
@@ -623,28 +621,28 @@ export class ConversationList {
     const yieldTurn_ = this.options.yieldTurn ?? yieldTurn;
     try {
       const decryptor = await this.history.decryptor(backendId);
-      const queue = [...pending];
-      const worker = async () => {
-        for (let item = queue.shift(); item; item = queue.shift()) {
-          const key = conversationKey(backendId, item.id);
-          const ct = item.manifest.titleEnc?.ct ?? '';
-          let title: string | null = null;
-          try {
-            const decryptAt = performance.now();
-            title = await decryptor.decryptTitle(item.id, item.manifest.titleEnc);
-            // Its key's unwrap (X-Wing, plain JavaScript) the first time, for the JS block probe.
-            if (PERF_PROBE && performance.now() - decryptAt >= 5) perfMark('title decrypt', decryptAt);
-            // A title without a key for this device stays locked until keys arrive.
-            this.titles.set(key, { ct, title });
-          } catch {
-            // Keys unreachable now: the next refresh tries again.
-          }
-          this.decrypting.delete(key);
-          this.queue(backendId, item.id, (entry) => (entry.title === title ? entry : { ...entry, title }));
-          if (queue.length) await yieldTurn_();
+      // One at a time, a turn before each: a title's first decrypt unwraps
+      // its conversation's key (ML-KEM-768 + X25519 in plain JavaScript,
+      // about 25 ms on the iOS simulator), and four started together had
+      // their unwraps run back to back once their wraps arrived.
+      for (const item of pending) {
+        await yieldTurn_();
+        const key = conversationKey(backendId, item.id);
+        const ct = item.manifest.titleEnc?.ct ?? '';
+        let title: string | null = null;
+        try {
+          const decryptAt = performance.now();
+          title = await decryptor.decryptTitle(item.id, item.manifest.titleEnc);
+          // Its key's unwrap (X-Wing, plain JavaScript) the first time, for the JS block probe.
+          if (PERF_PROBE && performance.now() - decryptAt >= 5) perfMark('title decrypt', decryptAt);
+          // A title without a key for this device stays locked until keys arrive.
+          this.titles.set(key, { ct, title });
+        } catch {
+          // Keys unreachable now: the next refresh tries again.
         }
-      };
-      await Promise.all(Array.from({ length: Math.min(TITLE_CONCURRENCY, queue.length) }, worker));
+        this.decrypting.delete(key);
+        this.queue(backendId, item.id, (entry) => (entry.title === title ? entry : { ...entry, title }));
+      }
     } finally {
       for (const item of pending) this.decrypting.delete(conversationKey(backendId, item.id));
     }
