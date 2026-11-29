@@ -28,7 +28,7 @@ import { TreeBranch, type TreeBackend, type TreeContext } from './workspace-tree
 import { Button } from '../beui/beui/components/button';
 import { Heading, Text } from '../text';
 import { Spinner } from '../spinner';
-import { perfTime } from '../../dev/jsBlockProbe';
+import { perfNote, perfTime, usePerfCommits } from '../../dev/jsBlockProbe';
 
 /** Fold keys of the workspace that holds `selected` and of the group and tag sections around it. */
 function revealPath(nodes: TreeNode[], selected: string): { workspace: string; folders: string[] } | null {
@@ -151,6 +151,8 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
   const empty = !data.conversations.some(listedConversation);
   // The cached list shows until the backend answers.
   const shown = data.loadedAt > 0 || data.fromCache === true;
+  // The probe's mark for when a backend's rows first show (cached or answered).
+  useEffect(() => { if (shown) perfNote(`list shown ${data.fromCache === true && !data.loadedAt ? 'cached' : 'answered'}`); }, [shown, data.fromCache, data.loadedAt]);
   return (
     <View className="gap-1">
       {showHeader ? <BackendHeader profile={profile} /> : null}
@@ -231,6 +233,7 @@ function useSelectedConversation(): string | null {
  * the phone's home screen, and the sidebar of the wide layout (`inSidebar`).
  */
 export function ConversationList({ inSidebar = false }: { inSidebar?: boolean }) {
+  usePerfCommits('conversation list');
   const t = useT();
   const { profiles } = useBackends();
   const pins = usePins();

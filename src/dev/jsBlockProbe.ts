@@ -19,6 +19,7 @@
 // synchronous work suspected of blocking (`[perf] <label> <ms> ms t=…`), so
 // a block lines up with what ran in it.
 
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
 const TICK = 20;
@@ -92,7 +93,22 @@ export function perfTime<T>(label: string, fn: () => T): T {
   }
 }
 
+/**
+ * With the probe on, notes a component's first `limit` commits
+ * (`[perf] commit <label> <n>`), to line start-up renders up with the blocks.
+ */
+export function usePerfCommits(label: string, limit = 4): void {
+  const commits = useRef(0);
+  useEffect(() => {
+    if (!PROBE || commits.current >= limit) return;
+    commits.current += 1;
+    perfNote(`commit ${label} ${commits.current}`);
+  });
+}
+
 if (PROBE) {
+  // Where the bundle's modules start evaluating (this module loads with the root layout).
+  perfNote('bundle evaluating');
   startJsBlockProbe();
   AppState.addEventListener('change', (state) => console.log(`[perf] app ${state} ${at(performance.now())}`));
 }

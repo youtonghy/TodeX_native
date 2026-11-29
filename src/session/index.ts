@@ -33,6 +33,7 @@ import { SshHosts, SshTerminalList } from './sshHosts';
 import { SshLogins } from './sshLogin';
 import { Terminals } from './terminals';
 import { UsageLog } from './usageLog';
+import { perfMark, perfTime } from '../dev/jsBlockProbe';
 
 /** The app's history keys, following the app's links. */
 export const historyKeys = new HistoryKeys(links);
@@ -165,21 +166,24 @@ let started = false;
 export function startSession(): void {
   if (started) return;
   started = true;
-  historyKeys.attach(backends);
-  meshGroups.attach();
-  conversationList.attach();
-  void conversationList.restore(backends.state.get().profiles.filter(isPaired).map((profile) => profile.id));
+  // Each step timed for the JS block probe (from 5 ms).
+  perfTime('attach history keys', () => historyKeys.attach(backends));
+  perfTime('attach mesh groups', () => meshGroups.attach());
+  perfTime('attach conversation list', () => conversationList.attach());
+  const restoreAt = performance.now();
+  void conversationList.restore(backends.state.get().profiles.filter(isPaired).map((profile) => profile.id))
+    .then(() => perfMark('list restored', restoreAt));
   // Changed tails are written once quiet; leaving the foreground writes them at once.
   AppState.addEventListener('change', (state) => {
     if (state !== 'active') void historyCache?.flushAll();
   });
-  modelCatalog.attach();
-  kanbanTasks.attach();
-  terminals.attach();
-  agentBrowser.attach();
-  configureNotifications();
-  notifications.attach();
-  liveActivity.attach();
-  backgroundLink.attach();
-  links.attach();
+  perfTime('attach model catalog', () => modelCatalog.attach());
+  perfTime('attach kanban', () => kanbanTasks.attach());
+  perfTime('attach terminals', () => terminals.attach());
+  perfTime('attach agent browser', () => agentBrowser.attach());
+  perfTime('configure notifications', () => configureNotifications());
+  perfTime('attach notifications', () => notifications.attach());
+  perfTime('attach live activity', () => liveActivity.attach());
+  perfTime('attach background link', () => backgroundLink.attach());
+  perfTime('attach links', () => links.attach());
 }

@@ -8,6 +8,7 @@ import { useWideLayout } from '../components/layout/use-wide-layout';
 import { useT } from '../i18n';
 import { useHasBackendsOrGroups } from '../session/useMeshGroups';
 import { Text } from '../components/text';
+import { usePerfCommits } from '../dev/jsBlockProbe';
 
 /** The wide layout's detail pane before a conversation is chosen: the sidebar holds the list. */
 function NoConversation() {
@@ -24,6 +25,7 @@ function NoConversation() {
 
 /** Home: every backend's workspaces and conversations (on a phone; the wide layout shows them in its sidebar). */
 export default function HomeScreen() {
+  usePerfCommits('home');
   const t = useT();
   const hasAny = useHasBackendsOrGroups();
   const { wide } = useWideLayout();

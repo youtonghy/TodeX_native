@@ -1,7 +1,7 @@
 // Must run before anything imports the protocol layer: its modules create
 // TextDecoders and read crypto at load time.
 import '../platform/polyfills';
-import { perfNote, perfTime } from '../dev/jsBlockProbe';
+import { perfNote, perfTime, usePerfCommits } from '../dev/jsBlockProbe';
 
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -81,15 +81,18 @@ function Screens() {
 export default function RootLayout() {
   const { hydrated } = useBackends();
   useEffect(() => {
-    void backends.hydrate().then(() => perfTime('start session', startSession));
-    void sidebar.hydrate();
-    void sidebarTree.hydrate();
-    void workbenchLayout.hydrate();
-    void homeLayout.hydrate();
-    void usageLog.hydrate();
-    void preferences.hydrate();
-    void smartWorkMode.hydrate();
+    // Each store's read noted for the JS block probe: each one that lands updates its readers.
+    const hydrated = (name: string) => () => perfNote(`hydrated ${name}`);
+    void backends.hydrate().then(() => { perfNote('hydrated backends'); perfTime('start session', startSession); });
+    void sidebar.hydrate().then(hydrated('sidebar'));
+    void sidebarTree.hydrate().then(hydrated('sidebar tree'));
+    void workbenchLayout.hydrate().then(hydrated('workbench layout'));
+    void homeLayout.hydrate().then(hydrated('home layout'));
+    void usageLog.hydrate().then(hydrated('usage log'));
+    void preferences.hydrate().then(hydrated('preferences'));
+    void smartWorkMode.hydrate().then(hydrated('smart work mode'));
   }, []);
+  usePerfCommits('root');
   // The probe's mark for the first frame with content (everything before it is start-up).
   useEffect(() => { if (hydrated) perfNote('app first frame'); }, [hydrated]);
   if (!hydrated) return null;
