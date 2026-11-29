@@ -27,9 +27,45 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)}\u00a0MB`;
 }
 
-/** `1.2k`, `3.4M`: token counts as the desktop's home tiles show them. */
+/** `1.2k`, `3.4M`: token counts in the context ring and the goal bar. */
 export function formatTokens(count: number): string {
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
   if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`;
   return String(count);
+}
+
+/** Compact units per locale, smallest first: ICU's short forms. */
+const USAGE_UNITS: Record<string, readonly (readonly [number, string])[]> = {
+  en: [[1e3, 'K'], [1e6, 'M'], [1e9, 'B'], [1e12, 'T']],
+  'zh-CN': [[1e4, '万'], [1e8, '亿'], [1e12, '万亿']],
+};
+
+const grouped = (value: number) => {
+  const [whole = '0', fraction] = String(value).split('.');
+  const digits = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return fraction ? `${digits}.${fraction}` : digits;
+};
+
+/**
+ * Token counts on the home page as the desktop's `usageFormat.formatTokens`
+ * writes them: `Intl.NumberFormat(locale, { notation: compact from 10,000,
+ * maximumFractionDigits: 1 })`, so `9,532`, `12.3K` / `1.2万`. Written out by
+ * hand: Hermes' `Intl` may lack compact notation.
+ */
+export function formatUsageTokens(count: number, locale: string = getLocale()): string {
+  const value = Math.max(0, count);
+  const oneDecimal = (n: number) => Math.round(n * 10) / 10;
+  if (value < 10_000) return grouped(oneDecimal(value));
+  const units = USAGE_UNITS[locale] ?? USAGE_UNITS.en ?? [];
+  let index = units.findLastIndex(([size]) => size <= value);
+  if (index < 0) return grouped(oneDecimal(value));
+  let scaled = oneDecimal(value / (units[index]?.[0] ?? 1));
+  // Rounding up to the next unit's size moves to that unit (999,960 is 1M, not 1000K).
+  const next = units[index + 1];
+  const current = units[index];
+  if (next && current && scaled * current[0] >= next[0]) {
+    index += 1;
+    scaled = oneDecimal(value / next[0]);
+  }
+  return `${grouped(scaled)}${units[index]?.[1] ?? ''}`;
 }

@@ -37,7 +37,7 @@ test('home sorts conversations into running and waiting, and counts today from u
       item('today', 'idle', { updatedAt: NOW - 1000 }),
     ],
     seen: { 'b:new': 2, 'b:read': 5, 'b:today': 5, 'b:seenBad': 5, 'b:newBad': 5, 'b:stopped': 5 },
-    usage: { b: [usage('u1', 'run', NOW - 100, 30, 't1'), usage('u2', 'run', NOW - 50, 20, 't2'), usage('u3', 'read', YESTERDAY, 99), usage('u4', 'secret', NOW, 7)] },
+    usage: { b: [usage('u1', 'run', NOW - 100, 30, 't1'), usage('u2', 'run', NOW - 50, 20, 't2'), usage('u3', 'read', YESTERDAY, 99), usage('u4', 'secret', NOW, 7), usage('u5', 'child', NOW - 10, 4)] },
     now: NOW,
   });
   expect(summary.running.map((entry) => entry.id)).toEqual(['run']);
@@ -45,8 +45,8 @@ test('home sorts conversations into running and waiting, and counts today from u
   // unread. A conversation never opened on this device ('bad') gets no marker: it may be read elsewhere.
   expect(summary.waiting.map((entry) => [entry.item.id, entry.reason])).toEqual([['ask', 'permission'], ['newBad', 'issue'], ['stopped', 'unread'], ['new', 'unread']]);
   expect(summary.today.map((row) => [row.item.id, row.turns, row.tokens])).toEqual([['run', 2, 50], ['today', 0, 0]]);
-  // Private conversations and other days do not count.
-  expect(summary.todayTokens).toBe(50);
+  // As the desktop's today tile: conversations not listed (a child, an archived one) count; private ones and other days do not.
+  expect(summary.todayTokens).toBe(54);
 });
 
 test('the usage log keeps changed records per backend, skips private ones and survives a restart', async () => {

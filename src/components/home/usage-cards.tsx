@@ -4,7 +4,7 @@ import { Button } from '../beui/beui/components/button';
 import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
 import { useReducedMotionPreference } from '../beui/beui/hooks/use-reduced-motion';
 import { DailyChart } from '../beui/premium/blocks/usage-budget/daily-chart';
-import { formatTokens } from '../format';
+import { formatUsageTokens } from '../format';
 import { iconSource } from '../icon';
 import { Text } from '../text';
 import { useT } from '../../i18n';
@@ -35,7 +35,7 @@ export function HourlyUsage({ hours, total, periodLabel, currentHour, onPrev, on
   return (
     <View className="gap-3">
       <View className="flex-row items-center justify-between gap-2">
-        <Text size="2xl" numberOfLines={1} className="shrink font-semibold" style={{ fontVariant: ['tabular-nums'] }}>{formatTokens(total)}</Text>
+        <Text size="2xl" numberOfLines={1} className="shrink font-semibold" style={{ fontVariant: ['tabular-nums'] }}>{formatUsageTokens(total)}</Text>
         <View className="flex-row items-center">
           <Button size="icon" variant="ghost" accessibilityLabel={t('home.previousDay')} onPress={onPrev} icon={iconSource('chevron-back')} />
           <Text size="sm" className="min-w-12 text-center text-muted">{periodLabel}</Text>
@@ -45,7 +45,7 @@ export function HourlyUsage({ hours, total, periodLabel, currentHour, onPrev, on
       <DailyChart
         days={days}
         initial={currentHour ?? hours.indexOf(Math.max(...hours))}
-        formatMoney={formatTokens}
+        formatMoney={formatUsageTokens}
         todayLabel={hourName(last)}
         reduce={reduce}
       />
@@ -97,14 +97,14 @@ export function TokenShares({ tabs, colors }: { tabs: readonly TokenShareTab[]; 
             <View
               key={item.id}
               accessible
-              accessibilityLabel={`${item.label}, ${formatTokens(item.tokens)}, ${share}`}
+              accessibilityLabel={`${item.label}, ${formatUsageTokens(item.tokens)}, ${share}`}
               className="h-9 justify-center overflow-hidden rounded-lg"
             >
               <View className="absolute bottom-0 left-0 top-0 rounded-lg opacity-25" style={{ width: `${(item.tokens / top) * 100}%`, backgroundColor: color }} />
               <View className="flex-row items-center gap-2 px-2.5">
                 <View className="size-2 rounded-full" style={{ backgroundColor: color }} />
                 <Text size="sm" numberOfLines={1} className="flex-1">{item.label}</Text>
-                <Text size="sm" className="font-medium" style={{ fontVariant: ['tabular-nums'] }}>{formatTokens(item.tokens)}</Text>
+                <Text size="sm" className="font-medium" style={{ fontVariant: ['tabular-nums'] }}>{formatUsageTokens(item.tokens)}</Text>
                 <Text size="xs" className="w-11 text-right text-muted" style={{ fontVariant: ['tabular-nums'] }}>{share}</Text>
               </View>
             </View>

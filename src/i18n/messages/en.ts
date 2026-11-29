@@ -1956,10 +1956,6 @@ export const en = {
   'home.review': 'Review',
   'home.queued': 'Queued',
   'home.inboxEmpty': 'Nothing here right now.',
-  'home.usage': 'Usage',
-  'home.usageWeek': '7 days',
-  'home.usageMonth': '30 days',
-  'home.usageByModel': 'By model',
   'home.hourly': 'Usage by hour',
   'home.previousDay': 'Previous day',
   'home.nextDay': 'Next day',
@@ -2025,7 +2021,6 @@ export const en = {
   'home.collapseCard': 'Show only the first rows of {name}',
   'home.expandCard': 'Show every row of {name}',
   'home.showAll': 'Show all {count}',
-  'home.tokensHint': 'Tokens count the conversations opened on this device; the backend keeps no usage totals',
   'common.done': 'Done',
   // Device notifications (shared keys copied from the desktop; the rest are the phone's)
   'settings.notifications': 'Notifications',

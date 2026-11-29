@@ -8,8 +8,8 @@ function memory(initial: Record<string, unknown> = {}): KeyValueStore & { data: 
 
 const ids = (layout: readonly { id: HomeWidgetId; hidden?: boolean }[]) => layout.filter((item) => !item.hidden).map((item) => item.id);
 
-test('the default layout puts the conversations first and usage at the bottom', () => {
-  expect(ids(DEFAULT_HOME_LAYOUT)).toEqual(['running', 'waiting', 'done', 'running-count', 'waiting-count', 'today-count', 'today-tokens', 'hourly', 'shares', 'usage', 'limits']);
+test('the default layout puts the conversations first and plan limits at the bottom', () => {
+  expect(ids(DEFAULT_HOME_LAYOUT)).toEqual(['running', 'waiting', 'done', 'running-count', 'waiting-count', 'today-count', 'today-tokens', 'hourly', 'shares', 'limits']);
 });
 
 test('a saved layout keeps its order, drops unknown cards, clamps widths and adds missing cards at the end', () => {
@@ -19,13 +19,14 @@ test('a saved layout keeps its order, drops unknown cards, clamps widths and add
     { id: 'today-tokens', span: 9, hidden: true },
     { id: 'limits', span: 4 },
     { id: 'done', span: 2, compact: true },
-    { id: 'usage', span: 4, compact: true },
+    { id: 'hourly', span: 4, compact: true },
+    { id: 'usage', span: 4 }, // the week and month card, gone
   ]);
   expect(layout.slice(0, 4)).toEqual([
     { id: 'limits', span: 2 },
     { id: 'today-tokens', span: 4, hidden: true },
     { id: 'done', span: 2, compact: true },
-    { id: 'usage', span: 4 },
+    { id: 'hourly', span: 4 },
   ]);
   expect(layout).toHaveLength(DEFAULT_HOME_LAYOUT.length);
   expect(layout[4]?.id).toBe('running');
@@ -67,10 +68,10 @@ test('cards move among the shown ones, hide, come back at the end and reset', as
 });
 
 test('hydrate loads the saved layout, drops the old one and never overrides a change made first', async () => {
-  const saved = [{ id: 'usage', span: 2 }];
+  const saved = [{ id: 'hourly', span: 2 }];
   const loaded = new HomeLayout(memory({ 'home.layout.v2': saved }));
   await loaded.hydrate();
-  expect(loaded.layout.get()[0]).toEqual({ id: 'usage', span: 2 });
+  expect(loaded.layout.get()[0]).toEqual({ id: 'hourly', span: 2 });
 
   const kv = memory({ 'home.layout.v2': saved, 'home.layout.v1': [{ id: 'running-count', span: 1 }] });
   const early = new HomeLayout(kv);

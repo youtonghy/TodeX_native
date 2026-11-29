@@ -22,7 +22,9 @@ export function dayKey(at: number): string {
  * What the home page shows, ported from the desktop's `HomePanel`: running
  * conversations, those waiting for the user (an approval, a failure or an
  * unread reply), and today's conversations with their turns and tokens.
- * Private and archived conversations stay out, as on the desktop. Statuses
+ * Private and archived conversations stay out of the lists, as on the
+ * desktop; today's tokens count every record of the day (the desktop's
+ * `todayRecords`), private conversations aside. Statuses
  * come from the backends' manifests (the phone does not hold every
  * conversation's events); tokens only from usage recorded on this device.
  */
@@ -47,7 +49,7 @@ export function homeSummary(input: {
   running.sort(byRecent);
   waiting.sort((a, b) => byRecent(a.item, b.item));
 
-  const listedKeys = new Set(listed.map((item) => conversationKey(item.backendId, item.id)));
+  const privateKeys = new Set(input.conversations.filter((item) => item.ephemeral).map((item) => conversationKey(item.backendId, item.id)));
   const usage = new Map<string, { tokens: number; turns: Set<string>; at: number }>();
   let todayTokens = 0;
   for (const [backendId, records] of Object.entries(input.usage)) {
@@ -60,7 +62,7 @@ export function homeSummary(input: {
       row.turns.add(record.turnId ?? record.id);
       row.at = Math.max(row.at, record.updatedAt);
       usage.set(key, row);
-      if (listedKeys.has(key)) todayTokens += tokens;
+      if (!privateKeys.has(key)) todayTokens += tokens;
     }
   }
   const todayRows = listed

@@ -1953,10 +1953,6 @@ export const zhCN: Messages = {
   'home.review': '处理',
   'home.queued': '排队中',
   'home.inboxEmpty': '这里暂时没有对话',
-  'home.usage': '用量',
-  'home.usageWeek': '近 7 天',
-  'home.usageMonth': '近 30 天',
-  'home.usageByModel': '按模型',
   'home.hourly': '分时用量',
   'home.previousDay': '前一天',
   'home.nextDay': '后一天',
@@ -2022,7 +2018,6 @@ export const zhCN: Messages = {
   'home.collapseCard': '「{name}」只显示前几条',
   'home.expandCard': '「{name}」显示全部',
   'home.showAll': '显示全部 {count} 条',
-  'home.tokensHint': 'Token 只统计在本设备上打开过的对话，后端不保存用量汇总',
   'common.done': '完成',
   // Device notifications (shared keys copied from the desktop; the rest are the phone's)
   'settings.notifications': '通知',
