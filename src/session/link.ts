@@ -76,6 +76,9 @@ export type LinkDeps = {
   pace?: <T>(seal: () => Promise<T>) => Promise<T>;
 };
 
+/** A device identity this slow was derived just now (the first in a process), not read from the cache. */
+const SLOW_IDENTITY_MS = 20;
+
 export const defaultLinkDeps: Omit<LinkDeps, 'fetchImpl'> = {
   verifyPolicy: verifyTransportPolicy,
   createTransport: createSecureTransport,
@@ -274,6 +277,14 @@ export class BackendLink implements LinkHandle {
       this.fail({ message: t('link.repairNeeded'), retryable: false, code: 'authentication_failed', needsRepair: true });
       return;
     }
+    // The first identity in a process builds Ed25519's base point table (about
+    // 130 ms on the iOS simulator), and the policy check below runs a pinned
+    // key's first handshake before its own first await: a turn between them,
+    // so the two are not one block. Later identities come from the cache.
+    if (performance.now() - this.attemptStartedAt >= SLOW_IDENTITY_MS) {
+      await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+      if (!current()) return;
+    }
     const profile: SecureTransportProfile = {
       serverUrl: inspected.origin,
       encryptionProtocol: this.profile.encryptionProtocol,
@@ -282,7 +293,8 @@ export class BackendLink implements LinkHandle {
     };
     let stageAt = performance.now();
     try {
-      await this.deps.verifyPolicy(profile, { fetchImpl: this.deps.fetchImpl, signal: attempt.signal, timeoutMs: BACKEND_READY_TIMEOUT_MS });
+      // Timed up to its first await: the pinned key's check runs there.
+      await perfTime(`${this.perfName()} policy check`, () => this.deps.verifyPolicy(profile, { fetchImpl: this.deps.fetchImpl, signal: attempt.signal, timeoutMs: BACKEND_READY_TIMEOUT_MS }));
       perfMark(`${this.perfName()} policy`, stageAt);
     } catch (error) {
       if (!current()) return;
