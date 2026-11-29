@@ -7,7 +7,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-
 import { StatusBar } from 'expo-status-bar';
 import { LogBox, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { KeyboardController, KeyboardProvider } from 'react-native-keyboard-controller';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { useCSSVariable, useUniwind } from 'uniwind';
 import '../../global.css';
@@ -31,6 +31,17 @@ import { useBackends } from '../session/useBackends';
 // and warns about once per call site. Harmless; kept out of the LogBox overlay
 // (the console still prints it) until the sheet stops passing them.
 LogBox.ignoreLogs(['[Reanimated] Dependencies should only be used on the web']);
+
+/**
+ * How long after the first frame the iOS keyboard is preloaded (a hidden text
+ * field takes focus and lets it go, so the first real focus does not wait for
+ * the keyboard's views). `KeyboardProvider` does it on mount by default, which
+ * held the main thread for about 210 ms right after the first frame on the iOS
+ * simulator: JS timers and touches waited, and so did the cached list (its
+ * keychain reads). Later, the start-up's own work is mostly done; an input
+ * focused before then loads the keyboard as iOS normally does. No-op on Android.
+ */
+const KEYBOARD_PRELOAD_DELAY_MS = 2500;
 
 /** Native headers and screen backgrounds in the theme's colours, light or dark. */
 function NavigationTheme({ children }: { children: ReactNode }) {
@@ -95,11 +106,16 @@ export default function RootLayout() {
   usePerfCommits('root');
   // The probe's mark for the first frame with content (everything before it is start-up).
   useEffect(() => { if (hydrated) perfNote('app first frame'); }, [hydrated]);
+  useEffect(() => {
+    if (!hydrated) return;
+    const timer = setTimeout(() => perfTime('keyboard preload', () => KeyboardController.preload()), KEYBOARD_PRELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [hydrated]);
   if (!hydrated) return null;
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <KeyboardProvider>
+      <KeyboardProvider preload={false}>
         <AppProviders>
           <StatusBar style="auto" />
           <NavigationTheme>
