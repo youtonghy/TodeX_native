@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Linking, StyleSheet, View } from 'react-native';
 import { useT } from '../../i18n';
 import { readScannedCode, returnsToOrigin, type ScanOrigin } from '../../session/scannedCode';
 import { Button } from '../../components/beui/beui/components/button';
@@ -13,26 +13,62 @@ export default function ScanScreen() {
   const t = useT();
   const { from } = useLocalSearchParams<{ from?: ScanOrigin }>();
   const origin: ScanOrigin = from === 'mesh' ? 'mesh' : 'backend';
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [error, setError] = useState('');
+  // Only a request's answer says whether the system would still show its
+  // prompt: on Android a status check reports the "blocked" flag Expo stored
+  // at the last denial, even after the user switched the camera to "Ask every
+  // time" or a one-time grant ran out. So the screen asks on every visit and
+  // offers the system settings only when a request came back blocked.
+  const [blocked, setBlocked] = useState(false);
+  const asked = useRef(false);
+  const fromSettings = useRef(false);
   const handled = useRef(false);
+
+  const ask = useCallback(() => {
+    asked.current = true;
+    requestPermission()
+      .then((answer) => setBlocked(!answer.granted && !answer.canAskAgain))
+      .catch(() => setError(t('scan.settingsFailed')));
+  }, [requestPermission, t]);
+
+  useEffect(() => {
+    if (permission && !permission.granted && !asked.current) ask();
+  }, [permission, ask]);
+
+  useEffect(() => {
+    // Back from the system settings, or after the system took a one-time grant
+    // back in the background: read the status again, and ask again when the
+    // user just changed it in the settings. The prompt itself also passes
+    // through the background on Android, so a plain return only re-reads.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      if (fromSettings.current) {
+        fromSettings.current = false;
+        ask();
+        return;
+      }
+      getPermission().catch(() => setError(t('scan.settingsFailed')));
+    });
+    return () => subscription.remove();
+  }, [ask, getPermission, t]);
 
   if (!permission) return <View className="flex-1 bg-background" />;
   if (!permission.granted) {
-    // Once denied for good the system shows no prompt again (Android after a
-    // second denial or "don't ask again", iOS after the first), so the button
-    // opens the app's system settings instead of doing nothing.
-    const blocked = !permission.canAskAgain;
     return (
       <View className="flex-1 justify-center gap-4 bg-background p-6">
         <Text>{t(blocked ? 'scan.permissionBlocked' : 'scan.permission')}</Text>
         <Button
           onPress={() => {
             if (blocked) {
-              void Linking.openSettings().catch(() => setError(t('scan.settingsFailed')));
+              fromSettings.current = true;
+              Linking.openSettings().catch(() => {
+                fromSettings.current = false;
+                setError(t('scan.settingsFailed'));
+              });
               return;
             }
-            void requestPermission().catch(() => setError(t('scan.settingsFailed')));
+            ask();
           }}
         >
           {t(blocked ? 'scan.openSettings' : 'scan.grant')}
