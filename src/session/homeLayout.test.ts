@@ -9,7 +9,7 @@ function memory(initial: Record<string, unknown> = {}): KeyValueStore & { data: 
 const ids = (layout: readonly { id: HomeWidgetId; hidden?: boolean }[]) => layout.filter((item) => !item.hidden).map((item) => item.id);
 
 test('the default layout puts the conversations first and usage at the bottom', () => {
-  expect(ids(DEFAULT_HOME_LAYOUT)).toEqual(['running', 'waiting', 'done', 'running-count', 'waiting-count', 'today-count', 'today-tokens', 'usage', 'limits']);
+  expect(ids(DEFAULT_HOME_LAYOUT)).toEqual(['running', 'waiting', 'done', 'running-count', 'waiting-count', 'today-count', 'today-tokens', 'hourly', 'shares', 'usage', 'limits']);
 });
 
 test('a saved layout keeps its order, drops unknown cards, clamps widths and adds missing cards at the end', () => {

@@ -10,6 +10,7 @@ import { formatTokens, relativeTime } from '../components/format';
 import { HomeWidget } from '../components/home/home-widget';
 import { PlanLimits, usePlanLimits } from '../components/home/plan-limits';
 import { TaskListCard } from '../components/home/task-list-card';
+import { HourlyUsage, TokenShares, type TokenShareTab } from '../components/home/usage-cards';
 import { iconSource } from '../components/icon';
 import { useOpenDetail } from '../components/layout/use-open-detail';
 import { Text } from '../components/text';
@@ -21,7 +22,7 @@ import { conversationKey, listedConversation, type ConversationItem } from '../s
 import { effectiveSpan, HOME_LIST_WIDGETS, homeColumns, homeLayout, nextSpan, type HomeWidgetId } from '../session/homeLayout';
 import { homeSummary } from '../session/homeSummary';
 import { useStore } from '../session/store';
-import { usagePeriod } from '../session/usagePeriods';
+import { startOfDay, UNKNOWN_MODEL, usageDay, usagePeriod } from '../session/usagePeriods';
 import { useBackends } from '../session/useBackends';
 import { useSeen } from '../session/useConversations';
 
@@ -43,8 +44,10 @@ type Widget = {
 /**
  * The home page (the desktop's `HomePanel`): cards of every backend's
  * running conversations, those waiting for the user and today's finished
- * ones (beUI Pro's agent inbox rows), then the counts, the usage card (beUI
- * Pro's usage budget, in tokens and without a budget) and plan limits. The
+ * ones (beUI Pro's agent inbox rows), then the counts, today's usage as on
+ * the desktop (tokens per hour of a day, and today's shares by agent and by
+ * model), the usage card (beUI Pro's usage budget, in tokens and without a
+ * budget, for the week and the month) and plan limits. The
  * user reorders, resizes, compacts, removes and adds back the cards (per
  * device, `session/homeLayout.ts`). Two columns on a narrow page, four from
  * `HOME_WIDE_WIDTH`. Tokens count only conversations opened on this device:
@@ -117,9 +120,25 @@ export default function HomeScreen() {
     return { running, waiting, done, byKey };
   }, [summary, workspaceNames, paired, iconColor, now, t]);
 
-  const periods = useMemo((): UsagePeriod[] => {
+  // Usage counts what the today tile counts: listed, non-private conversations.
+  const include = useMemo(() => {
     const listedKeys = new Set(conversations.filter((item) => listedConversation(item) && !item.ephemeral).map((item) => conversationKey(item.backendId, item.id)));
-    const include = (backendId: string, conversationId: string) => listedKeys.has(conversationKey(backendId, conversationId));
+    return (backendId: string, conversationId: string) => listedKeys.has(conversationKey(backendId, conversationId));
+  }, [conversations]);
+
+  // Today's usage, as the desktop's: tokens per hour of the picked day, and today's shares.
+  const [dayOffset, setDayOffset] = useState(0);
+  const today = startOfDay(now);
+  const pickedDay = useMemo(() => usageDay(usage, today, dayOffset, include), [usage, today, dayOffset, include]);
+  const shares = useMemo((): TokenShareTab[] => {
+    const totals = dayOffset === 0 ? pickedDay : usageDay(usage, today, 0, include);
+    return [
+      { id: 'agents', label: 'Agent', items: totals.agents.map((share) => ({ id: share.id, label: providerDisplayName(share.id), tokens: share.tokens })) },
+      { id: 'models', label: t('usage.modelLabel'), items: totals.models.map((share) => ({ id: share.id, label: share.id === UNKNOWN_MODEL ? t('usage.unknown') : share.id, tokens: share.tokens })) },
+    ];
+  }, [usage, today, dayOffset, pickedDay, include, t]);
+
+  const periods = useMemo((): UsagePeriod[] => {
     return ([['week', 7, t('home.usageWeek')], ['month', 30, t('home.usageMonth')]] as const).map(([id, days, label]) => {
       const totals = usagePeriod(usage, now, days, include);
       return {
@@ -133,7 +152,7 @@ export default function HomeScreen() {
         })),
       };
     });
-  }, [conversations, usage, now, palette, iconColor, t]);
+  }, [include, usage, now, palette, iconColor, t]);
 
   const inboxCopy = useMemo<AgentInboxCopy>(() => ({
     title: '',
@@ -181,6 +200,23 @@ export default function HomeScreen() {
     'waiting-count': { name: t('home.countCard', { name: t('home.waiting') }), title: t('home.waiting'), body: () => stat(String(summary.waiting.length)) },
     'today-count': { name: t('home.todayConversations'), body: () => stat(String(summary.today.length)) },
     'today-tokens': { name: t('home.todayTokens'), body: () => stat(formatTokens(summary.todayTokens)) },
+    hourly: {
+      name: t('home.hourly'),
+      body: () => {
+        const date = new Date(pickedDay.start);
+        return (
+          <HourlyUsage
+            hours={pickedDay.hours}
+            total={pickedDay.total}
+            periodLabel={dayOffset === 0 ? t('usage.today') : `${date.getMonth() + 1}/${date.getDate()}`}
+            currentHour={dayOffset === 0 ? new Date(now).getHours() : null}
+            onPrev={() => setDayOffset((offset) => offset - 1)}
+            onNext={dayOffset < 0 ? () => setDayOffset((offset) => Math.min(0, offset + 1)) : undefined}
+          />
+        );
+      },
+    },
+    shares: { name: t('usage.tokenShare'), body: () => <TokenShares tabs={shares} colors={palette} /> },
     usage: {
       name: t('home.usage'),
       titled: true,

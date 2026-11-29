@@ -3,11 +3,11 @@ import { createStore, type Store } from './store';
 
 /**
  * Cards of the home page, in their default order: the conversations first
- * (running, waiting for the user, finished today), then the counts, usage
- * and plan limits. The desktop's hourly chart and token shares are not
- * ported.
+ * (running, waiting for the user, finished today), then the counts, today's
+ * usage as on the desktop (the hourly chart and token shares), the week's
+ * and month's usage, and plan limits.
  */
-export const HOME_WIDGET_IDS = ['running', 'waiting', 'done', 'running-count', 'waiting-count', 'today-count', 'today-tokens', 'usage', 'limits'] as const;
+export const HOME_WIDGET_IDS = ['running', 'waiting', 'done', 'running-count', 'waiting-count', 'today-count', 'today-tokens', 'hourly', 'shares', 'usage', 'limits'] as const;
 export type HomeWidgetId = (typeof HOME_WIDGET_IDS)[number];
 
 /** Columns of the grid on a wide page (the desktop's); a narrow one has two. */
@@ -37,11 +37,11 @@ const KEY = 'home.layout.v2';
 const LEGACY_KEY = 'home.layout.v1';
 
 const DEFAULT_SPANS: Record<HomeWidgetId, number> = {
-  running: 4, waiting: 2, done: 2, 'running-count': 1, 'waiting-count': 1, 'today-count': 1, 'today-tokens': 1, usage: 4, limits: 4,
+  running: 4, waiting: 2, done: 2, 'running-count': 1, 'waiting-count': 1, 'today-count': 1, 'today-tokens': 1, hourly: 2, shares: 2, usage: 4, limits: 4,
 };
-/** Only the counts fit in one column; lists, usage and limits need two. */
+/** Only the counts fit in one column; lists, charts, usage and limits need two. */
 const MIN_SPANS: Record<HomeWidgetId, number> = {
-  running: 2, waiting: 2, done: 2, 'running-count': 1, 'waiting-count': 1, 'today-count': 1, 'today-tokens': 1, usage: 2, limits: 2,
+  running: 2, waiting: 2, done: 2, 'running-count': 1, 'waiting-count': 1, 'today-count': 1, 'today-tokens': 1, hourly: 2, shares: 2, usage: 2, limits: 2,
 };
 export const DEFAULT_HOME_LAYOUT: readonly HomeWidgetLayout[] = HOME_WIDGET_IDS.map((id) => ({ id, span: DEFAULT_SPANS[id] }));
 
