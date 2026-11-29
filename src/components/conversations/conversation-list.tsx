@@ -206,6 +206,10 @@ function MergedConversations({ profiles, query, pins, selected, onOpen, onAction
     [backends, searching, pins, onOpen, onActions, onNew, onWorkspaceMenu],
   );
   const loading = !sources.length && profiles.some((profile) => all[profile.id]?.loading);
+  // The probe's mark for when rows first show (cached or answered), as in `BackendConversations`.
+  const shownRows = sources.length > 0;
+  const shownFrom = sources.some((source) => source.data.loadedAt > 0) ? 'answered' : 'cached';
+  useEffect(() => { if (shownRows) perfNote(`list shown ${shownFrom}`); }, [shownRows, shownFrom]);
   const loaded = profiles.some((profile) => (all[profile.id]?.loadedAt ?? 0) > 0);
   const empty = !sources.some((source) => source.data.conversations.some(listedConversation));
   return (
