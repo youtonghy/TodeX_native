@@ -12,7 +12,7 @@ import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from
 import { SettingsSection } from '../../../components/settings/section';
 import { useT } from '../../../i18n';
 import { browserSummary, computerSummary } from '../../../session/agentDesktopSettings';
-import { Switch } from '../../../components/beui/beui/components/switch';
+import { Switch } from '@todex/beui/beui/components/switch';
 
 /**
  * Agent desktop tools on the picked backend (the desktop's

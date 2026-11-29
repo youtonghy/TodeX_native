@@ -18,9 +18,9 @@ import { useT, type MessageKey } from '../../i18n';
 import { Field } from '../field';
 import { Icon, iconSource } from '../icon';
 import { Tag } from '../tag';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../text-area';
 
 // Answer forms of the permission card, after the desktop's

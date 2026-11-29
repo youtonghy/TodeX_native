@@ -10,7 +10,7 @@ import { useNotify } from '../notify';
 import { Tag } from '../tag';
 import { LiveImage, latestShotId, useAgentShot } from './live-image';
 import { useForeground } from './use-foreground';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Card } from '../card';
 import { Spinner } from '../spinner';
 import { Text } from '../text';

@@ -8,9 +8,9 @@ import { readGitWorkingTreeDiff, type GitWorkingTreeDiff } from '../../session/w
 import { useLinkStatus } from '../../session/useLinks';
 import { iconSource } from '../icon';
 import { Notice } from '../notice';
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem } from '../beui/beui/components/menu';
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem } from '@todex/beui/beui/components/menu';
 import { MenuButton } from '../menu-button';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
 

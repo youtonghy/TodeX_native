@@ -8,7 +8,7 @@ import { Tag, type TagTone } from '../tag';
 import { Collapsible } from '../collapsible';
 import { formatMs, usageStats } from './format';
 import { Text } from '../text';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { useNotify } from '../notify';
 import { useOpenDetail } from '../layout/use-open-detail';
 import { conversationActions } from '../../session';

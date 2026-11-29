@@ -24,10 +24,10 @@ import { Icon, iconSource } from '../icon';
 import { ListGroup } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
-import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { Tag } from '../tag';
 import type { PanelBackend } from './backend-scope';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
 

@@ -4,7 +4,7 @@ import { useT } from '../../i18n';
 import { appendPlainTerminal } from './format';
 import type { TerminalViewProps } from './terminal-bridge';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 /**
  * The terminal as plain text, for a build without the xterm WebView: the

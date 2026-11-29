@@ -43,7 +43,7 @@ import { useBackend } from '../../../session/useBackends';
 import { useLinkStatus } from '../../../session/useLinks';
 import { useWantTitles } from '../../../session/useConversations';
 import { WORKBENCH_MIN_WIDTH, fitWorkbenchWidth, workbenchLayout } from '../../../session/workbenchLayout';
-import { Button } from '../../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../../../components/spinner';
 import { Text } from '../../../components/text';
 

@@ -19,8 +19,8 @@ import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from
 import { SettingsSection } from '../../components/settings/section';
 import { SelectMenu } from '../../components/settings/select-menu';
 import { useT, type MessageKey } from '../../i18n';
-import { Button } from '../../components/beui/beui/components/button';
-import { Switch } from '../../components/beui/beui/components/switch';
+import { Button } from '@todex/beui/beui/components/button';
+import { Switch } from '@todex/beui/beui/components/switch';
 
 const CATEGORY_KEYS: Record<AgentOutputFilterCategory, { label: MessageKey; hint: MessageKey }> = {
   privateKey: { label: 'agentOutputFilter.privateKey', hint: 'agentOutputFilter.privateKeyHint' },

@@ -19,7 +19,7 @@ import { newConversationAgent } from '../session/models';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 import { useBackendConversations } from '../session/useConversations';
-import { Button } from '../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../components/text';
 
 /**

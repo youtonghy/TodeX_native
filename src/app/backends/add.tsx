@@ -8,9 +8,9 @@ import { useT } from '../../i18n';
 import { backends } from '../../session/backends';
 import { nativeFetch } from '../../platform/fetch';
 import { checkBackendReachable } from '../../session/reachability';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../../components/text';
-import { Input } from '../../components/beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 /** Add a backend: scan its pairing QR code or type its address, check it answers, then pair. */
 export default function AddBackendScreen() {

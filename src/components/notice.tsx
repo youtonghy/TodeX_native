@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Alert, AlertClose, AlertContent, AlertDescription, AlertIcon, AlertTitle, type AlertVariant } from './beui/beui/components/alert';
+import { Alert, AlertClose, AlertContent, AlertDescription, AlertIcon, AlertTitle, type AlertVariant } from '@todex/beui/beui/components/alert';
 
 export type NoticeStatus = 'default' | 'accent' | 'success' | 'warning' | 'danger';
 

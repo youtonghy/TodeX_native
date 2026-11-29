@@ -19,11 +19,11 @@ import { useNotify } from '../notify';
 import { SafeAreaView } from '../safe-area-view';
 import { SearchInput } from '../search-input';
 import { Tag } from '../tag';
-import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { useThemeColors } from '../use-theme-colors';
 import { GitActionView } from './git-action-view';
 import { GitOverview } from './git-overview';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Heading, Text } from '../text';
 import { Spinner } from '../spinner';
 

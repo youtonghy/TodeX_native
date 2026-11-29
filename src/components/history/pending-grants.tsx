@@ -7,7 +7,7 @@ import { historyKeys } from '../../session';
 import { grantRunKey, incomingGrants } from '../../session/historyKeys';
 import { useStore } from '../../session/store';
 import { useHistoryView } from '../../session/useLinks';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Card } from '../card';
 import { Divider, Text } from '../text';
 import { Spinner } from '../spinner';

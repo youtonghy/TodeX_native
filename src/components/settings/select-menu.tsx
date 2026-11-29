@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../beui/beui/components/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@todex/beui/beui/components/select';
 
 export type SelectOption<T extends string> = { id: T; label: string };
 

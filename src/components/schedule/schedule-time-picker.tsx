@@ -3,9 +3,9 @@ import { useState } from 'react';
 import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useT } from '../../i18n';
 import { formatScheduleTime, MAX_SCHEDULE_DAYS } from '../../session/schedules';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 /** `YYYY-MM-DD HH:MM` typed on the web, where the native picker does not exist. */
 function parseTyped(text: string): Date | null {

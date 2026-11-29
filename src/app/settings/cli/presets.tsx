@@ -12,10 +12,10 @@ import { useNotify } from '../../../components/notify';
 import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from '../../../components/settings/backend-scope';
 import { useT } from '../../../i18n';
 import { cliDisplayName, presetSyncNotices } from '../../../session/cliSettings';
-import { Button } from '../../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../../../components/spinner';
 import { Text } from '../../../components/text';
-import { Input } from '../../../components/beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../../../components/text-area';
 
 /** Selection of a preset not created yet. */

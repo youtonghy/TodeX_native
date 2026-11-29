@@ -14,7 +14,7 @@ import { useNotify } from '../notify';
 import { Tag } from '../tag';
 import type { PanelBackend } from './backend-scope';
 import { SelectMenu } from './select-menu';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
 
 export type AgentDesktopSettingsState = {

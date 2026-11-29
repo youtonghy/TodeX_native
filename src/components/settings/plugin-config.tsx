@@ -10,7 +10,7 @@ import { useNotify } from '../notify';
 import { PiSubagentTemplatesSection } from './pi-subagent-templates';
 import { FieldGroups, LoadError, Loading, PathLine, usePiModels, useUnsavedGuard } from './plugin-parts';
 import { SettingsFieldModels } from './settings-field';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
 
 /*

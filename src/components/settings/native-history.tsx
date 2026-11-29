@@ -26,13 +26,13 @@ import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { SearchInput } from '../search-input';
 import { Tag } from '../tag';
-import { Checkbox } from '../beui/beui/components/checkbox';
+import { Checkbox } from '@todex/beui/beui/components/checkbox';
 import type { PanelBackend } from './backend-scope';
 import { SettingsSection } from './section';
 import { SelectMenu } from './select-menu';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
-import { Switch } from '../beui/beui/components/switch';
+import { Switch } from '@todex/beui/beui/components/switch';
 import { Text } from '../text';
 
 const OFF = 'off';

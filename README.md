@@ -75,12 +75,13 @@ Release builds are attached to [GitHub Releases](https://github.com/youtonghy/To
 
 ## Development
 
-Check out [TodeX_protocol](https://github.com/youtonghy/TodeX_protocol) next to this repository; the app compiles it from source.
+Check out [TodeX_protocol](https://github.com/youtonghy/TodeX_protocol) and `todex-beui` next to this repository; the app compiles both from source. `todex-beui` holds the licensed beUI Pro components the UI is built on and is private: building the app needs access to it (or your own beUI Pro license and copy of the components). `pnpm install` links `todex-beui/node_modules` to this app's packages (`scripts/link-beui.mjs`).
 
 ```
 parent/
   TodeX_native/
   TodeX_protocol/
+  todex-beui/
 ```
 
 ```bash

@@ -14,10 +14,10 @@ import { ConnectionChip } from '../../../components/backends/connection-chip';
 import { Tag } from '../../../components/tag';
 import { todexBuildVersion } from '../../../platform/app-version';
 import { isVersionMismatch } from '../../../session/version';
-import { Button } from '../../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Card } from '../../../components/card';
 import { Text } from '../../../components/text';
-import { Input } from '../../../components/beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { AgentConfigSuggestion } from '../../../components/settings/config-sync/agent-config-suggestion';
 
 /** One backend: name, colour, address, pairing state, removal. */

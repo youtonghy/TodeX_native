@@ -6,7 +6,7 @@ import { historyKeys } from '../../session';
 import type { BackendProfile } from '../../session/backends';
 import { incomingGrants } from '../../session/historyKeys';
 import { useStore } from '../../session/store';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 
 /** One reminder per backend where another device waits for this one to share older history; gone once handled. */
 export function GrantNotices({ profiles }: { profiles: BackendProfile[] }) {

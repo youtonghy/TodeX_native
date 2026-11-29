@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { toast, type ToastStatus } from './beui/beui/components/toast';
+import { toast, type ToastStatus } from '@todex/beui/beui/components/toast';
 
 export type NotifyStatus = 'default' | 'success' | 'warning' | 'danger';
 

@@ -3,7 +3,7 @@ import { useT } from '../../../i18n';
 import type { BackendProfile } from '../../../session/backends';
 import type { ConfigSyncIneligible, ConfigSyncSide } from '../../../session/configSync';
 import { links } from '../../../session/links';
-import { Button } from '../../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../../spinner';
 import { Tag } from '../../tag';
 import { Text } from '../../text';

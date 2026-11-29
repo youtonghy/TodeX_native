@@ -28,10 +28,10 @@ import { SecretInput } from './secret-input';
 import { SettingsSection } from './section';
 import { SettingsField } from './settings-field';
 import { useUnsavedGuard } from './unsaved-guard';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../text-area';
 
 type EnvRow = { key: number; name: string; value: string };

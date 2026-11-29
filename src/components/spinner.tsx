@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { useResolveClassNames } from 'uniwind';
-import { Spinner as Ring } from './beui/beui/components/button';
+import { Spinner as Ring } from '@todex/beui/beui/components/button';
 
 const SIZES = { small: 16, large: 28 } as const;
 

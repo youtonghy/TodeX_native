@@ -5,12 +5,12 @@ import { Platform, StyleSheet, View, type TextInputKeyPressEvent, type TextInput
 import { useUniwind } from 'uniwind';
 import { ComposerKeys } from '../../../modules/composer-keys';
 import { useT } from '../../i18n';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { iconSource } from '../icon';
 import type { ComposerAttachment } from '../../session/uploads';
 import { AttachmentStrip } from './attachment-strip';
 import { AttachMenu, type AttachKind } from './composer-controls';
-import { PromptComposer, type PromptComposerCopy } from '../beui/premium/blocks/prompt-composer';
+import { PromptComposer, type PromptComposerCopy } from '@todex/beui/premium/blocks/prompt-composer';
 
 /** A build made before expo-paste-input was added has no native view; the input then takes text only. */
 const inputPasteAvailable = Platform.OS !== 'web' && requireOptionalNativeModule('ExpoPasteInput') != null;

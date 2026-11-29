@@ -10,7 +10,7 @@ import { useThemeColors } from '../use-theme-colors';
 import { ConversationRow, TreeRow } from './conversation-row';
 import { selectedConversation } from './selection';
 import { STATUS_DOT_CLASS, WorkspaceGlyph, WorkspaceStatusRing } from './sidebar-icons';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
 import type { WorkspaceMenuTarget } from './workspace-actions';
 

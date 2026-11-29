@@ -4,7 +4,7 @@ import { Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { effortLabel } from '../../session/models';
-import { useReducedMotionPreference } from '../beui/beui/hooks/use-reduced-motion';
+import { useReducedMotionPreference } from '@todex/beui/beui/hooks/use-reduced-motion';
 import { Icon } from '../icon';
 import { Text } from '../text';
 

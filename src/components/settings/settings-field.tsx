@@ -25,10 +25,10 @@ import {
 import { iconSource } from '../icon';
 import { SecretInput } from './secret-input';
 import { SelectMenu } from './select-menu';
-import { Button } from '../beui/beui/components/button';
-import { Switch } from '../beui/beui/components/switch';
+import { Button } from '@todex/beui/beui/components/button';
+import { Switch } from '@todex/beui/beui/components/switch';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../text-area';
 
 /** What `model` fields offer: `provider/model-id` strings (the desktop's `SettingsFieldModels`). */

@@ -30,7 +30,7 @@ import {
   visibleSshExecs,
   type SshExecClear,
 } from './format';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
 

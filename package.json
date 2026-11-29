@@ -13,7 +13,8 @@
     "lint": "expo lint",
     "verify": "expo export --platform all --output-dir dist",
     "test": "jest",
-    "typecheck": "tsc --noEmit"
+    "postinstall": "node scripts/link-beui.mjs",
+    "typecheck": "node scripts/link-beui.mjs && tsc --noEmit"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
@@ -93,6 +94,7 @@
     "moduleNameMapper": {
       "^@todex/protocol-fixtures/(.*)$": "<rootDir>/../TodeX_protocol/tests/fixtures/$1",
       "^@todex/protocol/(.*)$": "<rootDir>/../TodeX_protocol/src/$1",
+      "^@todex/beui/(.*)$": "<rootDir>/../todex-beui/$1",
       "^@noble/(ciphers|curves|hashes|post-quantum)/(.*)$": "<rootDir>/node_modules/@noble/$1/$2",
       "^@/(.*)$": "<rootDir>/$1"
     },
@@ -100,8 +102,8 @@
       "node_modules/(?!(\\.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|react-navigation|@react-navigation/.*|uniwind|@noble/.*))"
     ],
     "moduleDirectories": [
-      "node_modules",
-      "<rootDir>/node_modules"
+      "<rootDir>/node_modules",
+      "node_modules"
     ],
     "setupFiles": [
       "<rootDir>/src/test/setup.ts"

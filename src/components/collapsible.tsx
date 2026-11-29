@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
-import { useReducedMotionPreference } from './beui/beui/hooks/use-reduced-motion';
-import { Disclosure } from './beui/beui/primitives/disclosure';
-import { motion } from './beui/beui/styles/motion';
+import { useReducedMotionPreference } from '@todex/beui/beui/hooks/use-reduced-motion';
+import { Disclosure } from '@todex/beui/beui/primitives/disclosure';
+import { motion } from '@todex/beui/beui/styles/motion';
 import { Icon } from './icon';
 
 /**

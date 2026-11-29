@@ -1,9 +1,9 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { Button } from '../beui/beui/components/button';
-import { SwipeableList, type SwipeableListItem } from '../beui/beui/components/swipeable-list';
-import { useReducedMotionPreference } from '../beui/beui/hooks/use-reduced-motion';
-import { describeTask, TaskRow, type AgentInboxCopy, type AgentTask } from '../beui/premium/screens/agent-inbox';
+import { Button } from '@todex/beui/beui/components/button';
+import { SwipeableList, type SwipeableListItem } from '@todex/beui/beui/components/swipeable-list';
+import { useReducedMotionPreference } from '@todex/beui/beui/hooks/use-reduced-motion';
+import { describeTask, TaskRow, type AgentInboxCopy, type AgentTask } from '@todex/beui/premium/screens/agent-inbox';
 import { Text } from '../text';
 import { useT } from '../../i18n';
 import { HOME_COMPACT_ROWS } from '../../session/homeLayout';

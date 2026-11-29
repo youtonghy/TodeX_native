@@ -11,9 +11,9 @@ import { Icon } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { useOpenDetail } from '../layout/use-open-detail';
 import { BottomSheet, BottomSheetTitle } from '../bottom-sheet';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 type Action = 'rename' | 'pin' | 'fork' | 'retry' | 'delete';
 

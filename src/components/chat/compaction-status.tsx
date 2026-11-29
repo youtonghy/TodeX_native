@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useT } from '../../i18n';
 import type { ChatSession } from '../../session/chat';
 import { useStore } from '../../session/store';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { Spinner } from '../spinner';

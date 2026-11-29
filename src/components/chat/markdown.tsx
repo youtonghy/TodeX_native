@@ -8,7 +8,7 @@ import { endsInOpenFence, markdownBlocks, sameBlock } from '../../session/markdo
 import { CodeSnippet } from '../code/code-view';
 import { fenceLanguage } from '../code/highlight';
 import { iconSource } from '../icon';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Divider, Heading, Text } from '../text';
 
 /** Only web links open (in the in-app browser); anything else stays text. */

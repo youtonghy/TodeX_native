@@ -2,7 +2,7 @@ import { type JSX, memo } from 'react';
 import { type ColorValue, type StyleProp, StyleSheet, type TextStyle } from 'react-native';
 import Svg, { Circle, Ellipse, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 import { withUniwind } from 'uniwind';
-import type { IconProps } from './beui/beui/primitives/render-icon';
+import type { IconProps } from '@todex/beui/beui/primitives/render-icon';
 import { ICON_NODES, type IconName, type IconNode } from './icon-data';
 import { useThemeColors } from './use-theme-colors';
 

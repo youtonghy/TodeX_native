@@ -13,7 +13,7 @@ import { Text, View, type TextInputProps, type TextProps } from 'react-native';
 import { ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useResolveClassNames, useUniwind, withUniwind } from 'uniwind';
-import { EASE_OUT } from './beui/beui/styles/motion';
+import { EASE_OUT } from '@todex/beui/beui/styles/motion';
 
 // A controlled sheet over @gorhom/bottom-sheet's modal, drawn the way beUI
 // Pro's sheets are (model picker, comments): a rounded top over a dimmed

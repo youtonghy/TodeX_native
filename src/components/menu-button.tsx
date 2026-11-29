@@ -1,5 +1,5 @@
-import { Button, type ButtonProps } from './beui/beui/components/button';
-import { MenuAnchor, useMenu } from './beui/beui/components/menu';
+import { Button, type ButtonProps } from '@todex/beui/beui/components/button';
+import { MenuAnchor, useMenu } from '@todex/beui/beui/components/menu';
 
 /**
  * A beUI Button that opens the enclosing beUI `Menu`, which unfolds from it.

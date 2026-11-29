@@ -26,14 +26,14 @@ import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
 import { Tag } from '../tag';
-import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { ConfirmDialog, LoadError, Loading, PathLine, useLoadOnFocus, useUnsavedGuard } from './plugin-parts';
 import { SettingsSection } from './section';
 import { SelectMenu } from './select-menu';
-import { Button } from '../beui/beui/components/button';
-import { Switch } from '../beui/beui/components/switch';
+import { Button } from '@todex/beui/beui/components/button';
+import { Switch } from '@todex/beui/beui/components/switch';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../text-area';
 
 /*

@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { Button } from '../beui/beui/components/button';
-import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
-import { useReducedMotionPreference } from '../beui/beui/hooks/use-reduced-motion';
-import { DailyChart } from '../beui/premium/blocks/usage-budget/daily-chart';
+import { Button } from '@todex/beui/beui/components/button';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
+import { useReducedMotionPreference } from '@todex/beui/beui/hooks/use-reduced-motion';
+import { DailyChart } from '@todex/beui/premium/blocks/usage-budget/daily-chart';
 import { formatUsageTokens } from '../format';
 import { iconSource } from '../icon';
 import { Text } from '../text';

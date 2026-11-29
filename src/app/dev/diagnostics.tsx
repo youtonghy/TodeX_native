@@ -5,7 +5,7 @@ import { runDiagnostics, type DiagnosticResult } from '../../dev/diagnostics';
 import { Tag } from '../../components/tag';
 import { useT } from '../../i18n';
 import { appliedPolyfills } from '../../platform/polyfills';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Card } from '../../components/card';
 import { Heading, Text } from '../../components/text';
 

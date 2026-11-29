@@ -16,7 +16,7 @@ import { CLI_SECTION_ROUTES } from '../../../components/settings/cli-section-rou
 import { cliSections } from '../../../session/cliSections';
 import { CliManager, canInstall, canUpgrade, isImageManaged } from '../../../session/cliSettings';
 import { useStore } from '../../../session/store';
-import { Button } from '../../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../../../components/spinner';
 import { Text } from '../../../components/text';
 import { ConfigSyncEntry } from '../../../components/settings/config-sync/config-sync-entry';

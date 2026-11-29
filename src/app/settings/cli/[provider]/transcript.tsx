@@ -7,7 +7,7 @@ import { CliSectionScreen } from '../../../../components/settings/cli-section-sc
 import type { PanelBackend } from '../../../../components/settings/backend-scope';
 import { useT } from '../../../../i18n';
 import { formatDateTime, nativeHistoryProvider } from '../../../../session/nativeHistory';
-import { Button } from '../../../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../../../../components/spinner';
 import { Text } from '../../../../components/text';
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 
 /** A single choice among a few options, as a wrapping row of buttons (the selected one filled). */
 export function ChoiceChips<T extends string>({ value, options, onChange, label }: {

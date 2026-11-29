@@ -6,7 +6,7 @@ import { formatScheduleTime, scheduleTimeLeft, scheduleTimeProblem } from '../..
 import { Dialog } from '../dialog';
 import { Icon } from '../icon';
 import { ScheduleTimePicker } from './schedule-time-picker';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Card } from '../card';
 import { Text } from '../text';
 

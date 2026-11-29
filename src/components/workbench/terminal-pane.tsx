@@ -11,9 +11,9 @@ import { Tag } from '../tag';
 import type { TerminalFind } from './terminal-bridge';
 import { cdCommand, withControl } from './format';
 import { TerminalView } from './terminal-view';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 const PHASES: Record<TerminalPhase, { key: MessageKey; color: 'default' | 'success' | 'warning' | 'danger' }> = {
   idle: { key: 'terminal.idle', color: 'default' },

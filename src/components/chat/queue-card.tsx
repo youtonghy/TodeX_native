@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import type { QueueEdit } from '../../session/chat';
 import { queueControls } from '../../session/followUps';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Card } from '../card';
 import { Icon } from '../icon';
 import { Text } from '../text';

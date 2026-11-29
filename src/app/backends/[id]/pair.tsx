@@ -11,11 +11,11 @@ import { backends } from '../../../session/backends';
 import { PairingFlow, type PairingState } from '../../../session/pairingFlow';
 import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
-import { Button } from '../../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Card } from '../../../components/card';
 import { Heading, Text } from '../../../components/text';
 import { Spinner } from '../../../components/spinner';
-import { Input } from '../../../components/beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 const IDLE: PairingState = { phase: 'idle', verificationCode: '', transportFingerprint: '', remainingSeconds: 0, totalSeconds: 0, deployment: 'host', error: '' };
 

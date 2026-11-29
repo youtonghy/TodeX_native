@@ -1,8 +1,11 @@
 @import 'tailwindcss';
 @import 'uniwind';
 
+/* beUI's source sits in the sibling checkout, outside Tailwind's automatic scan. */
+@source '../todex-beui';
+
 /*
- * beUI's default palette (src/components/beui/beui/styles/theme.css), in
+ * beUI's default palette (../todex-beui/beui/styles/theme.css), in
  * Uniwind's theme variants, plus what TodeX adds: code highlighting's keyword
  * colour and the desktop's reasoning effort ramp. Uniwind follows the system's
  * light or dark mode (AppProviders); `useCSSVariable('--color-…')` and

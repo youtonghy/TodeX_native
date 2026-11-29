@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import { Button, ButtonRoot } from '../beui/beui/components/button';
+import { Button, ButtonRoot } from '@todex/beui/beui/components/button';
 import { iconSource } from '../icon';
 import { Text } from '../text';
 import { useT } from '../../i18n';

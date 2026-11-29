@@ -9,14 +9,14 @@ import { PlanAgenda } from '../../components/kanban/plan-agenda';
 import { TaskCard } from '../../components/kanban/task-card';
 import { useOpenDetail } from '../../components/layout/use-open-detail';
 import { Notice } from '../../components/notice';
-import { Tabs, TabsList, TabsTrigger } from '../../components/beui/beui/components/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { useT } from '../../i18n';
 import { isPaired } from '../../session/backends';
 import { kanbanSubtasks, kanbanTasksForWorkspace, type KanbanTask, type KanbanTaskStatus } from '../../session/kanbanTasks';
 import { useBackends } from '../../session/useBackends';
 import { useBackendConversations } from '../../session/useConversations';
 import { useKanbanSync, useKanbanTasks, useWatchKanban } from '../../session/useKanban';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Heading, Text } from '../../components/text';
 
 /** The board shows its three columns side by side from this width (an iPad, a wide detail pane). */

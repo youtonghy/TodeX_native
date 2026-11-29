@@ -18,8 +18,8 @@ import {
   type KanbanTaskStatus,
 } from '../../session/kanbanTasks';
 import { useBackendConversations } from '../../session/useConversations';
-import { Button } from '../../components/beui/beui/components/button';
-import { Input } from '../../components/beui/beui/components/input';
+import { Button } from '@todex/beui/beui/components/button';
+import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../../components/text-area';
 
 const NO_PRIORITY = 'none';

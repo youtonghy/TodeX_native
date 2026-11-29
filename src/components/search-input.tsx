@@ -1,6 +1,6 @@
 import { Pressable } from 'react-native';
 import { useT } from '../i18n';
-import { Input } from './beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { Icon, iconSource } from './icon';
 
 /** A search field on beUI's Input: magnifier, the query, and a clear button while there is one. */

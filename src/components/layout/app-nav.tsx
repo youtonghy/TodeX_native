@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { Icon, iconSource } from '../icon';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 
 type NavItem = { href: Href; icon: ComponentProps<typeof Icon>['name']; label: MessageKey };
 

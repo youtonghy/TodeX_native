@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import { View } from 'react-native';
 import { useT } from '../../i18n';
 import { iconSource } from '../icon';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
 
 /** Default container name of `todexc up`, as on the desktop; the hint says to change it otherwise. */

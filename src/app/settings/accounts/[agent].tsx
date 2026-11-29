@@ -31,7 +31,7 @@ import {
   transferJson,
 } from '../../../session/agentProviders';
 import { useStore } from '../../../session/store';
-import { Button } from '../../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../../../components/spinner';
 import { Text } from '../../../components/text';
 import { TextArea } from '../../../components/text-area';

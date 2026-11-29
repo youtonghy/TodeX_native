@@ -3,7 +3,7 @@ import { memo, useState } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import type { GoalAction } from '../../session/composerSuggestions';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { formatTokens } from '../format';
 import { Notice, type NoticeStatus } from '../notice';
 

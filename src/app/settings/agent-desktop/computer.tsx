@@ -18,8 +18,8 @@ import { SelectMenu } from '../../../components/settings/select-menu';
 import { Tag } from '../../../components/tag';
 import { useT } from '../../../i18n';
 import { percent } from '../../../session/agentDesktopSettings';
-import { Button } from '../../../components/beui/beui/components/button';
-import { Switch } from '../../../components/beui/beui/components/switch';
+import { Button } from '@todex/beui/beui/components/button';
+import { Switch } from '@todex/beui/beui/components/switch';
 
 type IconName = ComponentProps<typeof Icon>['name'];
 

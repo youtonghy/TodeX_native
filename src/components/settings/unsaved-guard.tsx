@@ -2,7 +2,7 @@ import { router, usePreventRemove } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { Dialog } from '../dialog';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 
 /**
  * Keeps a settings page with unsaved edits open: leaving it (back button,

@@ -6,13 +6,13 @@ import { gitAction, PR_VIEW_ACTIONS, worktreeTarget, type GitActionId } from '..
 import type { GitPanel, GitPanelState } from '../../session/gitPanel';
 import { Field } from '../field';
 import { Notice } from '../notice';
-import { Checkbox } from '../beui/beui/components/checkbox';
-import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
+import { Checkbox } from '@todex/beui/beui/components/checkbox';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { openPullRequest, PR_MERGE_STATE_KEYS, prStateLabel } from './git-overview';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../text-area';
 
 // One direct action of the Git menu, after the desktop `GitActionsModal`'s

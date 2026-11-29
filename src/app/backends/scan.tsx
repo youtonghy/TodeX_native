@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, View } from 'react-native';
 import { useT } from '../../i18n';
 import { readScannedCode, returnsToOrigin, type ScanOrigin } from '../../session/scannedCode';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../../components/text';
 
 /** Reads a backend's pairing QR code or a group invite (addresses only; no key

@@ -12,6 +12,9 @@
       "@noble/*": [
         "./node_modules/@noble/*"
       ],
+      "@todex/beui/*": [
+        "../todex-beui/*"
+      ],
       "@todex/protocol-fixtures/*": [
         "../TodeX_protocol/tests/fixtures/*"
       ]

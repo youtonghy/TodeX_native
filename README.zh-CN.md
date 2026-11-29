@@ -75,12 +75,13 @@ TodeX Native 是 TodeX 的 iOS 和 Android 移动端应用。它连接一个或�
 
 ## 开发
 
-在本仓库旁边检出 [TodeX_protocol](https://github.com/youtonghy/TodeX_protocol)，应用会从源码编译它。
+在本仓库旁边检出 [TodeX_protocol](https://github.com/youtonghy/TodeX_protocol) 和 `todex-beui`，应用会从源码编译这两者。`todex-beui` 存放界面所用的 beUI Pro 授权组件，是私有仓库：构建应用需要它的访问权限（或你自己的 beUI Pro 授权和组件副本）。`pnpm install` 会把 `todex-beui/node_modules` 链接到本应用的依赖（`scripts/link-beui.mjs`）。
 
 ```
 parent/
   TodeX_native/
   TodeX_protocol/
+  todex-beui/
 ```
 
 ```bash

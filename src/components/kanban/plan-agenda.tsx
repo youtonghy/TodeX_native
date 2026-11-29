@@ -1,7 +1,7 @@
 import { parseConversationSchedule } from '@todex/protocol/v2';
 import { useEffect, useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AgendaScreen, type AgendaDay, type AgendaEvent, type AgendaScreenCopy } from '../beui/premium/screens/agenda-screen';
+import { AgendaScreen, type AgendaDay, type AgendaEvent, type AgendaScreenCopy } from '@todex/beui/premium/screens/agenda-screen';
 import { useLocale, useT } from '../../i18n';
 import { conversationList } from '../../session';
 import type { ConversationItem } from '../../session/conversations';

@@ -5,7 +5,7 @@ import { useT } from '../../i18n';
 import type { ChatSession } from '../../session/chat';
 import { contextSegments, contextShare, contextWindowOf } from '../../session/contextUsage';
 import { useStore } from '../../session/store';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { BottomSheet, BottomSheetTitle } from '../bottom-sheet';
 import { formatTokens } from '../format';
 import { ProviderLimits, useProviderQuota } from '../home/plan-limits';

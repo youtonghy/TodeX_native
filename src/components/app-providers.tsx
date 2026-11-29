@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Uniwind } from 'uniwind';
 import { useAppearancePreference } from '../session/preferences';
-import { Toaster } from './beui/beui/components/toast';
+import { Toaster } from '@todex/beui/beui/components/toast';
 
 /**
  * What the UI needs at the root: Uniwind in the light or dark mode picked in

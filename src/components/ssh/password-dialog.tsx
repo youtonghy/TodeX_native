@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useT } from '../../i18n';
 import { Dialog } from '../dialog';
 import { Field } from '../field';
-import { Checkbox } from '../beui/beui/components/checkbox';
-import { Button } from '../beui/beui/components/button';
+import { Checkbox } from '@todex/beui/beui/components/checkbox';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 export type EnteredPassword = { password: string; remember: boolean };
 

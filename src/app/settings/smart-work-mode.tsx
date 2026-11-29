@@ -22,7 +22,7 @@ import {
   type SmartWorkModeConfig,
 } from '../../session/smartWorkMode';
 import { useStore } from '../../session/store';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../../components/text';
 
 const NO_SKILL = '__none__';

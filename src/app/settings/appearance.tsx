@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { useMemo } from 'react';
 import { ScrollView } from 'react-native';
-import { AppearancePicker, type AppearanceCopy } from '../../components/beui/premium/screens/appearance-picker';
+import { AppearancePicker, type AppearanceCopy } from '@todex/beui/premium/screens/appearance-picker';
 import { useT } from '../../i18n';
 import { preferences, useAppearancePreference } from '../../session/preferences';
 

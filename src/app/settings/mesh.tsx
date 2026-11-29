@@ -23,11 +23,11 @@ import { useBackends } from '../../session/useBackends';
 import { useMeshGroups } from '../../session/useMeshGroups';
 import { links } from '../../session/links';
 import { useStore } from '../../session/store';
-import { Button } from '../../components/beui/beui/components/button';
-import { Switch } from '../../components/beui/beui/components/switch';
-import { Tabs, TabsList, TabsTrigger } from '../../components/beui/beui/components/tabs';
+import { Button } from '@todex/beui/beui/components/button';
+import { Switch } from '@todex/beui/beui/components/switch';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { Text } from '../../components/text';
-import { Input } from '../../components/beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../../components/text-area';
 
 // Settings → Backend groups, the desktop's MeshGroupSettings

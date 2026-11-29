@@ -25,7 +25,7 @@ import { AppSections } from '../layout/app-sections';
 import { ConversationActionsSheet } from './conversation-actions';
 import { WorkspaceActionsSheet, type WorkspaceMenuTarget } from './workspace-actions';
 import { TreeBranch, type TreeBackend, type TreeContext } from './workspace-tree';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Heading, Text } from '../text';
 import { Spinner } from '../spinner';
 import { perfNote, perfTime, usePerfCommits } from '../../dev/jsBlockProbe';

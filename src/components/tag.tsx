@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AnimatedBadge, type AnimatedBadgeStatus } from './beui/beui/components/animated-badge';
+import { AnimatedBadge, type AnimatedBadgeStatus } from '@todex/beui/beui/components/animated-badge';
 
 export type TagTone = 'default' | 'accent' | 'success' | 'warning' | 'danger';
 

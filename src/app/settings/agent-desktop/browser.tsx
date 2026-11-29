@@ -25,8 +25,8 @@ import { useT } from '../../../i18n';
 import { percent, profileUsers, workspaceProfileKey, type ProfileWorkspace } from '../../../session/agentDesktopSettings';
 import { NONE_WORKSPACE_ID, orderedWorkspaces } from '../../../session/conversations';
 import { useBackendConversations } from '../../../session/useConversations';
-import { Button } from '../../../components/beui/beui/components/button';
-import { Input } from '../../../components/beui/beui/components/input';
+import { Button } from '@todex/beui/beui/components/button';
+import { Input } from '@todex/beui/beui/components/input';
 
 const EMPTY_PROFILES: AgentBrowserProfiles = { profiles: [], workspaces: {} };
 const ENGINE_LABELS = { chromium: 'agentBrowser.engineChromium', kitesurf: 'agentBrowser.engineKitesurf' } as const;

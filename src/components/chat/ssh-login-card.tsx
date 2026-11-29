@@ -7,11 +7,11 @@ import type { SshLoginError, SshLoginPrompt } from '../../session/sshLogin';
 import { useStore } from '../../session/store';
 import { Field } from '../field';
 import { Icon } from '../icon';
-import { Checkbox } from '../beui/beui/components/checkbox';
-import { Button } from '../beui/beui/components/button';
+import { Checkbox } from '@todex/beui/beui/components/checkbox';
+import { Button } from '@todex/beui/beui/components/button';
 import { Card } from '../card';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 const FAILURE_LABEL_KEYS: Record<SshFailureKind, MessageKey> = {
   hostKeyUnverified: 'ssh.failure.hostKeyUnverified',

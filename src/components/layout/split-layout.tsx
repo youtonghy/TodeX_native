@@ -11,7 +11,7 @@ import { iconSource } from '../icon';
 import { SafeAreaView } from '../safe-area-view';
 import { AppNavButtons } from './app-nav';
 import { useWideLayout } from './use-wide-layout';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Heading } from '../text';
 
 const SLIDE = { duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1) };

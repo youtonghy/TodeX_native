@@ -10,10 +10,10 @@ import { Dialog } from '../dialog';
 import { iconSource } from '../icon';
 import { useOpenDetail } from '../layout/use-open-detail';
 import { useNotify } from '../notify';
-import { Menu, MenuContent, MenuItem, MenuSeparator } from '../beui/beui/components/menu';
+import { Menu, MenuContent, MenuItem, MenuSeparator } from '@todex/beui/beui/components/menu';
 import { MenuButton } from '../menu-button';
 import { STATUS_LABEL } from './kanban-data';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 
 /** Opens a task's linked conversation in the detail pane (or pushed on a phone). */
 export function useOpenTaskConversation(backendId: string): (conversationId: string) => void {

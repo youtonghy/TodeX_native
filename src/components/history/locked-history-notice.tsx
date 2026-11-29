@@ -6,7 +6,7 @@ import { Notice } from '../notice';
 import { historyKeys } from '../../session';
 import { grantPending } from '../../session/historyKeys';
 import { useGrantWatch, useHistoryView } from '../../session/useLinks';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 
 /**
  * Above a conversation that shows locked history: ask an authorized device

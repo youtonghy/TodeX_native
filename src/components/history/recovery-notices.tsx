@@ -9,7 +9,7 @@ import type { BackendProfile } from '../../session/backends';
 import { recoveryMissing } from '../../session/historyKeys';
 import { useStore } from '../../session/store';
 import { useDismissedRecoveryNotices } from '../../session/useLinks';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 
 /** "No recovery key" reminders, one per connected backend without one, until set up or dismissed. */
 export function RecoveryNotices({ profiles }: { profiles: BackendProfile[] }) {

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useT } from '../../i18n';
-import { useReducedMotionPreference } from '../beui/beui/hooks/use-reduced-motion';
-import { Overlay } from '../beui/beui/primitives/overlay';
+import { useReducedMotionPreference } from '@todex/beui/beui/hooks/use-reduced-motion';
+import { Overlay } from '@todex/beui/beui/primitives/overlay';
 import { Icon, type IconName } from '../icon';
 import { Text } from '../text';
 

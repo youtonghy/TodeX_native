@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { Icon, iconSource } from '../icon';
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem } from '../beui/beui/components/menu';
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem } from '@todex/beui/beui/components/menu';
 import { MenuButton } from '../menu-button';
 
 /**

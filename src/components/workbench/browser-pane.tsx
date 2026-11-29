@@ -12,10 +12,10 @@ import { useThemeColors } from '../use-theme-colors';
 import { browserNavigation, parseAddress } from './browser-navigation';
 import { parsePickedMessage, pickerScript } from './browser-picker';
 import type { BrowserWebViewHandle } from './browser-webview';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 /**
  * A build made before react-native-webview or the local `preview-server`

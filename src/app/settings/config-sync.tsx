@@ -2,7 +2,7 @@ import { CONFIG_SYNC_CATEGORIES } from '@todex/protocol/configSync';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Card } from '../../components/card';
 import { iconSource } from '../../components/icon';
 import { Notice } from '../../components/notice';

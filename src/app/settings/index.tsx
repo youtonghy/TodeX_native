@@ -1,8 +1,8 @@
 import { Stack, router, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { ScrollView, View } from 'react-native';
-import { SettingsScreen as SettingsTemplate, type SettingsGroup, type SettingsScreenCopy } from '../../components/beui/premium/screens/settings-screen';
-import { Button } from '../../components/beui/beui/components/button';
+import { SettingsScreen as SettingsTemplate, type SettingsGroup, type SettingsScreenCopy } from '@todex/beui/premium/screens/settings-screen';
+import { Button } from '@todex/beui/beui/components/button';
 import { Dialog } from '../../components/dialog';
 import { formatBytes } from '../../components/format';
 import { Icon } from '../../components/icon';

@@ -6,9 +6,9 @@ import { Field } from '../../components/field';
 import { Notice } from '../../components/notice';
 import { useT } from '../../i18n';
 import { sshHosts } from '../../session';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../../components/text';
-import { Input } from '../../components/beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 /** `ssh <alias>` takes one word (the desktop's alias rule). */
 const ALIAS = /^[A-Za-z0-9._@-]+$/;

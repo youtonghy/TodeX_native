@@ -6,7 +6,7 @@ import { useT, type MessageKey } from '../../i18n';
 import { workspaceEditor } from '../../session';
 import { sidebarOrder, type LayoutChange } from '../../session/workspaces';
 import { useBackendConversations } from '../../session/useConversations';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { BottomSheet, BottomSheetTextInput, BottomSheetTitle } from '../bottom-sheet';
 import { Icon } from '../icon';
 import { ListGroup, ListGroupItem } from '../list-group';

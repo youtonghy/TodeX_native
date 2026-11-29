@@ -24,9 +24,9 @@ import {
 } from '../../session/kanbanTasks';
 import { useBackendConversations, useWantTitles } from '../../session/useConversations';
 import { useKanbanTasks, useWatchKanban } from '../../session/useKanban';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Heading, Text } from '../../components/text';
-import { Input } from '../../components/beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 function Section({ title, status, children }: { title: string; status?: string; children: ReactNode }) {
   return (

@@ -10,7 +10,7 @@ import { Notice } from '../../components/notice';
 import { useNotify } from '../../components/notify';
 import { SshPasswordDialog, type EnteredPassword } from '../../components/ssh/password-dialog';
 import { Tag } from '../../components/tag';
-import { Menu, MenuContent, MenuItem } from '../../components/beui/beui/components/menu';
+import { Menu, MenuContent, MenuItem } from '@todex/beui/beui/components/menu';
 import { MenuButton } from '../../components/menu-button';
 import { useT, type MessageKey } from '../../i18n';
 import { sshHosts, sshTerminalList, terminals } from '../../session';
@@ -21,7 +21,7 @@ import { useStore } from '../../session/store';
 import { IDLE_TERMINAL, terminalKey, type TerminalPhase } from '../../session/terminals';
 import { useBackends } from '../../session/useBackends';
 import { useLinkStatus } from '../../session/useLinks';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../../components/spinner';
 import { Text } from '../../components/text';
 

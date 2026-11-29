@@ -6,7 +6,7 @@ import { useT } from '../../i18n';
 import { isPointToPoint } from '../../session/backends';
 import { useBackends } from '../../session/useBackends';
 import { Notice } from '../../components/notice';
-import { Button } from '../../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../../components/text';
 import { ConfigSyncEntry } from '../../components/settings/config-sync/config-sync-entry';
 

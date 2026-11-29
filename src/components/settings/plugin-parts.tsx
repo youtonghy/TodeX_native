@@ -11,10 +11,10 @@ import { ListGroup } from '../list-group';
 import { Notice } from '../notice';
 import { SettingsSection } from './section';
 import { SettingsField } from './settings-field';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 /*
  * Pieces the plugin, MCP and template screens share: loading and error

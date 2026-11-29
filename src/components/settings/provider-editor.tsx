@@ -22,12 +22,12 @@ import {
 import { Field } from '../field';
 import { iconSource } from '../icon';
 import { Notice } from '../notice';
-import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { SecretInput } from './secret-input';
 import { SelectMenu } from './select-menu';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../text-area';
 
 const modelLines = (text: string) => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))];

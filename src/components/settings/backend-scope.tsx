@@ -13,7 +13,7 @@ import { useLinkStatus } from '../../session/useLinks';
 import { ListGroup, ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { SelectMenu } from './select-menu';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 
 export type PanelBackend = {
   profile: BackendProfile | undefined;

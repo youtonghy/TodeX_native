@@ -13,8 +13,8 @@ import { SearchInput } from '../search-input';
 import { Tag } from '../tag';
 import { ConfirmDialog, InstallRow, LoadError, Loading, useLoadOnFocus } from './plugin-parts';
 import { SettingsSection } from './section';
-import { Button } from '../beui/beui/components/button';
-import { Switch } from '../beui/beui/components/switch';
+import { Button } from '@todex/beui/beui/components/button';
+import { Switch } from '@todex/beui/beui/components/switch';
 import { Text } from '../text';
 
 /*

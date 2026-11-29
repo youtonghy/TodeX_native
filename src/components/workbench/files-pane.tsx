@@ -15,11 +15,11 @@ import { Icon, iconSource } from '../icon';
 import { ListGroupItem } from '../list-group';
 import { Notice } from '../notice';
 import { useNotify } from '../notify';
-import { Tabs, TabsList, TabsTrigger } from '../beui/beui/components/tabs';
-import { Button } from '../beui/beui/components/button';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
-import { Input } from '../beui/beui/components/input';
+import { Input } from '@todex/beui/beui/components/input';
 
 const StyledImage = withUniwind(Image);
 const StyledTextInput = withUniwind(TextInput);

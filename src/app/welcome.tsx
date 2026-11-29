@@ -7,7 +7,7 @@ import { useT } from '../i18n';
 import { backends } from '../session/backends';
 import { useBackends } from '../session/useBackends';
 import { useHasBackendsOrGroups } from '../session/useMeshGroups';
-import { Button } from '../components/beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Heading, Text } from '../components/text';
 
 /** Nothing set up: no backend and no group (either is enough, neither is required). */

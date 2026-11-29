@@ -14,7 +14,7 @@ import { useLinkStatus } from '../../session/useLinks';
 import { Icon, iconSource } from '../icon';
 import { Markdown, MarkdownBlocks } from './markdown';
 import { Dialog } from '../dialog';
-import { Button } from '../beui/beui/components/button';
+import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
 import { useNow } from '../use-now';

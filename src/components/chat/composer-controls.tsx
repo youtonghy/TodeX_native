@@ -2,8 +2,8 @@ import { type ComponentProps, type ReactNode } from 'react';
 import { type PressableProps } from 'react-native';
 import { useT } from '../../i18n';
 import { Icon, iconSource } from '../icon';
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '../beui/beui/components/menu';
-import { ButtonRoot } from '../beui/beui/components/button';
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@todex/beui/beui/components/menu';
+import { ButtonRoot } from '@todex/beui/beui/components/button';
 
 type IconName = ComponentProps<typeof Icon>['name'];
 export type MenuOption<T extends string> = { id: T; label: string };

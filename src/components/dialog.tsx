@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useT } from '../i18n';
-import { useReducedMotionPreference } from './beui/beui/hooks/use-reduced-motion';
-import { Overlay } from './beui/beui/primitives/overlay';
-import { motion } from './beui/beui/styles/motion';
+import { useReducedMotionPreference } from '@todex/beui/beui/hooks/use-reduced-motion';
+import { Overlay } from '@todex/beui/beui/primitives/overlay';
+import { motion } from '@todex/beui/beui/styles/motion';
 import { Heading, Text } from './text';
 
 /**
