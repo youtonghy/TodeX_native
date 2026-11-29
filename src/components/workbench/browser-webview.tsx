@@ -24,6 +24,23 @@ export type BrowserWebViewProps = {
   onLoadEnd: () => void;
 };
 
+/**
+ * Runs before each frame's own scripts. react-native-webview does not answer WebKit's
+ * motion and orientation permission request (it handles only camera and microphone), so
+ * a page calling `DeviceMotionEvent.requestPermission()` or
+ * `DeviceOrientationEvent.requestPermission()` got iOS's own prompt. Nothing in the tab
+ * needs the phone's motion sensors: both calls answer `'denied'` without asking.
+ */
+const DENY_MOTION_SENSORS = `(function () {
+  var deny = function () { return Promise.resolve('denied'); };
+  [window.DeviceMotionEvent, window.DeviceOrientationEvent].forEach(function (E) {
+    if (E && typeof E.requestPermission === 'function') {
+      try { Object.defineProperty(E, 'requestPermission', { value: deny, writable: false, configurable: false }); } catch (e) {}
+    }
+  });
+})();
+true;`;
+
 /** One Browser tab's page. Loaded by `browser-pane.tsx` only when react-native-webview's native module exists. */
 export default function BrowserWebView({ handle, uri, fresh, shouldStart, onOpenWindow, onNavigation, onMessage, onLoadEnd }: BrowserWebViewProps) {
   const webView = useRef<WebView<NoExtraProps>>(null);
@@ -43,6 +60,8 @@ export default function BrowserWebView({ handle, uri, fresh, shouldStart, onOpen
       onNavigationStateChange={(state) => onNavigation({ url: state.url, canGoBack: state.canGoBack, loading: state.loading })}
       onMessage={(event) => onMessage(event.nativeEvent.data)}
       onLoadEnd={onLoadEnd}
+      injectedJavaScriptBeforeContentLoaded={DENY_MOTION_SENSORS}
+      injectedJavaScriptBeforeContentLoadedForMainFrameOnly={false}
       incognito={fresh}
       style={{ flex: 1, backgroundColor: 'transparent' }}
       javaScriptEnabled
