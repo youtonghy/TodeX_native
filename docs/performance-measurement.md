@@ -23,8 +23,16 @@ TODEX_PERF_ANDROID_SERIAL=<设备> TODEX_PERF_WEAK_FLAG=<限速代理的标志�
 
 两个脚本都假定模拟器已配对一个直连后端（`iOS-PERF-Direct` / `PERF-Direct`）和含 `Perf Mesh A`、`Perf Mesh B` 的设备组，会话由测试夹具生成；直连后端前面有一个只听回环地址的限速代理，标志文件存在时每个方向加 60 ms 延迟、每条 TCP 流限 4 Mbit/s。夹具、代理和配对材料不进仓库。Android 模拟器要保持亮屏（`adb shell svc power stayon true`），否则应用在后台、探针不输出。
 
+`TODEX_PERF_ONLY`（逗号分隔：`start`、`A`、`B-weak`、`M`、`C-cold`、`C-warm`）让 Android 脚本只跑其中几部分，便于两个包交替测同一场景。
+
+冷启动另有两个脚本，都要 `TODEX_PERF_IOS_UDID`：
+
+- `scripts/perf/startup_ab.py <输出目录> <旧.app> <新.app> [轮数]`：交替安装两个包，每轮丢掉安装后的第一次启动、记第二次，记录最大缺口、各链路打开时间、第一帧到列表显示的时间和当时的负载。宿主不空闲时用它比较。
+- `scripts/perf/startup_trace.py <输出目录> [次数]`：先开 Instruments 的 Time Profiler（全进程、9 秒）再启动应用，按探针报出的每个 100 ms 以上的块切时间窗，把应用的采样按线程和调用栈类别（解释执行、GC、模块加载、Fabric、Yoga、文字布局、视图挂载、同步原生调用和几个原生模块）计数。Hermes 字节码没有 JS 函数名，具体是哪段 JS 要结合探针标记看。
+
 ## 口径
 
 - 每组区分新进程首次和同进程再开；同进程再开能复用密钥和解析结果，不能和新进程首次合并。
 - 探针的缺口是 20 ms 定时器被推迟的时间。几条链路同时打开时，许多短任务连在一起也会推迟它，所以缺口不一定是单个长任务。
+- iOS 新架构下 JS 定时器由主线程驱动：主线程被占住时，JS 线程空闲也会记成缺口。缺口里没有探针标记时，先用 `startup_trace.py` 看是哪条线程在忙。
 - 模拟器会低估纯 JavaScript 密码学在手机上的耗时，结论要在真机上复核。

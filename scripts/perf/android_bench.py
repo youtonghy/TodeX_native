@@ -9,6 +9,7 @@ Against the installed build:
                    device group's 96-turn conversation
   C-cold x5        history cache off; each in a new process (first) and again in it (repeat)
   C-warm x5        cache on, same process, after one fill
+TODEX_PERF_ONLY (comma separated: start, A, B-weak, M, C-cold, C-warm) runs only those parts.
 Each window's [perf] lines are kept under <out-dir>/<label>/.
 """
 import json
@@ -25,6 +26,9 @@ PKG = 'com.youtonghy.todex'
 TARGET = 'Long Markdown reply'
 # A file the weak-network proxy in front of the direct backend checks: present, it delays and limits.
 WEAK = Path(os.environ['TODEX_PERF_WEAK_FLAG'])
+# Only these parts when set (comma separated: start, A, B-weak, M, C-cold, C-warm).
+ONLY = set(filter(None, os.environ.get('TODEX_PERF_ONLY', '').split(',')))
+wanted = lambda part: not ONLY or part in ONLY
 
 
 def shell(*args):
@@ -150,13 +154,15 @@ def main():
         time.sleep(0.8)
 
     try:
-        for index in range(1, 5):
+        for index in range(1, 5 if wanted('start') else 1):
             key = f'start-{index}'
             process = restart(key)
             lines = perf_since(key, process)
             keep(key, lines, {'opens': values(lines, r'link .* open (\d+) ms')})
         cache(False)
         for key, target, weak in (('A', 'Short control', False), ('B-weak', '48 short', True), ('M', 'Mesh B Long', False)):
+            if not wanted(key):
+                continue
             process = restart(f'{key}-cold-start')
             search(target)
             try:
@@ -166,17 +172,18 @@ def main():
                     open_c(f'{key}-cold-{index}', process, target)
             finally:
                 WEAK.unlink(missing_ok=True)
-        for index in range(1, 6):
+        for index in range(1, 6 if wanted('C-cold') else 1):
             process = restart(f'C-cold-start-{index}')
             search(TARGET)
             open_c(f'C-cold-first-{index}', process)
             open_c(f'C-cold-repeat-{index}', process)
-        cache(True)
-        process = restart('C-warm-start')
-        search(TARGET)
-        open_c('C-fill', process)
-        for index in range(1, 6):
-            open_c(f'C-warm-{index}', process)
+        if wanted('C-warm'):
+            cache(True)
+            process = restart('C-warm-start')
+            search(TARGET)
+            open_c('C-fill', process)
+            for index in range(1, 6):
+                open_c(f'C-warm-{index}', process)
     finally:
         (folder / 'records.json').write_text(json.dumps(records, indent=2))
 
