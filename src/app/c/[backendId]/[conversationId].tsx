@@ -297,8 +297,9 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
                 initialNumToRender={initialRows || 10}
                 maxToRenderPerBatch={4}
                 windowSize={5}
+                // No transform of its own: the list turns its empty component back upright (both axes on Android), and a style here would replace that.
                 ListEmptyComponent={(
-                  <View className="flex-1 items-center justify-center py-10" style={{ transform: [{ scaleY: -1 }] }}>
+                  <View className="flex-1 items-center justify-center py-10">
                     <Text className="text-muted">{t('chat.emptyHint')}</Text>
                   </View>
                 )}
