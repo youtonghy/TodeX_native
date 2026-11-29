@@ -86,7 +86,7 @@ TodeX lives in sibling checkouts under the same parent directory:
 - `../TodeX_backend` — Rust backend/API server `todex-agentd` (`docs/API.md` holds the API contract)
 - `../todex-beui` — private beUI Pro component source (licensed; see above)
 - `../TodeX_protocol` — shared TypeScript protocol layer (`@todex/protocol`); it must stay free of `react-native`/`expo-*` imports, so platform code (for example NetInfo) belongs in this app
-- `../TodeX_desktop` — Electron desktop client; reference for screens, session logic and product behavior
+- `../TodeX_desktop` — Electron desktop client; reference for screens, session logic and product behavior. Its BoardUI components (`@/components/{base,application,foundations}`, `@/utils`, `@/hooks`) are not in that repository: read them in the private `../TodeX_boardui/src`, and never copy that licensed source into a public repository
 - `../TodeX_web` — Web client; mirrors the desktop renderer
 - `../TodeX_container` — Docker image (`todex-agentd` + agent CLIs) that the clients pair with; its pairing, config-sync and path-mapping flows are described in its `docs/PLAN.md`
 
