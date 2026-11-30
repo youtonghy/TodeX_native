@@ -616,6 +616,57 @@ test('a message sent while the agent works joins the backend queue instead of a 
   expect(sent).toEqual([{ type: 'conversation.queue.add', payload: { conversationId: 'c1', text: 'next', model: 'm', itemId: 'm1' } }]);
 });
 
+test('a side chat\'s live transcript rides on direct and queued prompts and is reported once accepted', async () => {
+  const { deps, commands, flush, capabilities, answers } = setup(journal(3));
+  capabilities({ backendQueue: true });
+  const extras = [{ type: 'text' as const, text: 'Live transcript' }, { type: 'file' as const, path: '/tmp/todex/file/u1/Main (live).md', name: 'Main (live).md' }];
+  const accepted: string[] = [];
+  const chat = open({
+    ...deps,
+    promptExtras: async (_backendId, conversationId) => (conversationId === 'c1' ? extras : []),
+    onPromptAccepted: (_backendId, conversationId, sent) => { accepted.push(`${conversationId}:${sent.length}`); },
+  }, 3);
+  await flush();
+  // Running: the message joins the queue, with the transcript after the composer's own content.
+  const image = { type: 'localImage' as const, path: '/tmp/a.png' };
+  expect(await chat.send('next', { content: [image] })).toBe(true);
+  expect(commands.find((command) => command.type === 'conversation.queue.add')?.payload.content).toEqual([image, ...extras]);
+  expect(accepted).toEqual(['c1:2']);
+  // A refused message is not reported.
+  answers['conversation.queue.add'] = () => { throw new ProtocolCommandError('busy', 'rejected', 'r1', 'BUSY'); };
+  expect(await chat.send('again')).toBe(false);
+  expect(accepted).toEqual(['c1:2']);
+});
+
+test('a transcript that cannot be read fails the send after the draft became a conversation', async () => {
+  const { deps, commands, created, flush } = setup([]);
+  const chat = new ChatSession('b1', { kind: 'draft', workspaceId: 'w', workspacePath: '/w', scratch: false, provider: 'codex' }, {
+    ...deps,
+    promptExtras: async () => { throw new Error('offline'); },
+  });
+  chat.open();
+  expect(await chat.send('hello')).toBe(false);
+  await flush();
+  expect(created).toEqual(['new1']);
+  expect(chat.state.get().error).toBe(t('sideChat.transcriptSyncFailed', { error: 'offline' }));
+  expect(commands.some((command) => command.type === 'conversation.prompt')).toBe(false);
+});
+
+test('closing a chat keeps the subscription while another chat here shows the conversation', async () => {
+  const { deps, commands, flush } = setup(done);
+  // Its own backend id: other tests leave their chats open.
+  const target = { kind: 'conversation' as const, conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false, provider: 'codex' as const };
+  const first = new ChatSession('b-shared', target, deps);
+  const second = new ChatSession('b-shared', target, deps);
+  first.open();
+  second.open();
+  await flush();
+  first.close();
+  expect(commands.filter((command) => command.type === 'conversation.unsubscribe')).toEqual([]);
+  second.close();
+  expect(commands.filter((command) => command.type === 'conversation.unsubscribe')).toEqual([{ type: 'conversation.unsubscribe', payload: { conversationId: 'c1' } }]);
+});
+
 test('a refused queue keeps the message; an old backend asks for an upgrade without sending', async () => {
   const { deps, commands, flush, capabilities, answers } = setup(journal(3));
   capabilities({ backendQueue: true });

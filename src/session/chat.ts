@@ -143,6 +143,14 @@ export type ChatDeps = {
   yieldTurn?: () => Promise<void>;
   /** The backend keeps history end-to-end encrypted, so a retry must carry the original request. */
   encrypted?: (backendId: string) => boolean;
+  /**
+   * Items every prompt carries besides the composer's, read once the
+   * conversation exists (a side chat's live transcript, the desktop's
+   * `liveTranscripts.sync` before a send); a throw fails the send.
+   */
+  promptExtras?: (backendId: string, conversationId: string) => Promise<PromptContentRef[]>;
+  /** The backend accepted a prompt that carried `extras`. */
+  onPromptAccepted?: (backendId: string, conversationId: string, extras: readonly PromptContentRef[]) => void;
 };
 
 /** Characters of the first message a new conversation takes as its title (the desktop's). */
@@ -353,7 +361,11 @@ export class ChatSession {
     openChatSessions.set((sessions) => sessions.filter((session) => session !== this));
     this.stopListening();
     const id = this.conversationId;
-    if (id) void this.link?.request('conversation.unsubscribe', { conversationId: id }).catch(() => undefined);
+    // Subscriptions are per socket, not per session: while another session
+    // here (the next main chat, a side chat) shows this conversation, it
+    // keeps the subscription.
+    const shared = openChatSessions.get().some((session) => session.backendId === this.backendId && session.state.get().conversationId === id);
+    if (id && !shared) void this.link?.request('conversation.unsubscribe', { conversationId: id }).catch(() => undefined);
   }
 
   /**
@@ -484,13 +496,25 @@ export class ChatSession {
       const title = conversationTitleFrom(text);
       if (this.target.kind === 'draft') await this.createFromDraft(this.target, title);
       else if (title && this.deps.untitled?.(this.backendId, this.conversationId)) void this.giveTitle(this.conversationId, title);
+      let extras: PromptContentRef[] = [];
+      if (this.deps.promptExtras) {
+        try {
+          extras = await this.deps.promptExtras(this.backendId, this.conversationId);
+        } catch (error) {
+          throw new Error(t('sideChat.transcriptSyncFailed', { error: error instanceof Error ? error.message : String(error) }));
+        }
+      }
+      const accepted = () => {
+        if (extras.length) this.deps.onPromptAccepted?.(this.backendId, this.conversationId, extras);
+        return true;
+      };
       const request = (type: string, payload: Record<string, unknown>) => link.request(type, payload);
       let armed = false;
       if (scheduleAt) {
         this.patch({ schedule: await setConversationSchedule(request, this.conversationId, scheduleAt) });
         armed = true;
       }
-      const fields = promptFields(text, { ...options, content, skills });
+      const fields = promptFields(text, { ...options, content: [...content, ...extras], skills });
       if (queue) {
         // A scheduled conversation refuses prompts and a running one takes
         // one turn at a time: the backend holds the message (the desktop's
@@ -515,10 +539,10 @@ export class ChatSession {
             description: t('sess.sessionLimitQueuedHint', { reset: Number.isFinite(rateLimit.resumeAt) ? formatScheduleTime(new Date(rateLimit.resumeAt)) : '—' }),
           } });
         }
-        return true;
+        return accepted();
       }
       await link.request('conversation.prompt', { conversationId: this.conversationId, ...fields }, 30_000);
-      return true;
+      return accepted();
     } catch (error) {
       this.patch({ error: commandMessage(error) });
       // A rejected prompt was never accepted: the caller keeps the draft text.

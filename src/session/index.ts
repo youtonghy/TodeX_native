@@ -27,7 +27,10 @@ import { LiveActivityService } from './liveActivity';
 import { NotificationService } from './notifications';
 import { preferences } from './preferences';
 import { pushChannel } from './pushChannel';
-import { ReferenceSources } from './referenceSources';
+import { exportConversationMarkdown, ReferenceSources } from './referenceSources';
+import { LiveTranscripts } from './liveTranscripts';
+import { uploadPromptFile } from './uploads';
+import { textSource } from '../platform/attachments';
 import { smartWorkMode } from './smartWorkMode';
 import { SshHosts, SshTerminalList } from './sshHosts';
 import { SshLogins } from './sshLogin';
@@ -51,11 +54,53 @@ if (historyCache) {
 /** Workspaces and conversations of every backend. */
 // Titles are decrypted once something shows them (rows on screen, home, search): most sit folded away.
 export const conversationList = new ConversationList(links, historyKeys, undefined, undefined, { lazyTitles: true, ...(historyCache ? { cache: historyCache } : {}) });
+/** The backend client of a connected link; rejects when it is not connected. */
+function connectedApi(backendId: string) {
+  const api = links.link(backendId)?.api();
+  if (!api) throw new Error(t('conversations.notConnected'));
+  return api;
+}
+
+/** The chat open here that shows `conversationId`, if any. */
+function openChat(backendId: string, conversationId: string) {
+  return openChatSessions.get().find((session) => session.backendId === backendId && session.state.get().conversationId === conversationId);
+}
+
+/**
+ * Side chats reading another conversation through a live transcript file
+ * (the desktop's `liveTranscripts`): exported and decrypted here, uploaded
+ * once and replaced in place as the source moves on.
+ */
+export const liveTranscripts = new LiveTranscripts({
+  find: (backendId, conversationId) => conversationList.find(backendId, conversationId),
+  // The list follows only subscribed conversations live: an open chat's
+  // runtime is current, anything else is read again first.
+  sourceSequence: async (backendId, conversationId) => {
+    const runtime = openChat(backendId, conversationId)?.state.get().runtime;
+    if (!runtime) await conversationList.refresh(backendId);
+    const listed = conversationList.find(backendId, conversationId)?.lastSequence ?? 0;
+    return Math.max(listed, runtime?.appliedSequence ?? 0);
+  },
+  exportMarkdown: async (backendId, source, maxBytes) => {
+    const since = performance.now();
+    try {
+      return await exportConversationMarkdown(connectedApi(backendId), await historyKeys.decryptor(backendId), source, maxBytes);
+    } finally {
+      perfMark('live transcript export', since);
+    }
+  },
+  upload: (backendId, name, markdown) => uploadPromptFile(connectedApi(backendId), textSource(name, markdown)),
+  replace: (backendId, upload, markdown) => connectedApi(backendId).replacePromptUpload(upload.uploadId, upload.name, new TextEncoder().encode(markdown)),
+  canReplace: (backendId) => links.statuses.get()[backendId]?.version?.uploadReplace === 1,
+  refreshable: (backendId, sideId) => openChat(backendId, sideId) !== undefined,
+});
+
 /** Rename, delete, fork and pin. */
 export const conversationActions = new ConversationActions(links, conversationList, {
   onRemove: (backendId, conversationId) => {
     smartWorkMode.clearConversation(backendId, conversationId);
     composerMemory.drop(backendId, conversationId);
+    liveTranscripts.forget(backendId, conversationId);
   },
   onFork: (backendId, sourceId, forkedId, lastSequence) => smartWorkMode.forkConversation(backendId, sourceId, forkedId, lastSequence),
 });
@@ -177,6 +222,9 @@ export function startSession(): void {
   AppState.addEventListener('change', (state) => {
     if (state !== 'active') void historyCache?.flushAll();
   });
+  void liveTranscripts.hydrate();
+  // A source moving on (its list entry's lastSequence) refreshes the files that follow it.
+  conversationList.byBackend.subscribe(() => liveTranscripts.scheduleRefresh());
   perfTime('attach model catalog', () => modelCatalog.attach());
   perfTime('attach kanban', () => kanbanTasks.attach());
   perfTime('attach terminals', () => terminals.attach());

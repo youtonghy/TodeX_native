@@ -159,6 +159,8 @@ const RUNNING: ReadonlySet<ConversationRuntime['status']> = new Set(['running', 
 export class NotificationService {
   /** The conversation on screen (set by `NotificationBridge`). */
   readonly viewed: Store<NotificationTarget | null> = createStore<NotificationTarget | null>(null);
+  /** Conversations also on screen beside it (side chats in the workbench), registered with {@link view}. */
+  readonly alsoViewed: Store<readonly NotificationTarget[]> = createStore<readonly NotificationTarget[]>([]);
   private appActive = true;
   private readonly watches = new Map<WatchedChat, () => void>();
   /** Turns already settled (alerted or not), per conversation and turn. */
@@ -185,6 +187,7 @@ export class NotificationService {
     const stopChats = this.deps.chats.subscribe(() => this.syncChats());
     const stopList = this.deps.conversations.byBackend.subscribe(() => this.onList());
     const stopViewed = this.viewed.subscribe(() => this.withdrawViewed());
+    const stopAlsoViewed = this.alsoViewed.subscribe(() => this.withdrawViewed());
     this.syncChats();
     this.onList();
     return () => {
@@ -192,6 +195,7 @@ export class NotificationService {
       stopChats();
       stopList();
       stopViewed();
+      stopAlsoViewed();
       for (const stop of this.watches.values()) stop();
       this.watches.clear();
     };
@@ -227,9 +231,20 @@ export class NotificationService {
     return this.deps.preferences.state.get().notifications;
   }
 
-  private viewing(target: NotificationTarget): boolean {
+  /** Marks `target` as on screen beside the main chat until the returned function runs. */
+  view(target: NotificationTarget): () => void {
+    const entry = { backendId: target.backendId, conversationId: target.conversationId };
+    this.alsoViewed.set((current) => [...current, entry]);
+    return () => this.alsoViewed.set((current) => current.filter((other) => other !== entry));
+  }
+
+  private onScreen(): NotificationTarget[] {
     const viewed = this.viewed.get();
-    return this.appActive && viewed !== null && viewed.backendId === target.backendId && viewed.conversationId === target.conversationId;
+    return [...(viewed ? [viewed] : []), ...this.alsoViewed.get()];
+  }
+
+  private viewing(target: NotificationTarget): boolean {
+    return this.appActive && this.onScreen().some((viewed) => viewed.backendId === target.backendId && viewed.conversationId === target.conversationId);
   }
 
   private async syncPush(enabled: boolean): Promise<void> {
@@ -396,12 +411,13 @@ export class NotificationService {
     this.deps.presenter.dismiss(id).catch((error: unknown) => this.deps.report?.(error));
   }
 
-  /** The conversation on screen has nothing left to announce. */
+  /** The conversations on screen have nothing left to announce. */
   private withdrawViewed(): void {
-    const viewed = this.viewed.get();
-    if (!viewed || !this.appActive) return;
-    const ids = this.posted.get(conversationKey(viewed.backendId, viewed.conversationId));
-    if (ids) for (const id of [...ids]) this.withdraw(id);
+    if (!this.appActive) return;
+    for (const viewed of this.onScreen()) {
+      const ids = this.posted.get(conversationKey(viewed.backendId, viewed.conversationId));
+      if (ids) for (const id of [...ids]) this.withdraw(id);
+    }
   }
 
   private item(target: NotificationTarget): ConversationItem | undefined {

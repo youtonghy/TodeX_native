@@ -9,6 +9,7 @@ import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate';
 import { decodeBase64Url } from '@todex/protocol/deviceAuth';
+import { liveTranscriptFileName } from '@todex/protocol/liveTranscript';
 import {
   decodeHistoryWrappedKey,
   type HistoryContentStream,
@@ -72,6 +73,13 @@ const checks: Check[] = [
     name: 'TextEncoder (UTF-8, pasted text uploads)',
     run: () => {
       expectEqual(Array.from(new TextEncoder().encode('你😀')).join(','), '228,189,160,240,159,152,128', 'encode');
+    },
+  },
+  {
+    name: 'Control-character class in a regex (side chat transcript file names)',
+    run: () => {
+      // The protocol's `liveTranscriptFileName` strips separators and C0 controls with a `\u0000-\u001f` class.
+      expectEqual(liveTranscriptFileName('..修复/登录\u0007:页面'), '修复 登录 页面 (live).md', 'file name');
     },
   },
   {

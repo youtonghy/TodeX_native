@@ -119,6 +119,25 @@ test('nothing alerts for the conversation on screen, or with alerts off', () => 
   expect(off.posted).toHaveLength(0);
 });
 
+test('a side chat on screen beside the main one is quiet too, and showing it withdraws its alerts', () => {
+  const beside = setup();
+  beside.byBackend.set({ b1: list([item('c1', 'running')]) });
+  beside.service.viewed.set({ backendId: 'b1', conversationId: 'main' });
+  const stop = beside.service.view({ backendId: 'b1', conversationId: 'c1' });
+  beside.chats.set([beside.chat]);
+  beside.setRuntime(running());
+  beside.setRuntime(apply(running(), event(3, 'turn.completed', { turnId: 't1' })));
+  expect(beside.posted).toHaveLength(0);
+
+  // Hidden again: its next request alerts, and showing it withdraws the alert.
+  stop();
+  expect(beside.service.alsoViewed.get()).toEqual([]);
+  beside.setRuntime(apply(running(), event(3, 'permission.requested', { turnId: 't1', permissionId: 'p1', details: { command: 'ls' } })));
+  expect(beside.posted).toHaveLength(1);
+  beside.service.view({ backendId: 'b1', conversationId: 'c1' });
+  expect(beside.dismissed).toEqual(['request:b1:p1']);
+});
+
 test('a failed turn alerts with the failure text', () => {
   const { posted, chats, chat, setRuntime, byBackend } = setup();
   byBackend.set({ b1: list([item('c1', 'running')]) });
