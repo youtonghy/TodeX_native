@@ -1,4 +1,5 @@
 import {
+  MAX_SIDE_CHATS,
   WorkbenchTabs,
   createAgentBrowserTabWatch,
   createAgentComputerWatch,
@@ -57,6 +58,40 @@ test('stored tabs drop unknown types and duplicates; changes before hydration wi
   early.add(scope, 'git-diff');
   await hydrating;
   expect(early.get(scope).items.map((item) => item.type)).toEqual(['git-diff']);
+});
+
+test('side chats are capped, stored once sent, and one conversation shows in one tab', async () => {
+  const { kv, saved } = memoryKv();
+  const tabs = new WorkbenchTabs(kv, ids());
+  const draftId = tabs.addChat(scope)?.id ?? '';
+  expect(draftId).not.toBe('');
+  // A draft side chat lives in memory only.
+  expect(tabs.get(scope).items).toHaveLength(1);
+  expect(saved.get(`workbench.tabs.v1:${scope}`)).toEqual({ items: [], activeId: '' });
+
+  expect(tabs.setChat(scope, draftId, 'c9')).toBe(draftId);
+  expect(saved.get(`workbench.tabs.v1:${scope}`)).toEqual({ items: [{ id: draftId, type: 'chat', conversationId: 'c9' }], activeId: draftId });
+
+  // Another tab picking the same conversation selects the first one instead.
+  const secondId = tabs.addChat(scope)?.id ?? '';
+  expect(tabs.setChat(scope, secondId, 'c9')).toBe(draftId);
+  expect(tabs.get(scope).activeId).toBe(draftId);
+  expect(tabs.get(scope).items.find((item) => item.id === secondId)?.conversationId).toBeUndefined();
+
+  // Back to a draft in place.
+  tabs.setChat(scope, draftId, undefined);
+  expect(tabs.get(scope).items.find((item) => item.id === draftId)?.conversationId).toBeUndefined();
+
+  for (let index = tabs.get(scope).items.length; index < MAX_SIDE_CHATS; index += 1) expect(tabs.addChat(scope)).not.toBeNull();
+  expect(tabs.addChat(scope)).toBeNull();
+
+  // Restoring drops chat tabs without a conversation.
+  const { kv: stored } = memoryKv({
+    [`workbench.tabs.v1:${scope}`]: { items: [{ id: 'x', type: 'chat', conversationId: 'c3' }, { id: 'y', type: 'chat' }], activeId: 'x' },
+  });
+  const restored = new WorkbenchTabs(stored);
+  await restored.hydrate(scope);
+  expect(restored.get(scope)).toEqual({ items: [{ id: 'x', type: 'chat', conversationId: 'c3' }], activeId: 'x' });
 });
 
 test('system tabs follow the runtime runs and where the live views show', () => {

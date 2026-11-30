@@ -1,8 +1,9 @@
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import * as Haptics from 'expo-haptics';
 import { useEffect } from 'react';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { Modal, Platform, View } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useT } from '../../i18n';
@@ -121,7 +122,7 @@ export function WorkbenchColumn({ target, runtime, available }: {
       >
         <Animated.View style={content} className="flex-1">
           <SafeAreaView edges={['bottom', 'right']} className="flex-1 bg-background">
-            <WorkbenchPanel target={target} runtime={runtime} onClose={() => workbenchLayout.setCollapsed(true)} />
+            <WorkbenchPanel target={target} runtime={runtime} onClose={() => workbenchLayout.setCollapsed(true)} shown={open} />
           </SafeAreaView>
         </Animated.View>
       </Animated.View>
@@ -143,9 +144,14 @@ export function WorkbenchSheet({ target, runtime, visible, onClose }: {
       presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
       onRequestClose={onClose}
     >
-      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
-        <WorkbenchPanel target={target} runtime={runtime} onClose={onClose} onLeave={onClose} closeIcon="close" />
-      </SafeAreaView>
+      {/* A Modal is its own native window: gestures and the app's bottom sheets (a side chat's context ring, its picker) need their roots in it, or they open behind it. */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <BottomSheetModalProvider>
+          <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
+            <WorkbenchPanel target={target} runtime={runtime} onClose={onClose} onLeave={onClose} closeIcon="close" shown={visible} />
+          </SafeAreaView>
+        </BottomSheetModalProvider>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

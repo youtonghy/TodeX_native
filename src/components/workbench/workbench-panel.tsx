@@ -2,12 +2,14 @@ import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
-import { terminals } from '../../session';
+import { conversationList, terminals } from '../../session';
+import { useWantTitles } from '../../session/useConversations';
 import { composerDrafts } from '../../session/composerDrafts';
 import { useLiveViewPlacements } from '../../session/preferences';
 import { useStore } from '../../session/store';
 import { terminalIdFor, terminalKey } from '../../session/terminals';
 import {
+  MAX_SIDE_CHATS,
   USER_TAB_TYPES,
   createAgentBrowserTabWatch,
   createAgentComputerWatch,
@@ -37,6 +39,7 @@ import { AgentCallsPane, SubagentsPane } from './run-panes';
 import { SshExecPane } from './ssh-exec-pane';
 import { resolveTerminalPath } from './format';
 import { TerminalPane } from './terminal-pane';
+import { SideChatPane, dropSideDraft, linkNewSideChat } from './side-chat-pane';
 import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
 
@@ -47,6 +50,7 @@ const TAB_META: Record<UserTabType | SystemTabType, { title: MessageKey; icon: I
   files: { title: 'workbench.tabFiles', icon: 'folder-open-outline' },
   'git-diff': { title: 'workbench.tabGitDiff', icon: 'git-compare-outline' },
   browser: { title: 'workbench.tabBrowser', icon: 'globe-outline' },
+  chat: { title: 'workbench.tabChat', icon: 'chatbubble-outline' },
   subagents: { title: 'aside.subagentsTitle', icon: 'people-outline' },
   'agent-calls': { title: 'agentCalls.title', icon: 'git-network-outline' },
   'ssh-exec': { title: 'workbench.tabSshExec', icon: 'server-outline' },
@@ -130,7 +134,7 @@ function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onC
  * calls, agent SSH, the agent's browser and Computer Use) the conversation has runs for. Ported from the desktop's
  * `WorkbenchPanel`; panes stay mounted while hidden so terminals keep their view.
  */
-export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 'chevron-forward' }: {
+export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 'chevron-forward', shown = true }: {
   target: WorkbenchTarget;
   runtime: ConversationRuntime | null;
   /** Collapses the workbench (wide) or dismisses it (phone). */
@@ -138,6 +142,8 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
   /** Before it opens another conversation: the sheet over the chat closes; the column beside it stays. */
   onLeave?: () => void;
   closeIcon?: IconName;
+  /** On screen (a collapsed column stays mounted but is not): a side chat is read only while shown. */
+  shown?: boolean;
 }) {
   const t = useT();
   const { backendId, conversationId, workspaceId, workspacePath } = target;
@@ -165,11 +171,21 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
     .filter((item) => item.type === 'terminal')
     .map((item) => all[terminalKey(backendId, terminalIdFor(conversationId, item.id))]?.title ?? '')
     .join('\n'));
+  // A side chat tab takes its conversation's title.
+  const chatIds = useMemo(() => items.flatMap((item) => (item.type === 'chat' && item.conversationId ? [item.conversationId] : [])), [items]);
+  useWantTitles(backendId, chatIds);
+  const chatTitles = useStore(conversationList.byBackend, (all) => chatIds
+    .map((id) => all[backendId]?.conversations.find((entry) => entry.id === id)?.title ?? '')
+    .join('\n'));
   const titleOf = (item: WorkbenchItem) => {
     const same = items.filter((other) => other.type === item.type);
     if (item.type === 'terminal') {
       const title = terminalTitles.split('\n')[same.indexOf(item)];
       if (title) return title;
+    }
+    if (item.type === 'chat') {
+      const title = item.conversationId ? chatTitles.split('\n')[chatIds.indexOf(item.conversationId)] : '';
+      return title || t('chat.newConversation');
     }
     const base = t(TAB_META[item.type].title);
     return same.length > 1 ? `${base} ${same.indexOf(item) + 1}` : base;
@@ -188,7 +204,18 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
 
   const close = (item: WorkbenchItem) => {
     if (item.type === 'terminal') terminals.close(backendId, terminalIdFor(conversationId, item.id));
+    // A side chat's conversation stays in the list; only its unsent draft goes.
+    if (item.type === 'chat') dropSideDraft(backendId, item.id);
     workbenchTabs.close(scope, item.id);
+  };
+  const add = (type: UserTabType) => {
+    if (type !== 'chat') {
+      workbenchTabs.add(scope, type);
+      return;
+    }
+    const item = workbenchTabs.addChat(scope);
+    if (!item) notify({ status: 'warning', title: t('sideChat.tooMany', { count: MAX_SIDE_CHATS }) });
+    else linkNewSideChat(target, item.id);
   };
   const requestClose = (item: WorkbenchItem) => {
     const running = item.type === 'terminal' && terminals.state(backendId, terminalIdFor(conversationId, item.id)).phase === 'running';
@@ -228,7 +255,7 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
           <MenuButton size="icon" variant="ghost" accessibilityLabel={t('workbench.newTab')} icon={iconSource('add')} />
           <MenuContent align="end" width={208}>
             {OFFERED_TAB_TYPES.map((type) => (
-              <MenuItem key={type} icon={iconSource(TAB_META[type].icon)} onSelect={() => workbenchTabs.add(scope, type)}>{t(TAB_META[type].title)}</MenuItem>
+              <MenuItem key={type} icon={iconSource(TAB_META[type].icon)} onSelect={() => add(type)}>{t(TAB_META[type].title)}</MenuItem>
             ))}
           </MenuContent>
         </Menu>
@@ -238,7 +265,7 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
       {!items.length && !system.length ? (
         <View className="flex-1 items-center justify-center gap-2 p-6">
           {OFFERED_TAB_TYPES.map((type) => (
-            <Button key={type} variant="outline" onPress={() => workbenchTabs.add(scope, type)} startIcon={iconSource(TAB_META[type].icon)}>{t(TAB_META[type].title)}</Button>
+            <Button key={type} variant="outline" onPress={() => add(type)} startIcon={iconSource(TAB_META[type].icon)}>{t(TAB_META[type].title)}</Button>
           ))}
         </View>
       ) : null}
@@ -250,6 +277,8 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
             <TerminalPane backendId={backendId} terminalId={terminalIdFor(conversationId, item.id)} launch={launch} onOpenPath={openPath} />
           ) : item.type === 'files' ? (
             <FilesPane backendId={backendId} workspacePath={workspacePath} target={item.path} onAddToChat={addToChat} />
+          ) : item.type === 'chat' ? (
+            <SideChatPane target={target} item={item} scope={scope} visible={shown && item.id === active} onClose={() => close(item)} onLeave={onLeave} />
           ) : item.type === 'browser' ? (
             <BrowserPane
               backendId={backendId}

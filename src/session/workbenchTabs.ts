@@ -5,7 +5,10 @@ import type { LiveViewPlacement, LiveViewTool } from './preferences';
 import { createStore, type Store } from './store';
 
 /** Tabs the user opens and closes (the desktop's + menu). The browser needs the `preview-server` native module. */
-export const USER_TAB_TYPES = ['terminal', 'files', 'git-diff', 'browser'] as const;
+export const USER_TAB_TYPES = ['terminal', 'files', 'git-diff', 'browser', 'chat'] as const;
+
+/** Side chats one conversation's workbench may hold (the desktop's `MAX_SIDE_CHATS`). */
+export const MAX_SIDE_CHATS = 4;
 export type UserTabType = (typeof USER_TAB_TYPES)[number];
 
 /**
@@ -18,8 +21,10 @@ export type SystemTabType = (typeof SYSTEM_TAB_TYPES)[number];
 /**
  * `path`: the file a Files tab shows (a path tapped in a terminal, the desktop's `target.filePath`).
  * `url`: the page a Browser tab shows, as the backend host names it (the desktop's `target.url`).
+ * `conversationId`: the conversation a Chat tab (a side chat) shows; none
+ * while it is a draft, which lives in memory only (the desktop's `chat`).
  */
-export type WorkbenchItem = { id: string; type: UserTabType; path?: string; url?: string };
+export type WorkbenchItem = { id: string; type: UserTabType; path?: string; url?: string; conversationId?: string };
 /** `activeId` is a user tab's id, a system tab's type, or '' for the first tab. */
 export type WorkbenchTabsState = { items: WorkbenchItem[]; activeId: string };
 
@@ -48,11 +53,15 @@ function parseTabs(value: unknown): WorkbenchTabsState | null {
     if (!entry || typeof entry !== 'object') continue;
     const item = entry as Record<string, unknown>;
     if (typeof item.id === 'string' && item.id && isUserTabType(item.type) && !items.some((other) => other.id === item.id)) {
+      // A side chat comes back only with the conversation it showed.
+      const conversationId = item.type === 'chat' && typeof item.conversationId === 'string' ? item.conversationId : '';
+      if (item.type === 'chat' && !conversationId) continue;
       items.push({
         id: item.id,
         type: item.type,
         ...(item.type === 'files' && typeof item.path === 'string' && item.path ? { path: item.path } : {}),
         ...(item.type === 'browser' && typeof item.url === 'string' && isLoopbackUrl(item.url) ? { url: item.url } : {}),
+        ...(conversationId ? { conversationId } : {}),
       });
     }
   }
@@ -126,6 +135,37 @@ export class WorkbenchTabs {
     return item;
   }
 
+  /** Adds a side chat tab (a draft until its conversation exists); null
+   * once {@link MAX_SIDE_CHATS} are open. */
+  addChat(scope: string): WorkbenchItem | null {
+    if (this.get(scope).items.filter((item) => item.type === 'chat').length >= MAX_SIDE_CHATS) return null;
+    return this.add(scope, 'chat');
+  }
+
+  /**
+   * Shows `conversationId` in side chat tab `id` (none: a new draft there).
+   * A conversation another side chat tab already shows is selected there
+   * instead, since one conversation is open in one place at a time. Returns
+   * the id of the tab that shows it.
+   */
+  setChat(scope: string, id: string, conversationId: string | undefined): string {
+    const other = conversationId
+      ? this.get(scope).items.find((item) => item.id !== id && item.type === 'chat' && item.conversationId === conversationId)
+      : undefined;
+    if (other) {
+      this.select(scope, other.id);
+      return other.id;
+    }
+    this.update(scope, (state) => {
+      const item = state.items.find((entry) => entry.id === id);
+      if (!item || item.type !== 'chat' || item.conversationId === conversationId) return state;
+      const { conversationId: _previous, ...rest } = item;
+      const next: WorkbenchItem = conversationId ? { ...rest, conversationId } : rest;
+      return { ...state, items: state.items.map((entry) => (entry.id === id ? next : entry)) };
+    });
+    return id;
+  }
+
   /** Shows a file in the Files tab (the first one, or a new one), and selects it. */
   openFile(scope: string, path: string): void {
     const existing = this.get(scope).items.find((item) => item.type === 'files');
@@ -170,8 +210,11 @@ export class WorkbenchTabs {
     if (next === current) return;
     this.changed.add(scope);
     this.byScope.set((all) => ({ ...all, [scope]: next }));
-    // A system tab is only selected for this visit, never restored.
-    const stored = isSystemTabType(next.activeId) ? { ...next, activeId: '' } : next;
+    // A system tab is only selected for this visit, never restored; a side
+    // chat that was never sent has nothing to come back to.
+    const items = next.items.filter((item) => item.type !== 'chat' || item.conversationId);
+    const activeId = isSystemTabType(next.activeId) || !items.some((item) => item.id === next.activeId) ? '' : next.activeId;
+    const stored = { items, activeId };
     void this.kv.setJson(`${TABS_KEY}:${scope}`, stored).catch(() => {
       // Not remembering the tabs is harmless; the next change retries.
     });
