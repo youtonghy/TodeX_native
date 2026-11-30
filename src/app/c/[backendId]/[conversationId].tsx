@@ -274,7 +274,8 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     <View className="flex-1 flex-row bg-background" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
       <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
         <Stack.Screen options={screenOptions} />
-        <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={90}>
+        {/* automaticOffset measures the column in its window: the header's height differs by device (Android's status bar most of all), and a fixed offset left the composer partly under the keyboard. */}
+        <KeyboardAvoidingView behavior="padding" className="flex-1" automaticOffset>
           {/* The avoiding view pads itself above the keyboard: this child's height is what is left. */}
           <View className="flex-1" onLayout={(event) => setChatHeight(event.nativeEvent.layout.height)}>
             {state.opening && !items.length ? (
