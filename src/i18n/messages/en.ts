@@ -3030,6 +3030,7 @@ export const en = {
   'configSync.item.agentLocal': 'Agent local terminal',
   'configSync.item.historyCleanup': 'Conversation history cleanup',
   'configSync.item.instructionPreset': 'Instruction preset · {name}',
+  'configSync.item.agentPreset': 'Agent preset · {name}',
   'configSync.item.cliInstructions': '{cli} global instructions',
   'configSync.item.cliSetting': '{cli} setting · {key}',
   'configSync.status.new': 'New',

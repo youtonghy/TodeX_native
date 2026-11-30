@@ -31,6 +31,7 @@ export function rowTitle(t: Translate, row: Pick<ConfigSyncRow, 'kind' | 'group'
     case 'agentLocal': return t('configSync.item.agentLocal');
     case 'historyCleanup': return t('configSync.item.historyCleanup');
     case 'instructionPreset': return t('configSync.item.instructionPreset', { name: row.label });
+    case 'agentPreset': return t('configSync.item.agentPreset', { name: row.label });
     case 'cliInstructions': return t('configSync.item.cliInstructions', { cli: providerName(row.group) });
     case 'cliSetting': return t('configSync.item.cliSetting', { cli: providerName(row.group), key: row.label });
     case 'mcpServer': return `${providerName(row.group)} · ${row.label}`;

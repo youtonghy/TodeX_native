@@ -3027,6 +3027,7 @@ export const zhCN: Messages = {
   'configSync.item.agentLocal': 'Agent 本地终端',
   'configSync.item.historyCleanup': '对话历史自动清理',
   'configSync.item.instructionPreset': '指令预设 · {name}',
+  'configSync.item.agentPreset': 'Agent 预设 · {name}',
   'configSync.item.cliInstructions': '{cli} 全局指令',
   'configSync.item.cliSetting': '{cli} 设置 · {key}',
   'configSync.status.new': '新增',
