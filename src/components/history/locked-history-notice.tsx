@@ -14,7 +14,11 @@ import { Button } from '@todex/beui/beui/components/button';
  * on a phone they sit where the locked rows are. Rows open by themselves
  * once a grant arrives. Closing it lasts while the conversation is open.
  */
-export function LockedHistoryNotice({ backendId }: { backendId: string }) {
+export function LockedHistoryNotice({ backendId, onLeave }: {
+  backendId: string;
+  /** Called before the recovery page opens (a side chat closes the workbench sheet it sits in, which would cover the page). */
+  onLeave?: () => void;
+}) {
   const t = useT();
   const view = useHistoryView(backendId);
   useGrantWatch(backendId);
@@ -40,7 +44,10 @@ export function LockedHistoryNotice({ backendId }: { backendId: string }) {
     <Notice status={error ? 'danger' : 'default'} description={error || t('history.lockedNotice')} onClose={() => setClosed(true)} closeLabel={t('common.close')}>
       <View className="flex-row flex-wrap gap-2">
         <Button size="sm" variant="secondary" disabled={busy || pending} onPress={() => { void request(); }}>{pending ? t('history.requestPending') : t('history.requestAccess')}</Button>
-        <Button size="sm" variant="ghost" onPress={() => router.push({ pathname: '/backends/[id]/history', params: { id: backendId } })}>{t('history.useRecoveryKey')}</Button>
+        <Button size="sm" variant="ghost" onPress={() => {
+          onLeave?.();
+          router.push({ pathname: '/backends/[id]/history', params: { id: backendId } });
+        }}>{t('history.useRecoveryKey')}</Button>
       </View>
     </Notice>
   );

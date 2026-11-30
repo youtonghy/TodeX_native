@@ -1,6 +1,5 @@
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
-import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View, type ViewInstance } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
@@ -21,8 +20,6 @@ import { activeSchedule, defaultScheduleTime, formatScheduleTime, supportsSchedu
 import { providerPrivateMode, sendPrivateMessage } from '../../session/privateConversations';
 import { ScheduleTimeDialog } from '../schedule/schedule-bar';
 import { Icon } from '../icon';
-import { useOpenDetail } from '../layout/use-open-detail';
-import { useWideLayout } from '../layout/use-wide-layout';
 import { SendWheel, type SendWheelAnchor, type SendWheelItem } from './send-wheel';
 import { useNotify } from '../notify';
 import { useThemeColors } from '../use-theme-colors';
@@ -59,14 +56,18 @@ function joinDraft(kept: string, handed: string): string {
  * open the desktop's suggestion menus (`useComposerSuggestions`); skills
  * picked there go with the next prompt as chips.
  */
-export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, onProviderChange, running, disabled }: {
+export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, running, disabled }: {
   session: ChatSession;
   backendId: string;
   provider: ProviderKind;
   /** Where `@` searches and catalogs are read; empty for a conversation without a workspace. */
   workspacePath: string;
   workspaceId: string;
+  /** What a draft's unsent text is kept under; the workspace's new-conversation draft by default (a side chat has its own). */
+  draftKey?: string;
   onProviderChange?: (provider: ProviderKind) => void;
+  /** Shows the private conversation a private send started; without it the send wheel offers no private send. */
+  onPrivateSent?: (conversationId: string) => void;
   running: boolean;
   disabled: boolean;
 }) {
@@ -84,13 +85,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const [sendMode, setSendMode] = useState<{ kind: 'schedule'; at: Date } | { kind: 'private' } | null>(null);
   const [wheel, setWheel] = useState<SendWheelAnchor | null>(null);
   const sendRef = useRef<ViewInstance>(null);
-  const openDetail = useOpenDetail();
-  const { wide } = useWideLayout();
   const link = useLinkStatus(backendId);
   // What this composer held when it was last closed, then text another
   // screen left for it (a plan task's prompt, a file added from the Files tab), taken once.
-  const [remembered] = useState(() => composerMemory.get(backendId, conversationId || newDraftTarget(workspaceId)));
-  const [handed] = useState(() => composerDrafts.take(backendId, conversationId || newDraftTarget(workspaceId)));
+  const draftTarget = draftKey ?? newDraftTarget(workspaceId);
+  const [remembered] = useState(() => composerMemory.get(backendId, conversationId || draftTarget));
+  const [handed] = useState(() => composerDrafts.take(backendId, conversationId || draftTarget));
   const [text, setText] = useState(() => joinDraft(remembered?.text ?? '', handed?.text ?? ''));
   const createdId = conversationId;
   useEffect(() => {
@@ -162,7 +162,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     attachConversation,
   });
 
-  const targetId = conversationId || newDraftTarget(workspaceId);
+  const targetId = conversationId || draftTarget;
   // Unsent contents outlive the screen (`composerMemory`); a draft that became
   // a conversation moves them to its id.
   const savedTarget = useRef(targetId);
@@ -316,9 +316,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
       conversationList.upsert(backendId, manifest);
       setSkills([]);
       setSendMode(null);
-      const href = { pathname: '/c/[backendId]/[conversationId]' as const, params: { backendId, conversationId: manifest.id } };
-      if (wide) openDetail(href);
-      else router.replace(href);
+      onPrivateSent?.(manifest.id);
     } catch (error) {
       notify({ status: 'danger', title: t('proto.sendFailed'), description: error instanceof Error ? error.message : String(error) });
       setText((current) => current || message);
@@ -349,7 +347,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
       reason: activeSchedule(schedule) ? t('sendWheel.alreadyScheduled') : undefined,
       selected: sendMode?.kind === 'schedule',
     }] : []),
-    { id: 'private', label: t('sendWheel.private'), icon: 'eye-off-outline', reason: privateReason, selected: sendMode?.kind === 'private' },
+    ...(onPrivateSent ? [{ id: 'private', label: t('sendWheel.private'), icon: 'eye-off-outline' as const, reason: privateReason, selected: sendMode?.kind === 'private' }] : []),
   ];
   const openWheel = () => sendRef.current?.measureInWindow((x, y, width, height) => setWheel({ x, y, width, height }));
   const sendModeLabel = sendMode?.kind === 'schedule'
