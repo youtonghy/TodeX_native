@@ -910,8 +910,13 @@ export class MeshGroups {
       this.perfPaths('race', profile, state, winner?.path.key);
       const current = this.profile(profile.id);
       if (!winner || !current?.mesh || this.deps.links.statuses.get()[current.id]?.phase === 'open') return;
-      // Not a move between working paths: the cooldown does not start.
-      if (winner.path.key !== meshPathKeyOf(current.serverUrl, current.mesh.via)) {
+      // Not a move between working paths: the cooldown does not start. The
+      // same relay with a ticket that has expired (the app was not running to
+      // renew it, which happens only while the link is open) moves to the
+      // winner's fresh ticket: the relay refuses the old one.
+      const expiry = current.mesh.via ? meshRelayExpiry(current.serverUrl) : null;
+      const staleTicket = expiry !== null && expiry - this.deps.now() < RELAY_RENEW_MS;
+      if (winner.path.key !== meshPathKeyOf(current.serverUrl, current.mesh.via) || staleTicket) {
         await this.moveTo(current, winner.path.url, winner.path.via);
       } else {
         this.deps.links.connect(current.id);

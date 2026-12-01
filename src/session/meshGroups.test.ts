@@ -428,6 +428,30 @@ describe('MeshGroups', () => {
     expect(ticketOf(renewed)).not.toBe(ticket);
     expect(meshRelayExpiry(renewed)).toBeGreaterThan(meshRelayExpiry(relayed) ?? Infinity);
   });
+
+  it('moves a node that is not open off a relay ticket that expired while the app was away', async () => {
+    const env = setup();
+    const { relay, target, targetId } = await relayAndTarget(env);
+    env.relayable.add(target.nodeId);
+    env.setPhase(targetId, 'error');
+    await env.mesh.checkReachability();
+    env.clock.now += 2_000;
+    await env.mesh.checkReachability();
+    await settle();
+    const relayed = env.backends.profile(targetId)?.serverUrl ?? '';
+    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
+    // Two days later the link never opened to renew it; the race still picks
+    // the same relay, and the link must not reconnect with the expired ticket.
+    env.clock.now += 48 * 60 * 60 * 1000;
+    await env.mesh.checkReachability();
+    env.clock.now += 2_000;
+    await env.mesh.checkReachability();
+    await settle();
+    const renewed = env.backends.profile(targetId)?.serverUrl ?? '';
+    expect(env.backends.profile(targetId)?.mesh?.via).toBe(relay.nodeId);
+    expect(renewed).not.toBe(relayed);
+    expect(meshRelayExpiry(renewed)).toBeGreaterThan(env.clock.now);
+  });
   it('names a node added with a code after itself and pins the address it was reached at', async () => {
     const env = setup();
     await env.backends.hydrate();
