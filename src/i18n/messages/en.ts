@@ -3713,8 +3713,6 @@ export const en = {
   'kanban.calendarJump': 'Jump to date',
   'kanban.calendarUndated': '{count, plural, one {# task has no date and is not on the calendar} other {# tasks have no date and are not on the calendar}}',
   'kanban.calendarAria': 'Task calendar for {month}',
-  'usage.previousMonth': 'Previous month',
-  'usage.nextMonth': 'Next month',
   'kanban.display': 'Display',
   'kanban.fillColumns': 'Fill wide screens',
   'kanban.clearFilters': 'Clear filters',

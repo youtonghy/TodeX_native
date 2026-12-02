@@ -3710,8 +3710,6 @@ export const zhCN: Messages = {
   'kanban.calendarJump': '跳转到日期',
   'kanban.calendarUndated': '{count} 个任务没有日期，不在日历中显示',
   'kanban.calendarAria': '{month} 的任务日历',
-  'usage.previousMonth': '上个月',
-  'usage.nextMonth': '下个月',
   'kanban.display': '显示',
   'kanban.fillColumns': '宽屏时铺满',
   'kanban.clearFilters': '清除筛选',
