@@ -3688,4 +3688,9 @@ export const ja: Messages = {
   'cleanup.pinnedArchivedNote': 'ピン留めした会話やアーカイブ済みの会話も削除されます。',
   'cleanup.unsupported': 'このバックエンドは古いため、会話のストレージを管理できません。バックエンドを更新してください。',
   'chat.deletedElsewhere': 'この会話は削除されました。',
+  'runStatus.unknown': '実行状態が未確認です',
+  'runStatus.unknownHint': 'この送信の実行結果はまだ確認できていません。重複実行を避けるため、履歴を確認してから再送してください。',
+  'runStatus.recoverFailed': '確認に失敗しました。もう一度お試しください',
+  'runStatus.review': '履歴を確認',
+  'sess.sendRestoredDraft': 'メッセージは配信されず、下書きに復元されました。',
 };

@@ -3750,4 +3750,10 @@ export const zhCN: Messages = {
   'cleanup.pinnedArchivedNote': '已置顶和已归档的对话也会被删除。',
   'cleanup.unsupported': '此后端版本过旧，无法管理对话存储。请更新后端。',
   'chat.deletedElsewhere': '此对话已被删除。',
+  // Unconfirmed sends (the desktop's ConversationRunStatus and reconcilePendingSubmission).
+  'runStatus.unknown': '执行状态待确认',
+  'runStatus.unknownHint': '尚未确认这次提交的执行结果。核对记录后再发送，避免重复执行。',
+  'runStatus.recoverFailed': '核对失败，请重试',
+  'runStatus.review': '核对记录',
+  'sess.sendRestoredDraft': '消息未送达，已恢复为草稿。',
 };

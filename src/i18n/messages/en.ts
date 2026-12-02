@@ -3753,4 +3753,10 @@ export const en = {
   'cleanup.pinnedArchivedNote': 'Pinned and archived conversations are deleted too.',
   'cleanup.unsupported': 'This backend is too old to manage conversation storage. Update the backend.',
   'chat.deletedElsewhere': 'This conversation was deleted.',
+  // Unconfirmed sends (the desktop's ConversationRunStatus and reconcilePendingSubmission).
+  'runStatus.unknown': 'Execution status unconfirmed',
+  'runStatus.unknownHint': 'The execution result of this submission has not been confirmed. Review the history before resending to avoid duplicate runs.',
+  'runStatus.recoverFailed': 'Review failed, please try again',
+  'runStatus.review': 'Review history',
+  'sess.sendRestoredDraft': 'The message was not delivered and has been restored to the draft.',
 } as const;

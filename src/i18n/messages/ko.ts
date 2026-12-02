@@ -3688,4 +3688,9 @@ export const ko: Messages = {
   'cleanup.pinnedArchivedNote': '고정된 대화와 보관된 대화도 삭제됩니다.',
   'cleanup.unsupported': '이 백엔드는 너무 오래되어 대화 저장 공간을 관리할 수 없습니다. 백엔드를 업데이트하세요.',
   'chat.deletedElsewhere': '이 대화는 삭제되었습니다.',
+  'runStatus.unknown': '실행 상태 미확인',
+  'runStatus.unknownHint': '이번 제출의 실행 결과가 아직 확인되지 않았습니다. 중복 실행을 피하려면 기록을 확인한 후 다시 보내세요.',
+  'runStatus.recoverFailed': '확인 실패, 다시 시도하세요',
+  'runStatus.review': '기록 확인',
+  'sess.sendRestoredDraft': '메시지가 전달되지 않아 초안으로 복원되었습니다.',
 };

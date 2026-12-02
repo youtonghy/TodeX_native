@@ -184,14 +184,16 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
     }
     setSending(key);
     setSendError('');
-    const sent = await session.send(prompt, { ...sendOptions, ...(smartSkill ? { skills: [smartSkill] } : {}) });
+    const result = await session.send(prompt, { ...sendOptions, ...(smartSkill ? { skills: [smartSkill] } : {}) });
     setSending(null);
-    if (!sent) {
+    if (result === 'refused') {
       setSendError(session.state.get().error || t('git.sendFailed'));
       return;
     }
     onClose();
-    notify({ status: 'success', title: t('git.sentToAgent') });
+    // An unconfirmed send is not claimed as sent: the chat's run-status card settles it.
+    if (result === 'unknown') notify({ status: 'warning', title: t('runStatus.unknown'), description: t('runStatus.unknownHint') });
+    else notify({ status: 'success', title: t('git.sentToAgent') });
   };
 
   /**

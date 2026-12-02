@@ -38,7 +38,7 @@ import { ConversationEventBatcher, scheduleAnimationFrame, type FrameScheduler }
 import { historyEventsNeedDecryption, historyRetryPrompt, historyRetryRequest, historyRetrySequence, parseFrames, type HistoryDecryptor, type HistoryFrames, type HistoryWireEvent } from '@todex/protocol/historyEncryption';
 import { conversationRollbackFrame, followUpQueueFrame } from '@todex/protocol/conversationCommands';
 import { mergeTurnOutline, newestLabeledTurn, newestUnlabeledTurn, type TurnOutline } from '@todex/protocol/turnOutline';
-import { classifyPendingRequest, permissionDecision, type PendingRequest, type PermissionOption } from '@todex/protocol/todex';
+import { classifyPendingRequest, createRequestId, permissionDecision, type PendingRequest, type PermissionOption } from '@todex/protocol/todex';
 import { t } from '../i18n';
 import { ProtocolCommandError } from './commands';
 import type { HistoryLinks } from './historyKeys';
@@ -116,6 +116,7 @@ const DECRYPT_SLICE_MS = 16;
 
 /** Gives the JS thread back for a moment (a timer turn). */
 const yieldTurn = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+const delay = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
 type Detail = 'summary' | 'full';
 
@@ -151,7 +152,50 @@ export type ChatState = {
   editorRequest: ExtensionEditorRequest | null;
   /** The Pi background run is being stopped (the desktop's `stoppingProviderRuntimes`). */
   stoppingRuntime: boolean;
+  /**
+   * The message being sent, or one whose acknowledgement was lost (`unknown`)
+   * until the journal shows whether it arrived: the composer keeps its draft
+   * and stays locked meanwhile (the desktop's `submissionStatus`).
+   */
+  submission: PendingSubmission | null;
+  /**
+   * How the last unconfirmed send ended: `delivered` (its turn is in the
+   * journal, the composer drops the draft) or not (the draft is the
+   * composer's again). Taken by the composer with `takeSettled`.
+   */
+  settled: { requestId: string; delivered: boolean } | null;
 };
+
+/**
+ * A message on its way (the desktop's `pendingV2Submissions`). `requestId` is
+ * the prompt command's id, which the backend records as the turn's
+ * `clientRequestId`, or the queued item's `itemId`, which it records the same
+ * way once the item starts.
+ */
+export type PendingSubmission = {
+  phase: 'sending' | 'unknown';
+  kind: 'prompt' | 'queue';
+  requestId: string;
+  conversationId: string;
+  text: string;
+  content: readonly PromptContentRef[];
+  skills: readonly PromptSkillRef[];
+  /** A queued message's `conversation.queue.add` payload, sent again under the same `itemId` to settle it. */
+  queuePayload?: Record<string, unknown>;
+};
+
+/** How a send ended: accepted, refused (the draft stays), or unconfirmed (the draft stays, locked, until `reconcile`). */
+export type SendResult = 'sent' | 'refused' | 'unknown';
+
+/**
+ * Unconfirmed sends of chats that closed before they settled, by backend and
+ * conversation, so the next chat opened on the conversation settles them
+ * (the desktop keeps them for the session's lifetime).
+ */
+const unconfirmedSubmissions = new Map<string, PendingSubmission>();
+const submissionKey = (backendId: string, conversationId: string) => `${backendId}\n${conversationId}`;
+/** The ACK can be lost while the backend still journals the prompt: one settle window before concluding it never arrived (the desktop's 4 s). */
+export const RECONCILE_SETTLE_MS = 4_000;
 
 /** Edits of the backend's follow-up queue the queue card offers. */
 export type QueueEdit = 'remove' | 'clear' | 'pause' | 'resume';
@@ -167,6 +211,10 @@ export type ChatDeps = {
   onTitled?: (backendId: string, manifest: ConversationManifest, title: string) => void;
   /** Ids for queued messages (tests pin them). */
   newItemId?: () => string;
+  /** Ids for prompt commands, their `clientRequestId` (tests pin them). */
+  newRequestId?: () => string;
+  /** Waits out `reconcile`'s settle window (tests run it sooner). */
+  wait?: (ms: number) => Promise<void>;
   /** New history keys arrived for a backend (rows that were locked may open). */
   onUnlocked?: (listener: (backendId: string, conversationIds?: readonly string[]) => void) => () => void;
   /** A Pi extension's notice arrived live (the desktop toasts it); replays only fill the panel's log. */
@@ -319,6 +367,8 @@ export class ChatSession {
   private stalledAt = -1;
   private stopListening: () => void = () => undefined;
   private readonly newItemId: () => string;
+  private readonly newRequestId: () => string;
+  private reconciling: Promise<void> | null = null;
   private cacheChecked = false;
   /**
    * Permissions this session saw resolved and whether it saw a goal update:
@@ -347,6 +397,7 @@ export class ChatSession {
     private readonly deps: ChatDeps,
   ) {
     this.newItemId = deps.newItemId ?? (() => `m_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
+    this.newRequestId = deps.newRequestId ?? (() => createRequestId('prompt'));
     this.live = new ConversationEventBatcher<LiveEvent>(
       (_conversationId, _workspaceId, events) => this.enqueue(() => this.applyLive(events)),
       (error) => this.patch({ error: commandMessage(error) }),
@@ -366,6 +417,8 @@ export class ChatSession {
       regionBlock: null,
       editorRequest: null,
       stoppingRuntime: false,
+      submission: null,
+      settled: null,
     });
   }
 
@@ -391,8 +444,10 @@ export class ChatSession {
         if (link.id !== this.backendId || !this.conversationId) return;
         // Opened before the link was up: open now. Otherwise server
         // subscriptions are per socket: subscribe again where we stopped.
+        // A send left unconfirmed is settled once the journal is reachable again
+        // (the desktop reconciles pending submissions on reconnect).
         if (!this.opened && this.target.kind === 'conversation') void this.openTail(this.target);
-        else if (this.state.get().runtime) void this.subscribe();
+        else if (this.state.get().runtime) void this.subscribe().then(() => this.reconcile());
       },
       onMessage: (link, message, raw) => {
         if (link.id !== this.backendId) return;
@@ -422,7 +477,16 @@ export class ChatSession {
       stopLinks();
       stopUnlock();
     };
-    if (this.target.kind === 'conversation') void this.openTail(this.target);
+    if (this.target.kind === 'conversation') {
+      // A send the previous chat here left unconfirmed.
+      const key = submissionKey(this.backendId, this.target.conversationId);
+      const unconfirmed = unconfirmedSubmissions.get(key);
+      if (unconfirmed && !this.state.get().submission) {
+        unconfirmedSubmissions.delete(key);
+        this.patch({ submission: unconfirmed });
+      }
+      void this.openTail(this.target);
+    }
   }
 
   /** Reprojects the loaded window (new keys may open rows that were locked). */
@@ -445,6 +509,8 @@ export class ChatSession {
     this.live.discard();
     openChatSessions.set((sessions) => sessions.filter((session) => session !== this));
     this.stopListening();
+    const submission = this.state.get().submission;
+    if (submission?.phase === 'unknown') unconfirmedSubmissions.set(submissionKey(this.backendId, submission.conversationId), submission);
     const id = this.conversationId;
     // Subscriptions are per socket, not per session: while another session
     // here (the next main chat, a side chat) shows this conversation, it
@@ -714,17 +780,26 @@ export class ChatSession {
   }
 
   /**
-   * Sends a prompt; a draft is created on the backend first. Never resent
-   * after a lost acknowledgement. While the agent works, or the backend waits
-   * out a usage limit, the message joins the backend's follow-up queue
-   * instead and starts when the turn ends (the desktop's `submitChat` /
-   * `queueWhileBusy`); a scheduled conversation always queues.
+   * Sends a prompt; a draft is created on the backend first. While the agent
+   * works, or the backend waits out a usage limit, the message joins the
+   * backend's follow-up queue instead and starts when the turn ends (the
+   * desktop's `submitChat` / `queueWhileBusy`); a scheduled conversation
+   * always queues. A prompt whose acknowledgement is lost is never resent:
+   * it resolves `unknown` and `reconcile` settles it from the journal (the
+   * desktop's `sendV2Prompt`); a queued one is settled by adding it again
+   * under the same `itemId`, which the backend treats as the same message.
    */
-  async send(text: string, options: SendOptions = {}): Promise<boolean> {
+  async send(text: string, options: SendOptions = {}): Promise<SendResult> {
     const link = this.link;
     const content = options.content ?? [];
     const skills = options.skills ?? [];
-    if (!link || (!text.trim() && !content.length && !skills.length) || this.state.get().sending) return false;
+    const { sending, submission: pending } = this.state.get();
+    if (pending?.phase === 'unknown') {
+      // Not again until the journal settled the last one (the desktop's `executionUnknown`).
+      this.patch({ error: t('runStatus.unknownHint') });
+      return 'refused';
+    }
+    if (!link || (!text.trim() && !content.length && !skills.length) || sending || pending) return 'refused';
     const runtime = this.state.get().runtime;
     const busy = this.target.kind === 'conversation' && (runtime?.status === 'running' || runtime?.status === 'waitingPermission');
     const rateLimit = backendRateLimitState(runtime?.followUps);
@@ -734,20 +809,22 @@ export class ChatSession {
       // A running conversation cannot be scheduled (API.md, `conversation.schedule`).
       if (busy) {
         this.patch({ error: t('schedule.busy') });
-        return false;
+        return 'refused';
       }
       const capabilities = this.capabilities();
       if (!capabilities?.backendQueue || !capabilities.scheduledConversations) {
         this.patch({ error: t('sess.scheduleNeedsUpgrade') });
-        return false;
+        return 'refused';
       }
     }
     const queue = scheduled || Boolean(scheduleAt) || busy || (this.target.kind === 'conversation' && rateLimit.waiting);
-    if (queue && !scheduled && this.capabilities()?.backendQueue === false) {
+    // A backend before v2.2.0 does not report `backendQueue` at all.
+    if (queue && !scheduled && !this.capabilities()?.backendQueue) {
       this.patch({ error: t('sess.queueNeedsUpgrade') });
-      return false;
+      return 'refused';
     }
     this.patch({ sending: true, error: '' });
+    let submission: PendingSubmission | null = null;
     try {
       const title = conversationTitleFrom(text);
       if (this.target.kind === 'draft') await this.createFromDraft(this.target, title);
@@ -760,9 +837,9 @@ export class ChatSession {
           throw new Error(t('sideChat.transcriptSyncFailed', { error: error instanceof Error ? error.message : String(error) }));
         }
       }
-      const accepted = () => {
+      const accepted = (): SendResult => {
         if (extras.length) this.deps.onPromptAccepted?.(this.backendId, this.conversationId, extras);
-        return true;
+        return 'sent';
       };
       const request = (type: string, payload: Record<string, unknown>) => link.request(type, payload);
       let armed = false;
@@ -771,12 +848,15 @@ export class ChatSession {
         armed = true;
       }
       const fields = promptFields(text, { ...options, content: [...content, ...extras], skills });
+      const base = { phase: 'sending' as const, conversationId: this.conversationId, text, content, skills };
       if (queue) {
         // A scheduled conversation refuses prompts and a running one takes
         // one turn at a time: the backend holds the message (the desktop's
         // `queueV2FollowUp`). The item id makes a resend after a lost answer harmless.
         const itemId = this.newItemId();
         const frame = followUpQueueFrame('add', this.conversationId, { ...fields, itemId });
+        submission = { ...base, kind: 'queue', requestId: itemId, queuePayload: frame.payload };
+        this.patch({ submission });
         let result: Record<string, unknown>;
         try {
           result = await link.request(frame.type, frame.payload, 30_000);
@@ -790,6 +870,7 @@ export class ChatSession {
           }
           throw error;
         }
+        this.endSubmission(submission);
         this.receiptSent(typeof result.itemId === 'string' && result.itemId ? result.itemId : itemId, result.turnId, text, content);
         if (!scheduled && !scheduleAt && !busy && rateLimit.waiting && result.status !== 'started') {
           this.patch({ notice: {
@@ -799,15 +880,137 @@ export class ChatSession {
         }
         return accepted();
       }
-      const result = await link.request('conversation.prompt', { conversationId: this.conversationId, ...fields }, 30_000);
+      // The command id is the turn's `clientRequestId` (TodeX_backend v2.rs):
+      // after a lost acknowledgement the journal tells whether it ran.
+      const requestId = this.newRequestId();
+      submission = { ...base, kind: 'prompt', requestId };
+      this.patch({ submission });
+      const result = await link.request('conversation.prompt', { conversationId: this.conversationId, ...fields }, 30_000, requestId);
+      this.endSubmission(submission);
       if (typeof result.turnId === 'string' && result.turnId) this.receiptSent(`turn:${result.turnId}`, result.turnId, text, content);
       return accepted();
     } catch (error) {
+      if (submission && error instanceof ProtocolCommandError && error.state === 'unknown') {
+        // Already bound to its turn by an event that arrived first: it ran.
+        if (this.state.get().submission !== submission) return 'sent';
+        this.markUnknown(submission, error);
+        return 'unknown';
+      }
+      if (submission) this.endSubmission(submission);
       this.fail(error);
-      // A rejected prompt was never accepted: the caller keeps the draft text.
-      return error instanceof ProtocolCommandError && error.state === 'unknown';
+      // Never accepted (an unknown outcome before the message went out, such
+      // as creating the conversation, is a failure too): the caller keeps the draft.
+      return 'refused';
     } finally {
       this.patch({ sending: false });
+    }
+  }
+
+  /**
+   * Settles a send whose acknowledgement was lost (the desktop's
+   * `reconcilePendingSubmission`): catches up with the journal, waits
+   * `RECONCILE_SETTLE_MS` and catches up again. A `turn.started` or user
+   * `message.created` carrying its `clientRequestId` binds it (delivered);
+   * a complete catch-up without one means it never arrived, so the draft is
+   * the composer's again (`sess.sendRestoredDraft`). A queued message is
+   * added again under the same `itemId` instead. Runs after the loss, after
+   * every (re)subscribe, and from the run-status card's "Review history".
+   * Stays unknown while the journal cannot be read.
+   */
+  reconcile(): Promise<void> {
+    if (this.reconciling) return this.reconciling;
+    const submission = this.state.get().submission;
+    if (submission?.phase !== 'unknown') return Promise.resolve();
+    const work = (submission.kind === 'queue' ? this.resendQueued(submission) : this.reconcilePrompt(submission)).finally(() => {
+      this.reconciling = null;
+    });
+    this.reconciling = work;
+    return work;
+  }
+
+  /** The composer applied a settled send's outcome. */
+  takeSettled(requestId: string): void {
+    if (this.state.get().settled?.requestId === requestId) this.patch({ settled: null });
+  }
+
+  private async reconcilePrompt(submission: PendingSubmission): Promise<void> {
+    const settled = () => this.state.get().submission !== submission;
+    if (!await this.catchUp() || settled()) return;
+    await (this.deps.wait ?? delay)(RECONCILE_SETTLE_MS);
+    if (settled() || this.closed) return;
+    if (!await this.catchUp() || settled()) return;
+    this.settle(submission, false);
+    this.patch({ error: t('sess.sendRestoredDraft') });
+  }
+
+  /** `conversation.queue.add` again under the same `itemId`: queued or started once, whichever answer it gets. */
+  private async resendQueued(submission: PendingSubmission): Promise<void> {
+    const link = this.link;
+    if (!link || !submission.queuePayload || link.status.get().phase !== 'open') return;
+    try {
+      const result = await link.request('conversation.queue.add', submission.queuePayload, 30_000);
+      if (this.state.get().submission !== submission) return;
+      this.settle(submission, true);
+      this.receiptSent(typeof result.itemId === 'string' && result.itemId ? result.itemId : submission.requestId, result.turnId, submission.text, submission.content);
+      this.enqueue(() => this.refreshQueue());
+    } catch (error) {
+      if (this.state.get().submission !== submission) return;
+      // Lost again: still unknown, the next reconnect or review tries again.
+      if (error instanceof ProtocolCommandError && error.state === 'unknown') return;
+      this.settle(submission, false);
+      this.fail(error);
+    }
+  }
+
+  /** Catches up with the journal on the session's queue; whether it reached the end. */
+  private catchUp(): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.enqueue(() => this.fillForward().then(resolve, () => resolve(false)));
+    });
+  }
+
+  private markUnknown(submission: PendingSubmission, error: ProtocolCommandError): void {
+    const unknown: PendingSubmission = { ...submission, phase: 'unknown' };
+    if (this.closed) {
+      // The chat closed meanwhile: the next one opened on the conversation settles it.
+      unconfirmedSubmissions.set(submissionKey(this.backendId, unknown.conversationId), unknown);
+      return;
+    }
+    this.patch({ submission: unknown, error: error.message });
+    void this.reconcile();
+  }
+
+  /** The send went through normally: nothing to settle. */
+  private endSubmission(submission: PendingSubmission): void {
+    if (this.state.get().submission?.requestId === submission.requestId) this.patch({ submission: null });
+  }
+
+  /** An unconfirmed send is decided: `delivered` or not (its draft returns to the composer). */
+  private settle(submission: PendingSubmission, delivered: boolean): void {
+    if (this.state.get().submission?.requestId !== submission.requestId) return;
+    unconfirmedSubmissions.delete(submissionKey(this.backendId, submission.conversationId));
+    this.patch({ submission: null, ...(submission.phase === 'unknown' ? { settled: { requestId: submission.requestId, delivered } } : {}) });
+  }
+
+  /**
+   * Events carrying the pending send's `clientRequestId` (its turn started,
+   * or its user message was recorded) bind it: it was delivered (the
+   * desktop's binding in `applyConversationEvents`).
+   */
+  private bindSubmission(events: readonly ConversationEvent[]): void {
+    const submission = this.state.get().submission;
+    if (!submission) return;
+    for (const event of events) {
+      const payload = event.payload;
+      if (!payload || typeof payload !== 'object') continue;
+      const requestId = 'clientRequestId' in payload ? payload.clientRequestId : 'requestId' in payload ? payload.requestId : undefined;
+      if (requestId !== submission.requestId) continue;
+      const type = canonicalConversationEventType(event);
+      const userMessage = type === 'message.created' && 'role' in payload && payload.role === 'user';
+      if (type === 'turn.started' || userMessage) {
+        this.settle(submission, true);
+        return;
+      }
     }
   }
 
@@ -969,11 +1172,11 @@ export class ChatSession {
   async compact(instructions: string, ephemeral: boolean): Promise<boolean> {
     const link = this.link;
     const capabilities = this.capabilities();
-    const { runtime, sending } = this.state.get();
+    const { runtime, sending, submission } = this.state.get();
     if (!link || !this.conversationId) return false;
     const refused = ephemeral && this.target.provider !== 'pi' ? t('private.compactRefused')
       : !capabilities?.controlActions?.includes('compact') ? t('sess.operationUnsupported')
-        : sending || runtime?.status === 'running' || runtime?.status === 'waitingPermission' ? t('sess.compactWait')
+        : sending || submission || runtime?.status === 'running' || runtime?.status === 'waitingPermission' ? t('sess.compactWait')
           : instructions && capabilities.compactInstructions !== true ? t('sess.compactNoInstructions')
             : '';
     if (refused) {
@@ -1078,6 +1281,11 @@ export class ChatSession {
   async respond(permission: RuntimePermission, selection: boolean | PermissionOption, data?: Record<string, unknown>): Promise<boolean> {
     const link = this.link;
     if (!link) return false;
+    // Not while a send is unconfirmed (the desktop's `executionUnknown` gate in `ChatPanel`).
+    if (this.state.get().submission?.phase === 'unknown') {
+      this.patch({ error: t('runStatus.unknownHint') });
+      return false;
+    }
     try {
       await link.request('conversation.permission.respond', {
         conversationId: this.conversationId,
@@ -1182,6 +1390,7 @@ export class ChatSession {
       perfMark(`chat history ${afterCache ? 'after cache' : 'from journal'}`, openAt);
       await this.subscribe();
       perfMark('chat subscribed', openAt);
+      void this.reconcile();
       if (target.running) void this.resolveTurn();
     } catch (error) {
       if (!this.stale(epoch)) this.patch({ error: commandMessage(error) });
@@ -1424,6 +1633,7 @@ export class ChatSession {
     // A new checkpoint (or a rollback) changes which replies can roll back (the desktop's event check).
     if (live && checkpointsMoved) void this.loadCheckpoints();
     this.receiptEvents(events);
+    this.bindSubmission(events);
     const runtime = this.state.get().runtime;
     if (!runtime) {
       for (const event of events) this.buffered.push({ event, live });
@@ -1485,11 +1695,13 @@ export class ChatSession {
     }
   }
 
-  private async fillForward(): Promise<void> {
+  /** Pages the journal forward from the applied sequence; resolves whether it reached the journal's end. */
+  private async fillForward(): Promise<boolean> {
     const api = this.link?.api();
-    if (!api || this.filling || this.closed) return;
+    if (!api || this.filling || this.closed) return false;
     this.filling = true;
     const epoch = this.epoch;
+    let reached = false;
     try {
       for (;;) {
         const runtime = this.state.get().runtime;
@@ -1509,13 +1721,17 @@ export class ChatSession {
           this.patch({ error: t('rec.gapError') });
           break;
         }
-        if (!page.hasMore || !page.events.length) break;
+        if (!page.hasMore || !page.events.length) {
+          reached = true;
+          break;
+        }
       }
     } catch (error) {
       if (!this.stale(epoch)) this.patch({ error: commandMessage(error) });
     } finally {
       this.filling = false;
     }
+    return reached;
   }
 
   /** A running turn whose `turn.started` lies below the window: page back to it so stop can name it. */
@@ -1558,6 +1774,7 @@ export class ChatSession {
     try {
       const opened = await this.decryptPageEvents(page, detail, epoch, capture);
       this.receiptEvents(opened.events);
+      this.bindSubmission(opened.events);
       return opened;
     } finally {
       perfMark(`chat page ${detail} ${page.events.length} decrypted`, decryptAt);
@@ -1607,8 +1824,8 @@ export class ChatSession {
     return this.closed || epoch !== this.epoch;
   }
 
-  private enqueue(work: () => Promise<void>): void {
-    this.queue = this.queue.then(work).catch((error: unknown) => this.patch({ error: commandMessage(error) }));
+  private enqueue(work: () => Promise<unknown>): void {
+    this.queue = this.queue.then(work).then(() => undefined, (error: unknown) => this.patch({ error: commandMessage(error) }));
   }
 
   private patch(patch: Partial<ChatState>): void {

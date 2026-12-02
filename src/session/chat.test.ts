@@ -24,6 +24,8 @@ const journal = (length: number) => [event(1, 'turn.started', { turnId: 't1' }),
  */
 function setup(events: ConversationEvent[], summary: (item: ConversationEvent) => ConversationEvent = (item) => item, hold?: () => Promise<void>) {
   const commands: { type: string; payload: Record<string, unknown> }[] = [];
+  /** The command id each request named (undefined: the link makes one). */
+  const ids: (string | undefined)[] = [];
   const replays: { before?: number; after?: number; detail: string | null }[] = [];
   const createBodies: unknown[] = [];
   const patches: { path: string; body: unknown }[] = [];
@@ -69,8 +71,9 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
   const answers: Record<string, (payload: Record<string, unknown>) => Record<string, unknown>> = {};
   const link: LinkHandle = {
     id: 'b1', status,
-    request: async (type, payload) => {
+    request: async (type, payload, _timeoutMs, id) => {
       commands.push({ type, payload });
+      ids.push(id);
       const answer = answers[type];
       if (answer) return answer(payload);
       return type === 'conversation.prompt' ? { turnId: 't9' } : {};
@@ -113,7 +116,7 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
       capabilities: { nativeResume: true, cancel: true, permissions: true, toolEvents: true, nativeSkills: false, nativeMcp: false, managedMcp: false, modelSelection: true, ...caps },
     } satisfies ProviderDescriptor],
   }));
-  return { deps, commands, live, replayed, serverError, reconnect, flush, created, titles, events, createBodies, patches, replays, answers, capabilities, routes, status };
+  return { deps, commands, ids, live, replayed, serverError, reconnect, flush, created, titles, events, createBodies, patches, replays, answers, capabilities, routes, status };
 }
 
 test('opens from the journal tail, subscribes after it, and pages earlier history below the floor', async () => {
@@ -218,7 +221,7 @@ test('a draft is created on its first prompt, then prompted', async () => {
   const { deps, commands, created, flush } = setup([]);
   const chat = new ChatSession('b1', { kind: 'draft', workspaceId: 'none', workspacePath: '', scratch: true, provider: 'codex' }, deps);
   chat.open();
-  expect(await chat.send('hello', { model: 'gpt', reasoningEffort: 'high' })).toBe(true);
+  expect(await chat.send('hello', { model: 'gpt', reasoningEffort: 'high' })).toBe('sent');
   await flush();
   expect(created).toEqual(['new1']);
   expect(chat.state.get().conversationId).toBe('new1');
@@ -271,11 +274,11 @@ test('a prompt carries run modes and attachments, and may have no text', async (
   chat.open();
   await flush();
   const content = [{ type: 'localImage' as const, path: '/tmp/todex/file/u1/a.png' }];
-  expect(await chat.send('', { permissionMode: 'auto', workMode: 'plan', content })).toBe(true);
+  expect(await chat.send('', { permissionMode: 'auto', workMode: 'plan', content })).toBe('sent');
   expect(commands.find((command) => command.type === 'conversation.prompt')?.payload).toEqual({
     conversationId: 'c1', text: '', permissionMode: 'auto', workMode: 'plan', content,
   });
-  expect(await chat.send('  ', {})).toBe(false);
+  expect(await chat.send('  ', {})).toBe('refused');
 });
 
 test('a draft switches agent until its conversation exists', async () => {
@@ -333,7 +336,7 @@ test('a prompt can carry attached skills alone', async () => {
   chat.open();
   await flush();
   const skills = [{ resourceId: 'r1', name: 'review' }];
-  expect(await chat.send('', { skills })).toBe(true);
+  expect(await chat.send('', { skills })).toBe('sent');
   expect(commands.find((command) => command.type === 'conversation.prompt')?.payload).toEqual({ conversationId: 'c1', text: '', skills });
 });
 
@@ -364,7 +367,7 @@ test('a scheduled conversation queues messages; send now, reschedule and cancel 
   chat.open();
   await flush();
   chat.syncSchedule({ at: '2030-01-01T09:00:00.000Z' });
-  expect(await chat.send('later', { model: 'gpt' })).toBe(true);
+  expect(await chat.send('later', { model: 'gpt' })).toBe('sent');
   expect(commands.at(-1)).toEqual({ type: 'conversation.queue.add', payload: { conversationId: 'c1', itemId: 'm1', text: 'later', model: 'gpt' } });
   expect(await chat.sendScheduledNow()).toBe(true);
   expect(commands.at(-1)).toEqual({ type: 'conversation.queue.resume', payload: { conversationId: 'c1' } });
@@ -386,7 +389,7 @@ test('a scheduled send creates the draft, schedules it and holds the message wit
   const chat = new ChatSession('b1', { kind: 'draft', workspaceId: 'none', workspacePath: '', scratch: true, provider: 'codex' }, { ...deps, newItemId: () => 'm1' });
   chat.open();
   const at = new Date('2030-05-06T07:08:00.000Z');
-  expect(await chat.send('later', { model: 'gpt', permissionMode: 'auto', scheduleAt: at })).toBe(true);
+  expect(await chat.send('later', { model: 'gpt', permissionMode: 'auto', scheduleAt: at })).toBe('sent');
   await flush();
   expect(created).toEqual(['new1']);
   expect(commands.filter((command) => command.type === 'conversation.schedule' || command.type === 'conversation.queue.add')).toEqual([
@@ -395,7 +398,7 @@ test('a scheduled send creates the draft, schedules it and holds the message wit
   ]);
   expect(chat.state.get().schedule).toEqual({ at: at.toISOString() });
   // Already scheduled: the time stays and the next message joins the held queue.
-  expect(await chat.send('also', { scheduleAt: new Date('2031-01-01T00:00:00.000Z') })).toBe(true);
+  expect(await chat.send('also', { scheduleAt: new Date('2031-01-01T00:00:00.000Z') })).toBe('sent');
   expect(commands.at(-1)?.type).toBe('conversation.queue.add');
   expect(commands.filter((command) => command.type === 'conversation.schedule')).toHaveLength(1);
 });
@@ -407,14 +410,14 @@ test('a scheduled send needs a backend that can hold it, and a refused message w
   await flush();
   const at = new Date('2030-05-06T07:08:00.000Z');
   capabilities({ backendQueue: true });
-  expect(await chat.send('later', { scheduleAt: at })).toBe(false);
+  expect(await chat.send('later', { scheduleAt: at })).toBe('refused');
   expect(chat.state.get().error).toBe(t('sess.scheduleNeedsUpgrade'));
   expect(commands.some((command) => command.type === 'conversation.schedule')).toBe(false);
 
   capabilities({ backendQueue: true, scheduledConversations: true });
   answers['conversation.schedule'] = (payload) => ({ schedule: payload.at ? { at: payload.at } : null });
   answers['conversation.queue.add'] = () => { throw new Error('queue is full'); };
-  expect(await chat.send('later', { scheduleAt: at })).toBe(false);
+  expect(await chat.send('later', { scheduleAt: at })).toBe('refused');
   expect(commands.filter((command) => command.type === 'conversation.schedule').map((command) => command.payload.at)).toEqual([at.toISOString(), null]);
   expect(chat.state.get().schedule).toBeNull();
   expect(chat.state.get().error).toBe('queue is full');
@@ -441,13 +444,13 @@ test('afterPlan is forwarded on prompt and queue, and plan_handoff distinguishes
   ]);
 
   const afterPlan = { model: 'claude-opus-5-5', reasoningEffort: 'low', permissionMode: 'auto' as const };
-  expect(await chat.send('plan it', { workMode: 'plan', model: 'claude-fable-5-2', afterPlan })).toBe(true);
+  expect(await chat.send('plan it', { workMode: 'plan', model: 'claude-fable-5-2', afterPlan })).toBe('sent');
   expect(commands.find((command) => command.type === 'conversation.prompt')?.payload).toEqual({
     conversationId: 'c1', text: 'plan it', workMode: 'plan', model: 'claude-fable-5-2', afterPlan,
   });
 
   chat.syncSchedule({ at: '2030-01-01T09:00:00.000Z' });
-  expect(await chat.send('queued plan', { workMode: 'plan', afterPlan })).toBe(true);
+  expect(await chat.send('queued plan', { workMode: 'plan', afterPlan })).toBe('sent');
   expect(commands.at(-1)).toEqual({
     type: 'conversation.queue.add', payload: { conversationId: 'c1', itemId: 'm2', text: 'queued plan', workMode: 'plan', afterPlan },
   });
@@ -618,7 +621,7 @@ test('a message sent while the agent works joins the backend queue instead of a 
   const chat = open(deps, 3);
   await flush();
   expect(chat.state.get().runtime?.status).toBe('running');
-  expect(await chat.send('next', { model: 'm' })).toBe(true);
+  expect(await chat.send('next', { model: 'm' })).toBe('sent');
   const sent = commands.filter((command) => command.type === 'conversation.queue.add' || command.type === 'conversation.prompt');
   expect(sent).toEqual([{ type: 'conversation.queue.add', payload: { conversationId: 'c1', text: 'next', model: 'm', itemId: 'm1' } }]);
 });
@@ -636,12 +639,12 @@ test('a side chat\'s live transcript rides on direct and queued prompts and is r
   await flush();
   // Running: the message joins the queue, with the transcript after the composer's own content.
   const image = { type: 'localImage' as const, path: '/tmp/a.png' };
-  expect(await chat.send('next', { content: [image] })).toBe(true);
+  expect(await chat.send('next', { content: [image] })).toBe('sent');
   expect(commands.find((command) => command.type === 'conversation.queue.add')?.payload.content).toEqual([image, ...extras]);
   expect(accepted).toEqual(['c1:2']);
   // A refused message is not reported.
   answers['conversation.queue.add'] = () => { throw new ProtocolCommandError('busy', 'rejected', 'r1', 'BUSY'); };
-  expect(await chat.send('again')).toBe(false);
+  expect(await chat.send('again')).toBe('refused');
   expect(accepted).toEqual(['c1:2']);
 });
 
@@ -652,7 +655,7 @@ test('a transcript that cannot be read fails the send after the draft became a c
     promptExtras: async () => { throw new Error('offline'); },
   });
   chat.open();
-  expect(await chat.send('hello')).toBe(false);
+  expect(await chat.send('hello')).toBe('refused');
   await flush();
   expect(created).toEqual(['new1']);
   expect(chat.state.get().error).toBe(t('sideChat.transcriptSyncFailed', { error: 'offline' }));
@@ -680,12 +683,12 @@ test('a refused queue keeps the message; an old backend asks for an upgrade with
   answers['conversation.queue.add'] = () => { throw new ProtocolCommandError('full', 'rejected', 'r1', 'RESOURCE_EXHAUSTED'); };
   const chat = open(deps, 3);
   await flush();
-  expect(await chat.send('next')).toBe(false);
+  expect(await chat.send('next')).toBe('refused');
   expect(chat.state.get().error).toBe('full');
 
   capabilities({ backendQueue: false });
   const before = commands.length;
-  expect(await chat.send('again')).toBe(false);
+  expect(await chat.send('again')).toBe('refused');
   expect(chat.state.get().error).toBe(t('sess.queueNeedsUpgrade'));
   expect(commands.length).toBe(before);
 });
@@ -698,7 +701,7 @@ test('an idle conversation waiting out a usage limit queues and says when it sen
   const chat = open(deps, 3);
   await flush();
   expect(chat.state.get().runtime?.status).not.toBe('running');
-  expect(await chat.send('later')).toBe(true);
+  expect(await chat.send('later')).toBe('sent');
   expect(commands.some((command) => command.type === 'conversation.queue.add')).toBe(true);
   expect(commands.some((command) => command.type === 'conversation.prompt')).toBe(false);
   expect(chat.state.get().notice?.title).toBe(t('sess.sessionLimitQueued'));
@@ -1146,7 +1149,7 @@ test('a Claude Code region block is explained once instead of shown as an error'
   answers['conversation.prompt'] = () => {
     throw new ProtocolCommandError('[CLAUDE_REGION_UNSUPPORTED] Claude Code is not available in the detected region (RU)', 'rejected', 'r1', 'CLAUDE_REGION_UNSUPPORTED');
   };
-  expect(await chat.send('hello')).toBe(false);
+  expect(await chat.send('hello')).toBe('refused');
   expect(chat.state.get().error).toBe('');
   expect(chat.state.get().regionBlock).toEqual({ kind: 'unsupported', region: 'RU' });
   chat.dismissRegionBlock();
@@ -1328,7 +1331,7 @@ describe('sent attachments', () => {
     const store = new SentAttachmentReceipts(null);
     const chat = open({ ...deps, receipts: { store, ephemeral: () => false } }, 3);
     await flush();
-    expect(await chat.send('look', { content: [{ type: 'file', path: '/uploads/u1/a.md', name: 'a.md' }] })).toBe(true);
+    expect(await chat.send('look', { content: [{ type: 'file', path: '/uploads/u1/a.md', name: 'a.md' }] })).toBe('sent');
     live(event(4, 'message.created', { role: 'user', turnId: 't9', clientRequestId: 'cmd-1', content: 'look' }));
     await flush();
     expect(store.attachmentsFor('b1:c1', 'e4').map((item) => item.name)).toEqual(['a.md']);
@@ -1348,5 +1351,111 @@ describe('sent attachments', () => {
     // The message alone, at full detail (the journal's default: no `detail` parameter).
     expect(replays).toContainEqual({ after: 0, detail: null });
     expect(store.attachmentsFor('b1:c1', 'e1').map((item) => item.name)).toEqual(['a.md']);
+  });
+});
+
+describe('a send whose acknowledgement was lost', () => {
+  const lost = (id: string) => { throw new ProtocolCommandError(t('proto.unconfirmed'), 'unknown', id); };
+  const started = (sequence: number, clientRequestId: string) => [
+    event(sequence, 'message.created', { role: 'user', text: 'hello', turnId: 't2', clientRequestId }),
+    event(sequence + 1, 'turn.started', { turnId: 't2', clientRequestId }),
+  ];
+
+  test('is bound to its turn when the journal holds it, and the draft is dropped', async () => {
+    const { deps, commands, ids, flush, answers, events } = setup([...done]);
+    answers['conversation.prompt'] = () => {
+      // The backend ran it; only the answer went missing.
+      events.push(...started(4, 'p1'));
+      return lost('p1');
+    };
+    const chat = open({ ...deps, newRequestId: () => 'p1', wait: async () => undefined }, 3);
+    await flush();
+    expect(await chat.send('hello')).toBe('unknown');
+    await flush();
+    expect(chat.state.get().submission).toBeNull();
+    expect(chat.state.get().settled).toEqual({ requestId: 'p1', delivered: true });
+    expect(chat.state.get().error).not.toBe(t('sess.sendRestoredDraft'));
+    // The prompt's command id is its clientRequestId, and it is never sent twice.
+    expect(commands.filter((command) => command.type === 'conversation.prompt')).toHaveLength(1);
+    expect(ids[commands.findIndex((command) => command.type === 'conversation.prompt')]).toBe('p1');
+    chat.takeSettled('p1');
+    expect(chat.state.get().settled).toBeNull();
+  });
+
+  test('keeps the composer locked, then restores the draft when the journal never got it', async () => {
+    const { deps, commands, flush, answers } = setup([...done]);
+    answers['conversation.prompt'] = () => lost('p1');
+    let release: () => void = () => undefined;
+    const chat = open({ ...deps, newRequestId: () => 'p1', wait: () => new Promise<void>((resolve) => { release = resolve; }) }, 3);
+    await flush();
+    const image = { type: 'localImage' as const, path: '/tmp/a.png' };
+    expect(await chat.send('hello', { content: [image] })).toBe('unknown');
+    await flush();
+    // Waiting out the settle window: still unknown, and nothing else goes out.
+    expect(chat.state.get().submission).toMatchObject({ phase: 'unknown', kind: 'prompt', requestId: 'p1', text: 'hello', content: [image] });
+    const before = commands.length;
+    expect(await chat.send('again')).toBe('refused');
+    expect(await chat.compact('', false)).toBe(false);
+    expect(await chat.respond({ id: 'perm1', turnId: 't1', event: event(3, 'permission.requested'), payload: {} }, true)).toBe(false);
+    expect(commands.length).toBe(before);
+    release();
+    await flush();
+    expect(chat.state.get().submission).toBeNull();
+    expect(chat.state.get().settled).toEqual({ requestId: 'p1', delivered: false });
+    expect(chat.state.get().error).toBe(t('sess.sendRestoredDraft'));
+  });
+
+  test('stays unknown while the journal cannot be read, and settles once the link reopens', async () => {
+    let offline = false;
+    const { deps, flush, answers, events, reconnect } = setup([...done], undefined, async () => {
+      if (offline) throw new Error('offline');
+    });
+    answers['conversation.prompt'] = () => {
+      offline = true;
+      return lost('p1');
+    };
+    const chat = open({ ...deps, newRequestId: () => 'p1', wait: async () => undefined }, 3);
+    await flush();
+    expect(await chat.send('hello')).toBe('unknown');
+    await flush();
+    expect(chat.state.get().submission?.phase).toBe('unknown');
+    expect(chat.state.get().settled).toBeNull();
+
+    offline = false;
+    events.push(...started(4, 'p1'));
+    reconnect();
+    await flush();
+    expect(chat.state.get().submission).toBeNull();
+    expect(chat.state.get().settled).toEqual({ requestId: 'p1', delivered: true });
+  });
+
+  test('a queued message is settled by adding it again under the same item id', async () => {
+    const { deps, commands, flush, answers, capabilities } = setup(journal(3));
+    capabilities({ backendQueue: true });
+    let calls = 0;
+    answers['conversation.queue.add'] = (payload) => {
+      calls += 1;
+      return calls === 1 ? lost('q') : { itemId: payload.itemId, status: 'queued' };
+    };
+    const chat = open(deps, 3);
+    await flush();
+    expect(await chat.send('next')).toBe('unknown');
+    await flush();
+    const adds = commands.filter((command) => command.type === 'conversation.queue.add');
+    expect(adds).toHaveLength(2);
+    expect(adds[1].payload).toEqual(adds[0].payload);
+    expect(adds[0].payload.itemId).toBe('m1');
+    expect(commands.some((command) => command.type === 'conversation.prompt')).toBe(false);
+    expect(chat.state.get().settled).toEqual({ requestId: 'm1', delivered: true });
+  });
+
+  test('an agent that does not report the backend queue is not asked to queue', async () => {
+    const { deps, commands, flush, capabilities } = setup(journal(3));
+    capabilities({});
+    const chat = open(deps, 3);
+    await flush();
+    expect(await chat.send('next')).toBe('refused');
+    expect(chat.state.get().error).toBe(t('sess.queueNeedsUpgrade'));
+    expect(commands.some((command) => command.type === 'conversation.queue.add' || command.type === 'conversation.prompt')).toBe(false);
   });
 });

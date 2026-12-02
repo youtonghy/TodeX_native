@@ -94,8 +94,12 @@ export const defaultLinkDeps: Omit<LinkDeps, 'fetchImpl'> = {
 export interface LinkHandle {
   readonly id: string;
   readonly status: Store<LinkStatus>;
-  /** Sends a v2 command; rejects with `ProtocolCommandError`. */
-  request: (type: string, payload: Record<string, unknown>, timeoutMs?: number) => Promise<Record<string, unknown>>;
+  /**
+   * Sends a v2 command; rejects with `ProtocolCommandError`. `id` names the
+   * command (a fresh one by default): a prompt's id is its `clientRequestId`,
+   * which finds its turn in the journal after a lost acknowledgement.
+   */
+  request: (type: string, payload: Record<string, unknown>, timeoutMs?: number, id?: string) => Promise<Record<string, unknown>>;
   /**
    * REST through this backend's sealed transport (only after a connect built
    * it). `timeout` overrides the client's 30 s default per request.
@@ -170,8 +174,8 @@ export class BackendLink implements LinkHandle {
     return this.transport.fetchStream(request);
   }
 
-  request(type: string, payload: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>> {
-    return this.commands.request({ id: createRequestId(type.replace(/\W+/g, '-')), type, payload }, timeoutMs);
+  request(type: string, payload: Record<string, unknown>, timeoutMs?: number, id?: string): Promise<Record<string, unknown>> {
+    return this.commands.request({ id: id ?? createRequestId(type.replace(/\W+/g, '-')), type, payload }, timeoutMs);
   }
 
   /**

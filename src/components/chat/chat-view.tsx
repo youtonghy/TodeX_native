@@ -10,6 +10,7 @@ import { PiExtensionPanel, toastExtensionNotice } from './pi-extension-panel';
 import { ChatQuoteContext, type ChatQuoteActions } from './quote-sheet';
 import { PlanBar } from './plan-bar';
 import { QueueCard } from './queue-card';
+import { RunStatusCard } from './run-status-card';
 import { CompactionStatus } from './compaction-status';
 import { GoalBar } from './goal-bar';
 import { LockedHistoryNotice } from '../history/locked-history-notice';
@@ -157,6 +158,7 @@ export const ChatView = memo(function ChatView({
   const t = useT();
   const profile = useBackend(backendId);
   const state = useStore(session.state);
+  const reviewSubmission = useCallback(() => session.reconcile(), [session]);
   const link = useLinkStatus(backendId);
   const listItem = (all: Record<string, BackendConversations>) => all[backendId]?.conversations.find((entry) => entry.id === state.conversationId);
   const listTitle = useStore(conversationList.byBackend, (all) => listItem(all)?.title);
@@ -489,6 +491,7 @@ export const ChatView = memo(function ChatView({
           {state.notice ? <Notice status="accent" title={state.notice.title} description={state.notice.description} onClose={() => session.clearNotice()} closeLabel={t('common.close')} /> : null}
           {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
           {privateConversation ? <Notice description={storage === 'disk' ? `${t('private.notice')} ${t('private.noticeDisk')}` : t('private.notice')} /> : null}
+          {state.submission?.phase === 'unknown' ? <RunStatusCard onReview={reviewSubmission} /> : null}
           {runtime?.goal && !state.readOnly ? <GoalBar goal={runtime.goal} onChange={changeGoal} /> : null}
           {runtime?.plan ? <PlanBar key={runtime.plan.turnId} plan={runtime.plan} /> : null}
           {state.schedule ? (

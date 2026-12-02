@@ -97,6 +97,8 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   // event, and reading it here re-rendered the composer for each of them.
   const conversationId = useStore(session.state, (state) => state.conversationId);
   const sending = useStore(session.state, (state) => state.sending);
+  // A send whose outcome is not confirmed yet locks the composer with its draft (the desktop's `executionUnknown`).
+  const unconfirmed = useStore(session.state, (state) => state.submission?.phase === 'unknown');
   const schedule = useStore(session.state, (state) => state.schedule);
   // Settings → Features turns scheduled send off; schedules already set keep running.
   const scheduleFeature = useFeatureEnabled('scheduledConversations');
@@ -345,19 +347,37 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     setText('');
     // Sent images keep their local thumbnails under the message while the app runs.
     for (const item of items) if (item.uploaded && item.previewUri) sentAttachments.rememberPreview(item.uploaded.path, item.previewUri);
-    const accepted = await session.send(message, {
+    const result = await session.send(message, {
       ...options,
       content: attachments.content(),
       skills: mergeSmartSkill(promptSkills(skills), smartSkill),
     });
-    if (accepted) {
+    if (result === 'sent') {
       attachments.clear();
       setSkills([]);
     }
-    // A prompt the backend rejected comes back to the composer.
+    // A prompt the backend rejected comes back to the composer; so does one
+    // whose outcome is unconfirmed, locked until the journal settles it
+    // (the desktop's `submissionStatus` 'unknown').
     else setText((current) => current || message);
-    return accepted;
+    return result === 'sent';
   };
+
+  // An unconfirmed send was settled: delivered drops the draft, otherwise it
+  // stays here to send again (the desktop's `restorePendingSubmission`).
+  useEffect(() => {
+    const apply = () => {
+      const { settled } = session.state.get();
+      if (!settled) return;
+      session.takeSettled(settled.requestId);
+      if (!settled.delivered) return;
+      setText('');
+      attachments.clear();
+      setSkills([]);
+    };
+    apply();
+    return session.state.subscribe(apply);
+  }, [session, attachments]);
 
   /** Clears the draft for an action and puts it back when the action fails. */
   const clearing = async (action: () => Promise<boolean>): Promise<void> => {
@@ -517,6 +537,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
 
   /** Send applies the mode set on the wheel; a TodeX slash command runs instead, as on the desktop. */
   const submit = async () => {
+    if (unconfirmed) return;
     if (text.trim().startsWith('/') && await runSlashCommand()) return;
     if (sendMode?.kind === 'private') return sendPrivate();
     if (sendMode?.kind === 'schedule') {
@@ -560,7 +581,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         onStop={() => { void session.stop(); }}
         running={running}
         sending={sending}
-        disabled={disabled}
+        disabled={disabled || unconfirmed}
         canSend={Boolean(text.trim()) || items.length > 0 || skills.length > 0}
         attachments={items}
         canAttach={items.length < MAX_COMPOSER_ATTACHMENTS && sendMode?.kind !== 'private'}
@@ -607,12 +628,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
               options={agents.map((item) => ({ id: item.id, label: item.displayName || item.id }))}
               value={provider}
               onChange={(next) => onProviderChange?.(next)}
-              isDisabled={!onProviderChange || sending}
+              isDisabled={!onProviderChange || sending || unconfirmed}
             />
             {/* The desktop's model control: a chip in the effort's colour; Smart work mode picks the model itself. */}
             <ComposerControl
               label={[t('chat.selectModel'), modelLabel, smartPhase ? t('chat.smartModelHint') : effort ? effortLabel(effort) : ''].filter(Boolean).join(': ')}
-              isDisabled={!models.length || smartPhase !== null}
+              isDisabled={!models.length || smartPhase !== null || unconfirmed}
               onPress={() => setPickingModel(true)}
             >
               <Icon name="hardware-chip-outline" size={18} className={effort ? effortColors(effort).text : 'text-muted'} />
@@ -627,7 +648,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 options={modes.map((mode) => ({ id: mode, label: t(PERMISSION_LABELS[mode]) }))}
                 value={smartPhase === 'execute' ? SMART_EXECUTE_PERMISSION : runModes.permissionMode}
                 onChange={(permissionMode) => setRunModes({ permissionMode })}
-                isDisabled={running || smartPhase === 'execute'}
+                isDisabled={running || smartPhase === 'execute' || unconfirmed}
               />
             ) : null}
             {config?.supportsPlan ? (
@@ -652,7 +673,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                   smartWorkMode.clearConversation(backendId, targetId);
                   setRunModes({ workMode });
                 }}
-                isDisabled={running}
+                isDisabled={running || unconfirmed}
               />
             ) : null}
           </>
@@ -681,7 +702,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 agentName={agentName}
                 models={models}
                 modelId={choice.model}
-                onCompact={canCompact && !running && !sending ? () => { void session.compact('', ephemeral); } : undefined}
+                onCompact={canCompact && !running && !sending && !unconfirmed ? () => { void session.compact('', ephemeral); } : undefined}
               />
             ) : null}
           </>
