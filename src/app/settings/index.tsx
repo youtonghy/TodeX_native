@@ -57,6 +57,7 @@ const LINKS: Record<string, Href> = {
   agentSsh: '/settings/agent-ssh',
   agentPresets: '/settings/agent-presets',
   agentDesktop: '/settings/agent-desktop',
+  agentCalling: '/settings/agent-calling',
   about: '/settings/about',
   features: '/settings/features',
 };
@@ -105,6 +106,7 @@ export default function SettingsScreen() {
     { id: 'agentPresets', icon: 'people-outline', title: 'agentPresets.title', description: 'agentPresets.description' },
     { id: 'agentSsh', icon: 'shield-checkmark-outline', title: 'settingsPage.agentSsh', description: 'settingsPage.agentSshHint' },
     { id: 'agentDesktop', icon: 'desktop-outline', title: 'agentDesktop.title', description: 'settingsPage.agentDesktopHint' },
+    { id: 'agentCalling', icon: 'git-network-outline', title: 'agentCalling.title', description: 'settingsPage.agentCallingHint' },
   ];
   const paired = profiles.filter(isPaired);
   // A row's hint is not shown; it is what a search also matches.
