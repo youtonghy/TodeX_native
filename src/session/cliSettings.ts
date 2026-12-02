@@ -505,6 +505,24 @@ export function canInstall(cli: CliVersionInfo): boolean {
   return cli.kind === 'managed' && cli.installSupported === true && !isImageManaged(cli);
 }
 
+const INSTALL_UNAVAILABLE_KEYS: Record<string, MessageKey> = {
+  unsupportedPlatform: 'cli.installUnavailable.unsupportedPlatform',
+  authDisabled: 'cli.installUnavailable.authDisabled',
+  npmMissing: 'cli.installUnavailable.npmMissing',
+  nodeMissing: 'cli.installUnavailable.nodeMissing',
+};
+
+/**
+ * Why a missing managed CLI cannot be installed, or `undefined` when it can
+ * (the desktop's `lib/cliSettings.ts` `installUnavailableKey`). Older
+ * backends send no reason, so they get a generic message.
+ */
+export function installUnavailableKey(cli: CliVersionInfo): MessageKey | undefined {
+  if (cli.kind !== 'managed' || cli.installed || cli.installSupported || isImageManaged(cli)) return undefined;
+  const reason = cli.installUnavailableReason;
+  return (reason && INSTALL_UNAVAILABLE_KEYS[reason]) || 'cli.installUnavailable.unknown';
+}
+
 export const POLL_MS = 1200;
 export const POLL_FAILED_MS = 2500;
 

@@ -1,6 +1,6 @@
 import { ConnectionError, ConnectionErrorType } from '@todex/protocol/connectionError';
 import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
-import type { ConversationEvent, ConversationManifest, ConversationReplay } from '@todex/protocol/v2';
+import type { AgentPreset, ConversationEvent, ConversationManifest, ConversationReplay } from '@todex/protocol/v2';
 import type { ConversationItem } from './conversations';
 import { capabilityScope, conversationFileName, exportConversationMarkdown, referencableConversation, ReferenceSources, type ReferenceApi } from './referenceSources';
 
@@ -14,10 +14,39 @@ function sources(overrides: Partial<ReferenceApi> = {}) {
     listMcpCatalog: jest.fn(async (provider) => ({ provider, servers: [] })),
     listSshHosts: jest.fn(async () => ({ hosts: [{ alias: 'prod', source: 'managed' as const, agentAccess: true }], ftpSites: [] })),
     listComputerApps: jest.fn(async () => ({ apps: [{ id: 'com.app', name: 'App', running: true }] })),
+    listAgentPresets: jest.fn(async () => ({ presets: [] })),
     ...overrides,
   };
   return { api, refs: new ReferenceSources({ link: () => ({ api: () => api }) }) };
 }
+
+test('agent presets are read on every @agent: open, except from a backend without them', async () => {
+  const preset: AgentPreset = { id: 'p1', name: 'Reviewer', description: '', systemPrompt: '', agent: null, model: null, reasoningEffort: null, revision: 1, updatedAt: 0 };
+  let status: number | null = 500;
+  const { api, refs } = sources({
+    listAgentPresets: jest.fn(async () => {
+      if (status !== null) {
+        const error = new ConnectionError(ConnectionErrorType.SERVER_ERROR, 'no', '');
+        error.httpStatus = status;
+        throw error;
+      }
+      return { presets: [preset] };
+    }),
+  });
+  refs.ensureAgentPresets('b1');
+  await flush();
+  expect(refs.agentPresets.get().b1).toEqual({ presets: [], empty: 'failed' });
+  status = null;
+  refs.ensureAgentPresets('b1');
+  await flush();
+  expect(refs.agentPresets.get().b1?.presets).toHaveLength(1);
+  status = 404;
+  refs.ensureAgentPresets('b1');
+  await flush();
+  expect(refs.agentPresets.get().b1?.empty).toBe('unsupported');
+  refs.ensureAgentPresets('b1');
+  expect(api.listAgentPresets).toHaveBeenCalledTimes(3);
+});
 
 test('catalogs load once per workspace and provider; a failed one is read again', async () => {
   let fail = true;

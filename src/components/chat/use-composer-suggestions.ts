@@ -1,5 +1,6 @@
 import { buildCapabilitySuggestions, capabilityCatalogsPending, type CapabilitySuggestion } from '@todex/protocol/capabilityCatalog';
 import {
+  buildAgentReferenceSuggestions,
   buildAppReferenceSuggestions,
   buildCapabilityReferenceSuggestions,
   buildChatReferenceSuggestions,
@@ -40,6 +41,7 @@ const REFERENCE_TYPE_KEYS = {
   mcp: 'chat.referenceTypeMcp',
   ssh: 'chat.referenceTypeSsh',
   app: 'chat.referenceTypeApp',
+  agent: 'chat.referenceTypeAgent',
 } as const satisfies Record<ReferenceType, MessageKey>;
 /** Typing pauses this long before a workspace search runs. */
 const ENTRY_SEARCH_DELAY_MS = 150;
@@ -61,7 +63,7 @@ export type SuggestionMenu = {
  * The composer's `/`, `@` and `#` menus (the desktop's ChatPanel suggestions):
  * `/word` lists the agent's prompt commands; `@` lists reference types, the
  * workspace search and, after `@type:`, files, folders, other conversations
- * (attached as Markdown), skills, MCP servers, SSH hosts or backend apps;
+ * (attached as Markdown), skills, MCP servers, SSH hosts, backend apps or agent presets;
  * `#` lists skills and MCP servers. Picking a skill attaches it to the next
  * prompt instead of inserting text.
  */
@@ -139,9 +141,11 @@ export function useComposerSuggestions({
     // `@chat:` lists the workspace's conversations by title.
     if (referenceType === 'chat') conversationList.wantTitles(backendId);
     if (referenceType === 'app') referenceSources.ensureApps(backendId);
+    if (referenceType === 'agent') referenceSources.ensureAgentPresets(backendId);
   }, [referenceType, backendId]);
   const sshHosts = useStore(referenceSources.sshHosts, (all) => all[backendId]);
   const hostApps = useStore(referenceSources.apps, (all) => all[backendId]);
+  const agentPresets = useStore(referenceSources.agentPresets, (all) => all[backendId]);
   // Only `@chat:` lists conversations: otherwise every list change (each frame of a running turn) would render the composer.
   const conversations = useStore(conversationList.byBackend, (all) => (referenceType === 'chat' ? all[backendId]?.conversations : undefined)) ?? NO_CONVERSATIONS;
 
@@ -211,11 +215,14 @@ export function useComposerSuggestions({
           ? buildSshReferenceSuggestions(referenceQuery, sshHosts ?? [])
           : referenceType === 'app'
             ? buildAppReferenceSuggestions(referenceQuery, hostApps?.apps ?? [], (app) => (app.running ? `${app.id} · ${t('chat.appRunning')}` : app.id))
-            : entryRows;
+            : referenceType === 'agent'
+              ? buildAgentReferenceSuggestions(referenceQuery, agentPresets?.presets ?? [])
+              : entryRows;
   const loading = referenceType === 'skill' || referenceType === 'mcp' ? catalogsPending
     : referenceType === 'ssh' ? sshHosts === undefined
       : referenceType === 'app' ? hostApps === undefined
-        : searching;
+        : referenceType === 'agent' ? agentPresets === undefined
+          : searching;
   const empty = referenceType === 'chat' ? t('chat.noChatSuggestions')
     : referenceType === 'skill' || referenceType === 'mcp' ? (catalogsPending ? t('chat.loadingCapabilities') : t('chat.noCapabilities'))
       : referenceType === 'ssh' ? (sshHosts === undefined ? t('chat.loadingSshHosts') : t('chat.noSshSuggestions'))
@@ -224,6 +231,11 @@ export function useComposerSuggestions({
             : hostApps.empty === 'off' ? t('chat.appsComputerUseOff')
               : hostApps.empty === 'unsupported' ? t('chat.appsUnsupported')
                 : hostApps.empty === 'failed' ? t('chat.appsLoadFailed') : t('chat.noAppSuggestions'))
+          : referenceType === 'agent'
+            ? (agentPresets === undefined ? t('chat.loadingAgentPresets')
+              : agentPresets.empty === 'unsupported' ? t('chat.agentPresetsUnsupported')
+                : agentPresets.empty === 'failed' ? t('chat.agentPresetsLoadFailed')
+                  : agentPresets.presets.length ? t('chat.noAgentSuggestions') : t('chat.noAgentPresets'))
           : searching ? t('chat.searchingFiles')
             : referenceType === 'folder' ? t('chat.noFolderSuggestions') : t('chat.noFileSuggestions');
   return {

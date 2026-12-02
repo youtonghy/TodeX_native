@@ -10,6 +10,15 @@ import type { FieldSpec } from './cliSettings';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+// --- bounded integer -------------------------------------------------------
+
+/** The whole number in `text` when it lies within `range` (the desktop's `SshConnectionSettings.parseBoundedInteger`). */
+export function parseBoundedInteger(text: string, range: { min: number; max: number }): number | undefined {
+  if (!/^\s*\d+\s*$/.test(text)) return undefined;
+  const value = Number(text);
+  return value >= range.min && value <= range.max ? value : undefined;
+}
+
 // --- secret -----------------------------------------------------------------
 
 /** How a `secret` field shows its value: the stored placeholder is never shown back. */

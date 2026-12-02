@@ -14,7 +14,7 @@ import { useThemeColors } from '../../../components/use-theme-colors';
 import { useT, type MessageKey } from '../../../i18n';
 import { CLI_SECTION_ROUTES } from '../../../components/settings/cli-section-routes';
 import { cliSections } from '../../../session/cliSections';
-import { CliManager, canInstall, canUpgrade, isImageManaged } from '../../../session/cliSettings';
+import { CliManager, canInstall, canUpgrade, installUnavailableKey, isImageManaged } from '../../../session/cliSettings';
 import { useStore } from '../../../session/store';
 import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../../../components/spinner';
@@ -200,18 +200,22 @@ export default function CliManagerScreen() {
               </Pressable>
               {showAvailable ? (
                 <ListGroup>
-                  {available.map((cli) => (
+                  {available.map((cli) => {
+                    // The desktop shows this as the button's tooltip; a phone has none, so it is the row's second line.
+                    const unavailable = running(cli.id) ? undefined : installUnavailableKey(cli);
+                    return (
                     <ListGroupItem
                       key={cli.id}
                       prefix={icon(cli)}
                       title={cli.name}
-                      description={`${t('cli.latestVersion')} ${cli.latestVersion || t('cli.notFetched')}`}
+                      description={`${t('cli.latestVersion')} ${cli.latestVersion || t('cli.notFetched')}${unavailable ? `\n${t(unavailable)}` : ''}`}
                       suffix={isImageManaged(cli) ? <Tag>{t('cli.statusImageManaged')}</Tag>
                         : cli.kind === 'managed' ? (
                           <Button size="sm" variant="secondary" disabled={!canInstall(cli) || busy(cli.id)} onPress={() => { void manager.start(cli.id, 'install'); }} loading={running(cli.id)}>{running(cli.id) ? t('cli.installingNow') : t('cli.install')}</Button>
                         ) : <Tag>{t('cli.statusExternal')}</Tag>}
                     />
-                  ))}
+                    );
+                  })}
                 </ListGroup>
               ) : null}
             </SettingsSection>

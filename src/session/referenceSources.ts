@@ -4,12 +4,12 @@ import { ConnectionError } from '@todex/protocol/connectionError';
 import { conversationTranscriptMarkdown, fetchConversationTranscriptTail } from '@todex/protocol/conversationExport';
 import type { HistoryDecryptor } from '@todex/protocol/historyEncryption';
 import type { SshHost } from '@todex/protocol/ssh';
-import { normalizeConversationEvent, type ConversationEvent, type ProviderKind, type V2ApiClient } from '@todex/protocol/v2';
+import { normalizeConversationEvent, type AgentPreset, type ConversationEvent, type ProviderKind, type V2ApiClient } from '@todex/protocol/v2';
 import { t } from '../i18n';
 import type { ConversationItem } from './conversations';
 import { createStore, type Store } from './store';
 
-export type ReferenceApi = Pick<V2ApiClient, 'listSkillCatalog' | 'listMcpCatalog' | 'listSshHosts' | 'listComputerApps'>;
+export type ReferenceApi = Pick<V2ApiClient, 'listSkillCatalog' | 'listMcpCatalog' | 'listSshHosts' | 'listComputerApps' | 'listAgentPresets'>;
 
 export type ReferenceLinks = {
   link: (backendId: string) => { api: () => ReferenceApi | null } | undefined;
@@ -18,11 +18,14 @@ export type ReferenceLinks = {
 /** `@app:` hosts' apps; `empty` says why there are none (the desktop's `hostApps`). */
 export type HostAppList = { apps: HostApp[]; empty?: 'off' | 'unsupported' | 'failed' };
 
+/** `@agent:` presets; `empty` says why there are none (the desktop's `agentPresets` in `ChatPanel`). */
+export type AgentPresetList = { presets: AgentPreset[]; empty?: 'unsupported' | 'failed' };
+
 /** Skill and MCP catalogs belong to a workspace: the same path on two backends is two workspaces. */
 export const capabilityScope = (backendId: string, workspacePath: string) => `${backendId}\n${workspacePath}`;
 
 /**
- * What the composer's `@skill:`, `@mcp:`, `#`, `@ssh:` and `@app:` menus list,
+ * What the composer's `@skill:`, `@mcp:`, `#`, `@ssh:`, `@app:` and `@agent:` menus list,
  * read from each backend the first time a menu needs it (the desktop loads
  * the same lists in `useTodeXSession`). A failed read is retried the next
  * time its menu opens.
@@ -35,6 +38,8 @@ export class ReferenceSources {
   private readonly sshPending = new Set<string>();
   private readonly sshFailed = new Set<string>();
   private readonly appsPending = new Set<string>();
+  readonly agentPresets: Store<Record<string, AgentPresetList | undefined>> = createStore<Record<string, AgentPresetList | undefined>>({});
+  private readonly presetsPending = new Set<string>();
 
   constructor(private readonly links: ReferenceLinks) {}
 
@@ -93,6 +98,25 @@ export class ReferenceSources {
         this.apps.set((all) => ({ ...all, [backendId]: { apps: [], empty } }));
       })
       .finally(() => this.appsPending.delete(backendId));
+  }
+
+  /**
+   * Read again each time the `@agent:` menu opens, so presets created in
+   * Settings meanwhile show (the list read before stays up while it loads);
+   * a 404 is a backend without presets and is not asked again.
+   */
+  ensureAgentPresets(backendId: string): void {
+    if (this.presetsPending.has(backendId) || this.agentPresets.get()[backendId]?.empty === 'unsupported') return;
+    const api = this.links.link(backendId)?.api();
+    if (!api) return;
+    this.presetsPending.add(backendId);
+    api.listAgentPresets()
+      .then((result) => this.agentPresets.set((all) => ({ ...all, [backendId]: { presets: result.presets } })))
+      .catch((error: unknown) => {
+        const status = error instanceof ConnectionError ? error.httpStatus : undefined;
+        this.agentPresets.set((all) => ({ ...all, [backendId]: { presets: [], empty: status === 404 ? 'unsupported' : 'failed' } }));
+      })
+      .finally(() => this.presetsPending.delete(backendId));
   }
 
   private setCatalog(scope: string, provider: ProviderKind, state: CapabilityCatalogMap[ProviderKind]): void {

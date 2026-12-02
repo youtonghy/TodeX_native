@@ -1,12 +1,17 @@
 import {
   AGENT_LOCAL_HOST,
   AGENT_OUTPUT_FILTER_AGGRESSIVE_CATEGORIES,
+  AGENT_OUTPUT_FILTER_CUSTOM_KEYS_LIMIT,
   AGENT_OUTPUT_FILTER_STANDARD_CATEGORIES,
+  SSH_SERVER_ALIVE_COUNT_MAX_RANGE,
+  SSH_SERVER_ALIVE_INTERVAL_RANGE,
   isNotFoundError,
+  isValidAgentOutputFilterKey,
   type AgentLocalTerminal,
   type AgentOutputFilter,
   type AgentOutputFilterCategory,
   type AgentSshApproval,
+  type SshConnectionSettings,
 } from '@todex/protocol/ssh';
 import type { V2ApiClient } from '@todex/protocol/v2';
 import { Stack } from 'expo-router';
@@ -20,7 +25,11 @@ import { SettingsSection } from '../../components/settings/section';
 import { SelectMenu } from '../../components/settings/select-menu';
 import { useT, type MessageKey } from '../../i18n';
 import { Button } from '@todex/beui/beui/components/button';
+import { Input } from '@todex/beui/beui/components/input';
 import { Switch } from '@todex/beui/beui/components/switch';
+import { iconSource } from '../../components/icon';
+import { Text } from '../../components/text';
+import { parseBoundedInteger } from '../../session/settingsFields';
 
 const CATEGORY_KEYS: Record<AgentOutputFilterCategory, { label: MessageKey; hint: MessageKey }> = {
   privateKey: { label: 'agentOutputFilter.privateKey', hint: 'agentOutputFilter.privateKeyHint' },
@@ -68,14 +77,17 @@ function useBackendSetting<T>(api: () => V2ApiClient | null, enabled: boolean, r
     setLoadError(null);
     setAttempt((count) => count + 1);
   };
-  const save = async (next: T) => {
+  /** Whether the backend took it; a refusal is shown as a notice. */
+  const save = async (next: T): Promise<boolean> => {
     const client = api();
-    if (!client) return;
+    if (!client) return false;
     setSaving(true);
     try {
       setValue(await write(client, next));
+      return true;
     } catch (error) {
       notify({ status: 'danger', title: error instanceof Error ? error.message : t(failure) });
+      return false;
     } finally {
       setSaving(false);
     }
@@ -87,6 +99,8 @@ const readLocal = (api: V2ApiClient) => api.getAgentLocal();
 const writeLocal = (api: V2ApiClient, value: AgentLocalTerminal) => api.setAgentLocal(value);
 const readApproval = (api: V2ApiClient) => api.getAgentSshApproval();
 const writeApproval = (api: V2ApiClient, value: AgentSshApproval) => api.setAgentSshApproval(value);
+const readSsh = (api: V2ApiClient) => api.getSshSettings();
+const writeSsh = (api: V2ApiClient, value: SshConnectionSettings) => api.setSshSettings(value);
 const readFilter = (api: V2ApiClient) => api.getAgentOutputFilter();
 const writeFilter = (api: V2ApiClient, value: AgentOutputFilter) => api.setAgentOutputFilter(value);
 
@@ -102,11 +116,13 @@ function LoadFailed({ message, onRetry }: { message: string; onRetry: () => void
 }
 
 /**
- * What agents may do over the TodeX SSH tools on the picked backend: the
- * local terminal host, connection approval and the output filter (the
- * desktop's `AgentLocalTerminalSettings`, `AgentSshApprovalSettings` and
- * `AgentOutputFilterSettings`; custom filter keys stay on the desktop).
- * Every switch saves at once; a backend that predates a setting hides it.
+ * SSH on the picked backend, as the desktop's SSH settings section: the
+ * connection defaults every ssh run uses (`BackendSshSettings`), then what
+ * agents may do over the TodeX SSH tools: the local terminal host, connection
+ * approval and the output filter with its custom keys
+ * (`AgentLocalTerminalSettings`, `AgentSshApprovalSettings`,
+ * `AgentOutputFilterSettings`). Every switch saves at once, the keepalive
+ * numbers with their button; a backend that predates a setting hides it.
  */
 export default function AgentSshScreen() {
   const backend = usePanelBackend();
@@ -116,6 +132,7 @@ export default function AgentSshScreen() {
 function AgentSshSettings({ backend }: { backend: PanelBackend }) {
   const t = useT();
   const { api, open } = backend;
+  const ssh = useBackendSetting(api, open, readSsh, writeSsh, 'sshSettings.saveFailed');
   const local = useBackendSetting(api, open, readLocal, writeLocal, 'agentLocal.saveFailed');
   const approval = useBackendSetting(api, open, readApproval, writeApproval, 'agentSshApproval.saveFailed');
   const filter = useBackendSetting(api, open, readFilter, writeFilter, 'agentOutputFilter.saveFailed');
@@ -154,6 +171,14 @@ function AgentSshSettings({ backend }: { backend: PanelBackend }) {
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-6 p-4">
         <BackendScopeRow backend={backend} />
         <BackendGate backend={backend}>
+          {ssh.value === null ? <Notice status="warning" description={t('sshSettings.unsupported')} /> : (
+            <SettingsSection title={t('settings.ssh')}>
+              {ssh.value === undefined && ssh.loadError ? <LoadFailed message={t('sshSettings.loadFailed', { error: ssh.loadError })} onRetry={() => { ssh.refresh(); }} /> : (
+                <SshConnectionDefaults key={ssh.value ? 'loaded' : 'loading'} settings={ssh.value} saving={ssh.saving} onSave={ssh.save} />
+              )}
+            </SettingsSection>
+          )}
+
           {local.value !== null ? (
             <SettingsSection title={t('agentLocal.title')}>
               {local.value === undefined && local.loadError ? <LoadFailed message={t('agentLocal.loadFailed', { error: local.loadError })} onRetry={() => { local.refresh(); }} /> : (
@@ -225,8 +250,150 @@ function AgentSshSettings({ backend }: { backend: PanelBackend }) {
               <ListGroup>{aggressive.map(categoryRow)}</ListGroup>
             </SettingsSection>
           ) : null}
+
+          {filterValue?.customKeys !== undefined ? (
+            <CustomKeysEditor
+              keys={filterValue.customKeys}
+              isDisabled={filter.saving || !filterValue.enabled}
+              onSave={(customKeys) => filter.save({ ...filterValue, customKeys })}
+            />
+          ) : null}
         </BackendGate>
       </ScrollView>
     </>
+  );
+}
+
+/**
+ * The desktop's `BackendSshSettings`: trusting new host keys and the
+ * keepalive switch save at once and keep unsaved numbers in their fields;
+ * the numbers save with the button, so a half-typed value never reaches the
+ * backend.
+ */
+function SshConnectionDefaults({ settings, saving, onSave }: {
+  settings: SshConnectionSettings | undefined;
+  saving: boolean;
+  onSave: (next: SshConnectionSettings) => Promise<boolean>;
+}) {
+  const t = useT();
+  const [intervalText, setIntervalText] = useState(settings ? String(settings.serverAliveInterval) : '');
+  const [countMaxText, setCountMaxText] = useState(settings ? String(settings.serverAliveCountMax) : '');
+  const reset = (next: SshConnectionSettings) => {
+    setIntervalText(String(next.serverAliveInterval));
+    setCountMaxText(String(next.serverAliveCountMax));
+  };
+  const interval = parseBoundedInteger(intervalText, SSH_SERVER_ALIVE_INTERVAL_RANGE);
+  const countMax = parseBoundedInteger(countMaxText, SSH_SERVER_ALIVE_COUNT_MAX_RANGE);
+  const changed = settings !== undefined && (interval !== settings.serverAliveInterval || countMax !== settings.serverAliveCountMax);
+  const disabled = settings === undefined || saving;
+  const detectSeconds = settings ? (interval ?? settings.serverAliveInterval) * (countMax ?? settings.serverAliveCountMax) : undefined;
+  const numberRow = (label: MessageKey, hint: MessageKey, range: { min: number; max: number }, value: string, valid: boolean, onChange: (text: string) => void) => (
+    <ListGroupItem
+      title={t(label)}
+      description={t(hint)}
+      wrapSuffix
+      suffix={(
+        <Input
+          className="w-28"
+          value={value}
+          onChangeText={onChange}
+          accessibilityLabel={t(label)}
+          keyboardType="number-pad"
+          inputMode="numeric"
+          disabled={disabled}
+          error={valid ? undefined : t('cliSettings.integerRange', range)}
+        />
+      )}
+    />
+  );
+  return (
+    <>
+      <ListGroup>
+        {/* Absent on backends that predate the setting (they check strictly). */}
+        {settings?.acceptNewHostKeys !== undefined ? (
+          <ListGroupItem
+            title={t('sshSettings.acceptNewHostKeys')}
+            description={t('sshSettings.acceptNewHostKeysHint')}
+            suffix={<Switch accessibilityLabel={t('sshSettings.acceptNewHostKeys')} checked={settings.acceptNewHostKeys} disabled={disabled} onCheckedChange={() => { void onSave({ ...settings, acceptNewHostKeys: !settings.acceptNewHostKeys }); }} />}
+          />
+        ) : null}
+        <ListGroupItem
+          title={t('sshSettings.keepAlive')}
+          description={detectSeconds === undefined ? undefined : t('sshSettings.keepAliveHint', { seconds: detectSeconds })}
+          suffix={<Switch accessibilityLabel={t('sshSettings.keepAlive')} checked={settings?.serverAliveEnabled === true} disabled={disabled} onCheckedChange={() => { if (settings) void onSave({ ...settings, serverAliveEnabled: !settings.serverAliveEnabled }); }} />}
+        />
+        {numberRow('sshSettings.interval', 'sshSettings.intervalHint', SSH_SERVER_ALIVE_INTERVAL_RANGE, intervalText, interval !== undefined, setIntervalText)}
+        {numberRow('sshSettings.countMax', 'sshSettings.countMaxHint', SSH_SERVER_ALIVE_COUNT_MAX_RANGE, countMaxText, countMax !== undefined, setCountMaxText)}
+      </ListGroup>
+      <Text size="sm" className="px-1 text-muted">{t('sshSettings.applyNote')}</Text>
+      <View className="flex-row gap-2">
+        <Button
+          size="sm"
+          disabled={disabled || !changed || interval === undefined || countMax === undefined}
+          onPress={() => {
+            if (!settings || interval === undefined || countMax === undefined) return;
+            void onSave({ ...settings, serverAliveInterval: interval, serverAliveCountMax: countMax }).then((saved) => { if (saved) reset({ ...settings, serverAliveInterval: interval, serverAliveCountMax: countMax }); });
+          }}
+        >
+          {t('common.save')}
+        </Button>
+        {changed && settings ? <Button size="sm" variant="secondary" disabled={saving} onPress={() => { reset(settings); }}>{t('common.cancel')}</Button> : null}
+      </View>
+    </>
+  );
+}
+
+/** Extra key names whose values are hidden like passwords (the desktop's `CustomKeysEditor`). */
+function CustomKeysEditor({ keys, isDisabled, onSave }: {
+  keys: string[];
+  isDisabled: boolean;
+  onSave: (keys: string[]) => Promise<boolean>;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState('');
+  const key = draft.trim();
+  const error = !key
+    ? undefined
+    : !isValidAgentOutputFilterKey(key)
+      ? t('agentOutputFilter.customKeysInvalid')
+      : keys.some((existing) => existing.toLowerCase() === key.toLowerCase())
+        ? t('agentOutputFilter.customKeysDuplicate')
+        : keys.length >= AGENT_OUTPUT_FILTER_CUSTOM_KEYS_LIMIT
+          ? t('agentOutputFilter.customKeysLimit', { count: AGENT_OUTPUT_FILTER_CUSTOM_KEYS_LIMIT })
+          : undefined;
+  const canAdd = Boolean(key) && !error && !isDisabled;
+  const add = async () => {
+    if (canAdd && await onSave([...keys, key])) setDraft('');
+  };
+  return (
+    <SettingsSection title={t('agentOutputFilter.customKeys')} hint={t('agentOutputFilter.customKeysHint')}>
+      {keys.length ? (
+        <ListGroup>
+          {keys.map((existing) => (
+            <ListGroupItem
+              key={existing}
+              title={existing}
+              suffix={<Button size="icon" variant="ghost" disabled={isDisabled} accessibilityLabel={t('agentOutputFilter.customKeysRemove', { key: existing })} icon={iconSource('trash-outline')} onPress={() => { void onSave(keys.filter((other) => other !== existing)); }} />}
+            />
+          ))}
+        </ListGroup>
+      ) : null}
+      <View className="flex-row items-start gap-2">
+        <Input
+          className="flex-1"
+          value={draft}
+          onChangeText={setDraft}
+          placeholder={t('agentOutputFilter.customKeysPlaceholder')}
+          accessibilityLabel={t('agentOutputFilter.customKeysPlaceholder')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          disabled={isDisabled}
+          error={error}
+          returnKeyType="done"
+          onSubmitEditing={() => { void add(); }}
+        />
+        <Button size="sm" variant="outline" disabled={!canAdd} onPress={() => { void add(); }}>{t('agentOutputFilter.customKeysAdd')}</Button>
+      </View>
+    </SettingsSection>
   );
 }
