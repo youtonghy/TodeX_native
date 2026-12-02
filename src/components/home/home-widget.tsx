@@ -23,9 +23,11 @@ export type HomeWidgetControls = {
  * One card of the home page. Its title shows above the content unless the
  * content titles itself (`titled`); while customizing, the frame turns
  * dashed and the title row carries move, width, compact and remove buttons.
- * `flush` content (the task rows) runs to the card's edges.
+ * `flush` content (the task rows) runs to the card's edges. A card with
+ * `action` has a button beside its title (the usage cards open the usage
+ * statistics).
  */
-export function HomeWidget({ title, name = title, count, titled = false, flush = false, className = 'bg-surface', bodyClassName, editing, controls, children }: {
+export function HomeWidget({ title, name = title, count, titled = false, flush = false, className = 'bg-surface', bodyClassName, editing, controls, action, children }: {
   title: string;
   /** The card's name for the buttons' labels, when not its title. */
   name?: string;
@@ -36,6 +38,8 @@ export function HomeWidget({ title, name = title, count, titled = false, flush =
   bodyClassName?: string;
   editing: boolean;
   controls: HomeWidgetControls;
+  /** A button beside the title, hidden while customizing. */
+  action?: { label: string; icon: Parameters<typeof iconSource>[0]; onPress: () => void };
   children: ReactNode;
 }) {
   const t = useT();
@@ -49,6 +53,9 @@ export function HomeWidget({ title, name = title, count, titled = false, flush =
             <Text size="sm" numberOfLines={1} className="shrink font-medium text-muted">{title}</Text>
             {count !== undefined ? <Text size="sm" className="text-muted">{count}</Text> : null}
           </View>
+          {action && !editing ? (
+            <Button size="icon" variant="ghost" accessibilityLabel={action.label} onPress={action.onPress} icon={iconSource(action.icon)} />
+          ) : null}
           {editing ? (
             <View className="flex-row items-center">
               <Button size="icon" variant="ghost" disabled={!controls.canUp} accessibilityLabel={t('home.moveUp', { name })} onPress={controls.onUp} icon={iconSource('arrow-up')} />

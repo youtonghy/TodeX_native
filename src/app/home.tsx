@@ -1,5 +1,5 @@
 import { providerDisplayName } from '@todex/protocol/v2';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Button } from '@todex/beui/beui/components/button';
@@ -38,6 +38,8 @@ type Widget = {
   className?: string;
   bodyClassName?: string;
   body: (compact: boolean) => ReactNode;
+  /** Opens the usage statistics (the usage cards). */
+  usage?: boolean;
 };
 
 /**
@@ -166,9 +168,10 @@ export default function HomeScreen() {
     'running-count': { name: t('home.countCard', { name: t('home.running') }), title: t('home.running'), body: () => stat(String(summary.running.length)) },
     'waiting-count': { name: t('home.countCard', { name: t('home.waiting') }), title: t('home.waiting'), body: () => stat(String(summary.waiting.length)) },
     'today-count': { name: t('home.todayConversations'), body: () => stat(String(summary.today.length)) },
-    'today-tokens': { name: t('home.todayTokens'), body: () => stat(formatUsageTokens(summary.todayTokens)) },
+    'today-tokens': { name: t('home.todayTokens'), usage: true, body: () => stat(formatUsageTokens(summary.todayTokens)) },
     hourly: {
       name: t('home.hourly'),
+      usage: true,
       body: () => {
         const date = new Date(pickedDay.start);
         return (
@@ -183,10 +186,11 @@ export default function HomeScreen() {
         );
       },
     },
-    shares: { name: t('usage.tokenShare'), body: () => <TokenShares tabs={shares} colors={palette} /> },
+    shares: { name: t('usage.tokenShare'), usage: true, body: () => <TokenShares tabs={shares} colors={palette} /> },
     limits: { name: t('home.limits'), body: () => <PlanLimits plans={plans} showBackend={paired.length > 1} /> },
   };
 
+  const usageAction = { label: t('usage.title'), icon: 'stats-chart-outline' as const, onPress: () => router.push('/usage') };
   const shown = layout.filter((item) => !item.hidden);
   const removed = layout.filter((item) => item.hidden);
 
@@ -243,6 +247,7 @@ export default function HomeScreen() {
                   className={widget.className}
                   bodyClassName={widget.bodyClassName}
                   editing={editing}
+                  action={widget.usage ? usageAction : undefined}
                   controls={{
                     canUp: index > 0,
                     canDown: index < shown.length - 1,
