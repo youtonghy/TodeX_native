@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { DEFAULT_LOCALE, detectLocale, type Locale } from './locales';
 import { messages, type MessageKey } from './messages';
 
-export { SUPPORTED_LOCALES, detectLocale, matchLocale } from './locales';
+export { LOCALE_LABELS, SUPPORTED_LOCALES, detectLocale, matchLocale } from './locales';
 export type { Locale } from './locales';
 export type { MessageKey } from './messages';
 
@@ -29,7 +29,7 @@ export function subscribeLocale(listener: () => void): () => void {
 }
 
 function pluralCategory(locale: Locale, count: number): Intl.LDMLPluralRule {
-  // Hermes may ship without Intl.PluralRules; English and Chinese need only this.
+  // Hermes may ship without Intl.PluralRules; English, Chinese, Japanese and Korean need only this.
   if (typeof Intl === 'undefined' || typeof Intl.PluralRules !== 'function') {
     return locale === 'en' && count === 1 ? 'one' : 'other';
   }

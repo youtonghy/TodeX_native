@@ -12,7 +12,7 @@ export function relativeTime(timestamp: number, now = Date.now()): string {
   if (days < 7) return t('time.days', { count: days });
   const date = new Date(timestamp);
   const pad = (value: number) => String(value).padStart(2, '0');
-  return getLocale() === 'zh-CN'
+  return getLocale() !== 'en'
     ? `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`
     : `${pad(date.getMonth() + 1)}/${pad(date.getDate())}/${date.getFullYear()}`;
 }
@@ -38,6 +38,8 @@ export function formatTokens(count: number): string {
 const USAGE_UNITS: Record<string, readonly (readonly [number, string])[]> = {
   en: [[1e3, 'K'], [1e6, 'M'], [1e9, 'B'], [1e12, 'T']],
   'zh-CN': [[1e4, '万'], [1e8, '亿'], [1e12, '万亿']],
+  ja: [[1e4, '万'], [1e8, '億'], [1e12, '兆']],
+  ko: [[1e4, '만'], [1e8, '억'], [1e12, '조']],
 };
 
 const grouped = (value: number) => {

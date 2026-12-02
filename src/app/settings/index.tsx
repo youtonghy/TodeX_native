@@ -10,7 +10,7 @@ import { useNotify } from '../../components/notify';
 import { useNotificationSettings } from '../../components/notifications/notification-settings';
 import { OptionSheet } from '../../components/settings/option-sheet';
 import { Text } from '../../components/text';
-import { useT, type MessageKey } from '../../i18n';
+import { LOCALE_LABELS, SUPPORTED_LOCALES, useT, type MessageKey } from '../../i18n';
 import { appVersion } from '../../platform/app-version';
 import { backendLabelColor, isPaired, type BackendProfile } from '../../session/backends';
 import {
@@ -86,8 +86,7 @@ export default function SettingsScreen() {
   const cacheFailed = () => notice({ status: 'danger', title: t('historyCache.failed') });
   const languages: { id: LanguagePreference; label: string }[] = [
     { id: 'system', label: t('common.language.auto') },
-    { id: 'en', label: 'English' },
-    { id: 'zh-CN', label: '简体中文' },
+    ...SUPPORTED_LOCALES.map((id) => ({ id, label: LOCALE_LABELS[id] })),
   ];
   const agents: { id: string; icon: IconName; title: MessageKey; description: MessageKey }[] = [
     { id: 'cli', icon: 'terminal-outline', title: 'app.cliManager', description: 'settingsPage.cliHint' },
