@@ -32,7 +32,7 @@ export class ConversationActions {
   constructor(
     private readonly links: ActionLinks,
     private readonly list: Pick<ConversationList, 'upsert' | 'remove' | 'rememberTitle' | 'refresh' | 'togglePin'>
-      & Partial<Pick<ConversationList, 'find'>>,
+      & Partial<Pick<ConversationList, 'find' | 'data'>>,
     private readonly hooks?: ConversationActionHooks,
   ) {}
 
@@ -95,10 +95,16 @@ export class ConversationActions {
   /**
    * Makes a child conversation (Agent Calling) openable: children are left out
    * of the backend's list, so it is read by id and kept in the list, where
-   * the sidebar hides it (the desktop's `openAgentCallConversation`).
+   * the sidebar hides it (the desktop's `openAgentCallConversation`). As
+   * there, a calling conversation no longer in the backend's loaded list is
+   * refused (`agentCalls.parentMissing`); a list still loading is not judged.
    */
-  async addChild(backendId: string, childConversationId: string): Promise<void> {
+  async addChild(backendId: string, childConversationId: string, parentConversationId?: string): Promise<void> {
     if (this.list.find?.(backendId, childConversationId)) return;
+    if (parentConversationId && this.list.find && this.list.data?.(backendId).loadedAt
+      && !this.list.find(backendId, parentConversationId)) {
+      throw new Error(t('agentCalls.parentMissing'));
+    }
     const api = this.links.link(backendId)?.api();
     if (!api) throw new Error(t('history.notConnected'));
     this.list.upsert(backendId, await api.getConversation(childConversationId));

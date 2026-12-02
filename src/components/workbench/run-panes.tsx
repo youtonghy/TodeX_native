@@ -1,13 +1,15 @@
 import { isActiveAgentCallStatus, type AgentCallSession, type AgentCallStatus } from '@todex/protocol/agentCalling';
 import type { SubagentRun, SubagentStatus } from '@todex/protocol/v2';
-import { useState, type ReactNode } from 'react';
-import { ScrollView, Text as NativeText, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ScrollView, Text as NativeText, View, type LayoutChangeEvent } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { Markdown } from '../chat/markdown';
 import { Tag, type TagTone } from '../tag';
 import { Collapsible } from '../collapsible';
 import { formatMs, usageStats } from './format';
 import { Text } from '../text';
+import { iconSource } from '../icon';
 import { Button } from '@todex/beui/beui/components/button';
 import { useNotify } from '../notify';
 import { useOpenDetail } from '../layout/use-open-detail';
@@ -54,13 +56,75 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
+function DetailRow({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
   if (!value) return null;
   return (
     <View className="flex-row items-center justify-between gap-3 py-1">
       <Text size="xs" className="text-muted">{label}</Text>
       <Text size="xs" selectable numberOfLines={1} className="flex-1 text-right">{value}</Text>
+      {children}
     </View>
+  );
+}
+
+/** Copies a value, its icon turning to a check for a moment (the desktop's `CopyValue` pill). */
+function CopyValue({ value, label }: { value: string; label: string }) {
+  const notify = useNotify();
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1200);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      startIcon={iconSource(copied ? 'checkmark' : 'copy-outline')}
+      onPress={() => {
+        Clipboard.setStringAsync(value).then(
+          () => setCopied(true),
+          () => notify({ status: 'danger', title: t('sshExec.copyFailed') }),
+        );
+      }}
+    >
+      {label}
+    </Button>
+  );
+}
+
+/** Collapsed height of a task or result block, in pt (the desktop's `max-h-60`). */
+const COLLAPSED_HEIGHT = 240;
+
+/**
+ * Task or result text rendered as Markdown, folded to a fixed height until
+ * "show more" (the desktop's `SubagentText`, without its source toggle).
+ */
+function SubagentText({ label, text }: { label: string; text: string }) {
+  const t = useT();
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const onLayout = (event: LayoutChangeEvent) => setOverflows(event.nativeEvent.layout.height > COLLAPSED_HEIGHT + 1);
+  const folded = overflows && !expanded;
+  return (
+    <Section label={label}>
+      <View className="overflow-hidden" style={folded ? { maxHeight: COLLAPSED_HEIGHT } : undefined}>
+        <View onLayout={onLayout}><Markdown text={text} /></View>
+      </View>
+      {overflows ? (
+        <Button
+          size="sm"
+          variant="link"
+          className="self-start px-0"
+          accessibilityState={{ expanded }}
+          endIcon={iconSource(expanded ? 'chevron-up' : 'chevron-down')}
+          onPress={() => setExpanded((value) => !value)}
+        >
+          {t(expanded ? 'aside.subagentShowLess' : 'aside.subagentShowMore')}
+        </Button>
+      ) : null}
+    </Section>
   );
 }
 
@@ -105,14 +169,17 @@ export function SubagentsPane({ runs }: { runs: readonly SubagentRun[] }) {
               <RunHeader title={run.title || run.agentKind || run.id} meta={duration(run.startedAt, run.finishedAt)} chip={{ label: t(status.key), color: status.color }} footer={activity} />
             )}>
               <View className="gap-2 pb-2">
-                {run.task ? <Section label={t('aside.subagentTask')}><Markdown text={run.task} /></Section> : null}
-                {resultText ? <Section label={t('aside.subagentResult')}><Markdown text={resultText} /></Section> : null}
+                {run.task ? <SubagentText label={t('aside.subagentTask')} text={run.task} /> : null}
+                {resultText ? <SubagentText label={t('aside.subagentResult')} text={resultText} /> : null}
                 {errorText ? <Section label={t('aside.subagentError')}><NativeText selectable className="text-sm text-destructive">{errorText}</NativeText></Section> : null}
                 <Section label={t('aside.subagentDetails')}>
                   <DetailRow label={t('aside.subagentId')} value={run.agentId || run.id} />
+                  <DetailRow label={t('aside.subagentKind')} value={run.agentKind ?? ''} />
                   <DetailRow label={t('aside.subagentStarted')} value={timeLabel(run.startedAt)} />
                   <DetailRow label={t('aside.subagentFinished')} value={timeLabel(run.finishedAt)} />
-                  <DetailRow label={t('aside.subagentOutput')} value={run.outputFile ?? ''} />
+                  <DetailRow label={t('aside.subagentOutput')} value={run.outputFile ?? ''}>
+                    {run.outputFile ? <CopyValue value={run.outputFile} label={t('aside.subagentCopyPath')} /> : null}
+                  </DetailRow>
                 </Section>
                 {stats.length ? (
                   <Section label={t('aside.subagentUsage')}>
@@ -134,7 +201,12 @@ export function SubagentsPane({ runs }: { runs: readonly SubagentRun[] }) {
  * desktop's `AgentCallCard` actions). Children are not in the backend's list,
  * so the conversation is read by id first.
  */
-function AgentCallActions({ backendId, call, onLeave }: { backendId: string; call: AgentCallSession; onLeave?: () => void }) {
+function AgentCallActions({ backendId, parentConversationId, call, onLeave }: {
+  backendId: string;
+  parentConversationId: string;
+  call: AgentCallSession;
+  onLeave?: () => void;
+}) {
   const t = useT();
   const notify = useNotify();
   const openDetail = useOpenDetail();
@@ -156,7 +228,7 @@ function AgentCallActions({ backendId, call, onLeave }: { backendId: string; cal
         </Button>
       ) : null}
       <Button size="sm" variant="secondary" loading={pending === 'open'} disabled={pending !== null} onPress={() => run('open', async () => {
-        await conversationActions.addChild(backendId, call.childConversationId);
+        await conversationActions.addChild(backendId, call.childConversationId, parentConversationId);
         onLeave?.();
         openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: call.childConversationId } });
       }, 'agentCalls.openFailed')}>
@@ -166,8 +238,22 @@ function AgentCallActions({ backendId, call, onLeave }: { backendId: string; cal
   );
 }
 
-/** `onLeave`: the workbench is a sheet over the chat, which closes before a child conversation opens. */
-export function AgentCallsPane({ backendId, calls, onLeave }: { backendId: string; calls: readonly AgentCallSession[]; onLeave?: () => void }) {
+/** The model and effort of a call's latest turn (the desktop's `turnDetails`). */
+function turnDetails(call: AgentCallSession): string {
+  const latest = call.turns[call.turns.length - 1];
+  return [latest?.model, latest?.reasoningEffort].filter(Boolean).join(' · ');
+}
+
+/**
+ * `conversationId`: the calling conversation. `onLeave`: the workbench is a
+ * sheet over the chat, which closes before a child conversation opens.
+ */
+export function AgentCallsPane({ backendId, conversationId, calls, onLeave }: {
+  backendId: string;
+  conversationId: string;
+  calls: readonly AgentCallSession[];
+  onLeave?: () => void;
+}) {
   const t = useT();
   return (
     <RunList empty={t('agentCalls.empty')} count={calls.length}>
@@ -179,6 +265,7 @@ export function AgentCallsPane({ backendId, calls, onLeave }: { backendId: strin
                 title={call.title || call.agent || t('agentCalls.unknownAgent')}
                 meta={call.turns.length > 1 ? t('agentCalls.turns', { count: call.turns.length }) : ''}
                 chip={{ label: t(status.key), color: status.color }}
+                footer={turnDetails(call) || t('agentCalls.defaultModel')}
               />
             )}>
               <View className="gap-2 pb-2">
@@ -189,7 +276,7 @@ export function AgentCallsPane({ backendId, calls, onLeave }: { backendId: strin
                     {turn.error ? <Section label={t('agentCalls.error')}><NativeText selectable className="text-sm text-destructive">{turn.error.message}</NativeText></Section> : null}
                   </View>
                 ))}
-                <AgentCallActions backendId={backendId} call={call} onLeave={onLeave} />
+                <AgentCallActions backendId={backendId} parentConversationId={conversationId} call={call} onLeave={onLeave} />
               </View>
             </Collapsible>
         );

@@ -8,6 +8,7 @@ import {
   type SshExecLogin,
   type SshExecRedactedValue,
   type SshExecRun,
+  type SshExecTransfer,
   type SshFailureKind,
 } from '@todex/protocol/ssh';
 import * as Clipboard from 'expo-clipboard';
@@ -15,6 +16,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text as NativeText, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { createStore, useStore } from '../../session/store';
+import { formatBytes } from '../format';
 import { Icon, iconSource } from '../icon';
 import { useNotify } from '../notify';
 import { Tag, type TagTone } from '../tag';
@@ -88,6 +90,7 @@ function runStatus(run: SshExecRun, t: Translate): { label: string; tone: TagTon
     const kind = isSshFailureKind(run.failure) ? run.failure : 'other';
     return { label: t(FAILURE_LABEL_KEYS[kind]), tone: 'warning', hint: t(FAILURE_HINT_KEYS[kind]) };
   }
+  if (run.transfer) return { label: t(run.transfer.direction === 'upload' ? 'sshExec.transfer.uploaded' : 'sshExec.transfer.downloaded'), tone: 'success', hint: '' };
   if (run.exitCode === undefined) return { label: t('sshExec.completed'), tone: 'success', hint: '' };
   return { label: t('sshExec.exitCode', { code: run.exitCode }), tone: run.exitCode === 0 ? 'success' : 'danger', hint: '' };
 }
@@ -137,6 +140,56 @@ function RedactionsLine({ redactions }: { redactions: AgentOutputRedactions }) {
   );
 }
 
+/** A transfer's size: bytes under a kilobyte, as the desktop's `formatBytes`. */
+function transferSize(bytes: number): string {
+  return bytes < 1024 ? `${bytes}\u00a0B` : formatBytes(bytes);
+}
+
+/**
+ * What an `ssh_upload` / `ssh_download` copied, in place of a command line
+ * (the desktop's `SshExecTransferBlock`): both ends, then, once done, the
+ * size and how the copy was checked.
+ */
+function TransferBlock({ run, transfer }: { run: SshExecRun; transfer: SshExecTransfer }) {
+  const t = useT();
+  const upload = transfer.direction === 'upload';
+  const local = { place: t('sshExec.transfer.thisMachine'), path: transfer.localPath };
+  const remote = { place: run.host, path: transfer.remotePath };
+  const rows: [MessageKey, { place: string; path: string }][] = [['sshExec.transfer.from', upload ? local : remote], ['sshExec.transfer.to', upload ? remote : local]];
+  const done = run.status === 'completed' && transfer.sizeBytes !== undefined;
+  return (
+    <View className="gap-1.5 rounded-lg bg-background px-2.5 py-2">
+      <View className="flex-row items-start gap-2">
+        <View accessible accessibilityLabel={t(upload ? 'sshExec.transfer.upload' : 'sshExec.transfer.download')}>
+          <Icon name={upload ? 'upload-outline' : 'download-outline'} size={14} className="mt-0.5 text-muted" />
+        </View>
+        <View className="min-w-0 flex-1 gap-0.5">
+          {rows.map(([label, value]) => (
+            <View key={label} className="flex-row items-start gap-2">
+              <Text size="xs" className="text-muted">{t(label)}</Text>
+              <Text size="xs" selectable className="min-w-0 flex-1">
+                <Text size="xs" className="text-muted">{`${value.place} `}</Text>
+                <NativeText className="font-mono text-[12px] text-foreground">{value.path}</NativeText>
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      {done && transfer.sizeBytes !== undefined ? (
+        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1 pl-5.5">
+          <Text size="xs" className="text-muted">{transferSize(transfer.sizeBytes)}</Text>
+          {transfer.sha256 ? <NativeText className="font-mono text-[12px] text-muted">{`sha256 ${transfer.sha256.slice(0, 12)}…`}</NativeText> : null}
+          <View className="flex-row items-center gap-1">
+            <Icon name="shield-checkmark-outline" size={13} className="text-muted" />
+            <Text size="xs" className="text-muted">{t(transfer.remoteSha256 ? 'sshExec.transfer.verifiedHash' : 'sshExec.transfer.verifiedSize', { host: run.host })}</Text>
+          </View>
+          {transfer.replaced ? <Text size="xs" className="text-muted">{t('sshExec.transfer.replaced')}</Text> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** One call; memoized on the run object, which the runtime replaces only when that call changes. */
 const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
   const t = useT();
@@ -155,8 +208,9 @@ const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
   }, [run.output, run.redactedValues]);
   const collapsible = output.lines > COLLAPSED_LINES;
   const clamped = collapsible && !expanded;
-  // A connection failure without output shows only its hint.
-  const showOutput = Boolean(output.text) || running || !status.hint;
+  // A connection failure without output shows only its hint; a transfer
+  // shows output only for the reason it failed.
+  const showOutput = run.transfer ? Boolean(output.text) : Boolean(output.text) || running || !status.hint;
   const copy = (text: string, done: MessageKey) => {
     Clipboard.setStringAsync(text).then(
       () => notify({ status: 'success', title: t(done) }),
@@ -208,15 +262,17 @@ const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
         </Text>
         <Tag tone={status.tone}>{status.label}</Tag>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: commandOpen }}
-        onPress={() => setCommandOpen((open) => !open)}
-        className="flex-row items-start gap-1.5 rounded-lg bg-surface px-2 py-1.5"
-      >
-        <NativeText className="font-mono text-[12px] text-primary">$</NativeText>
-        <NativeText numberOfLines={commandOpen ? undefined : 2} className="flex-1 font-mono text-[12px] text-foreground">{run.command || '…'}</NativeText>
-      </Pressable>
+      {run.transfer ? <TransferBlock run={run} transfer={run.transfer} /> : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: commandOpen }}
+          onPress={() => setCommandOpen((open) => !open)}
+          className="flex-row items-start gap-1.5 rounded-lg bg-surface px-2 py-1.5"
+        >
+          <NativeText className="font-mono text-[12px] text-primary">$</NativeText>
+          <NativeText numberOfLines={commandOpen ? undefined : 2} className="flex-1 font-mono text-[12px] text-foreground">{run.command || '…'}</NativeText>
+        </Pressable>
+      )}
       {run.cwd ? <Text size="xs" numberOfLines={1} className="text-muted">{`${t('sshExec.cwd')} ${run.cwd}`}</Text> : null}
       {run.login ? <LoginLine login={run.login} /> : null}
       {status.hint ? <View className="rounded-lg bg-warning/10 px-2.5 py-1.5"><Text size="xs" className="text-warning">{status.hint}</Text></View> : null}
@@ -231,7 +287,9 @@ const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
         {collapsible ? (
           <Button size="sm" variant="link" className="px-1" onPress={() => setExpanded((open) => !open)}>{expanded ? t('sshExec.collapse') : t('sshExec.expand', { lines: output.lines })}</Button>
         ) : null}
-        {run.command ? (
+        {run.transfer?.sha256 ? (
+          <Button size="sm" variant="link" className="px-1" onPress={() => copy(run.transfer?.sha256 ?? '', 'sshExec.transfer.hashCopied')}>{t('sshExec.transfer.copyHash')}</Button>
+        ) : run.command && !run.transfer ? (
           <Button size="sm" variant="link" className="px-1" onPress={() => copy(run.command, 'sshExec.commandCopied')}>{t('sshExec.copyCommand')}</Button>
         ) : null}
         {!running && output.text ? (

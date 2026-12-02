@@ -149,6 +149,7 @@ const ICONS = {
   'trash-bin-outline': 'trash',
   'trash-outline': 'trash',
   'unlink-outline': 'unlink',
+  'upload-outline': 'upload',
   warning: 'triangle-exclamation-point',
   'warning-outline': 'triangle-exclamation-point',
 };

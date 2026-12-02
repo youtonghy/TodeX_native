@@ -1,6 +1,6 @@
 import type { ConversationControlAction, ConversationManifest, ProviderDescriptor } from '@todex/protocol/v2';
 import { ConversationActions, availableActions } from './conversationActions';
-import type { ConversationItem } from './conversations';
+import type { BackendConversations, ConversationItem } from './conversations';
 
 const manifest: ConversationManifest = { schemaVersion: 3, id: 'c1', provider: 'codex', ownerId: 'o', workspace: '/w', status: 'idle', lastSequence: 3, createdAt: '', updatedAt: '' };
 const item = (extra: Partial<ConversationItem> = {}): ConversationItem => ({
@@ -38,6 +38,7 @@ function setup(forkResult: Record<string, unknown> = { conversationId: 'c2' }) {
     refresh: jest.fn(async () => undefined),
     togglePin: jest.fn(),
     find: jest.fn((_backendId: string, id: string): ConversationItem | undefined => (id === 'c2' ? item({ id: 'c2', lastSequence: 7 }) : undefined)),
+    data: jest.fn((): BackendConversations => ({ workspaces: [], conversations: [], loading: false, error: '', loadedAt: 1 })),
   };
   const hooks = { onRemove: jest.fn(), onFork: jest.fn() };
   const actions = new ConversationActions({ link: () => link }, list, hooks);
@@ -74,6 +75,11 @@ test('a child conversation is read by id once and added to the list; cancel name
   await actions.addChild('b1', 'c2');
   expect(api.getConversation).toHaveBeenCalledTimes(1);
   await actions.cancelChild('b1', 'child-1', 'turn-3');
+  // The calling conversation must still be in a loaded list (the desktop's `parentMissing`).
+  await actions.addChild('b1', 'child-2', 'c2');
+  expect(api.getConversation).toHaveBeenCalledWith('child-2');
+  await expect(actions.addChild('b1', 'child-3', 'gone')).rejects.toThrow('The calling conversation is gone');
+  expect(api.getConversation).not.toHaveBeenCalledWith('child-3');
   expect(api.cancel).toHaveBeenCalledWith('child-1', 'turn-3');
 });
 

@@ -295,7 +295,7 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
         </View>
       ))}
       {active === 'subagents' ? <SubagentsPane runs={runtime?.subagents ?? []} /> : null}
-      {active === 'agent-calls' ? <AgentCallsPane backendId={backendId} calls={runtime?.agentCalls ?? []} onLeave={onLeave} /> : null}
+      {active === 'agent-calls' ? <AgentCallsPane backendId={backendId} conversationId={conversationId} calls={runtime?.agentCalls ?? []} onLeave={onLeave} /> : null}
       {active === 'ssh-exec' ? <SshExecPane conversationId={conversationId} runs={runtime?.sshExecs ?? []} /> : null}
       {/* Mounted only while shown: the live view streams frames only then. */}
       {active === 'agent-browser' ? <AgentBrowserLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopBrowser} /> : null}
