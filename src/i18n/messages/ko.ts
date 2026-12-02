@@ -3669,4 +3669,8 @@ export const ko: Messages = {
   'kanban.calendarDayEmpty': '이 날에는 일정이 없습니다',
   'kanban.activityLocal': '이 기기에서 연 연결된 대화의 턴을 셉니다.',
   'sidebar.searchMessagesHint': '메시지 내용은 앱을 시작한 뒤 이 기기에서 연 대화에서만 검색됩니다.',
+  'shortcuts.toggleSidebar': '사이드바 표시/숨기기',
+  'shortcuts.toggleAside': '오른쪽 패널 표시/숨기기',
+  'shortcuts.workbenchTab': '워크벤치 탭 {index}',
+  'shortcuts.closeWorkbenchTab': '워크벤치 탭 닫기',
 };

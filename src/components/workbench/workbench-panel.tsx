@@ -1,4 +1,5 @@
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
+import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps, type JSX } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
@@ -6,6 +7,7 @@ import { conversationList, terminals } from '../../session';
 import { useWantTitles } from '../../session/useConversations';
 import { composerDrafts } from '../../session/composerDrafts';
 import { useLiveViewPlacements, useWorkbenchSharing } from '../../session/preferences';
+import { useShortcuts, workbenchTabShortcut, type ShortcutHandlers } from '../../session/shortcuts';
 import { useStore } from '../../session/store';
 import { IDLE_ACTIVITY, terminalActivities } from '../../session/terminalActivity';
 import { terminalIdFor, terminalKey } from '../../session/terminals';
@@ -287,6 +289,16 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
     if (running) setConfirmClose(item);
     else close(item);
   };
+
+  // The desktop's Mod+1…9 pick the tabs by position; Mod+W (the phone's own) closes the active one.
+  const focused = useIsFocused();
+  const shortcutHandlers: ShortcutHandlers = {};
+  [...items.map((item) => item.id), ...system].forEach((id, index) => {
+    const shortcut = workbenchTabShortcut(index);
+    if (shortcut) shortcutHandlers[shortcut] = () => workbenchTabs.select(scope, id);
+  });
+  if (activeItem) shortcutHandlers.closeWorkbenchTab = () => requestClose(activeItem);
+  useShortcuts(shortcutHandlers, shown && focused);
 
   const running = runtime?.subagents.filter((run) => run.status === 'running' || run.status === 'queued').length ?? 0;
 

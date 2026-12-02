@@ -3732,4 +3732,9 @@ export const en = {
   'kanban.activityLocal': 'Counts the turns of the linked conversations opened on this device.',
   // Conversation search over message text (in memory only).
   'sidebar.searchMessagesHint': 'Message text is searched in conversations opened on this device since the app started.',
+  // Hardware keyboard shortcut names (iPadOS ⌘-hold overlay, Android Meta+/ helper)
+  'shortcuts.toggleSidebar': 'Show or hide sidebar',
+  'shortcuts.toggleAside': 'Show or hide right panel',
+  'shortcuts.workbenchTab': 'Workbench tab {index}',
+  'shortcuts.closeWorkbenchTab': 'Close workbench tab',
 } as const;

@@ -3729,4 +3729,9 @@ export const zhCN: Messages = {
   'kanban.activityLocal': '统计在本设备上打开过的关联对话的轮次。',
   // Conversation search over message text (in memory only).
   'sidebar.searchMessagesHint': '仅搜索本次启动后在此设备上打开过的对话的消息内容。',
+  // Hardware keyboard shortcut names (iPadOS ⌘-hold overlay, Android Meta+/ helper)
+  'shortcuts.toggleSidebar': '显示或隐藏侧栏',
+  'shortcuts.toggleAside': '显示或隐藏右侧面板',
+  'shortcuts.workbenchTab': '工作台标签 {index}',
+  'shortcuts.closeWorkbenchTab': '关闭工作台标签',
 };

@@ -3669,4 +3669,8 @@ export const ja: Messages = {
   'kanban.calendarDayEmpty': 'この日の予定はありません',
   'kanban.activityLocal': 'このデバイスで開いた関連会話のターンを数えています。',
   'sidebar.searchMessagesHint': 'メッセージ本文は、アプリの起動後にこのデバイスで開いた会話のみ検索されます。',
+  'shortcuts.toggleSidebar': 'サイドバーの表示/非表示',
+  'shortcuts.toggleAside': '右パネルの表示/非表示',
+  'shortcuts.workbenchTab': 'ワークベンチタブ {index}',
+  'shortcuts.closeWorkbenchTab': 'ワークベンチタブを閉じる',
 };

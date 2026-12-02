@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useT } from '../../i18n';
+import { useShortcuts } from '../../session/shortcuts';
 import { sidebar } from '../../session/sidebar';
 import { useStore } from '../../session/store';
 import { useHasBackendsOrGroups } from '../../session/useMeshGroups';
@@ -56,6 +57,8 @@ export function SplitLayout({ children }: { children: ReactNode }) {
   const { sidebarWidth } = useWideLayout();
   const collapsed = useStore(sidebar.collapsed);
   const open = visible && !collapsed;
+  // The desktop's Mod+B.
+  useShortcuts({ toggleSidebar: () => sidebar.toggle() }, visible);
   const shown = useSharedValue(open ? 1 : 0);
   useEffect(() => {
     shown.value = withTiming(open ? 1 : 0, SLIDE);

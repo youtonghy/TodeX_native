@@ -1,5 +1,5 @@
 import type { ProviderKind } from '@todex/protocol/v2';
-import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, Stack, router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from '../../../components/safe-area-view';
@@ -19,6 +19,7 @@ import type { ChatTarget } from '../../../session/chat';
 import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
 import { links } from '../../../session/links';
+import { useShortcuts } from '../../../session/shortcuts';
 import { useStore } from '../../../session/store';
 import { useWantTitles } from '../../../session/useConversations';
 import { WORKBENCH_MIN_WIDTH, fitWorkbenchWidth, workbenchLayout } from '../../../session/workbenchLayout';
@@ -100,6 +101,12 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     else router.replace(href);
   }, [backendId, openDetail, wide]);
   const hasWorkbench = workbench !== null;
+  // The desktop's ⌥Mod+B (right panel) and ⇧Mod+G (Git menu), while this screen is the one shown.
+  const focused = useIsFocused();
+  useShortcuts({
+    toggleAside: hasWorkbench ? () => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen((open) => !open)) : undefined,
+    gitActions: workspacePath ? () => setGitOpen((open) => !open) : undefined,
+  }, focused);
   // A new options object makes the navigator set them (and render the header) again: only when they change.
   const screenOptions = useMemo(() => ({
     ...OPAQUE_HEADER,

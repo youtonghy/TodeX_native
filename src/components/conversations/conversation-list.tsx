@@ -1,6 +1,6 @@
 import { router, useGlobalSearchParams, useSegments } from 'expo-router';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { useT } from '../../i18n';
 import { conversationList, conversationTextIndex } from '../../session';
 import type { SearchSnippet } from '../../session/conversationSearch';
@@ -8,7 +8,8 @@ import { backendLabelColor, isPaired, type BackendProfile } from '../../session/
 import { conversationKey, listedConversation, type BackendConversations as BackendList, type ConversationItem } from '../../session/conversations';
 import { newConversationAgent } from '../../session/models';
 import { links } from '../../session/links';
-import { sidebarTree } from '../../session/sidebar';
+import { useShortcuts } from '../../session/shortcuts';
+import { sidebar, sidebarTree } from '../../session/sidebar';
 import { createMergedSidebarTreeBuilder, createSidebarTreeBuilder, foldKey, hiddenWorkspaceCount, nodeWorkspaces, type SidebarSource, type TreeNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
 import { useBackends } from '../../session/useBackends';
@@ -22,6 +23,7 @@ import { iconSource } from '../icon';
 import { useNotify } from '../notify';
 import { SearchInput } from '../search-input';
 import { selectedConversation } from './selection';
+import { ListOnScreen } from './sidebar-icons';
 import { AppSections } from '../layout/app-sections';
 import { ConversationActionsSheet } from './conversation-actions';
 import { WorkspaceActionsSheet, type WorkspaceMenuTarget } from './workspace-actions';
@@ -295,6 +297,18 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
   const tagView = useStore(sidebarTree.state, (state) => state.tagView);
   const merged = useStore(sidebarTree.state, (state) => state.layout === 'merged');
   const trimmed = query.trim().toLowerCase();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const searchRef = useRef<TextInputInstance>(null);
+  // The desktop's Mod+L quick search: expands a collapsed sidebar and focuses the search
+  // (on a phone, while the list is the screen shown).
+  const onScreen = useContext(ListOnScreen);
+  useShortcuts({
+    quickSearch: () => {
+      if (inSidebar) sidebar.setCollapsed(false);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      searchRef.current?.focus();
+    },
+  }, onScreen);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -312,6 +326,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
   return (
     <>
       <ScrollView
+        ref={scrollRef}
         // The sidebar sits below its own bar, not under the transparent native header.
         contentInsetAdjustmentBehavior={inSidebar ? 'never' : 'automatic'}
         className="flex-1 bg-background"
@@ -320,7 +335,7 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} />}
       >
         {/* The desktop sidebar's order: search, the primary entries, then the workspaces. */}
-        <SearchInput value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} />
+        <SearchInput inputRef={searchRef} value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} />
         {/* Message text is decrypted only by opening a chat, and kept in memory only: say what a search covers. */}
         {trimmed ? <Text size="xs" className="-mt-2 px-2 text-muted">{t('sidebar.searchMessagesHint')}</Text> : null}
         {!query ? <AppSections /> : null}

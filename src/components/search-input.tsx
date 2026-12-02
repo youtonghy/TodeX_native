@@ -1,18 +1,22 @@
-import { Pressable } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, type TextInputInstance } from 'react-native';
 import { useT } from '../i18n';
 import { Input } from '@todex/beui/beui/components/input';
 import { Icon, iconSource } from './icon';
 
 /** A search field on beUI's Input: magnifier, the query, and a clear button while there is one. */
-export function SearchInput({ value, onChangeText, placeholder, className }: {
+export function SearchInput({ value, onChangeText, placeholder, className, inputRef }: {
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
   className?: string;
+  /** The text field, to focus it from a keyboard shortcut. */
+  inputRef?: Ref<TextInputInstance>;
 }) {
   const t = useT();
   return (
     <Input
+      ref={inputRef}
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}

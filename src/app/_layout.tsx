@@ -12,6 +12,7 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { useCSSVariable, useUniwind } from 'uniwind';
 import '../../global.css';
 import { AppProviders } from '../components/app-providers';
+import { AppShortcuts } from '../components/layout/app-shortcuts';
 import { SidebarToggle, SplitLayout, useSidebarVisible } from '../components/layout/split-layout';
 import { NotificationBridge } from '../components/notifications/notification-bridge';
 import { MeshNoticeBridge } from '../components/mesh/mesh-notice-bridge';
@@ -125,6 +126,7 @@ export default function RootLayout() {
               <Screens />
               <NotificationBridge />
               <MeshNoticeBridge />
+              <AppShortcuts />
             </SplitLayout>
           </NavigationTheme>
         </AppProviders>
