@@ -14,6 +14,10 @@ export const TERMINAL_FONT_SIZE_MIN = 11;
 export const TERMINAL_FONT_SIZE_MAX = 20;
 export const TERMINAL_FONT_SIZE_DEFAULT = 13;
 
+/** The terminal cursor's shape, as on the desktop (`TerminalCursorStyle`). */
+export type TerminalCursorStyle = 'block' | 'bar' | 'underline';
+export const TERMINAL_CURSOR_STYLES: readonly TerminalCursorStyle[] = ['block', 'bar', 'underline'];
+
 /**
  * Where a live view of the agent's desktop tools shows on this device: a
  * workbench tab (the desktop's side panel) or a card above the composer
@@ -37,6 +41,14 @@ export type AppPreferences = {
   language: LanguagePreference;
   appearance: AppearancePreference;
   terminalFontSize: number;
+  /** The xterm cursor's shape; a block, as on the desktop. */
+  terminalCursorStyle: TerminalCursorStyle;
+  /**
+   * Load the backend's bash/zsh/fish integration into new shells on the
+   * backend machine (`shellIntegration` of `terminal.start`); on by default,
+   * as on the desktop.
+   */
+  terminalShellIntegration: boolean;
   /** Conversation alerts on this device (the desktop's `completionNotifications`); off until the user turns them on and the system allows them. */
   notifications: boolean;
   /** Android: keep the backend links open in the background (a foreground service) so alerts keep arriving. */
@@ -57,6 +69,8 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   language: 'system',
   appearance: 'system',
   terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT,
+  terminalCursorStyle: 'block',
+  terminalShellIntegration: true,
   notifications: false,
   backgroundDelivery: true,
   liveActivity: true,
@@ -67,7 +81,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
 };
 
 const PREFERENCES_KEY = 'preferences.v1';
-const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'notifications', 'backgroundDelivery', 'liveActivity', 'browserLiveView', 'computerLiveView', 'features', 'featuresMoreOpen'];
+const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'terminalCursorStyle', 'terminalShellIntegration', 'notifications', 'backgroundDelivery', 'liveActivity', 'browserLiveView', 'computerLiveView', 'features', 'featuresMoreOpen'];
 
 function readPlacement(value: unknown, fallback: LiveViewPlacement): LiveViewPlacement {
   return value === 'workbench' || value === 'composer' ? value : fallback;
@@ -82,6 +96,10 @@ function readFeatures(value: unknown): FeatureModes {
     return isFeatureMode(item) ? item : DEFAULT_FEATURES[id];
   };
   return { scheduledConversations: mode('scheduledConversations'), terminal: mode('terminal'), kanban: mode('kanban') };
+}
+
+function readCursorStyle(value: unknown): TerminalCursorStyle {
+  return TERMINAL_CURSOR_STYLES.find((style) => style === value) ?? DEFAULT_PREFERENCES.terminalCursorStyle;
 }
 
 function readAppearance(value: unknown): AppearancePreference {
@@ -101,7 +119,7 @@ export function clampTerminalFontSize(value: unknown): number {
 
 /**
  * Per-device app preferences, never synced: the language (applied with
- * `setLocale`), light or dark (applied by `AppProviders`), the terminal font size, the notification switches, where
+ * `setLocale`), light or dark (applied by `AppProviders`), the terminal's font size, cursor and shell integration, the notification switches, where
  * the agent's live views show and the optional features' modes. Saved on every change; a value
  * changed before the saved ones loaded wins over them.
  */
@@ -124,6 +142,8 @@ export class PreferenceStore {
         language: readLanguage(saved.language),
         appearance: readAppearance(saved.appearance),
         terminalFontSize: clampTerminalFontSize(saved.terminalFontSize),
+        terminalCursorStyle: readCursorStyle(saved.terminalCursorStyle),
+        terminalShellIntegration: saved.terminalShellIntegration !== false,
         notifications: saved.notifications === true,
         backgroundDelivery: saved.backgroundDelivery !== false,
         liveActivity: saved.liveActivity !== false,
@@ -136,6 +156,8 @@ export class PreferenceStore {
         language: this.changed.has('language') ? current.language : loaded.language,
         appearance: this.changed.has('appearance') ? current.appearance : loaded.appearance,
         terminalFontSize: this.changed.has('terminalFontSize') ? current.terminalFontSize : loaded.terminalFontSize,
+        terminalCursorStyle: this.changed.has('terminalCursorStyle') ? current.terminalCursorStyle : loaded.terminalCursorStyle,
+        terminalShellIntegration: this.changed.has('terminalShellIntegration') ? current.terminalShellIntegration : loaded.terminalShellIntegration,
         notifications: this.changed.has('notifications') ? current.notifications : loaded.notifications,
         backgroundDelivery: this.changed.has('backgroundDelivery') ? current.backgroundDelivery : loaded.backgroundDelivery,
         liveActivity: this.changed.has('liveActivity') ? current.liveActivity : loaded.liveActivity,
@@ -159,6 +181,15 @@ export class PreferenceStore {
 
   setTerminalFontSize(size: number): void {
     this.update({ terminalFontSize: clampTerminalFontSize(size) });
+  }
+
+  setTerminalCursorStyle(style: TerminalCursorStyle): void {
+    this.update({ terminalCursorStyle: readCursorStyle(style) });
+  }
+
+  /** Applies to terminals started from now on; running shells keep theirs. */
+  setTerminalShellIntegration(enabled: boolean): void {
+    this.update({ terminalShellIntegration: enabled });
   }
 
   /** Turns conversation alerts on or off; the caller asks the system first (`NotificationService.setEnabled`). */
@@ -218,6 +249,16 @@ export function useAppearancePreference(): AppearancePreference {
 /** The terminal font size picked in Settings (points). */
 export function useTerminalFontSize(): number {
   return useStore(preferences.state, (state) => state.terminalFontSize);
+}
+
+/** The terminal cursor's shape picked in Settings. */
+export function useTerminalCursorStyle(): TerminalCursorStyle {
+  return useStore(preferences.state, (state) => state.terminalCursorStyle);
+}
+
+/** Whether new shells on the backend machine load the shell integration. */
+export function useTerminalShellIntegration(): boolean {
+  return useStore(preferences.state, (state) => state.terminalShellIntegration);
 }
 
 /** The notification switches from Settings. */

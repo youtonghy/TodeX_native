@@ -14,12 +14,15 @@ import { LOCALE_LABELS, SUPPORTED_LOCALES, useT, type MessageKey } from '../../i
 import { appVersion } from '../../platform/app-version';
 import { backendLabelColor, isPaired, type BackendProfile } from '../../session/backends';
 import {
+  TERMINAL_CURSOR_STYLES,
   TERMINAL_FONT_SIZE_MAX,
   TERMINAL_FONT_SIZE_MIN,
   preferences,
   useAppearancePreference,
   useLanguagePreference,
+  useTerminalCursorStyle,
   useTerminalFontSize,
+  useTerminalShellIntegration,
   type LanguagePreference,
 } from '../../session/preferences';
 import { sidebarTree } from '../../session/sidebar';
@@ -40,6 +43,7 @@ const glyph = (name: IconName) => <Icon name={name} size={18} className="text-fo
 const dot = (profile: BackendProfile) => <View className="size-3 rounded-full" style={{ backgroundColor: backendLabelColor(profile) }} />;
 
 const LIST_LAYOUT_LABELS = { byBackend: 'settingsPage.conversationListByBackend', merged: 'settingsPage.conversationListMerged' } as const;
+const CURSOR_LABELS = { block: 'settings.terminalCursorBlock', bar: 'settings.terminalCursorBar', underline: 'settings.terminalCursorUnderline' } as const;
 const APPEARANCE_LABELS = { system: 'settings.themeSystem', light: 'settings.themeLight', dark: 'settings.themeDark' } as const;
 
 /** Rows that open another settings page, by row id. */
@@ -60,13 +64,16 @@ const LINKS: Record<string, Href> = {
  * The app's settings (the desktop's `SettingsPanel`, grouped the same way)
  * on beUI Pro's settings screen: a search that filters the rows, then
  * per-device preferences, notifications, the backend connections, the agent
- * pages that act on a backend, and versions. Language and the terminal font
- * size open a sheet of their choices.
+ * pages that act on a backend, and versions. Language, the terminal font
+ * size and cursor open a sheet of their choices; the terminal rows are the
+ * desktop's `TerminalSettings` (its font family is desktop-only).
  */
 export default function SettingsScreen() {
   const t = useT();
   const language = useLanguagePreference();
   const fontSize = useTerminalFontSize();
+  const cursorStyle = useTerminalCursorStyle();
+  const shellIntegration = useTerminalShellIntegration();
   const appearance = useAppearancePreference();
   const listLayout = useStore(sidebarTree.state, (state) => state.layout);
   const { profiles } = useBackends();
@@ -78,7 +85,7 @@ export default function SettingsScreen() {
     return [id, version] as const;
   })), [versionKey]);
   const notify = useNotificationSettings();
-  const [picking, setPicking] = useState<'language' | 'fontSize' | 'listLayout' | null>(null);
+  const [picking, setPicking] = useState<'language' | 'fontSize' | 'cursorStyle' | 'listLayout' | null>(null);
   const cache = useStore(historyCache?.status ?? NO_CACHE);
   const [clearing, setClearing] = useState(false);
   const notice = useNotify();
@@ -110,6 +117,8 @@ export default function SettingsScreen() {
         { id: 'listLayout', kind: 'value', icon: 'globe', glyph: glyph('list-outline'), title: t('settingsPage.conversationListLayout'), value: t(LIST_LAYOUT_LABELS[listLayout]), keywords: words('settingsPage.conversationListLayoutHint') },
         { id: 'features', kind: 'link', icon: 'globe', glyph: glyph('apps-outline'), title: t('settings.features'), keywords: [...words('settings.featuresNote'), ...words('sidebar.terminal'), ...words('sidebar.kanban'), ...words('schedule.feature')] },
         { id: 'fontSize', kind: 'value', icon: 'globe', glyph: glyph('text-outline'), title: t('settingsPage.terminalFontSize'), value: String(fontSize) },
+        { id: 'cursorStyle', kind: 'value', icon: 'globe', glyph: glyph('code-working-outline'), title: t('settingsPage.terminalCursor'), value: t(CURSOR_LABELS[cursorStyle]) },
+        { id: 'shellIntegration', kind: 'switch', icon: 'globe', glyph: glyph('terminal-outline'), title: t('settings.terminalShellIntegration'), on: shellIntegration, keywords: words('settings.terminalShellIntegrationHint') },
         ...(historyCache ? [
           { id: 'historyCache', kind: 'switch' as const, icon: 'cloud' as const, glyph: glyph('layers-outline'), title: t('historyCache.title'), on: cache.enabled, keywords: words('historyCache.hint') },
           {
@@ -179,9 +188,10 @@ export default function SettingsScreen() {
             else if (id === 'historyCache') void historyCache?.setEnabled(!cache.enabled).catch(cacheFailed);
             else if (id === 'notifyBackground') notify.toggleBackground();
             else if (id === 'liveActivity') notify.toggleLiveActivity();
+            else if (id === 'shellIntegration') preferences.setTerminalShellIntegration(!shellIntegration);
           }}
           onRowPress={(id) => {
-            if (id === 'language' || id === 'fontSize' || id === 'listLayout') setPicking(id);
+            if (id === 'language' || id === 'fontSize' || id === 'cursorStyle' || id === 'listLayout') setPicking(id);
             else if (id === 'historyCacheStored') setClearing(true);
             else if (LINKS[id]) router.push(LINKS[id]);
           }}
@@ -216,6 +226,15 @@ export default function SettingsScreen() {
       ) : null}
       {picking === 'fontSize' ? (
         <OptionSheet title={t('settingsPage.terminalFontSize')} value={String(fontSize)} options={FONT_SIZES.map((size) => ({ id: size, label: size }))} onChange={(next) => preferences.setTerminalFontSize(Number(next))} onClose={() => setPicking(null)} />
+      ) : null}
+      {picking === 'cursorStyle' ? (
+        <OptionSheet
+          title={t('settingsPage.terminalCursor')}
+          value={cursorStyle}
+          options={TERMINAL_CURSOR_STYLES.map((id) => ({ id, label: t(CURSOR_LABELS[id]) }))}
+          onChange={(next) => preferences.setTerminalCursorStyle(next)}
+          onClose={() => setPicking(null)}
+        />
       ) : null}
     </>
   );

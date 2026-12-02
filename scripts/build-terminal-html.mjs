@@ -99,7 +99,7 @@ term.attachCustomKeyEventHandler((event) => {
     event.preventDefault();
     return false;
   }
-  // The system turns the paste key into a paste event, which xterm handles.
+  // The system turns the paste key into a paste event (handled below).
   if (mod && key === 'v') return false;
   if (mod && key === 'a') {
     term.selectAll();
@@ -113,6 +113,19 @@ term.attachCustomKeyEventHandler((event) => {
   }
   return true;
 });
+// Every paste (the paste key, the system's edit menu) goes to the app first,
+// which sanitizes it and asks before a multi-line paste the shell would run
+// line by line (the desktop's XtermTerminal, @todex/protocol/terminalText),
+// then sends it back as a 'paste' message. The capture listener runs before
+// xterm's own on its textarea.
+const offerPaste = (text) => {
+  if (text) send({ type: 'paste', text, bracketed: term.modes.bracketedPasteMode });
+};
+window.addEventListener('paste', (event) => {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  offerPaste(event.clipboardData ? event.clipboardData.getData('text/plain') : '');
+}, true);
 let size = { rows: 0, cols: 0 };
 const refit = () => {
   try { fit.fit(); } catch (error) { return; }
@@ -137,6 +150,11 @@ const handle = (raw) => {
     else search.findNext(message.query, { ...options, incremental: message.incremental === true });
   }
   else if (message.type === 'fontSize' && typeof message.size === 'number') { term.options.fontSize = message.size; refit(); }
+  else if (message.type === 'cursorStyle' && (message.style === 'block' || message.style === 'bar' || message.style === 'underline')) term.options.cursorStyle = message.style;
+  // The app's paste action: checked like a keyboard paste.
+  else if (message.type === 'offerPaste' && typeof message.text === 'string') offerPaste(message.text);
+  // A paste the app sanitized (and the user confirmed, when it asked).
+  else if (message.type === 'paste' && typeof message.text === 'string') { term.paste(message.text); term.focus(); }
   else if (message.type === 'theme') {
     term.options.theme = message.theme;
     document.body.style.background = message.theme.background;

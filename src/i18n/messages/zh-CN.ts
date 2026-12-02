@@ -3166,4 +3166,15 @@ export const zhCN: Messages = {
   'sshExec.transfer.hashCopied': '已复制 SHA-256',
   'agentCalls.defaultModel': '默认模型',
   'agentCalls.parentMissing': '找不到发起调用的对话',
+  // terminal cursor, shell integration and paste confirmation (desktop)
+  'xterm.paste': '粘贴',
+  'xterm.pasteConfirmTitle': '粘贴多行内容？',
+  'xterm.pasteConfirmDescription': '这 {count} 行会像手动输入一样发送给 shell，每一行都可能立即作为命令执行。',
+  'xterm.pasteConfirm': '粘贴',
+  'settings.terminalCursorBlock': '方块',
+  'settings.terminalCursorBar': '竖线',
+  'settings.terminalCursorUnderline': '下划线',
+  'settings.terminalShellIntegration': 'Shell 集成',
+  'settings.terminalShellIntegrationHint': '新开的 bash、zsh、fish 终端会标记提示符、跟随工作目录，并在命令结束时提醒。',
+  'settingsPage.terminalCursor': '终端光标',
 };

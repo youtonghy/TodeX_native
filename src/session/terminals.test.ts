@@ -3,7 +3,7 @@ import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle } from './link';
 import { createStore } from './store';
 import { Terminals, terminalIdFor } from './terminals';
 
-function setup() {
+function setup(shellIntegration?: () => boolean) {
   const sent: { type: string; payload: Record<string, unknown> }[] = [];
   let events: LinkEvents = {};
   let open = true;
@@ -14,6 +14,7 @@ function setup() {
       return true;
     },
     tenantId: () => 'local',
+    ...(shellIntegration ? { shellIntegration } : {}),
     listen: (listener) => {
       events = listener;
       return () => {};
@@ -116,6 +117,21 @@ test('events for terminals this app did not open are ignored', () => {
   const { terminals, event } = setup();
   event('terminal.started', { terminalId: 'desktop-term' });
   expect(terminals.states.get()).toEqual({});
+});
+
+test('the shell integration switch goes with workspace and Local shells, not other SSH hosts', () => {
+  let enabled = false;
+  const { terminals, sent, event } = setup(() => enabled);
+  const starts = () => sent.filter((message) => message.type === 'terminal.start').map((message) => message.payload.shellIntegration);
+  terminals.open('b1', 'w', launch);
+  event('terminal.attached', { terminalId: 'w', running: false });
+  terminals.open('b1', 'local', { ...launch, ssh: { host: 'Local' } });
+  event('terminal.attached', { terminalId: 'local', running: false });
+  enabled = true;
+  terminals.open('b1', 'remote', { ...launch, ssh: { host: 'prod' } });
+  event('terminal.attached', { terminalId: 'remote', running: false });
+  terminals.restart('b1', 'w');
+  expect(starts()).toEqual([false, false, undefined, true]);
 });
 
 test('terminal ids only use characters the backend accepts', () => {

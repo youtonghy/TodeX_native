@@ -119,6 +119,7 @@ export const terminals = new Terminals({
   send: (backendId, type, payload) => links.send(backendId, type, payload),
   tenantId: (backendId) => links.tenantId(backendId),
   listen: (events) => links.listen(events),
+  shellIntegration: () => preferences.state.get().terminalShellIntegration,
 });
 
 /** Live views of the agents' browser tabs. */

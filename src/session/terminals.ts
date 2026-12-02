@@ -1,3 +1,4 @@
+import { isLocalTerminalHost } from '@todex/protocol/ssh';
 import { TerminalStream } from '@todex/protocol/terminalStream';
 import type { LinkEvents } from './link';
 import { createStore, type Store } from './store';
@@ -28,6 +29,8 @@ export type TerminalDeps = {
   send: (backendId: string, type: string, payload: Record<string, unknown>) => boolean;
   tenantId: (backendId: string) => string;
   listen: (events: LinkEvents) => () => void;
+  /** Whether new shells load the backend's shell integration (Settings); omitted from `terminal.start` when absent. */
+  shellIntegration?: () => boolean;
 };
 
 export const IDLE_TERMINAL: TerminalState = { phase: 'idle', cwd: '', shell: '', exitCode: null, error: '', title: '', sshHost: '' };
@@ -193,6 +196,11 @@ export class Terminals {
     this.patch(id, { phase: 'starting', exitCode: null, error: '', title: '' });
     const password = this.passwords.get(id);
     this.passwords.delete(id);
+    // As the desktop's `sendTerminalStart`: a workspace shell and the backend
+    // machine's own (`Local`) take the switch; other SSH hosts ignore it.
+    const shellIntegration = this.deps.shellIntegration && (!launch.ssh || isLocalTerminalHost(launch.ssh.host))
+      ? { shellIntegration: this.deps.shellIntegration() }
+      : {};
     this.deps.send(backendId, 'terminal.start', {
       terminalId,
       tenantId: this.deps.tenantId(backendId),
@@ -201,6 +209,7 @@ export class Terminals {
       rows: launch.rows,
       cols: launch.cols,
       ...(launch.ssh ? { ssh: { host: launch.ssh.host, ...(password ? { password } : {}) } } : {}),
+      ...shellIntegration,
     });
   }
 

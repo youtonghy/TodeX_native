@@ -34,9 +34,9 @@ test('"system" follows the system language', async () => {
 });
 
 test('junk reads as the defaults, sizes are clamped, and an early change wins', async () => {
-  const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big' } });
+  const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big', terminalCursorStyle: 'beam', terminalShellIntegration: 'no' } });
   await junk.prefs.hydrate();
-  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer', features: { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' }, featuresMoreOpen: false });
+  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, terminalCursorStyle: 'block', terminalShellIntegration: true, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer', features: { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' }, featuresMoreOpen: false });
   junk.prefs.setTerminalFontSize(99);
   expect(junk.prefs.state.get().terminalFontSize).toBe(TERMINAL_FONT_SIZE_MAX);
 
@@ -45,6 +45,24 @@ test('junk reads as the defaults, sizes are clamped, and an early change wins', 
   early.prefs.setTerminalFontSize(18);
   await hydrating;
   expect(early.prefs.state.get()).toMatchObject({ language: 'zh-CN', terminalFontSize: 18 });
+});
+
+test('the terminal cursor and shell integration survive a restart; an early change wins', async () => {
+  const first = store();
+  await first.prefs.hydrate();
+  expect(first.prefs.state.get()).toMatchObject({ terminalCursorStyle: 'block', terminalShellIntegration: true });
+  first.prefs.setTerminalCursorStyle('underline');
+  first.prefs.setTerminalShellIntegration(false);
+
+  const second = store(Object.fromEntries(first.saved));
+  await second.prefs.hydrate();
+  expect(second.prefs.state.get()).toMatchObject({ terminalCursorStyle: 'underline', terminalShellIntegration: false });
+
+  const early = store(Object.fromEntries(first.saved));
+  const hydrating = early.prefs.hydrate();
+  early.prefs.setTerminalCursorStyle('bar');
+  await hydrating;
+  expect(early.prefs.state.get()).toMatchObject({ terminalCursorStyle: 'bar', terminalShellIntegration: false });
 });
 
 test('notifications stay off until turned on; background delivery defaults on and both survive a restart', async () => {

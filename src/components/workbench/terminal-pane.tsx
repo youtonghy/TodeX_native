@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { KeyboardAvoidingView, KeyboardController, useKeyboardState } from 'react-native-keyboard-controller';
 import { useT, type MessageKey } from '../../i18n';
 import { terminals } from '../../session';
-import { useTerminalFontSize } from '../../session/preferences';
+import { useTerminalCursorStyle, useTerminalFontSize } from '../../session/preferences';
 import { useStore } from '../../session/store';
 import { IDLE_TERMINAL, terminalKey, type TerminalLaunch, type TerminalPhase } from '../../session/terminals';
 import { iconSource } from '../icon';
 import { Tag } from '../tag';
-import type { TerminalFind } from './terminal-bridge';
+import { Dialog } from '../dialog';
+import type { TerminalFind, TerminalPaste } from './terminal-bridge';
 import { cdCommand, withControl } from './format';
 import { TerminalView } from './terminal-view';
 import { Button } from '@todex/beui/beui/components/button';
@@ -36,9 +38,14 @@ const KEYS: { label: string; a11y: MessageKey; data: string }[] = [
 
 type Bar = 'none' | 'find' | 'cd';
 
+/** How much of a held paste the confirmation shows, as on the desktop. */
+const PASTE_PREVIEW_LENGTH = 2000;
+
 /**
  * One terminal tab: status and actions (find, change directory, stop,
- * restart, clear), the xterm view, and a row of keys a phone keyboard lacks.
+ * restart, clear), the xterm view, and a row of keys a phone keyboard lacks
+ * and a paste key. A multi-line paste the shell would run line by line asks
+ * first, as the desktop's `XtermTerminal` does.
  * Paths tapped in the output open through `onOpenPath`. The on-screen keyboard
  * shrinks the pane, wherever it sits (its own screen, the phone's page sheet,
  * the column beside the chat), so the key row rides on the keyboard and the
@@ -59,6 +66,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
 }) {
   const t = useT();
   const preferredFontSize = useTerminalFontSize();
+  const cursorStyle = useTerminalCursorStyle();
   const state = useStore(terminals.states, (all) => all[terminalKey(backendId, terminalId)] ?? IDLE_TERMINAL);
   const [ctrl, setCtrl] = useState(false);
   const [bar, setBar] = useState<Bar>('none');
@@ -66,6 +74,10 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   const [find, setFind] = useState<TerminalFind | null>(null);
   const [result, setResult] = useState<{ index: number; count: number } | null>(null);
   const [path, setPath] = useState('');
+  const [paste, setPaste] = useState<TerminalPaste | null>(null);
+  // A multi-line paste waiting for the user, and what pastes it.
+  const [pendingPaste, setPendingPaste] = useState<string | null>(null);
+  const acceptPaste = useRef<(() => void) | null>(null);
   const keyboardShown = useKeyboardState((keyboard) => keyboard.isVisible);
   const stream = terminals.stream(backendId, terminalId);
   const { cwd, workspaceId, ssh } = launch;
@@ -90,6 +102,21 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   const shellCwd = state.cwd || cwd;
   const openPath = useCallback((target: string) => onOpenPath?.(target, shellCwd), [onOpenPath, shellCwd]);
   const onFindResult = useCallback((index: number, count: number) => setResult({ index, count }), []);
+  const onConfirmPaste = useCallback((text: string, accept: () => void) => {
+    acceptPaste.current = accept;
+    setPendingPaste(text);
+  }, []);
+  const closePaste = () => {
+    acceptPaste.current = null;
+    setPendingPaste(null);
+  };
+  const pasteClipboard = () => {
+    Clipboard.getStringAsync()
+      .then((text) => {
+        if (text) setPaste((current) => ({ text, nonce: (current?.nonce ?? 0) + 1 }));
+      })
+      .catch((error: unknown) => console.warn('terminal paste failed', error));
+  };
   const phase = PHASES[state.phase];
   const ended = state.phase === 'exited' || state.phase === 'error';
   const running = state.phase === 'running' || state.phase === 'starting';
@@ -170,6 +197,9 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
           onFindResult={onFindResult}
           find={find}
           fontSize={fontSize ?? preferredFontSize}
+          cursorStyle={cursorStyle}
+          onConfirmPaste={onConfirmPaste}
+          paste={paste}
         />
       </View>
       <ScrollView horizontal keyboardShouldPersistTaps="always" className="max-h-12 border-t border-border" contentContainerClassName="items-center gap-1.5 px-2 py-1.5">
@@ -177,11 +207,34 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
         {KEYS.map((key) => (
           <Button key={key.label} size="sm" variant="secondary" accessibilityLabel={t(key.a11y)} onPress={() => send(key.data)}>{key.label}</Button>
         ))}
+        <Button size="sm" variant="secondary" disabled={state.phase !== 'running'} onPress={pasteClipboard}>{t('xterm.paste')}</Button>
         {/* Tapping the terminal keeps it focused, so the keyboard needs a way down. */}
         {keyboardShown ? (
           <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.hideKeyboard')} onPress={() => void KeyboardController.dismiss()} icon={iconSource('keyboard-hide')} />
         ) : null}
       </ScrollView>
+      <Dialog
+        isOpen={pendingPaste !== null}
+        onClose={closePaste}
+        title={t('xterm.pasteConfirmTitle')}
+        description={t('xterm.pasteConfirmDescription', { count: String((pendingPaste ?? '').split(/\r\n|\r|\n/).length) })}
+        actions={(
+          <>
+            <Button variant="ghost" size="sm" onPress={closePaste}>{t('common.cancel')}</Button>
+            <Button size="sm" onPress={() => {
+              const accept = acceptPaste.current;
+              closePaste();
+              accept?.();
+            }}>{t('xterm.pasteConfirm')}</Button>
+          </>
+        )}
+      >
+        <View className="max-h-48 rounded-xl bg-surface p-3">
+          <ScrollView nestedScrollEnabled>
+            <Text size="xs" className="font-mono text-muted">{(pendingPaste ?? '').slice(0, PASTE_PREVIEW_LENGTH)}</Text>
+          </ScrollView>
+        </View>
+      </Dialog>
     </KeyboardAvoidingView>
   );
 }

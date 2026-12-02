@@ -3169,4 +3169,15 @@ export const en = {
   'sshExec.transfer.hashCopied': 'SHA-256 copied',
   'agentCalls.defaultModel': 'Default model',
   'agentCalls.parentMissing': 'The calling conversation is gone',
+  // terminal cursor, shell integration and paste confirmation (desktop)
+  'xterm.paste': 'Paste',
+  'xterm.pasteConfirmTitle': 'Paste multiple lines?',
+  'xterm.pasteConfirmDescription': 'These {count} lines go to the shell as typed, so each line may run as a command right away.',
+  'xterm.pasteConfirm': 'Paste',
+  'settings.terminalCursorBlock': 'Block',
+  'settings.terminalCursorBar': 'Bar',
+  'settings.terminalCursorUnderline': 'Underline',
+  'settings.terminalShellIntegration': 'Shell integration',
+  'settings.terminalShellIntegrationHint': 'New bash, zsh and fish terminals mark prompts, follow the working directory and report finished commands.',
+  'settingsPage.terminalCursor': 'Terminal cursor',
 } as const;

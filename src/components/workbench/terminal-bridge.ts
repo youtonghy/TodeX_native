@@ -1,7 +1,9 @@
+import { pasteNeedsConfirmation, sanitizePaste } from '@todex/protocol/terminalText';
 import type { TerminalStream } from '@todex/protocol/terminalStream';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import type { TerminalCursorStyle } from '../../session/preferences';
 import { useThemeColors } from '../use-theme-colors';
 
 export type TerminalViewProps = {
@@ -19,7 +21,17 @@ export type TerminalViewProps = {
   /** Find in the scrollback; a new `nonce` repeats the same query (next / previous). */
   find?: TerminalFind | null;
   fontSize?: number;
+  cursorStyle?: TerminalCursorStyle;
+  /**
+   * A multi-line paste the shell would run line by line (no bracketed paste):
+   * `accept` pastes it. Without this handler such a paste is dropped.
+   */
+  onConfirmPaste?: (text: string, accept: () => void) => void;
+  /** Text the app pastes (its paste action), checked like a keyboard paste; a new `nonce` pastes again. */
+  paste?: TerminalPaste | null;
 };
+
+export type TerminalPaste = { text: string; nonce: number };
 
 /** A find request; `incremental` (while typing) extends the current match instead of moving on. */
 export type TerminalFind = { query: string; direction: 'next' | 'previous'; nonce: number; incremental?: boolean };
@@ -33,7 +45,8 @@ type PageMessage =
   | { type: 'title'; title: string }
   | { type: 'openPath'; path: string }
   | { type: 'openUrl'; url: string }
-  | { type: 'findResult'; index: number; count: number };
+  | { type: 'findResult'; index: number; count: number }
+  | { type: 'paste'; text: string; bracketed: boolean };
 
 function parsePageMessage(text: string): PageMessage | null {
   try {
@@ -46,6 +59,7 @@ function parsePageMessage(text: string): PageMessage | null {
     if (message.type === 'title' && typeof message.title === 'string') return { type: 'title', title: message.title };
     if (message.type === 'openPath' && typeof message.path === 'string') return { type: 'openPath', path: message.path };
     if (message.type === 'openUrl' && typeof message.url === 'string') return { type: 'openUrl', url: message.url };
+    if (message.type === 'paste' && typeof message.text === 'string') return { type: 'paste', text: message.text, bracketed: message.bracketed === true };
     if (message.type === 'findResult' && typeof message.index === 'number' && typeof message.count === 'number') {
       return { type: 'findResult', index: message.index, count: message.count };
     }
@@ -62,23 +76,24 @@ function parsePageMessage(text: string): PageMessage | null {
  * Connects the xterm page (`platform/terminal-html.ts`) to a terminal stream:
  * once the page is ready it gets the theme and the kept output, then every
  * update; keystrokes, size changes and the hardware keyboard's copy and
- * clear shortcuts come back. `post` delivers one JSON
+ * clear shortcuts come back, and pastes, which are sanitized and, when
+ * multi-line without bracketed paste, confirmed through `onConfirmPaste`. `post` delivers one JSON
  * message to the page (a WebView, or an iframe on web).
  */
 export function useTerminalBridge(
-  { stream, onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, find, fontSize }: TerminalViewProps,
+  { stream, onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, find, fontSize, cursorStyle, paste }: TerminalViewProps,
   post: (message: string) => void,
 ) {
   const [background, foreground, cursor, selection] = useThemeColors(['background', 'foreground', 'primary', 'border-strong']);
   const ready = useRef(false);
   const unsubscribe = useRef<(() => void) | null>(null);
-  const handlers = useRef({ onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, post });
+  const handlers = useRef({ onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, post });
   useLayoutEffect(() => {
-    handlers.current = { onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, post };
+    handlers.current = { onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, post };
   });
-  const settings = useRef({ find, fontSize });
+  const settings = useRef({ find, fontSize, cursorStyle });
   useLayoutEffect(() => {
-    settings.current = { find, fontSize };
+    settings.current = { find, fontSize, cursorStyle };
   });
   const theme = JSON.stringify({ type: 'theme', theme: { background, foreground, cursor, selectionBackground: selection } });
 
@@ -88,6 +103,12 @@ export function useTerminalBridge(
   useEffect(() => {
     if (ready.current && fontSize) handlers.current.post(JSON.stringify({ type: 'fontSize', size: fontSize }));
   }, [fontSize]);
+  useEffect(() => {
+    if (ready.current && cursorStyle) handlers.current.post(JSON.stringify({ type: 'cursorStyle', style: cursorStyle }));
+  }, [cursorStyle]);
+  useEffect(() => {
+    if (ready.current && paste) handlers.current.post(JSON.stringify({ type: 'offerPaste', text: paste.text }));
+  }, [paste]);
   useEffect(() => {
     if (ready.current && find) handlers.current.post(JSON.stringify({ type: 'find', query: find.query, direction: find.direction, incremental: find.incremental === true }));
   }, [find]);
@@ -138,6 +159,15 @@ export function useTerminalBridge(
       if (/^https?:\/\//i.test(message.url)) void WebBrowser.openBrowserAsync(message.url);
       return;
     }
+    if (message.type === 'paste') {
+      // The desktop's XtermTerminal: control characters never reach the
+      // shell, and a paste it would run line by line asks first.
+      const text = sanitizePaste(message.text);
+      const accept = () => handlers.current.post(JSON.stringify({ type: 'paste', text }));
+      if (!pasteNeedsConfirmation(message.text, message.bracketed)) accept();
+      else handlers.current.onConfirmPaste?.(message.text, accept);
+      return;
+    }
     if (message.type === 'findResult') {
       handlers.current.onFindResult?.(message.index, message.count);
       return;
@@ -146,6 +176,7 @@ export function useTerminalBridge(
       ready.current = true;
       handlers.current.post(theme);
       if (settings.current.fontSize) handlers.current.post(JSON.stringify({ type: 'fontSize', size: settings.current.fontSize }));
+      if (settings.current.cursorStyle) handlers.current.post(JSON.stringify({ type: 'cursorStyle', style: settings.current.cursorStyle }));
       connect();
     }
     handlers.current.onResize(message.rows, message.cols);
