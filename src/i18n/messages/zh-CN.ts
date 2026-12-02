@@ -3115,4 +3115,14 @@ export const zhCN: Messages = {
   'mesh.nodeNameInvalid': '请输入 1 到 80 个字符。',
   // backend removal (desktop)
   'settings.removeBackendWorkspaces': '以下工作区将从侧边栏移除，后端上的数据不受影响：',
+  // features (desktop)
+  'settings.features': '功能',
+  'settings.featuresNote': '选择每个功能在侧边栏中的位置。折叠的功能收在“更多”里；关闭的功能会同时隐藏快捷键和菜单入口。仅保存在本设备。',
+  'settings.featureShown': '显示',
+  'settings.featureFolded': '折叠',
+  'settings.featureOff': '关闭',
+  'settings.featureScheduleHint': '在发送按钮旁加一个定时按钮，让消息在指定时间发出。关闭后，已设定的定时仍会按时发送。',
+  'settings.featureTerminalHint': 'SSH 主机、密钥、终端和远程文件。',
+  'settings.featureKanbanHint': '从对话中规划的任务，以及对话列表中的任务标记。',
+  'sidebar.moreFeatures': '更多',
 };

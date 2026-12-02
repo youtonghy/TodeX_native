@@ -3079,4 +3079,13 @@ export const ko: Messages = {
   'mesh.nodeNameHint': '그룹의 모든 기기가 이 백엔드를 이 이름으로 표시합니다.',
   'mesh.nodeNameInvalid': '1~80자로 입력하세요.',
   'settings.removeBackendWorkspaces': '다음 워크스페이스가 사이드바에서 사라집니다. Backend의 데이터는 그대로 유지됩니다:',
+  'settings.features': '기능',
+  'settings.featuresNote': '각 기능을 사이드바 어디에 표시할지 선택합니다. 접은 기능은 “더 보기”에 모이고, 끈 기능은 단축키와 메뉴 항목도 숨겨집니다. 이 기기에만 저장됩니다.',
+  'settings.featureShown': '표시',
+  'settings.featureFolded': '접기',
+  'settings.featureOff': '끄기',
+  'settings.featureScheduleHint': '보내기 버튼 옆에 지정한 시각에 메시지를 보내는 타이머 버튼을 추가합니다. 꺼도 이미 예약된 전송은 예정대로 실행됩니다.',
+  'settings.featureTerminalHint': 'SSH 호스트, 키, 터미널 및 원격 파일.',
+  'settings.featureKanbanHint': '대화에서 계획한 작업과 대화 목록의 작업 표시.',
+  'sidebar.moreFeatures': '더 보기',
 };

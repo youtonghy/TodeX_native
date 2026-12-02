@@ -3118,4 +3118,14 @@ export const en = {
   'mesh.nodeNameInvalid': 'Enter 1 to 80 characters.',
   // backend removal (desktop)
   'settings.removeBackendWorkspaces': 'These workspaces leave the sidebar. The backend itself keeps them:',
+  // features (desktop)
+  'settings.features': 'Features',
+  'settings.featuresNote': 'Choose where each feature appears in the sidebar. Folded features sit under “More”; turned-off features also lose their shortcuts and menu entries. Saved on this device.',
+  'settings.featureShown': 'Show',
+  'settings.featureFolded': 'Fold',
+  'settings.featureOff': 'Off',
+  'settings.featureScheduleHint': 'Adds a timer button next to Send that sends the message at a set time. Turning it off keeps existing schedules running.',
+  'settings.featureTerminalHint': 'SSH hosts, keys, terminals and remote files.',
+  'settings.featureKanbanHint': 'Tasks planned from conversations, and their badges in the conversation list.',
+  'sidebar.moreFeatures': 'More',
 } as const;

@@ -53,6 +53,7 @@ const LINKS: Record<string, Href> = {
   agentSsh: '/settings/agent-ssh',
   agentDesktop: '/settings/agent-desktop',
   about: '/settings/about',
+  features: '/settings/features',
 };
 
 /**
@@ -107,6 +108,7 @@ export default function SettingsScreen() {
         { id: 'language', kind: 'value', icon: 'globe', glyph: glyph('language-outline'), title: t('common.language'), value: languages.find((item) => item.id === language)?.label ?? language, keywords: words('settingsPage.languageHint') },
         { id: 'appearance', kind: 'value', icon: 'moon', glyph: glyph('contrast-outline'), title: t('settings.appearance'), value: t(APPEARANCE_LABELS[appearance]), keywords: words('settings.themeHint') },
         { id: 'listLayout', kind: 'value', icon: 'globe', glyph: glyph('list-outline'), title: t('settingsPage.conversationListLayout'), value: t(LIST_LAYOUT_LABELS[listLayout]), keywords: words('settingsPage.conversationListLayoutHint') },
+        { id: 'features', kind: 'link', icon: 'globe', glyph: glyph('apps-outline'), title: t('settings.features'), keywords: [...words('settings.featuresNote'), ...words('sidebar.terminal'), ...words('sidebar.kanban'), ...words('schedule.feature')] },
         { id: 'fontSize', kind: 'value', icon: 'globe', glyph: glyph('text-outline'), title: t('settingsPage.terminalFontSize'), value: String(fontSize) },
         ...(historyCache ? [
           { id: 'historyCache', kind: 'switch' as const, icon: 'cloud' as const, glyph: glyph('layers-outline'), title: t('historyCache.title'), on: cache.enabled, keywords: words('historyCache.hint') },

@@ -20,9 +20,10 @@ export function useKanbanSync(backendId: string): KanbanSync {
  * it and how many of them are not done. Numbers, so a row renders again only
  * when its own counts change, not on every edit of the board.
  */
-export function useConversationTasks(backendId: string, conversationId: string): { count: number; pending: number } {
-  const count = useStore(kanbanTasks.byBackend, () => kanbanTasks.conversationMeta(backendId)[conversationId]?.count ?? 0);
-  const pending = useStore(kanbanTasks.byBackend, () => kanbanTasks.conversationMeta(backendId)[conversationId]?.pending ?? 0);
+export function useConversationTasks(backendId: string, conversationId: string, enabled = true): { count: number; pending: number } {
+  // With the plan turned off (Settings → Features) rows show no task chips, as on the desktop.
+  const count = useStore(kanbanTasks.byBackend, () => (enabled ? kanbanTasks.conversationMeta(backendId)[conversationId]?.count ?? 0 : 0));
+  const pending = useStore(kanbanTasks.byBackend, () => (enabled ? kanbanTasks.conversationMeta(backendId)[conversationId]?.pending ?? 0 : 0));
   return { count, pending };
 }
 

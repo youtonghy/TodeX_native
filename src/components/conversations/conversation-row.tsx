@@ -5,6 +5,7 @@ import { badgeAt, conversationKey, type ConversationItem } from '../../session/c
 import { useStore } from '../../session/store';
 import { useSeenSequence, useWantTitles } from '../../session/useConversations';
 import { useConversationTasks } from '../../session/useKanban';
+import { useFeatureEnabled } from '../../session/preferences';
 import { Icon } from '../icon';
 import { Tag } from '../tag';
 import { useThemeColors } from '../use-theme-colors';
@@ -77,7 +78,7 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
   const statusLabel = awaiting ? t('home.waitPermission') : badge === 'working' ? t('sidebar.statusWorking') : badge === 'issue' ? t('sidebar.statusIssue') : badge === 'unread' ? t('sidebar.statusUnread') : '';
   const schedule = item.manifest.schedule;
   // The desktop sidebar's chip: "Planning" while a linked task is open, "Done" once all are.
-  const tasks = useConversationTasks(item.backendId, item.id);
+  const tasks = useConversationTasks(item.backendId, item.id, useFeatureEnabled('kanban'));
   const tasksDone = tasks.count > 0 && tasks.pending === 0;
   return (
     <TreeRow

@@ -22,6 +22,17 @@ export const TERMINAL_FONT_SIZE_DEFAULT = 13;
 export type LiveViewPlacement = 'workbench' | 'composer';
 export type LiveViewTool = 'browser' | 'computer';
 
+/**
+ * Optional features the user can show, fold under "More", or turn off (the
+ * desktop's `session/featureToggles.ts`). `scheduledConversations` is the
+ * composer's scheduled send, only on or off.
+ */
+export const FEATURE_IDS = ['scheduledConversations', 'terminal', 'kanban'] as const;
+export type FeatureId = (typeof FEATURE_IDS)[number];
+export type FeatureMode = 'shown' | 'folded' | 'off';
+export type FeatureModes = Record<FeatureId, FeatureMode>;
+const DEFAULT_FEATURES: FeatureModes = { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' };
+
 export type AppPreferences = {
   language: LanguagePreference;
   appearance: AppearancePreference;
@@ -36,6 +47,10 @@ export type AppPreferences = {
   browserLiveView: LiveViewPlacement;
   /** Computer Use's live view; above the composer, since the phone's workbench covers the chat. */
   computerLiveView: LiveViewPlacement;
+  /** Where each optional feature shows; all shown by default. */
+  features: FeatureModes;
+  /** Whether the list's "More" row shows its folded features. */
+  featuresMoreOpen: boolean;
 };
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -47,13 +62,26 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   liveActivity: true,
   browserLiveView: 'workbench',
   computerLiveView: 'composer',
+  features: DEFAULT_FEATURES,
+  featuresMoreOpen: false,
 };
 
 const PREFERENCES_KEY = 'preferences.v1';
-const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'notifications', 'backgroundDelivery', 'liveActivity', 'browserLiveView', 'computerLiveView'];
+const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'notifications', 'backgroundDelivery', 'liveActivity', 'browserLiveView', 'computerLiveView', 'features', 'featuresMoreOpen'];
 
 function readPlacement(value: unknown, fallback: LiveViewPlacement): LiveViewPlacement {
   return value === 'workbench' || value === 'composer' ? value : fallback;
+}
+
+const isFeatureMode = (value: unknown): value is FeatureMode => value === 'shown' || value === 'folded' || value === 'off';
+
+function readFeatures(value: unknown): FeatureModes {
+  const saved: Record<string, unknown> = value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {};
+  const mode = (id: FeatureId): FeatureMode => {
+    const item = saved[id];
+    return isFeatureMode(item) ? item : DEFAULT_FEATURES[id];
+  };
+  return { scheduledConversations: mode('scheduledConversations'), terminal: mode('terminal'), kanban: mode('kanban') };
 }
 
 function readAppearance(value: unknown): AppearancePreference {
@@ -73,8 +101,8 @@ export function clampTerminalFontSize(value: unknown): number {
 
 /**
  * Per-device app preferences, never synced: the language (applied with
- * `setLocale`), light or dark (applied by `AppProviders`), the terminal font size, the notification switches and where
- * the agent's live views show. Saved on every change; a value
+ * `setLocale`), light or dark (applied by `AppProviders`), the terminal font size, the notification switches, where
+ * the agent's live views show and the optional features' modes. Saved on every change; a value
  * changed before the saved ones loaded wins over them.
  */
 export class PreferenceStore {
@@ -101,6 +129,8 @@ export class PreferenceStore {
         liveActivity: saved.liveActivity !== false,
         browserLiveView: readPlacement(saved.browserLiveView, DEFAULT_PREFERENCES.browserLiveView),
         computerLiveView: readPlacement(saved.computerLiveView, DEFAULT_PREFERENCES.computerLiveView),
+        features: readFeatures(saved.features),
+        featuresMoreOpen: saved.featuresMoreOpen === true,
       };
       this.state.set((current) => ({
         language: this.changed.has('language') ? current.language : loaded.language,
@@ -111,6 +141,8 @@ export class PreferenceStore {
         liveActivity: this.changed.has('liveActivity') ? current.liveActivity : loaded.liveActivity,
         browserLiveView: this.changed.has('browserLiveView') ? current.browserLiveView : loaded.browserLiveView,
         computerLiveView: this.changed.has('computerLiveView') ? current.computerLiveView : loaded.computerLiveView,
+        features: this.changed.has('features') ? current.features : loaded.features,
+        featuresMoreOpen: this.changed.has('featuresMoreOpen') ? current.featuresMoreOpen : loaded.featuresMoreOpen,
       }));
     }
     this.applyLanguage();
@@ -144,6 +176,15 @@ export class PreferenceStore {
 
   setLiveView(tool: LiveViewTool, placement: LiveViewPlacement): void {
     this.update(tool === 'browser' ? { browserLiveView: placement } : { computerLiveView: placement });
+  }
+
+  setFeatureMode(id: FeatureId, mode: FeatureMode): void {
+    const { features } = this.state.get();
+    if (features[id] !== mode) this.update({ features: { ...features, [id]: mode } });
+  }
+
+  setFeaturesMoreOpen(open: boolean): void {
+    if (this.state.get().featuresMoreOpen !== open) this.update({ featuresMoreOpen: open });
   }
 
   /** The locale the app shows: the picked one, else the system's. */
@@ -196,4 +237,18 @@ export function useLiveViewPlacements(): { browser: LiveViewPlacement; computer:
   const browser = useStore(preferences.state, (state) => state.browserLiveView);
   const computer = useStore(preferences.state, (state) => state.computerLiveView);
   return useMemo(() => ({ browser, computer }), [browser, computer]);
+}
+
+/** Per-device feature modes (Settings → Features); never synced to the backend. */
+export function useFeatureModes(): FeatureModes {
+  return useStore(preferences.state, (state) => state.features);
+}
+
+/** Whether the optional feature shows anywhere (shown or folded). */
+export function useFeatureEnabled(id: FeatureId): boolean {
+  return useStore(preferences.state, (state) => state.features[id] !== 'off');
+}
+
+export function useFeaturesMoreOpen(): boolean {
+  return useStore(preferences.state, (state) => state.featuresMoreOpen);
 }

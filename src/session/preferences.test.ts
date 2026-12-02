@@ -36,7 +36,7 @@ test('"system" follows the system language', async () => {
 test('junk reads as the defaults, sizes are clamped, and an early change wins', async () => {
   const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big' } });
   await junk.prefs.hydrate();
-  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer' });
+  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer', features: { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' }, featuresMoreOpen: false });
   junk.prefs.setTerminalFontSize(99);
   expect(junk.prefs.state.get().terminalFontSize).toBe(TERMINAL_FONT_SIZE_MAX);
 
@@ -82,4 +82,16 @@ test('the appearance follows the system until picked, survives a restart, and ju
   const junk = store({ 'preferences.v1': { appearance: 'sepia' } });
   await junk.prefs.hydrate();
   expect(junk.prefs.state.get().appearance).toBe('system');
+});
+
+test('feature modes default to shown, read junk as shown, and survive a restart', async () => {
+  const first = store({ 'preferences.v1': { features: { terminal: 'hidden', kanban: 'folded' } } });
+  await first.prefs.hydrate();
+  expect(first.prefs.state.get().features).toEqual({ scheduledConversations: 'shown', terminal: 'shown', kanban: 'folded' });
+  first.prefs.setFeatureMode('scheduledConversations', 'off');
+  first.prefs.setFeaturesMoreOpen(true);
+
+  const second = store(Object.fromEntries(first.saved));
+  await second.prefs.hydrate();
+  expect(second.prefs.state.get()).toMatchObject({ features: { scheduledConversations: 'off', terminal: 'shown', kanban: 'folded' }, featuresMoreOpen: true });
 });

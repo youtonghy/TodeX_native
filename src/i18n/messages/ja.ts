@@ -3079,4 +3079,13 @@ export const ja: Messages = {
   'mesh.nodeNameHint': 'グループのすべてのデバイスがこのバックエンドをこの名前で表示します。',
   'mesh.nodeNameInvalid': '1〜80 文字で入力してください。',
   'settings.removeBackendWorkspaces': '次のワークスペースはサイドバーから消えます。Backend 上のデータはそのまま残ります：',
+  'settings.features': '機能',
+  'settings.featuresNote': '各機能をサイドバーのどこに表示するかを選びます。折りたたんだ機能は「その他」にまとめられ、オフにした機能はショートカットとメニュー項目も非表示になります。この端末にのみ保存されます。',
+  'settings.featureShown': '表示',
+  'settings.featureFolded': '折りたたむ',
+  'settings.featureOff': 'オフ',
+  'settings.featureScheduleHint': '送信ボタンの横に、指定した時刻にメッセージを送るタイマーボタンを追加します。オフにしても、予約済みの送信は予定どおり実行されます。',
+  'settings.featureTerminalHint': 'SSH ホスト、鍵、ターミナル、リモートファイル。',
+  'settings.featureKanbanHint': '会話から計画したタスクと、会話一覧のタスク表示。',
+  'sidebar.moreFeatures': 'その他',
 };

@@ -16,6 +16,7 @@ import { mergeSmartSkill, SMART_EXECUTE_PERMISSION, smartWorkMode } from '../../
 import { useStore } from '../../session/store';
 import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type AttachmentSource } from '../../session/uploads';
 import { useLinkStatus } from '../../session/useLinks';
+import { useFeatureEnabled } from '../../session/preferences';
 import { activeSchedule, defaultScheduleTime, formatScheduleTime, supportsScheduledConversations } from '../../session/schedules';
 import { providerPrivateMode, sendPrivateMessage } from '../../session/privateConversations';
 import { ScheduleTimeDialog } from '../schedule/schedule-bar';
@@ -79,6 +80,8 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const conversationId = useStore(session.state, (state) => state.conversationId);
   const sending = useStore(session.state, (state) => state.sending);
   const schedule = useStore(session.state, (state) => state.schedule);
+  // Settings → Features turns scheduled send off; schedules already set keep running.
+  const scheduleFeature = useFeatureEnabled('scheduledConversations');
   const timeZoneName = useStore(kanbanTasks.sync, (all) => all[backendId]?.timeZone?.name);
   const [schedulingSend, setSchedulingSend] = useState(false);
   // How the next message goes, set on the send wheel and applied by sending (the desktop's `composerSendModes`).
@@ -340,7 +343,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     : !providerPrivateMode(link.providers.find((item) => item.id === provider)) ? t('private.agentUnsupported')
       : items.length ? t('sendWheel.privateNoAttachments') : undefined;
   const wheelItems: SendWheelItem[] = ephemeral ? [] : [
-    ...(supportsScheduledConversations(link.providers, provider) ? [{
+    ...(scheduleFeature && supportsScheduledConversations(link.providers, provider) ? [{
       id: 'schedule',
       label: t('schedule.send'),
       icon: 'timer-outline' as const,
