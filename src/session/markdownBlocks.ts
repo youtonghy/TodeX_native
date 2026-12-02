@@ -50,7 +50,9 @@ export function sameBlock(a: MarkdownBlock, b: MarkdownBlock): boolean {
   if (a.type !== b.type) return false;
   switch (a.type) {
     case 'codeblock': return b.type === 'codeblock' && a.code === b.code && a.language === b.language;
-    case 'ordered': return b.type === 'ordered' && a.text === b.text && a.ordinal === b.ordinal;
+    case 'h3': return b.type === 'h3' && a.text === b.text && a.level === b.level;
+    case 'bullet': return b.type === 'bullet' && a.text === b.text && a.depth === b.depth && a.checked === b.checked;
+    case 'ordered': return b.type === 'ordered' && a.text === b.text && a.ordinal === b.ordinal && a.depth === b.depth && a.checked === b.checked;
     case 'rule': return true;
     case 'table': return b.type === 'table' && sameCells([a.header, ...a.rows], [b.header, ...b.rows]);
     default: return 'text' in b && a.text === b.text;

@@ -1,5 +1,5 @@
 import { parseMarkdownBlocks } from '@todex/protocol/markdown';
-import { endsInOpenFence, keepMarkdownBlocks, markdownBlocks, replyParts } from './markdownBlocks';
+import { endsInOpenFence, keepMarkdownBlocks, markdownBlocks, replyParts, sameBlock } from './markdownBlocks';
 
 const long = (seed: string) => `${seed}\n\n${'p'.repeat(5_000)}`;
 
@@ -35,4 +35,12 @@ test('an open fence at the end is still being written', () => {
   expect(endsInOpenFence(open, parseMarkdownBlocks(open))).toBe(true);
   const closed = `${open}\n\`\`\``;
   expect(endsInOpenFence(closed, parseMarkdownBlocks(closed))).toBe(false);
+});
+
+test('list items and deep headings with the same text but another state are not the same block', () => {
+  const [todo, done, outer, inner, h4, h3] = parseMarkdownBlocks('- [ ] a\n\n- [x] a\n\n- b\n  - b\n\n#### c\n\n### c');
+  expect(sameBlock(todo, done)).toBe(false);
+  expect(sameBlock(outer, inner)).toBe(false);
+  expect(sameBlock(h4, h3)).toBe(false);
+  expect(sameBlock(todo, parseMarkdownBlocks('- [ ] a')[0])).toBe(true);
 });

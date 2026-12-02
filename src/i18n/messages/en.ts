@@ -3204,4 +3204,7 @@ export const en = {
   'git.reading': 'Reading Git status',
   'git.statusUnavailable': 'Git status unavailable, click to retry',
   'git.notInitialized': 'Git not initialized',
+  // Markdown images (the desktop's markdown.tsx)
+  'markdown.loadImage': 'Load image from {host}',
+  'markdown.loadImageAlt': 'Load image “{alt}” from {host}',
 } as const;

@@ -3155,4 +3155,7 @@ export const ko: Messages = {
   'git.reading': 'Git 상태 읽는 중',
   'git.statusUnavailable': 'Git 상태를 사용할 수 없습니다. 클릭하여 재시도',
   'git.notInitialized': 'Git 초기화되지 않음',
+  // Markdown images (the desktop's markdown.tsx)
+  'markdown.loadImage': '{host}에서 이미지 불러오기',
+  'markdown.loadImageAlt': '{host}에서 이미지 “{alt}” 불러오기',
 };

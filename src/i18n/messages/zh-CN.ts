@@ -3201,4 +3201,7 @@ export const zhCN: Messages = {
   'git.reading': '正在读取 Git 状态',
   'git.statusUnavailable': 'Git 状态不可用，点击重试',
   'git.notInitialized': '未初始化 Git',
+  // Markdown images (the desktop's markdown.tsx)
+  'markdown.loadImage': '加载来自 {host} 的图片',
+  'markdown.loadImageAlt': '加载来自 {host} 的图片“{alt}”',
 };
