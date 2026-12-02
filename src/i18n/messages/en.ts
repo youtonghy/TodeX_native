@@ -3132,4 +3132,7 @@ export const en = {
   'sidebar.workspaceMissingPath': 'Directory is unavailable on the backend',
   'sidebar.showOfflineWorkspaces': '{n, plural, one {Show # workspace on offline backends} other {Show # workspaces on offline backends}}',
   'sidebar.hideOfflineWorkspaces': '{n, plural, one {Hide # workspace on offline backends} other {Hide # workspaces on offline backends}}',
+  // conversation label colour (desktop)
+  'sidebar.labelColor': 'Label color',
+  'sidebar.labelClear': 'Clear label',
 } as const;

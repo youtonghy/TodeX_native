@@ -1,12 +1,12 @@
 import { transportFingerprint } from '@todex/protocol/secureChannel';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
-import { Icon } from '../../../components/icon';
 import { useT } from '../../../i18n';
-import { BACKEND_LABEL_COLORS, backendLabelColor, backends, isPaired } from '../../../session/backends';
+import { backendLabelColor, backends, isPaired } from '../../../session/backends';
+import { SwatchPicker } from '../../../components/swatch-picker';
 import { links } from '../../../session/links';
 import { conversationList } from '../../../session';
 import { NONE_WORKSPACE_ID } from '../../../session/conversations';
@@ -58,20 +58,7 @@ export default function BackendDetailScreen() {
 
         <View className="gap-2">
           <Text size="sm" className="font-medium">{t('backends.labelColor')}</Text>
-          <View className="flex-row flex-wrap gap-3">
-            {BACKEND_LABEL_COLORS.map((value) => (
-              <Pressable
-                key={value}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: value === color }}
-                onPress={() => run(() => backends.update(profile.id, { labelColor: value }))}
-                className="size-8 items-center justify-center rounded-full"
-                style={{ backgroundColor: value }}
-              >
-                {value === color ? <Icon name="checkmark" size={16} className="text-white" /> : null}
-              </Pressable>
-            ))}
-          </View>
+          <SwatchPicker label={t('backends.labelColor')} value={color} onChange={(value) => run(() => backends.update(profile.id, { labelColor: value }))} />
         </View>
 
         <Field label={t('settings.serverUrl')} hint={urlChanged && paired ? t('backends.urlChangeWarning') : undefined}>

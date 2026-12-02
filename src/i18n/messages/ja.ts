@@ -3091,4 +3091,6 @@ export const ja: Messages = {
   'sidebar.workspaceMissingPath': 'ディレクトリが Backend で利用できません',
   'sidebar.showOfflineWorkspaces': '未接続の Backend のワークスペースを表示 ({n})',
   'sidebar.hideOfflineWorkspaces': '未接続の Backend のワークスペースを非表示 ({n})',
+  'sidebar.labelColor': 'ラベルカラー',
+  'sidebar.labelClear': 'ラベルを削除',
 };

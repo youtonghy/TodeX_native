@@ -2,6 +2,7 @@ import { memo, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { badgeAt, conversationKey, type ConversationItem } from '../../session/conversations';
+import { conversationList } from '../../session';
 import { useStore } from '../../session/store';
 import { useSeenSequence, useWantTitles } from '../../session/useConversations';
 import { useConversationTasks } from '../../session/useKanban';
@@ -80,6 +81,7 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
   // The desktop sidebar's chip: "Planning" while a linked task is open, "Done" once all are.
   const tasks = useConversationTasks(item.backendId, item.id, useFeatureEnabled('kanban'));
   const tasksDone = tasks.count > 0 && tasks.pending === 0;
+  const labelColor = useStore(conversationList.labelColors, (colors) => colors[conversationKey(item.backendId, item.id)]);
   return (
     <TreeRow
       depth={depth}
@@ -107,6 +109,8 @@ export const ConversationRow = memo(function ConversationRow({ item, depth, pinn
         {pinned ? <Icon name="pin" size={12} className="text-muted" /> : null}
         {tasks.count ? <Tag tone={tasksDone ? 'default' : 'accent'}>{tasksDone ? t('sidebar.tasksDone') : t('sidebar.tasksPlanning')}</Tag> : null}
       </View>
+      {/* The desktop's label dot. */}
+      {labelColor ? <View accessibilityLabel={t('sidebar.labelColor')} className="size-2 rounded-full" style={{ backgroundColor: labelColor }} /> : null}
       {schedule ? (
         <Icon
           name="timer-outline"

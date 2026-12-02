@@ -345,3 +345,17 @@ test('backends without read sync keep read positions on the device', async () =>
   expect(list.seen.get()['b1:a']).toBe(9);
   expect(link.request).not.toHaveBeenCalled();
 });
+
+test('label colours are kept per device, normalized, cleared and dropped with their conversation', async () => {
+  const { list, kv } = setup([manifest('a'), manifest('b')]);
+  await list.refresh('b1');
+  list.setLabelColor('b1', 'a', '#3B82F6');
+  list.setLabelColor('b1', 'b', 'red');
+  expect(list.labelColors.get()).toEqual({ 'b1:a': '#3b82f6' });
+  expect(kv.setJson).toHaveBeenLastCalledWith('conversations.labelColors.v1', { 'b1:a': '#3b82f6' });
+  list.setLabelColor('b1', 'b', '#22c55e');
+  list.setLabelColor('b1', 'a', undefined);
+  expect(list.labelColors.get()).toEqual({ 'b1:b': '#22c55e' });
+  list.remove('b1', 'b');
+  expect(list.labelColors.get()).toEqual({});
+});

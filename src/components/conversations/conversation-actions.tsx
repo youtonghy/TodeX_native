@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { useT, type MessageKey } from '../../i18n';
-import { conversationActions } from '../../session';
+import { conversationActions, conversationList } from '../../session';
+import { useStore } from '../../session/store';
+import { SwatchPicker } from '../swatch-picker';
 import { availableActions } from '../../session/conversationActions';
 import { conversationKey, type ConversationItem } from '../../session/conversations';
 import { usePins } from '../../session/useConversations';
@@ -15,7 +17,7 @@ import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
 import { Input } from '@todex/beui/beui/components/input';
 
-type Action = 'rename' | 'pin' | 'fork' | 'retry' | 'delete';
+type Action = 'rename' | 'pin' | 'label' | 'fork' | 'retry' | 'delete';
 
 type Props = {
   item: ConversationItem | null;
@@ -26,7 +28,7 @@ type Props = {
   onRetry?: () => void;
 };
 
-/** The conversation menu (long press in the list, or the chat header): rename, pin, fork, delete. */
+/** The conversation menu (long press in the list, or the chat header): rename, pin, label colour, fork, delete. */
 export function ConversationActionsSheet({ item, ...props }: Props) {
   // Each opening starts from a fresh menu.
   return item ? <ActionsSheet key={conversationKey(item.backendId, item.id)} item={item} {...props} /> : null;
@@ -38,9 +40,9 @@ function ActionsSheet({ item, onClose, onDeleted, onRetry }: Omit<Props, 'item'>
   const openDetail = useOpenDetail();
   const link = useLinkStatus(item?.backendId ?? '');
   const [sheetOpen, setSheetOpen] = useState(true);
-  const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'rename' | 'delete' | 'label' | null>(null);
   // The dialog the closing sheet hands over to (the sheet's close callback must not end the menu then).
-  const opening = useRef<'rename' | 'delete' | null>(null);
+  const opening = useRef<'rename' | 'delete' | 'label' | null>(null);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,16 +63,19 @@ function ActionsSheet({ item, onClose, onDeleted, onRetry }: Omit<Props, 'item'>
     }
   };
 
-  const rows: { action: Action; label: MessageKey; icon: 'create-outline' | 'pin-outline' | 'git-branch-outline' | 'refresh' | 'trash-outline'; danger?: boolean }[] = [];
+  const labelColor = useStore(conversationList.labelColors, (colors) => colors[conversationKey(item.backendId, item.id)]);
+  const rows: { action: Action; label: MessageKey; icon: 'create-outline' | 'pin-outline' | 'pricetag-outline' | 'git-branch-outline' | 'refresh' | 'trash-outline'; danger?: boolean }[] = [];
   if (onRetry) rows.push({ action: 'retry', label: 'chat.retry', icon: 'refresh' });
   if (allowed.rename) rows.push({ action: 'rename', label: 'sidebar.rename', icon: 'create-outline' });
   if (allowed.pin) rows.push({ action: 'pin', label: pinned ? 'sidebar.unpin' : 'sidebar.pin', icon: 'pin-outline' });
+  // Per device, as the desktop's; private conversations leave no trace on the device.
+  if (!item.ephemeral) rows.push({ action: 'label', label: 'sidebar.labelColor', icon: 'pricetag-outline' });
   if (allowed.fork) rows.push({ action: 'fork', label: 'chat.forkConversation', icon: 'git-branch-outline' });
   rows.push({ action: 'delete', label: 'common.delete', icon: 'trash-outline', danger: true });
 
   const choose = (action: Action) => {
     setError('');
-    if (action === 'rename' || action === 'delete') {
+    if (action === 'rename' || action === 'delete' || action === 'label') {
       if (action === 'rename') setTitle(item.title ?? '');
       opening.current = action;
       setSheetOpen(false);
@@ -130,6 +135,24 @@ function ActionsSheet({ item, onClose, onDeleted, onRetry }: Omit<Props, 'item'>
         <Field error={error}>
           <Input value={title} onChangeText={setTitle} placeholder={t('sidebar.renameConversationPrompt')} accessibilityLabel={t('sidebar.renameConversation')} autoFocus maxLength={200} />
         </Field>
+      </Dialog>
+
+      <Dialog
+        isOpen={dialog === 'label'}
+        onClose={() => { setDialog(null); onClose(); }}
+        title={t('sidebar.labelColor')}
+        actions={
+          <>
+            {labelColor ? <Button variant="ghost" size="sm" onPress={() => { conversationList.setLabelColor(item.backendId, item.id, undefined); setDialog(null); onClose(); }}>{t('sidebar.labelClear')}</Button> : null}
+            <Button variant="outline" size="sm" onPress={() => { setDialog(null); onClose(); }}>{t('common.close')}</Button>
+          </>
+        }
+      >
+        <SwatchPicker
+          label={t('sidebar.labelColor')}
+          value={labelColor}
+          onChange={(color) => { conversationList.setLabelColor(item.backendId, item.id, color); setDialog(null); onClose(); }}
+        />
       </Dialog>
 
       <Dialog

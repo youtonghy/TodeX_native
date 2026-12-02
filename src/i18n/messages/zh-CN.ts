@@ -3129,4 +3129,7 @@ export const zhCN: Messages = {
   'sidebar.workspaceMissingPath': '目录在后端不可用',
   'sidebar.showOfflineWorkspaces': '显示未连接后端的工作区 ({n})',
   'sidebar.hideOfflineWorkspaces': '隐藏未连接后端的工作区 ({n})',
+  // conversation label colour (desktop)
+  'sidebar.labelColor': '标签颜色',
+  'sidebar.labelClear': '移除标签',
 };

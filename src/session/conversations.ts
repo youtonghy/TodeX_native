@@ -11,6 +11,7 @@ import type { LinkHandle } from './link';
 import type { AppStateSource } from './links';
 import { createStore, type Store } from './store';
 import { workspaceDisplayName } from './workspaces';
+import { normalizeBackendLabelColor } from './backends';
 import { PERF_PROBE, perfMark } from '../dev/jsBlockProbe';
 
 /** The built-in workspace for conversations started without one (one per backend, as on the desktop). */
@@ -107,6 +108,7 @@ export type ConversationListOptions = {
   cache?: ConversationListCache;
 };
 const PINS_KEY = 'conversations.pins.v1';
+const LABEL_COLORS_KEY = 'conversations.labelColors.v1';
 const SEEN_KEY = 'conversations.seen.v1';
 /** Read positions move with every event of the open conversation; they are written at most this often. */
 const SEEN_SAVE_DELAY_MS = 1_000;
@@ -244,6 +246,8 @@ type ItemChange = (item: ConversationItem) => ConversationItem;
 export class ConversationList {
   readonly byBackend: Store<Record<string, BackendConversations>> = createStore<Record<string, BackendConversations>>({});
   readonly pins: Store<string[]> = createStore<string[]>([]);
+  /** Label colours by `conversationKey`, per device (the desktop keeps `labelColor` on its local conversation record). */
+  readonly labelColors: Store<Record<string, string>> = createStore<Record<string, string>>({});
   readonly seen: Store<Record<string, number>> = createStore<Record<string, number>>({});
   /**
    * Titles with the ciphertext they came from: a new ciphertext (renamed
@@ -282,6 +286,15 @@ export class ConversationList {
   attach(appState: AppStateSource = AppState): () => void {
     void this.kv.getJson(PINS_KEY).then((value) => {
       if (Array.isArray(value)) this.pins.set(value.filter((key): key is string => typeof key === 'string'));
+    });
+    void this.kv.getJson(LABEL_COLORS_KEY).then((value) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+      const colors = Object.entries(value).flatMap(([key, color]) => {
+        const normalized = normalizeBackendLabelColor(color);
+        return normalized ? [[key, normalized] as const] : [];
+      });
+      // A colour set before the saved ones loaded wins.
+      this.labelColors.set((current) => ({ ...Object.fromEntries(colors), ...current }));
     });
     void this.kv.getJson(SEEN_KEY).then((value) => {
       if (value && typeof value === 'object' && !Array.isArray(value)) {
@@ -434,6 +447,7 @@ export class ConversationList {
     this.titles.delete(key);
     void this.options.cache?.forgetConversation(backendId, conversationId);
     if (this.pins.get().includes(key)) this.togglePin(backendId, conversationId);
+    if (key in this.labelColors.get()) this.setLabelColor(backendId, conversationId, undefined);
     const { [key]: _removed, ...seen } = this.seen.get();
     this.seen.set(seen);
     this.saveSeen();
@@ -456,6 +470,16 @@ export class ConversationList {
     const next = pins.includes(key) ? pins.filter((entry) => entry !== key) : [...pins, key];
     this.pins.set(next);
     void this.kv.setJson(PINS_KEY, next);
+  }
+
+  /** Sets or clears (`undefined`) a conversation's label colour on this device. */
+  setLabelColor(backendId: string, conversationId: string, color: string | undefined): void {
+    const key = conversationKey(backendId, conversationId);
+    const { [key]: _previous, ...rest } = this.labelColors.get();
+    const normalized = normalizeBackendLabelColor(color);
+    const next = normalized ? { ...rest, [key]: normalized } : rest;
+    this.labelColors.set(next);
+    void this.kv.setJson(LABEL_COLORS_KEY, next);
   }
 
   /** The conversation was read up to its latest event (applied with the next frame). */

@@ -3091,4 +3091,6 @@ export const ko: Messages = {
   'sidebar.workspaceMissingPath': 'Backend에서 디렉터리를 사용할 수 없음',
   'sidebar.showOfflineWorkspaces': '연결 안 된 Backend의 워크스페이스 표시 ({n})',
   'sidebar.hideOfflineWorkspaces': '연결 안 된 Backend의 워크스페이스 숨기기 ({n})',
+  'sidebar.labelColor': '라벨 색상',
+  'sidebar.labelClear': '라벨 지우기',
 };
