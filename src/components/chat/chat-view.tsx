@@ -240,14 +240,14 @@ export const ChatView = memo(function ChatView({
   // scrolls to its reply while it is loaded (the desktop's `openAttachmentSource`).
   const quoteTargetRef: QuoteTarget = useRef(null);
   const itemsRef = useRef<readonly ChatItem[]>([]);
+  // Attempts to reach a row not laid out yet (`retryScroll`), per jump.
+  const scrollRetries = useRef(0);
   const jumpTo = useCallback((messageId: string) => {
     const index = itemsRef.current.findIndex((item) => item.type === 'entry' && item.entry.id === messageId);
-    if (index >= 0) listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
-  }, []);
-  // Rows not laid out yet: scroll near them first, then to the row once it is.
-  const scrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
-    listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-    setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 100);
+    if (index < 0) return;
+    // Rows not laid out yet are reached through `retryScroll`, as the turn navigator's are.
+    scrollRetries.current = 0;
+    listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
   }, []);
   // The cards scroll once they outgrow their share: a new request or login, at the bottom, scrolls into view.
   const cardsRef = useRef<ScrollViewInstance>(null);
@@ -380,7 +380,6 @@ export const ChatView = memo(function ChatView({
   const turns = useMemo(() => (turnsOpen ? chatTurns(items, turnOutline) : []), [turnsOpen, items, turnOutline]);
   // The prompt sequence of a picked turn whose history is paging in.
   const revealing = useRef<number | null>(null);
-  const scrollRetries = useRef(0);
   const scrollToRow = useCallback((index: number) => {
     scrollRetries.current = 0;
     // Inverted: the far end of the viewport is the top of the screen, where the prompt lands.
@@ -460,7 +459,6 @@ export const ChatView = memo(function ChatView({
               onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
               onEndReachedThreshold={0.2}
               onScroll={trackScroll}
-              onScrollToIndexFailed={scrollToIndexFailed}
               scrollEventThrottle={100}
               onScrollToIndexFailed={retryScroll}
             />
