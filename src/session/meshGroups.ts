@@ -15,6 +15,8 @@ import {
   encodeMeshInvite,
   encodeMeshInviteForQr,
   isShareableMeshAddress,
+  meshChainHead,
+  meshChainWins,
   meshCommands,
   meshMemberForJoinRequest,
   meshNodeMember,
@@ -37,9 +39,12 @@ import {
 } from '@todex/protocol/mesh';
 import {
   candidateUrls,
+  confirmLeave,
+  leaveDelivered,
   mergeNodeState,
   normalizeStoredMeshGroups,
   rememberUrl,
+  startLeave,
   type StoredMeshGroup,
 } from '@todex/protocol/meshClient';
 import {
@@ -149,7 +154,24 @@ export type MeshGroupView = {
   invite: string;
   /** The invite as a QR code carries it (`encodeMeshInviteForQr`), or null when no node fits one. */
   inviteQr: { text: string; trimmed: boolean } | null;
+  /** This device is leaving: the nodes that have not confirmed the final roster yet. */
+  leaving?: { pendingNodes: { id: string; name: string; profileId?: string; phase: LinkStatus['phase'] }[] };
 };
+
+/** What one node made of a pushed chain. */
+type PushOutcome = { confirmed: boolean; fork?: MeshSignedDoc[] };
+
+/** The edit that leaves a group: this device goes; as the last device, every node goes (dissolving). */
+const leaveEdit = (current: MeshChain, self: string): { members: MeshMember[] } => ({
+  members: current.head.members.some((member) => member.kind === 'device' && member.id !== self)
+    ? current.head.members.filter((member) => member.id !== self)
+    : current.head.members.filter((member) => member.kind === 'device'),
+});
+
+/** `docs` is `base` or a chain built on it (the same documents first). */
+function descendsFrom(docs: readonly MeshSignedDoc[], base: readonly MeshSignedDoc[]): boolean {
+  return docs.length >= base.length && base.every((doc, index) => docs[index]?.body === doc.body && docs[index]?.sig === doc.sig);
+}
 
 /** How a node is being reached: recent probe times per path, and when it last raced, measured and moved. */
 type PathState = {
@@ -240,8 +262,8 @@ export class MeshGroups {
         const mesh = this.profile(link.id)?.mesh;
         if (!mesh) return;
         const reason = (message.payload as { reason?: unknown } | undefined)?.reason;
-        if (reason === 'presence') void this.refreshPresence(link.id, mesh.groupId);
-        else void this.syncProfile(link.id);
+        if (reason !== 'presence') void this.syncProfile(link.id);
+        else if (!this.groupOf(mesh.groupId)?.leaving) void this.refreshPresence(link.id, mesh.groupId);
       },
     });
     const stopProfiles = this.deps.backends.state.subscribe(() => this.reconcile());
@@ -322,10 +344,24 @@ export class MeshGroups {
         .filter((node) => node.urls.length);
       const name = chain?.head.name ?? group.name;
       const invite = { groupId: group.groupId, name, nodes: inviteNodes };
+      // A group this device is leaving invites no one.
+      const invites = !group.leaving && inviteNodes.length > 0;
+      const leaving = group.leaving;
       return {
         groupId: group.groupId, name, version: chain?.head.version ?? 0, deviceId: group.deviceId, members, pending: !chain,
-        invite: inviteNodes.length ? encodeMeshInvite(invite) : '',
-        inviteQr: inviteNodes.length ? encodeMeshInviteForQr(invite) : null,
+        invite: invites ? encodeMeshInvite(invite) : '',
+        inviteQr: invites ? encodeMeshInviteForQr(invite) : null,
+        ...(leaving ? {
+          leaving: {
+            pendingNodes: leaving.pendingNodes.map((id) => {
+              const profile = profiles.find((item) => item.mesh?.groupId === group.groupId && item.mesh.nodeId === id);
+              return {
+                id, name: leaving.nodeNames[id] || profile?.name || id,
+                ...(profile ? { profileId: profile.id } : {}), phase: (profile ? statuses[profile.id]?.phase : undefined) ?? 'idle',
+              };
+            }),
+          },
+        } : {}),
       };
     });
   }
@@ -338,7 +374,7 @@ export class MeshGroups {
     return Object.entries(state.joinRequests).flatMap(([profileId, requests]) => {
       const groupId = this.profile(profileId)?.mesh?.groupId;
       const group = state.groups.find((item) => item.groupId === groupId);
-      if (!group) return [];
+      if (!group || group.leaving) return [];
       const name = storedChain(group)?.head.name ?? group.name;
       return requests.flatMap((request) => {
         if (seen.has(request.requestId) || request.expiresAt <= now) return [];
@@ -356,7 +392,8 @@ export class MeshGroups {
   autoGrantRecipients(profileId: string): ReadonlyMap<string, string> {
     const group = this.groupOf(this.profile(profileId)?.mesh?.groupId);
     const chain = group ? storedChain(group) : null;
-    if (!group || !chain) return new Map();
+    // Leaving: the approval no longer stands for this device.
+    if (!group || !chain || group.leaving) return new Map();
     return new Map(chain.head.members.flatMap((member) => (
       member.kind === 'device' && member.id !== group.deviceId && member.historyKey ? [[member.id, member.historyKey] as const] : []
     )));
@@ -490,7 +527,7 @@ export class MeshGroups {
     const info = verifyMeshNodeInfo(nodeInfoDoc, nodePublicKey);
     if (info.nodeId !== nodeId) throw new Error(t('mesh.backendUnavailable'));
     const identity = await this.identityOf(groupId);
-    const group = await this.editRoster(groupId, (chain, self) => ({
+    const { group } = await this.editRoster(groupId, (chain, self) => ({
       members: [...chain.head.members.filter((member) => member.id !== nodeId),
         meshNodeMember({ publicKey: decodeBase64Url(nodePublicKey), name: profile.name || info.name, addedBy: self })],
     }), [profileId]);
@@ -528,7 +565,7 @@ export class MeshGroups {
     const reserved = `${groupId}/${nodeId}`;
     this.creating.add(reserved);
     try {
-      const group = await this.editRoster(groupId, (chain, self) => ({
+      const { group } = await this.editRoster(groupId, (chain, self) => ({
         members: [...chain.head.members.filter((member) => member.id !== nodeId),
           { ...meshNodeMember({ publicKey: decodeBase64Url(nodePublicKey), name, addedBy: self }), ...pinned }],
       }));
@@ -558,17 +595,57 @@ export class MeshGroups {
     if (group?.deviceId === memberId) await this.forgetGroup(groupId);
   }
 
-  /** Leaves the group; the last device dissolves it (every node leaves). */
+  /**
+   * Leaves the group; the last device dissolves it (every node leaves). The
+   * desktop's `leaveGroup`: the group is forgotten once the final roster
+   * reached its nodes (every node when dissolving, any one when other
+   * devices carry it on); until then it stays as leaving, with the member
+   * key, and the roster goes out again whenever a pending node reconnects.
+   * `forgetLeavingGroup` gives up on that.
+   */
   async leaveGroup(groupId: string): Promise<void> {
-    const group = this.groupOf(groupId);
-    const chain = group ? storedChain(group) : null;
-    if (group && chain) {
-      const others = chain.head.members.some((member) => member.kind === 'device' && member.id !== group.deviceId);
-      await this.editRoster(groupId, (current, self) => ({
-        members: others ? current.head.members.filter((member) => member.id !== self) : current.head.members.filter((member) => member.kind === 'device'),
-      }), this.connectedProfiles(groupId).map((profile) => profile.id));
+    const stored = this.groupOf(groupId);
+    if (!stored || !storedChain(stored)) {
+      await this.forgetGroup(groupId);
+      return;
     }
-    await this.forgetGroup(groupId);
+    if (stored.leaving) {
+      await this.retryLeave(groupId);
+      return;
+    }
+    let result: { group: StoredMeshGroup; confirmed: Set<string>; base: MeshChain };
+    try {
+      result = await this.editRoster(groupId, leaveEdit, this.connectedProfiles(groupId).map((profile) => profile.id));
+    } catch (error) {
+      // The newest roster already left this device out (the sync forgot the group).
+      if (!this.groupOf(groupId)) return;
+      throw error;
+    }
+    const nodes = result.base.head.members.filter((member) => member.kind === 'node').map((member) => ({ id: member.id, name: member.name }));
+    const othersCarry = result.base.head.members.some((member) => member.kind === 'device' && member.id !== stored.deviceId);
+    this.replaceGroup({ ...result.group, leaving: startLeave(nodes, othersCarry, result.confirmed, this.deps.now()) });
+    await this.settleLeave(groupId, null);
+  }
+
+  /** Pushes a leaving device's final roster to its unconfirmed nodes now (the desktop's `retryLeave`). */
+  async retryLeave(groupId: string): Promise<void> {
+    const group = this.groupOf(groupId);
+    if (!group?.leaving) return;
+    const statuses = this.deps.links.statuses.get();
+    for (const profile of this.profiles()) {
+      if (profile.mesh?.groupId !== groupId || !group.leaving.pendingNodes.includes(profile.mesh.nodeId)) continue;
+      if (statuses[profile.id]?.phase === 'open') await this.syncProfile(profile.id);
+      else this.retryNode(profile.id);
+    }
+  }
+
+  /**
+   * Forgets a group this device is still leaving without waiting for its
+   * nodes (the desktop's `forgetLeavingGroup`): they keep the old roster, and
+   * this device in it, until another device or the recovery key changes it.
+   */
+  async forgetLeavingGroup(groupId: string): Promise<void> {
+    if (this.groupOf(groupId)?.leaving) await this.forgetGroup(groupId);
   }
 
   /** A node's roster entry: pinned addresses, relay role, reachable through
@@ -686,6 +763,7 @@ export class MeshGroups {
   private async addNodeProfile(
     groupId: string, nodeId: string, name: string, serverUrl: string, identity: DeviceIdentity, seed: Uint8Array,
     pin: Pick<PairingCredentials, 'encryptionProtocol' | 'encryptionPublicKey'>,
+    leaving = false,
   ): Promise<void> {
     // A node that has a profile (added again, or created meanwhile) keeps it,
     // at the new address and key.
@@ -700,40 +778,157 @@ export class MeshGroups {
       return;
     }
     await this.deps.backends.addMeshNode({
-      id, name, serverUrl, mesh: { groupId, nodeId },
+      id, name, serverUrl, mesh: { groupId, nodeId, ...(leaving ? { leaving: true as const } : {}) },
       credentials: { deviceSecret: identity.secretKey, ...pin, transportVerified: true },
     });
   }
 
-  private async pushToAll(group: StoredMeshGroup, extraProfileIds: string[] = []): Promise<void> {
-    const ids = new Set([...this.connectedProfiles(group.groupId).map((profile) => profile.id), ...extraProfileIds]);
-    const infos = Object.values(group.nodeInfos);
-    await Promise.all([...ids].map((profileId) => this.request(profileId, meshCommands.statePush(group.chain, infos)).catch(() => undefined)));
+  /**
+   * Sends `group`'s chain to one node. It counts as confirmed only when the
+   * node now holds that chain or one built on it: a node keeps its own chain
+   * when that wins the fork rule, and then answers with the other head, which
+   * is returned as `fork`. A node the final roster no longer lists drops the
+   * group, which also confirms it.
+   */
+  private async pushChain(profileId: string, group: StoredMeshGroup): Promise<PushOutcome> {
+    const chain = storedChain(group);
+    if (!chain) return { confirmed: false };
+    let answer: Record<string, unknown>;
+    try {
+      answer = await this.request(profileId, meshCommands.statePush(group.chain, Object.values(group.nodeInfos)));
+    } catch {
+      return { confirmed: false };
+    }
+    if (typeof answer.head === 'string' && answer.head === meshChainHead(chain)) return { confirmed: true };
+    try {
+      const state = parseMeshNodeState(await this.request(profileId, meshCommands.stateGet(group.groupId)));
+      const remote = state.groups.find((item) => item.groupId === group.groupId)?.chain;
+      if (!remote?.length) return { confirmed: !chain.head.members.some((member) => member.id === state.nodeId) };
+      if (descendsFrom(remote, group.chain)) return { confirmed: true };
+      return { confirmed: false, fork: remote };
+    } catch {
+      return { confirmed: false };
+    }
   }
 
+  /**
+   * Sends the group's chain and node infos to every connected node of it (and
+   * `extraProfileIds`). Returns the nodes that confirmed it and the chains of
+   * those that kept another one; a node that answered neither catches up from
+   * a device later (or, while this device leaves, from the next push).
+   */
+  private async pushToAll(group: StoredMeshGroup, extraProfileIds: string[] = []): Promise<{ confirmed: Set<string>; forks: MeshSignedDoc[][] }> {
+    const ids = new Set([...this.connectedProfiles(group.groupId).map((profile) => profile.id), ...extraProfileIds]);
+    const confirmed = new Set<string>();
+    const forks: MeshSignedDoc[][] = [];
+    await Promise.all([...ids].map(async (profileId) => {
+      const outcome = await this.pushChain(profileId, group);
+      const nodeId = this.profile(profileId)?.mesh?.nodeId;
+      if (outcome.confirmed && nodeId) confirmed.add(nodeId);
+      if (outcome.fork) forks.push(outcome.fork);
+    }));
+    return { confirmed, forks };
+  }
+
+  /**
+   * The chain with `edit` applied on the newest version this device can see,
+   * signed by this device, pushed to every connected node and stored. When a
+   * node holds a chain that beats it, that chain is taken and `edit` applied
+   * on it again (at most twice more). Returns the stored group, the nodes
+   * that confirmed it and the chain `edit` was applied to.
+   */
   private async editRoster(
     groupId: string,
     edit: (chain: MeshChain, self: string) => { members?: MeshMember[]; name?: string },
     extraProfileIds: string[] = [],
-  ): Promise<StoredMeshGroup> {
-    for (const profile of this.connectedProfiles(groupId)) await this.syncProfile(profile.id);
+  ): Promise<{ group: StoredMeshGroup; confirmed: Set<string>; base: MeshChain }> {
+    for (let attempt = 0; ; attempt += 1) {
+      for (const profile of this.connectedProfiles(groupId)) await this.syncProfile(profile.id);
+      const group = this.groupOf(groupId);
+      const chain = group ? storedChain(group) : null;
+      // A group this device is leaving takes no other edit: its stored roster no longer lists this device.
+      if (!group || !chain || group.leaving) throw new Error(t('mesh.groupMissing'));
+      const identity = await this.identityOf(groupId);
+      const change = edit(chain, identity.deviceId);
+      const docs = appendMeshRoster(chain, { signerSecretKey: decodeBase64Url(identity.secretKey), ...change });
+      const next = { ...group, chain: docs, name: change.name ?? group.name };
+      const { confirmed, forks } = await this.pushToAll(next, extraProfileIds);
+      const winner = forks.length && attempt < 2 ? this.winningChain(group, forks) : null;
+      if (winner) {
+        // Lost to a chain this device had not seen: take it and edit again.
+        this.replaceGroup(winner);
+        continue;
+      }
+      this.replaceGroup(next);
+      return { group: next, confirmed, base: chain };
+    }
+  }
+
+  /** `group` with the best of `forks` when one beats its chain (the fork rule), else null. */
+  private winningChain(group: StoredMeshGroup, forks: MeshSignedDoc[][]): StoredMeshGroup | null {
+    let best = storedChain(group);
+    let winner: StoredMeshGroup | null = null;
+    for (const docs of forks) {
+      const candidate = storedChain({ ...group, chain: docs });
+      if (!candidate || (best && !meshChainWins(candidate, best))) continue;
+      best = candidate;
+      winner = { ...group, chain: candidate.docs, name: candidate.head.name };
+    }
+    return winner;
+  }
+
+  /** Records that node `nodeId` confirmed this device's final roster, and
+   * forgets the group once the leave is delivered (the desktop's `settleLeave`). */
+  private async settleLeave(groupId: string, nodeId: string | null): Promise<void> {
     const group = this.groupOf(groupId);
-    const chain = group ? storedChain(group) : null;
-    if (!group || !chain) throw new Error(t('mesh.groupMissing'));
-    const identity = await this.identityOf(groupId);
-    const change = edit(chain, identity.deviceId);
-    const docs = appendMeshRoster(chain, { signerSecretKey: decodeBase64Url(identity.secretKey), ...change });
-    const next = { ...group, chain: docs, name: change.name ?? group.name };
-    await this.pushToAll(next, extraProfileIds);
-    this.replaceGroup(next);
-    return next;
+    if (!group?.leaving) return;
+    const leaving = nodeId ? confirmLeave(group.leaving, nodeId) : group.leaving;
+    if (leaveDelivered(leaving)) {
+      await this.forgetGroup(groupId);
+      return;
+    }
+    if (leaving !== group.leaving) this.replaceGroup({ ...group, leaving });
+  }
+
+  /**
+   * A pending node of a group this device is leaving only needs the final
+   * roster. A node that kept a chain beating it gets the leave applied again
+   * on that chain, and the leave starts over from it: nodes that confirmed
+   * the lost roster need the new one too.
+   */
+  private async deliverLeave(profileId: string, stored: StoredMeshGroup, nodeId: string): Promise<void> {
+    const leaving = stored.leaving;
+    if (!leaving?.pendingNodes.includes(nodeId)) return;
+    const outcome = await this.pushChain(profileId, stored);
+    if (outcome.confirmed) {
+      await this.settleLeave(stored.groupId, nodeId);
+      return;
+    }
+    const winner = outcome.fork ? this.winningChain(stored, [outcome.fork]) : null;
+    const chain = winner ? storedChain(winner) : null;
+    if (!winner || !chain) return;
+    // The winning roster has already let this device go there.
+    if (!chain.head.members.some((member) => member.id === stored.deviceId && member.kind === 'device')) {
+      await this.settleLeave(stored.groupId, nodeId);
+      return;
+    }
+    const identity = await this.identityOf(stored.groupId);
+    const docs = appendMeshRoster(chain, { signerSecretKey: decodeBase64Url(identity.secretKey), ...leaveEdit(chain, identity.deviceId) });
+    const next: StoredMeshGroup = { ...winner, chain: docs };
+    const nodes = chain.head.members.filter((member) => member.kind === 'node').map((member) => ({ id: member.id, name: member.name }));
+    const othersCarry = chain.head.members.some((member) => member.kind === 'device' && member.id !== stored.deviceId);
+    const again = await this.pushChain(profileId, next);
+    this.replaceGroup({ ...next, leaving: startLeave(nodes, othersCarry, new Set(again.confirmed ? [nodeId] : []), leaving.at) });
+    await this.settleLeave(stored.groupId, null);
   }
 
   private async forgetGroup(groupId: string): Promise<void> {
+    // The record goes first: removing a profile reconciles, which would make
+    // a leaving group's pending nodes again.
+    this.state.set((state) => ({ ...state, groups: state.groups.filter((item) => item.groupId !== groupId) }));
     for (const profile of this.profiles()) {
       if (profile.mesh?.groupId === groupId) await this.deps.backends.removeMeshNode(profile.id);
     }
-    this.state.set((state) => ({ ...state, groups: state.groups.filter((item) => item.groupId !== groupId) }));
     await this.deps.storage.kv.setJson(GROUPS_KEY, this.state.get().groups);
     await this.deps.storage.secrets.remove(deviceSecretKey(groupId)).catch(() => undefined);
     await this.deps.storage.secrets.remove(historySeedKey(groupId)).catch(() => undefined);
@@ -756,6 +951,11 @@ export class MeshGroups {
       const profile = this.profile(profileId);
       const stored = this.groupOf(profile?.mesh?.groupId);
       if (!profile?.mesh || !stored) return;
+      if (stored.leaving) {
+        // No merge, join requests or presence: the node only needs the final roster.
+        await this.deliverLeave(profileId, stored, profile.mesh.nodeId);
+        return;
+      }
       const state = parseMeshNodeState(await this.request(profileId, meshCommands.stateGet()));
       if (state.nodeId !== profile.mesh.nodeId) {
         // The invite named the node; the node's own answer wins.
@@ -805,6 +1005,10 @@ export class MeshGroups {
     for (const group of state.groups) {
       const chain = storedChain(group);
       if (!chain) continue;
+      if (group.leaving) {
+        this.reconcileLeaving(group, chain, profiles);
+        continue;
+      }
       const infos = nodeInfosOf(group, chain);
       const nodeIds = new Set<string>();
       for (const member of chain.head.members) {
@@ -821,6 +1025,10 @@ export class MeshGroups {
           const patch: Partial<BackendProfile> = {};
           // The group names its nodes: the roster's name wins.
           if (existing.name !== member.name) patch.name = member.name;
+          if (existing.mesh?.leaving) {
+            const { leaving: _leaving, ...node } = existing.mesh;
+            patch.mesh = node;
+          }
           if (info && (existing.encryptionProtocol !== info.transportProtocol || existing.encryptionPublicKey !== info.transportPublicKey)) {
             Object.assign(patch, { encryptionProtocol: info.transportProtocol, encryptionPublicKey: info.transportPublicKey, transportVerified: true });
           }
@@ -853,6 +1061,54 @@ export class MeshGroups {
   }
 
   /**
+   * A group this device is leaving keeps a profile, marked `leaving`, for each
+   * node that has not confirmed the final roster, and only for those: a
+   * confirmed node closes this device's sockets (4401). The final roster of
+   * a dissolved group lists no node, so a missing profile is made again from
+   * the latest roster that listed the node, its stored info and addresses.
+   */
+  private reconcileLeaving(group: StoredMeshGroup, chain: MeshChain, profiles: BackendProfile[]): void {
+    const leaving = group.leaving;
+    if (!leaving) return;
+    const pending = new Set(leaving.pendingNodes);
+    for (const profile of profiles) {
+      if (profile.mesh?.groupId !== group.groupId) continue;
+      if (!pending.has(profile.mesh.nodeId)) void this.deps.backends.removeMeshNode(profile.id);
+      else if (!profile.mesh.leaving) void this.deps.backends.update(profile.id, { mesh: { ...profile.mesh, leaving: true } });
+    }
+    for (const nodeId of pending) {
+      if (profiles.some((profile) => profile.mesh?.groupId === group.groupId && profile.mesh.nodeId === nodeId)) continue;
+      const key = `${group.groupId}/${nodeId}`;
+      if (this.creating.has(key)) continue;
+      const member = [...chain.bodies].reverse().flatMap((body) => body.members).find((item) => item.id === nodeId && item.kind === 'node');
+      const doc = group.nodeInfos[nodeId];
+      if (!member || !doc) continue;
+      let info: MeshNodeInfo;
+      try {
+        info = meshVerifiers.nodeInfo(doc, member.publicKey);
+      } catch {
+        continue;
+      }
+      const url = candidateUrls(group, info, nodeId, { pinned: member.addresses })[0];
+      if (!url) continue;
+      this.creating.add(key);
+      void (async () => {
+        const seed = await this.historySeed(group.groupId);
+        try {
+          const identity = await this.identityOf(group.groupId);
+          // Confirmed or forgotten meanwhile: nothing to deliver any more.
+          if (!this.groupOf(group.groupId)?.leaving?.pendingNodes.includes(nodeId)) return;
+          await this.addNodeProfile(group.groupId, nodeId, leaving.nodeNames[nodeId] || member.name, url, identity, seed, {
+            encryptionProtocol: info.transportProtocol, encryptionPublicKey: info.transportPublicKey,
+          }, true);
+        } finally {
+          seed.fill(0);
+        }
+      })().catch(() => undefined).finally(() => { this.creating.delete(key); });
+    }
+  }
+
+  /**
    * Getting to a node by the fastest way that works (TodeX_protocol
    * `meshPaths`): its direct addresses and a relay through every other node
    * of the group are probed together. A node that is not open races them
@@ -871,6 +1127,8 @@ export class MeshGroups {
       const phase = statuses[profile.id]?.phase;
       if (phase === 'open') {
         state.notOpenSince = null;
+        // Leaving: the node only takes the final roster; no path measures.
+        if (mesh.leaving) continue;
         const expiry = meshRelayExpiry(profile.serverUrl);
         if (mesh.via && expiry !== null && expiry - now < RELAY_RENEW_MS) {
           const renewed = (await this.candidates(profile)).find((path) => path.via === mesh.via);
@@ -902,6 +1160,7 @@ export class MeshGroups {
   /** Tries a group's nodes again after new addresses arrived. */
   private rePath(groupId: string): void {
     const statuses = this.deps.links.statuses.get();
+    if (this.groupOf(groupId)?.leaving) return;
     for (const profile of this.profiles()) {
       if (profile.mesh?.groupId !== groupId) continue;
       const phase = statuses[profile.id]?.phase;
@@ -1006,7 +1265,8 @@ export class MeshGroups {
       const member = chain.head.members.find((item) => item.id === nodeId);
       return candidateUrls(group, infos.get(nodeId), nodeId, { pinned: member?.addresses }).filter((url) => /^https?:\/\//.test(url));
     };
-    const relays = this.profiles()
+    // A group this device is leaving relays through none of its nodes.
+    const relays = group.leaving ? [] : this.profiles()
       .filter((item) => item.id !== profile.id && item.mesh?.groupId === mesh.groupId && item.mesh.nodeId !== mesh.nodeId)
       .flatMap((item) => {
         const url = item.mesh!.via || !/^https?:\/\//.test(item.serverUrl) ? urlsOf(item.mesh!.nodeId)[0] : item.serverUrl;

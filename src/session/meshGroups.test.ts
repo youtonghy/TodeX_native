@@ -5,6 +5,7 @@ import { historyRecipientKeyPairFromSeed } from '@todex/protocol/historyCrypto';
 import {
   MESH_NODE_INFO_DOMAIN,
   appendMeshRoster,
+  meshChainHead,
   meshChainWins,
   meshDeviceMember,
   meshNodeIdForPublicKey,
@@ -57,7 +58,12 @@ function fakeNode(byte: number) {
     publicKey: encodeBase64Url(publicKey),
     calls,
     joins,
+    /** Runs once before the next push is applied (another device's change arriving first). */
+    beforePush: null as (() => void) | null,
+    /** Every chain this node held, the dropped group as null. */
+    history: [] as (MeshChain | null)[],
     get chain() { return chain; },
+    setChain(next: MeshChain | null) { chain = next; },
     setUrls(next: string[]) { urls = next; },
     info: () => info(urls),
     async handle(type: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -67,10 +73,19 @@ function fakeNode(byte: number) {
       }
       if (type === 'mesh.node.get') return { nodeId, nodePublicKey: encodeBase64Url(publicKey), nodeInfo: info(urls), groups: [] };
       if (type === 'mesh.state.push' || type === 'mesh.join.approve') {
+        const hook = node.beforePush;
+        node.beforePush = null;
+        hook?.();
         const next = verifyMeshChain(payload.chain as MeshSignedDoc[]);
-        if (!chain || meshChainWins(next, chain)) chain = next;
+        if (!chain || meshChainWins(next, chain)) {
+          // A roster that no longer lists this node removes it from the group.
+          const kept = next.head.members.some((member) => member.id === nodeId);
+          chain = kept ? next : null;
+          node.history.push(chain);
+          if (!kept) return { groupId: next.groupId, version: next.head.version, head: meshChainHead(next), changed: true };
+        }
         if (type === 'mesh.join.approve') joins.splice(0, joins.length);
-        return { groupId: next.groupId, version: next.head.version };
+        return { groupId: next.groupId, version: next.head.version, head: chain ? meshChainHead(chain) : '', changed: chain === next };
       }
       if (type === 'mesh.join.list') return { requests: joins };
       if (type === 'mesh.presence.get') return { nodeId, connected: [], lastSeen: {} };
@@ -555,4 +570,143 @@ test('a node name is 1 to 80 characters without control or bidirectional formatt
   expect(isValidMemberName('c1\u0085')).toBe(false);
   expect(isValidMemberName('rtl‮')).toBe(false);
   expect(isValidMemberName('iso⁦')).toBe(false);
+});
+
+describe('MeshGroups leaving a group', () => {
+  /** A group with nodes at 10.0.0.<byte>, each synced once (holding the chain and its info stored here), then closed. */
+  async function groupWithNodes(env: ReturnType<typeof setup>, bytes: number[]) {
+    await env.backends.hydrate();
+    env.mesh.attach();
+    await flush();
+    const { groupId } = await env.mesh.createGroup('Home');
+    const nodes = bytes.map((byte) => fakeNode(byte));
+    for (const [index, node] of nodes.entries()) {
+      env.nodesByUrl.set(`http://10.0.0.${bytes[index]}:7345`, node);
+      env.pairing.result = {
+        status: 'approved', deviceId: 'dev_x', pin: { encryptionProtocol: 'x25519', encryptionPublicKey: 'AAAA' },
+        mesh: { groupId, nodeId: node.nodeId, nodePublicKey: node.publicKey },
+      };
+      await env.mesh.addBackendWithCode(groupId, `http://10.0.0.${bytes[index]}:7345`, 'ABCD-EFGH-IJKL-MNOP');
+    }
+    const profileOf = (node: FakeNode) => env.backends.profiles.find((item) => item.mesh?.nodeId === node.nodeId);
+    for (const node of nodes) {
+      const id = profileOf(node)?.id ?? '';
+      env.setPhase(id, 'open');
+      await flush();
+      await env.mesh.syncProfile(id);
+    }
+    for (const node of nodes) env.setPhase(profileOf(node)?.id ?? '', 'closed');
+    const self = env.mesh.state.get().groups[0].deviceId;
+    return { groupId, nodes, profileOf, self };
+  }
+
+  /** Another device (Mac, seed 6) joins the roster, as every node and this device see it. */
+  async function addOtherDevice(env: ReturnType<typeof setup>, groupId: string, nodes: FakeNode[]) {
+    const secret = env.storage.secretData.get(`todex.meshDevice.v1.${groupId}`) ?? '';
+    const stored = verifyMeshChain(env.mesh.state.get().groups[0].chain);
+    const other = meshDeviceMember({ publicKey: ed25519.getPublicKey(seed(6)), name: 'Mac', historyKey: historyRecipientKeyPairFromSeed(seed(6)).publicKey });
+    const withOther = appendMeshRoster(stored, { signerSecretKey: decodeBase64Url(secret), members: [...stored.head.members, other] });
+    for (const node of nodes) {
+      await node.handle('mesh.state.push', { chain: withOther });
+      const id = env.backends.profiles.find((item) => item.mesh?.nodeId === node.nodeId)?.id ?? '';
+      env.setPhase(id, 'open');
+      await flush();
+      await env.mesh.syncProfile(id);
+    }
+    return { other, chain: verifyMeshChain(withOther) };
+  }
+
+  const leaving = (env: ReturnType<typeof setup>) => env.mesh.state.get().groups[0]?.leaving;
+
+  it('keeps the group, the member key and every node pending when no node got the roster', async () => {
+    const env = setup();
+    const { groupId, nodes, profileOf } = await groupWithNodes(env, [8, 9]);
+    await env.mesh.leaveGroup(groupId);
+    expect(leaving(env)?.pendingNodes.sort()).toEqual(nodes.map((node) => node.nodeId).sort());
+    expect(env.storage.secretData.has(`todex.meshDevice.v1.${groupId}`)).toBe(true);
+    await flush();
+    // The profiles stay to deliver it, hidden from lists, pickers and auto grants.
+    expect(nodes.map((node) => profileOf(node)?.mesh?.leaving)).toEqual([true, true]);
+    const [view] = env.mesh.views({});
+    expect(view.invite).toBe('');
+    expect(view.inviteQr).toBeNull();
+    expect(view.leaving?.pendingNodes.map((node) => node.name).sort()).toEqual(['10.0.0.8', '10.0.0.9']);
+    expect(env.mesh.autoGrantRecipients(profileOf(nodes[0])?.id ?? '').size).toBe(0);
+    expect(env.mesh.joinViews()).toEqual([]);
+  });
+
+  it('forgets the group once one node took the roster while other devices remain', async () => {
+    const env = setup();
+    const { groupId, nodes, profileOf, self } = await groupWithNodes(env, [8, 9]);
+    const { other } = await addOtherDevice(env, groupId, nodes);
+    env.setPhase(profileOf(nodes[1])?.id ?? '', 'closed');
+    await env.mesh.leaveGroup(groupId);
+    await flush();
+    expect(env.mesh.state.get().groups).toHaveLength(0);
+    expect(env.storage.secretData.has(`todex.meshDevice.v1.${groupId}`)).toBe(false);
+    expect(env.backends.profiles.map((item) => [item.mesh, item.id, item.name])).toEqual([]);
+    const members = nodes[0].chain?.head.members.map((member) => member.id) ?? [];
+    expect(members).toContain(other.id);
+    expect(members).not.toContain(self);
+  });
+
+  it('dissolving waits for every node, keeps (and remakes) the pending profiles and re-pushes on reconnect', async () => {
+    const env = setup();
+    const { groupId, nodes, profileOf } = await groupWithNodes(env, [8, 9]);
+    env.setPhase(profileOf(nodes[0])?.id ?? '', 'open');
+    await flush();
+    await env.mesh.leaveGroup(groupId);
+    expect(nodes[0].chain).toBeNull();
+    expect(leaving(env)?.pendingNodes).toEqual([nodes[1].nodeId]);
+    await flush();
+    // The confirmed node's profile goes (it closes this device's sockets); the pending one stays.
+    expect(profileOf(nodes[0])).toBeUndefined();
+    expect(profileOf(nodes[1])?.mesh?.leaving).toBe(true);
+
+    // The final roster lists no node: a lost profile is made again from the older rosters.
+    await env.backends.removeMeshNode(profileOf(nodes[1])?.id ?? '');
+    await flush();
+    const remade = profileOf(nodes[1]);
+    expect(remade?.mesh?.leaving).toBe(true);
+    expect(remade?.serverUrl).toBe('http://10.0.0.9:7345');
+    expect(env.mesh.state.get().groups).toHaveLength(1);
+
+    env.setPhase(remade?.id ?? '', 'open');
+    await flush();
+    expect(nodes[1].history.at(-1)).toBeNull();
+    await flush();
+    expect(env.mesh.state.get().groups).toHaveLength(0);
+    expect(env.backends.profiles.some((item) => item.mesh)).toBe(false);
+  });
+
+  it('retries the pending nodes, and can forget a group that is still leaving', async () => {
+    const env = setup();
+    const { groupId, nodes, profileOf } = await groupWithNodes(env, [8]);
+    await env.mesh.leaveGroup(groupId);
+    expect(leaving(env)?.pendingNodes).toEqual([nodes[0].nodeId]);
+    await env.mesh.retryLeave(groupId);
+    expect(leaving(env)?.pendingNodes).toEqual([nodes[0].nodeId]);
+    await env.mesh.forgetLeavingGroup(groupId);
+    expect(env.mesh.state.get().groups).toHaveLength(0);
+    expect(profileOf(nodes[0])).toBeUndefined();
+    expect(env.storage.secretData.has(`todex.meshDevice.v1.${groupId}`)).toBe(false);
+    expect(env.storage.secretData.has(`todex.meshHistory.v1.${groupId}`)).toBe(false);
+    // The node never got the roster: it still lists this device.
+    expect(nodes[0].chain).not.toBeNull();
+  });
+
+  it('applies the leave again on a chain that beat it', async () => {
+    const env = setup();
+    const { groupId, nodes, self } = await groupWithNodes(env, [8]);
+    const { other, chain } = await addOtherDevice(env, groupId, nodes);
+    // Another device renames the group twice just before the leave arrives.
+    const renamed = verifyMeshChain(appendMeshRoster(verifyMeshChain(appendMeshRoster(chain, { signerSecretKey: seed(6), name: 'Home 2' })), { signerSecretKey: seed(6), name: 'Cabin' }));
+    nodes[0].beforePush = () => nodes[0].setChain(renamed);
+    await env.mesh.leaveGroup(groupId);
+    const head = nodes[0].chain?.head;
+    expect(head?.name).toBe('Cabin');
+    expect(head?.members.map((member) => member.id)).toContain(other.id);
+    expect(head?.members.map((member) => member.id)).not.toContain(self);
+    expect(env.mesh.state.get().groups).toHaveLength(0);
+  });
 });

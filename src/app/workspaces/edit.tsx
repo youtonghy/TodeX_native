@@ -15,7 +15,7 @@ import { Text } from '../../components/text';
 import { useT } from '../../i18n';
 import { conversationList, workspaceEditor } from '../../session';
 import { isPaired } from '../../session/backends';
-import { useBackends } from '../../session/useBackends';
+import { useListedBackends } from '../../session/useBackends';
 import { folderName, type DirectoryListing } from '../../session/workspaces';
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -29,7 +29,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 export default function WorkspaceEditScreen() {
   const t = useT();
   const params = useLocalSearchParams<{ backendId?: string; workspaceId?: string }>();
-  const { profiles } = useBackends();
+  const profiles = useListedBackends();
   const paired = useMemo(() => profiles.filter((profile) => isPaired(profile) && !profile.disabled), [profiles]);
   const [pickedBackend, setPickedBackend] = useState(params.backendId ?? '');
   const backendId = paired.some((profile) => profile.id === pickedBackend) ? pickedBackend : paired[0]?.id ?? '';

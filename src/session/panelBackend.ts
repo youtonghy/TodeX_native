@@ -1,9 +1,9 @@
-import { isPaired, type BackendProfile } from './backends';
+import { isListed, isPaired, type BackendProfile } from './backends';
 import { createStore, type Store } from './store';
 
-/** Backends a settings page can act on: paired and not disabled. */
+/** Backends a settings page can act on: paired, not disabled and not a node of a group this device is leaving. */
 export function panelBackends(profiles: readonly BackendProfile[]): BackendProfile[] {
-  return profiles.filter((profile) => isPaired(profile) && !profile.disabled);
+  return profiles.filter((profile) => isPaired(profile) && !profile.disabled && isListed(profile));
 }
 
 /**

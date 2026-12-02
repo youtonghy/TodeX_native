@@ -3702,4 +3702,12 @@ export const ko: Messages = {
   'history.keyUnreadable': '이 기기의 기록 키를 읽을 수 없습니다. 기기 잠금을 해제한 뒤 다시 시도하세요',
   'history.keyCorrupt': '이 기기에 저장된 기록 키가 손상되었습니다',
   'history.keyLost': '이 기기의 기록 키가 없습니다. 백엔드에는 아직 등록되어 있습니다',
+  // Leaving a backend group until its nodes confirm (desktop MeshGroupSettings)
+  'mesh.leavingHint': '나가는 중: 그룹 백엔드의 확인을 기다리고 있습니다. 백엔드가 다시 연결될 때마다 새 명단을 다시 보냅니다.',
+  'mesh.leavingNode': '아직 확인하지 않음',
+  'mesh.leavingActions': '나가기 완료',
+  'mesh.leavingActionsHint': '지금 명단을 다시 보내거나, 기다리지 않고 이 앱에서 그룹을 제거합니다.',
+  'mesh.forgetLeaving': '이 앱에서 제거',
+  'mesh.forgetLeavingTitle': '확인 없이 “{name}”을(를) 제거할까요?',
+  'mesh.forgetLeavingHint': '확인하지 않은 백엔드는 다른 기기나 복구 키가 바꿀 때까지 이 기기가 포함된 이전 명단을 유지합니다.',
 };

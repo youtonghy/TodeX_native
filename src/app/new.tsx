@@ -17,7 +17,7 @@ import { lastTarget } from '../session/lastTarget';
 import { links } from '../session/links';
 import { newConversationAgent } from '../session/models';
 import { useStore } from '../session/store';
-import { useBackends } from '../session/useBackends';
+import { useListedBackends } from '../session/useBackends';
 import { useBackendConversations } from '../session/useConversations';
 import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../components/text';
@@ -33,7 +33,7 @@ export default function NewConversationScreen() {
   const t = useT();
   const openDetail = useOpenDetail();
   const { wide } = useWideLayout();
-  const { profiles } = useBackends();
+  const profiles = useListedBackends();
   const paired = useMemo(() => profiles.filter((profile) => isPaired(profile) && !profile.disabled), [profiles]);
   const last = useStore(lastTarget.target);
   useEffect(() => { void lastTarget.hydrate(); }, []);

@@ -22,7 +22,7 @@ import { effectiveSpan, HOME_LIST_WIDGETS, homeColumns, homeLayout, nextSpan, ty
 import { homeSummary } from '../session/homeSummary';
 import { useStore } from '../session/store';
 import { startOfDay, UNKNOWN_MODEL, usageDay } from '../session/usagePeriods';
-import { useBackends } from '../session/useBackends';
+import { useListedBackends } from '../session/useBackends';
 import { useSeen } from '../session/useConversations';
 
 const MINUTE = 60_000;
@@ -56,7 +56,7 @@ type Widget = {
 export default function HomeScreen() {
   const t = useT();
   const openDetail = useOpenDetail();
-  const { profiles } = useBackends();
+  const profiles = useListedBackends();
   const paired = useMemo(() => profiles.filter((profile) => isPaired(profile) && !profile.disabled), [profiles]);
   const all = useStore(conversationList.byBackend);
   const seen = useSeen();

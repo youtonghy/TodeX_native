@@ -20,7 +20,7 @@ import type { SshTerminalEntry } from '../../session/sshHosts';
 import { sshPasswords } from '../../session/sshPasswords';
 import { useStore } from '../../session/store';
 import { IDLE_TERMINAL, terminalKey, type TerminalPhase } from '../../session/terminals';
-import { useBackends } from '../../session/useBackends';
+import { useListedBackends } from '../../session/useBackends';
 import { useLinkStatus } from '../../session/useLinks';
 import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../../components/spinner';
@@ -93,7 +93,7 @@ function OpenTerminalRow({ backendId, entry, onOpen }: { backendId: string; entr
 export default function TerminalScreen() {
   const t = useT();
   const notify = useNotify();
-  const { profiles } = useBackends();
+  const profiles = useListedBackends();
   const paired = useMemo(() => profiles.filter((profile) => isPaired(profile) && !profile.disabled), [profiles]);
   const [picked, setPicked] = useState('');
   const backendId = paired.find((profile) => profile.id === picked)?.id ?? paired[0]?.id ?? '';

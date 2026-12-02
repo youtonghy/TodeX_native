@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { configureNotifications, devicePresenter } from '../platform/notifications';
 import { liveActivityPresenter } from '../platform/liveActivity';
 import { BackgroundLinkController } from './backgroundLink';
-import { backends, isPaired } from './backends';
+import { backends, isListed, isPaired } from './backends';
 import { openChatSessions } from './chat';
 import { composerMemory } from './composerDrafts';
 import { WorkspaceEditor } from './workspaces';
@@ -198,7 +198,8 @@ export const notifications = new NotificationService({
   preferences,
   conversations: conversationList,
   chats: openChatSessions,
-  backendIds: () => pairedBackends().map((profile) => profile.id),
+  // Nodes of a group this device is leaving only take the final roster.
+  backendIds: () => pairedBackends().filter(isListed).map((profile) => profile.id),
   pushChannel,
   report: (error) => console.warn('Notification failed', error),
   feed: notificationFeed,

@@ -6,7 +6,7 @@ import type { KanbanTask } from '../../session/kanbanTasks';
 import type { PlanTask } from '../../session/planCalendar';
 import type { Store } from '../../session/store';
 import { useStore } from '../../session/store';
-import { useBackends } from '../../session/useBackends';
+import { useListedBackends } from '../../session/useBackends';
 import { boardWorkspaces, labelWorkspaces } from './kanban-data';
 
 /** The plan's backend filter value for every backend (the desktop's `ALL_BACKENDS`). */
@@ -14,7 +14,7 @@ export const ALL_BACKENDS = 'all';
 
 /** Backends whose tasks the plan can show: paired and enabled. */
 export function usePlanBackends(): BackendProfile[] {
-  const { profiles } = useBackends();
+  const profiles = useListedBackends();
   return useMemo(() => profiles.filter((profile) => isPaired(profile) && !profile.disabled), [profiles]);
 }
 

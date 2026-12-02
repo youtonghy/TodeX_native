@@ -9,7 +9,7 @@ import { SettingsSection } from '../../components/settings/section';
 import { Text } from '../../components/text';
 import { useT } from '../../i18n';
 import { appVersion } from '../../platform/app-version';
-import { isPaired } from '../../session/backends';
+import { isListed, isPaired } from '../../session/backends';
 import { links } from '../../session/links';
 import { useStore } from '../../session/store';
 import { useBackends } from '../../session/useBackends';
@@ -24,7 +24,7 @@ const PROJECT_URL = 'https://github.com/youtonghy/TodeX_native';
 export default function AboutScreen() {
   const t = useT();
   const notify = useNotify();
-  const profiles = useBackends().profiles.filter(isPaired);
+  const profiles = useBackends().profiles.filter((profile) => isPaired(profile) && isListed(profile));
   const statuses = useStore(links.statuses);
   const copy = (value: string, title = t('about.copied')) => {
     void Clipboard.setStringAsync(value).then(() => notify({ status: 'success', title }));

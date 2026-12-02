@@ -3769,4 +3769,12 @@ export const en = {
   'history.keyUnreadable': 'Could not read this device\'s history key; unlock the device and try again',
   'history.keyCorrupt': 'This device\'s stored history key is damaged',
   'history.keyLost': 'This device\'s history key is missing, although the backend still lists it',
+  // Leaving a backend group until its nodes confirm (desktop MeshGroupSettings)
+  'mesh.leavingHint': 'Leaving: waiting for the group\'s backends to confirm. The new roster is sent again whenever a backend reconnects.',
+  'mesh.leavingNode': 'Has not confirmed yet',
+  'mesh.leavingActions': 'Finish leaving',
+  'mesh.leavingActionsHint': 'Send the roster again now, or remove the group from this app without waiting.',
+  'mesh.forgetLeaving': 'Remove from this app',
+  'mesh.forgetLeavingTitle': 'Remove “{name}” without confirmation?',
+  'mesh.forgetLeavingHint': 'Backends that have not confirmed keep the old roster, with this device in it, until another device or the recovery key changes it.',
 } as const;

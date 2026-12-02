@@ -3702,4 +3702,12 @@ export const ja: Messages = {
   'history.keyUnreadable': 'このデバイスの履歴キーを読み取れません。デバイスのロックを解除してから再試行してください',
   'history.keyCorrupt': 'このデバイスに保存された履歴キーが破損しています',
   'history.keyLost': 'このデバイスの履歴キーが見つかりません（バックエンドにはまだ登録されています）',
+  // Leaving a backend group until its nodes confirm (desktop MeshGroupSettings)
+  'mesh.leavingHint': '退出中：グループのバックエンドの確認を待っています。バックエンドが再接続するたびに新しい名簿を再送します。',
+  'mesh.leavingNode': '未確認',
+  'mesh.leavingActions': '退出を完了',
+  'mesh.leavingActionsHint': '名簿を今すぐ再送するか、待たずにこのアプリからグループを削除します。',
+  'mesh.forgetLeaving': 'このアプリから削除',
+  'mesh.forgetLeavingTitle': '確認を待たずに「{name}」を削除しますか？',
+  'mesh.forgetLeavingHint': '未確認のバックエンドは、別のデバイスまたは復旧キーが変更するまで、このデバイスを含む古い名簿を保持します。',
 };

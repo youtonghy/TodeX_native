@@ -4,17 +4,23 @@ import { keyValueStore, secretStore, type KeyValueStore, type SecretStore } from
 import { createStore, type Store } from './store';
 
 /** A backend reached as a node of a device group (TodeX_backend
- * docs/mesh-v1.md), as on the desktop: `via` names the node relaying it. */
-export type BackendMeshNode = { groupId: string; nodeId: string; via?: string };
+ * docs/mesh-v1.md), as on the desktop: `via` names the node relaying it.
+ * `leaving`: this device is leaving the group and the node has not confirmed
+ * the final roster yet; the profile stays only to deliver it. */
+export type BackendMeshNode = { groupId: string; nodeId: string; via?: string; leaving?: true };
 
 /** A backend this device knows, as on the desktop (`session/backendColors.ts`). */
 export type BackendProfile = BackendConnectionProfile & { labelColor?: string; mesh?: BackendMeshNode };
 
 export function normalizeBackendMeshNode(value: unknown): BackendMeshNode | undefined {
   if (!value || typeof value !== 'object') return undefined;
-  const raw = value as { groupId?: unknown; nodeId?: unknown; via?: unknown };
+  const raw = value as { groupId?: unknown; nodeId?: unknown; via?: unknown; leaving?: unknown };
   if (typeof raw.groupId !== 'string' || typeof raw.nodeId !== 'string') return undefined;
-  return { groupId: raw.groupId, nodeId: raw.nodeId, ...(typeof raw.via === 'string' ? { via: raw.via } : {}) };
+  return {
+    groupId: raw.groupId, nodeId: raw.nodeId,
+    ...(typeof raw.via === 'string' ? { via: raw.via } : {}),
+    ...(raw.leaving === true ? { leaving: true as const } : {}),
+  };
 }
 
 /** What device pairing pins, written in one update (`transportVerified` set). */
@@ -47,6 +53,13 @@ export function backendLabelColor(profile: BackendProfile): string {
  * group added (Settings → Backend groups). */
 export function isPointToPoint(profile: Pick<BackendProfile, 'mesh'>): boolean {
   return !profile.mesh;
+}
+
+/** Shown with its conversations, in the pickers and on the backend pages: not
+ * a node of a group this device is leaving (its profile only delivers the
+ * final roster). */
+export function isListed(profile: Pick<BackendProfile, 'mesh'>): boolean {
+  return !profile.mesh?.leaving;
 }
 
 export function isPaired(profile: BackendProfile): boolean {

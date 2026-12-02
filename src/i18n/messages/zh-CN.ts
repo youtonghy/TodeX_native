@@ -3766,4 +3766,12 @@ export const zhCN: Messages = {
   'history.keyUnreadable': '无法读取此设备的历史密钥，请解锁设备后重试',
   'history.keyCorrupt': '此设备保存的历史密钥已损坏',
   'history.keyLost': '此设备的历史密钥已丢失，但后端仍登记着它',
+  // Leaving a backend group until its nodes confirm (desktop MeshGroupSettings)
+  'mesh.leavingHint': '正在离开：等待组内后端确认。后端重新连接时会再次发送新名单。',
+  'mesh.leavingNode': '尚未确认',
+  'mesh.leavingActions': '完成离开',
+  'mesh.leavingActionsHint': '立即重新发送名单，或不再等待、直接从本应用移除这个组。',
+  'mesh.forgetLeaving': '从本应用移除',
+  'mesh.forgetLeavingTitle': '不等确认就移除“{name}”？',
+  'mesh.forgetLeavingHint': '尚未确认的后端会保留旧名单（其中仍有本设备），直到其他设备或恢复密钥修改它。',
 };

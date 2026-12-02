@@ -12,7 +12,7 @@ import { useShortcuts } from '../../session/shortcuts';
 import { sidebar, sidebarTree } from '../../session/sidebar';
 import { createMergedSidebarTreeBuilder, createSidebarTreeBuilder, foldKey, hiddenWorkspaceCount, nodeWorkspaces, type SidebarSource, type TreeNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
-import { useBackends } from '../../session/useBackends';
+import { useListedBackends } from '../../session/useBackends';
 import { useBackendConversations, usePins, useSeen, useWantTitles } from '../../session/useConversations';
 import { useLinkStatus } from '../../session/useLinks';
 import { ConnectionChip } from '../backends/connection-chip';
@@ -281,7 +281,7 @@ function useSelectedConversation(): string | null {
 export function ConversationList({ inSidebar = false }: { inSidebar?: boolean }) {
   usePerfCommits('conversation list');
   const t = useT();
-  const { profiles } = useBackends();
+  const profiles = useListedBackends();
   const pins = usePins();
   const pinSet = useMemo(() => new Set(pins), [pins]);
   const selected = useSelectedConversation();

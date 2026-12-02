@@ -53,7 +53,8 @@ type DialogState =
   | { kind: 'approve'; request: MeshJoinView }
   | { kind: 'remove'; group: MeshGroupView; member: MeshMemberView }
   | { kind: 'node'; group: MeshGroupView; member: MeshMemberView }
-  | { kind: 'leave'; group: MeshGroupView };
+  | { kind: 'leave'; group: MeshGroupView }
+  | { kind: 'forgetLeaving'; group: MeshGroupView };
 
 export default function MeshGroupsScreen() {
   const t = useT();
@@ -129,7 +130,33 @@ export default function MeshGroupsScreen() {
           <Button variant="outline" onPress={() => setDialog({ kind: 'create' })}>{t('mesh.create')}</Button>
         </View>
 
-        {groups.map((group) => (
+        {groups.map((group) => group.leaving ? (
+          // Leaving (the desktop's leaving group): the nodes that have not
+          // confirmed the final roster, Retry, and giving up on them.
+          <SettingsSection key={group.groupId} title={group.name} hint={t('mesh.leavingHint')}>
+            <ListGroup>
+              {group.leaving.pendingNodes.map((node) => (
+                <ListGroupItem
+                  key={node.id}
+                  prefix={<Icon name="server-outline" size={20} className="text-muted" />}
+                  title={node.name}
+                  description={t('mesh.leavingNode')}
+                  suffix={<Tag tone={PHASES[node.phase].tone}>{t(PHASES[node.phase].key)}</Tag>}
+                />
+              ))}
+              <ListGroupItem
+                title={t('mesh.leavingActions')}
+                description={t('mesh.leavingActionsHint')}
+                suffix={(
+                  <View className="flex-row gap-2">
+                    <Button size="sm" variant="outline" onPress={() => { void meshGroups.retryLeave(group.groupId).catch(() => undefined); }}>{t('mesh.retry')}</Button>
+                    <Button size="sm" variant="outline" onPress={() => setDialog({ kind: 'forgetLeaving', group })}>{t('mesh.forgetLeaving')}</Button>
+                  </View>
+                )}
+              />
+            </ListGroup>
+          </SettingsSection>
+        ) : (
           <SettingsSection
             key={group.groupId}
             title={group.name}
@@ -257,6 +284,22 @@ export default function MeshGroupsScreen() {
         >
           <Text selectable className="font-mono text-2xl font-semibold text-foreground">{dialog.request.verificationCode}</Text>
           <Text size="sm" className="text-muted">{dialog.request.deviceId}</Text>
+          {error ? <Notice status="danger" title={error} /> : null}
+        </Dialog>
+      ) : null}
+      {dialog?.kind === 'forgetLeaving' ? (
+        <Dialog
+          isOpen
+          onClose={close}
+          title={t('mesh.forgetLeavingTitle', { name: dialog.group.name })}
+          description={t('mesh.forgetLeavingHint')}
+          actions={(
+            <>
+              <Button variant="outline" onPress={close}>{t('common.cancel')}</Button>
+              <Button variant="destructive" disabled={busy} onPress={() => run(() => meshGroups.forgetLeavingGroup(dialog.group.groupId))} loading={busy}>{t('mesh.forgetLeaving')}</Button>
+            </>
+          )}
+        >
           {error ? <Notice status="danger" title={error} /> : null}
         </Dialog>
       ) : null}
