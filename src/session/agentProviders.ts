@@ -16,8 +16,9 @@ import { createStore, type Store } from './store';
 /*
  * Agent provider accounts (`/v2/agent-providers`), ported from the desktop:
  * the form model over each agent's native config is `lib/agentProviders.ts`
- * (kept as is apart from the parts only its JSON mode and model editors
- * use), the list and its actions `screens/AgentProvidersPanel.tsx`.
+ * (with `validateModelEntry` split out of `validateModelForm` for the
+ * phone's model sheet), the list and its actions
+ * `screens/AgentProvidersPanel.tsx`.
  * Secrets arrive masked as `MASKED_SECRET`; a form that leaves a key alone
  * sends the mask back, and the backend keeps the stored value.
  */
@@ -28,6 +29,23 @@ export const MASKED_SECRET = '__TODEX_MASKED__';
 /// *is* an effort choice there, so "no thinking" is simply absent.
 export const PI_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export const OPENCODE_THINKING_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+/// Codex `model_reasoning_effort` values (codex-rs `ReasoningEffort`); rarer
+/// or model-defined ones stay editable through JSON mode.
+export const CODEX_REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
+
+/// DeepSeek Harness routes take pi-ai's levels, which match Pi's.
+const usesPiLevels = (agent: ManagedProviderAgent) => agent === 'pi' || agent === 'deepseek-harness';
+
+export function thinkingLevelsFor(agent: ManagedProviderAgent): readonly string[] {
+  return usesPiLevels(agent) ? PI_THINKING_LEVELS : OPENCODE_THINKING_LEVELS;
+}
+
+/// Enabled levels when a model gains reasoning support without an existing
+/// map: matches what Pi/OpenCode expose for an unconfigured reasoning model.
+export function defaultEfforts(agent: ManagedProviderAgent): string[] {
+  return usesPiLevels(agent) ? ['off', 'minimal', 'low', 'medium', 'high'] : ['low', 'medium', 'high'];
+}
 
 /// DeepSeek Harness: dsh's built-in DeepSeek route (key and endpoint only)
 /// and the wire protocols its OpenAI/Anthropic-compatible routes speak.
@@ -69,6 +87,12 @@ export function isAdditiveAgent(agent: ManagedProviderAgent): boolean {
   return agent === 'pi' || agent === 'opencode' || agent === 'deepseek-harness' || agent === 'omp';
 }
 
+/// omp derives a model's thinking levels itself; its models.yml entries
+/// only say whether the model reasons.
+export function editsModelEfforts(agent: ManagedProviderAgent): boolean {
+  return agent !== 'omp';
+}
+
 /// omp's chat transports (`api` in models.yml); the judgment-only APIs are
 /// left to JSON mode.
 export const OMP_API_KINDS = [
@@ -83,6 +107,19 @@ export const OMP_API_KINDS = [
   'google-vertex',
 ] as const;
 
+/// Per-model pricing in USD per million tokens, as typed; an empty field is
+/// undeclared.
+export type ModelCostForm = {
+  input: string;
+  output: string;
+  cacheRead: string;
+  cacheWrite: string;
+};
+
+export const COST_FIELDS = ['input', 'output', 'cacheRead', 'cacheWrite'] as const;
+
+const emptyCost = (): ModelCostForm => ({ input: '', output: '', cacheRead: '', cacheWrite: '' });
+
 /// Per-model editor row shared by the additive agents: the form edits this
 /// normalized shape; buildSettingsConfig maps it back to each native schema.
 export type ModelFormEntry = {
@@ -92,6 +129,10 @@ export type ModelFormEntry = {
   maxTokens: string;
   reasoning: boolean;
   efforts: string[];
+  /** Image input: `null` while the entry declares no input types, leaving
+   * the CLI's catalog (or its default) in charge. */
+  imageInput: boolean | null;
+  cost: ModelCostForm;
 };
 
 export const emptyModelEntry = (id: string): ModelFormEntry => ({
@@ -101,7 +142,15 @@ export const emptyModelEntry = (id: string): ModelFormEntry => ({
   maxTokens: '',
   reasoning: false,
   efforts: [],
+  imageInput: null,
+  cost: emptyCost(),
 });
+
+/// DeepSeek Harness never reads pricing (its pi-ai schema has no `cost`), so
+/// only the other additive agents edit it.
+export function editsModelCost(agent: ManagedProviderAgent): boolean {
+  return agent !== 'deepseek-harness';
+}
 
 /// Grok Build credential source: the `grok login` session kept in auth.json
 /// (official subscription) or a per-model API key in config.toml.
@@ -148,6 +197,72 @@ function numberField(value: unknown): string {
 
 function positiveInt(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+/// A price field: any finite number ≥ 0 (prices are fractional).
+export function parseNonNegative(text: string): number | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  const value = Number(trimmed);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function nonNegativeField(value: unknown): string {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? String(value) : '';
+}
+
+/// Image support from a declared input-type list; `null` when undeclared.
+function imageInputFrom(input: unknown): boolean | null {
+  return Array.isArray(input) ? input.includes('image') : null;
+}
+
+/// The input-type list to write: other declared types survive, text is
+/// always present, image follows the toggle. `undefined` keeps it undeclared.
+function inputList(previous: unknown, imageInput: boolean | null): unknown[] | undefined {
+  if (imageInput === null) return Array.isArray(previous) ? [...previous] : undefined;
+  const kept = (Array.isArray(previous) ? previous : []).filter(
+    (type): type is string => typeof type === 'string' && type !== 'text' && type !== 'image',
+  );
+  return ['text', ...(imageInput ? ['image'] : []), ...kept];
+}
+
+/// Pi/omp `cost` and OpenCode `cost` (`cache_read`/`cache_write`).
+const COST_KEYS = {
+  camel: { input: 'input', output: 'output', cacheRead: 'cacheRead', cacheWrite: 'cacheWrite' },
+  snake: { input: 'input', output: 'output', cacheRead: 'cache_read', cacheWrite: 'cache_write' },
+} as const;
+
+function costFrom(value: unknown, keys: (typeof COST_KEYS)[keyof typeof COST_KEYS]): ModelCostForm {
+  const cost = asRecord(value);
+  return {
+    input: nonNegativeField(cost[keys.input]),
+    output: nonNegativeField(cost[keys.output]),
+    cacheRead: nonNegativeField(cost[keys.cacheRead]),
+    cacheWrite: nonNegativeField(cost[keys.cacheWrite]),
+  };
+}
+
+/// Writes the four prices into `entry.cost`, keeping other cost keys (Pi's
+/// `tiers`): a set price is written, a cleared one removed, and clearing all
+/// four drops `cost`. OpenCode requires `input` and `output` together, so a
+/// missing one of those is written as 0 (its own default for an unset price).
+function applyCost(
+  entry: Record<string, unknown>,
+  form: ModelCostForm,
+  keys: (typeof COST_KEYS)[keyof typeof COST_KEYS],
+) {
+  const values = COST_FIELDS.map((field) => [field, keys[field], parseNonNegative(form[field])] as const);
+  if (values.every(([, , value]) => value === undefined)) {
+    delete entry.cost;
+    return;
+  }
+  const cost: Record<string, unknown> = { ...asRecord(entry.cost) };
+  for (const [field, key, value] of values) {
+    if (value !== undefined) cost[key] = value;
+    else if (keys === COST_KEYS.snake && (field === 'input' || field === 'output')) cost[key] = 0;
+    else delete cost[key];
+  }
+  entry.cost = cost;
 }
 
 export function parsePositiveInt(text: string): number | undefined {
@@ -418,6 +533,8 @@ function piEntryToForm(entry: Record<string, unknown>): ModelFormEntry {
     contextWindow: numberField(entry.contextWindow),
     maxTokens: numberField(entry.maxTokens),
     reasoning,
+    imageInput: imageInputFrom(entry.input),
+    cost: costFrom(entry.cost, COST_KEYS.camel),
     // Mirrors the backend's pi_supported_thinking_levels: absent means enabled
     // for the classic levels; xhigh/max must be declared; null disables.
     efforts: reasoning
@@ -443,6 +560,8 @@ function dshEntryToForm(entry: Record<string, unknown>): ModelFormEntry {
     maxTokens: numberField(entry.maxTokens),
     reasoning,
     efforts: reasoning ? PI_THINKING_LEVELS.filter((level) => level in map && map[level] !== null) : [],
+    imageInput: imageInputFrom(entry.input),
+    cost: emptyCost(),
   };
 }
 
@@ -458,6 +577,8 @@ function opencodeEntryToForm(id: string, entry: Record<string, unknown>): ModelF
     efforts: OPENCODE_THINKING_LEVELS.filter(
       (level) => level in variants && asRecord(variants[level]).disabled !== true,
     ),
+    imageInput: imageInputFrom(asRecord(entry.modalities).input),
+    cost: costFrom(entry.cost, COST_KEYS.snake),
   };
 }
 
@@ -574,6 +695,21 @@ function applyName(entry: Record<string, unknown>, model: ModelFormEntry) {
   else delete entry.name;
 }
 
+/// Model ids typed into the add field, split on spaces, commas and lines.
+export function modelIdsFromText(modelsText: string): string[] {
+  return modelsText
+    .split(/[\s,]+/)
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
+/// Pi, omp and dsh pi-ai routes declare input types as `input`.
+function applyInput(entry: Record<string, unknown>, model: ModelFormEntry) {
+  const input = inputList(entry.input, model.imageInput);
+  if (input) entry.input = input;
+  else delete entry.input;
+}
+
 function applyReasoningFlag(entry: Record<string, unknown>, model: ModelFormEntry, existing: Record<string, unknown>) {
   if (model.reasoning) entry.reasoning = true;
   else if ('reasoning' in existing) entry.reasoning = false;
@@ -593,6 +729,8 @@ function piModelEntry(model: ModelFormEntry, existing: Record<string, unknown>):
   const maxTokens = parsePositiveInt(model.maxTokens);
   if (maxTokens) entry.maxTokens = maxTokens;
   else delete entry.maxTokens;
+  applyInput(entry, model);
+  applyCost(entry, model.cost, COST_KEYS.camel);
   applyReasoningFlag(entry, model, existing);
   if (model.reasoning) {
     const previous = asRecord(existing.thinkingLevelMap);
@@ -618,6 +756,8 @@ function ompModelEntry(model: ModelFormEntry, existing: Record<string, unknown>)
   const maxTokens = parsePositiveInt(model.maxTokens);
   if (maxTokens) entry.maxTokens = maxTokens;
   else delete entry.maxTokens;
+  applyInput(entry, model);
+  applyCost(entry, model.cost, COST_KEYS.camel);
   applyReasoningFlag(entry, model, existing);
   return entry;
 }
@@ -635,6 +775,7 @@ function dshModelEntry(model: ModelFormEntry, existing: Record<string, unknown>)
   const maxTokens = parsePositiveInt(model.maxTokens);
   if (maxTokens) entry.maxTokens = maxTokens;
   else delete entry.maxTokens;
+  applyInput(entry, model);
   if (model.reasoning) {
     const previous = asRecord(existing.reasoningEfforts);
     entry.reasoningEfforts = Object.fromEntries(PI_THINKING_LEVELS.map((level) => [
@@ -669,6 +810,14 @@ function opencodeModelEntry(model: ModelFormEntry, existing: Record<string, unkn
   } else {
     delete entry.limit;
   }
+  // OpenCode (v1 config) declares input types under `modalities`, whose
+  // `output` list it also requires.
+  const modalities = asRecord(existing.modalities);
+  const input = inputList(modalities.input, model.imageInput);
+  if (input) {
+    entry.modalities = { ...modalities, input, output: Array.isArray(modalities.output) ? modalities.output : ['text'] };
+  }
+  applyCost(entry, model.cost, COST_KEYS.snake);
   applyReasoningFlag(entry, model, existing);
   const previousVariants = asRecord(existing.variants);
   const variants: Record<string, unknown> = {};
@@ -690,6 +839,51 @@ function opencodeModelEntry(model: ModelFormEntry, existing: Record<string, unkn
   return entry;
 }
 
+const invalidPositiveInt = (text: string) => text.trim() !== '' && parsePositiveInt(text) === undefined;
+
+export type ModelEntryError = 'ap.invalidNumber' | 'ap.invalidCost' | 'ap.outputRequired';
+
+/// One model row's check, the per-model part of the desktop's
+/// `validateModelForm` (kept apart so the phone's model sheet can show it
+/// while editing): positive integer limits, non-negative prices where the
+/// agent reads them, and OpenCode's context/output pair, which a stored
+/// `limit` (`existing`, the model's entry as saved) may complete.
+export function validateModelEntry(
+  agent: ManagedProviderAgent,
+  model: ModelFormEntry,
+  existing?: unknown,
+): ModelEntryError | null {
+  if (invalidPositiveInt(model.contextWindow) || invalidPositiveInt(model.maxTokens)) return 'ap.invalidNumber';
+  if (
+    editsModelCost(agent)
+    && COST_FIELDS.some((field) => model.cost[field].trim() !== '' && parseNonNegative(model.cost[field]) === undefined)
+  ) {
+    return 'ap.invalidCost';
+  }
+  if (agent === 'opencode') {
+    const hasContext = model.contextWindow.trim() !== '';
+    const hasOutput = model.maxTokens.trim() !== '';
+    if (hasContext !== hasOutput) {
+      const limit = asRecord(asRecord(existing).limit);
+      const fallback = hasContext ? positiveInt(limit.output) : positiveInt(limit.context);
+      if (!fallback) return 'ap.outputRequired';
+    }
+  }
+  return null;
+}
+
+/// The stored entry of each model id in an additive provider's config:
+/// OpenCode keys `models` by id, the others list `{ id, … }`.
+export function storedModelEntries(agent: ManagedProviderAgent, existing?: ProviderConfigSource): Record<string, unknown> {
+  const settings = asRecord(existing?.settingsConfig);
+  if (agent === 'opencode') return asRecord(settings.models);
+  return Object.fromEntries(
+    (Array.isArray(settings.models) ? settings.models : [])
+      .map((model): [string, unknown] => [asString(asRecord(model).id), model])
+      .filter(([id]) => id),
+  );
+}
+
 /// Form-level validation for the structured model fields; returns an i18n
 /// key on failure. buildSettingsConfig stays total — invalid numbers are
 /// dropped there — so the editor surfaces the error before saving.
@@ -697,31 +891,14 @@ export function validateModelForm(
   agent: ManagedProviderAgent,
   form: ProviderFormValues,
   existing?: ProviderConfigSource,
-): 'ap.invalidNumber' | 'ap.outputRequired' | 'ap.modelRequired' | null {
-  const invalid = (text: string) => text.trim() !== '' && parsePositiveInt(text) === undefined;
-  if (agent === 'codex') return invalid(form.contextWindow) ? 'ap.invalidNumber' : null;
+): ModelEntryError | 'ap.modelRequired' | null {
+  if (agent === 'codex') return invalidPositiveInt(form.contextWindow) ? 'ap.invalidNumber' : null;
   if (agent === 'grok-build') return form.authMode === 'api' && !form.model.trim() ? 'ap.modelRequired' : null;
   if (!isAdditiveAgent(agent)) return null;
-  const settings = asRecord(existing?.settingsConfig);
-  const existingModels =
-    agent !== 'opencode'
-      ? Object.fromEntries(
-          (Array.isArray(settings.models) ? settings.models : [])
-            .map((model) => [asString(asRecord(model).id), model])
-            .filter(([id]) => id),
-        )
-      : asRecord(settings.models);
+  const stored = storedModelEntries(agent, existing);
   for (const model of form.models) {
-    if (invalid(model.contextWindow) || invalid(model.maxTokens)) return 'ap.invalidNumber';
-    if (agent === 'opencode') {
-      const hasContext = model.contextWindow.trim() !== '';
-      const hasOutput = model.maxTokens.trim() !== '';
-      if (hasContext !== hasOutput) {
-        const limit = asRecord(asRecord(existingModels[model.id]).limit);
-        const fallback = hasContext ? positiveInt(limit.output) : positiveInt(limit.context);
-        if (!fallback) return 'ap.outputRequired';
-      }
-    }
+    const error = validateModelEntry(agent, model, stored[model.id]);
+    if (error) return error;
   }
   return null;
 }

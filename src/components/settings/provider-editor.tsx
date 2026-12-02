@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import {
+  DSH_API_KINDS,
   DSH_DEEPSEEK_ROUTE,
   MASKED_SECRET,
   apiKindOptions,
@@ -14,12 +15,14 @@ import {
   parseSettingsConfig,
   providerInput,
   shownSecret,
+  storedModelEntries,
   typedSecret,
   validateModelForm,
   type ProviderFormValues,
   type ProviderSource,
 } from '../../session/agentProviders';
 import { Field } from '../field';
+import { ContextWindowField, ModelConfigList, ReasoningEffortPicker } from './model-config';
 import { iconSource } from '../icon';
 import { Notice } from '../notice';
 import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
@@ -30,19 +33,19 @@ import { Text } from '../text';
 import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../text-area';
 
-const modelLines = (text: string) => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))];
-
 export type ProviderEditorKind = 'new' | 'edit' | 'adopt';
 export type FetchModels = (id: string, settingsConfig: Record<string, unknown>) => Promise<{ id: string; name: string }[]>;
 
 /**
  * Adds, edits or adopts one provider account (the desktop's
  * `ProviderEditor`): in form mode name, id, base URL, API key, and the model
- * (or, for agents that keep several providers side by side, the model ids),
- * with the endpoint's model list on request; in JSON mode the whole
- * settingsConfig. The API key arrives masked; left alone (in either mode),
- * the mask goes back and the backend keeps the stored key. Model details the
- * form does not edit (context window, thinking levels) are kept as they were.
+ * (Codex with its context window and reasoning effort; for agents that keep
+ * several providers side by side, the models, each configured in its own
+ * sheet), with the endpoint's model list on request; a new DeepSeek Harness
+ * route picks the built-in DeepSeek route or a custom one. In JSON mode the
+ * whole settingsConfig. The API key arrives masked; left alone (in either
+ * mode), the mask goes back and the backend keeps the stored key. Entry keys
+ * the form does not edit are kept as they were.
  */
 export function ProviderEditor({ agent, kind, source, initialId, busy, fetchModels, onCancel, onSave }: {
   agent: ManagedProviderAgent;
@@ -59,7 +62,6 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
   const [form, setForm] = useState<ProviderFormValues>(() => initialFormValues(agent, source));
   const [formDirty, setFormDirty] = useState(false);
   const [id, setId] = useState(initialId ?? '');
-  const [modelsText, setModelsText] = useState(() => form.models.map((model) => model.id).join('\n'));
   const [error, setError] = useState('');
   const [jsonMode, setJsonMode] = useState(false);
   const [jsonText, setJsonText] = useState(() => JSON.stringify(source?.settingsConfig ?? {}, null, 2));
@@ -79,10 +81,14 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
     return parsed ? claudeUnmanagedKeys(parsed) : [];
   }, [agent, jsonMode, jsonText]);
 
+  // Saved entries per model id, which can complete OpenCode's limit pair.
+  const storedModels = useMemo(() => storedModelEntries(agent, source), [agent, source]);
+
   const isGrok = agent === 'grok-build';
+  const isDsh = agent === 'deepseek-harness';
   const grokSubscription = isGrok && form.authMode === 'subscription';
   // dsh's built-in DeepSeek route takes only a key and an endpoint.
-  const dshDeepseek = agent === 'deepseek-harness' && id.trim() === DSH_DEEPSEEK_ROUTE;
+  const dshDeepseek = isDsh && id.trim() === DSH_DEEPSEEK_ROUTE;
   const additive = isAdditiveAgent(agent) && !dshDeepseek;
   const pickApiKind = (additive && agent !== 'opencode') || (isGrok && !grokSubscription);
 
@@ -140,12 +146,21 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
       update({ model: modelId });
       return;
     }
-    const ids = modelLines(modelsText);
-    const next = ids.includes(modelId) ? ids.filter((item) => item !== modelId) : [...ids, modelId];
-    setModelsText(next.join('\n'));
-    update({ models: next.map((item) => form.models.find((model) => model.id === item) ?? emptyModelEntry(item)) });
+    const chosen = form.models.some((model) => model.id === modelId);
+    update({ models: chosen ? form.models.filter((model) => model.id !== modelId) : [...form.models, emptyModelEntry(modelId)] });
   };
-  const chosenModels = additive ? modelLines(modelsText) : [form.model.trim()];
+  const chosenModels = additive ? form.models.map((model) => model.id) : [form.model.trim()];
+
+  /** The desktop's route kind select for a new dsh route: the built-in DeepSeek route takes the reserved id and no models. */
+  const pickDshRoute = (route: 'deepseek' | 'custom') => {
+    if (route === 'deepseek') {
+      setId(DSH_DEEPSEEK_ROUTE);
+      update({ apiKind: '', models: [], name: form.name || 'DeepSeek' });
+    } else {
+      if (dshDeepseek) setId('');
+      update({ apiKind: form.apiKind || DSH_API_KINDS[0] });
+    }
+  };
 
   const modelFetch = (
     <View className="gap-2">
@@ -220,6 +235,18 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
         </View>
       ) : null}
 
+      {isDsh && kind === 'new' ? (
+        <View className="flex-row items-center gap-3">
+          <Text className="flex-1">{t('ap.dshRouteKind')}</Text>
+          <SelectMenu
+            label={t('ap.dshRouteKind')}
+            value={dshDeepseek ? 'deepseek' : 'custom'}
+            options={[{ id: 'deepseek', label: t('ap.dshRouteDeepseek') }, { id: 'custom', label: t('ap.dshRouteCustom') }]}
+            onChange={pickDshRoute}
+          />
+        </View>
+      ) : null}
+
       {grokSubscription ? <Text size="sm" className="text-muted">{t('ap.grokSubscriptionHint')}</Text> : (
         <>
           <Field label={t('ap.baseUrl')} hint={isGrok ? t('ap.grokBaseUrlHint') : dshDeepseek ? t('ap.dshDeepseekBaseUrlHint') : undefined}>
@@ -240,18 +267,19 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
       )}
 
       {additive ? (
-        <Field label={t('ap.models')} hint={t('settingsPage.modelIdsHint')}>
-          <TextArea value={modelsText} onChangeText={(text) => {
-                setModelsText(text);
-                // Models already configured keep their details; new ids start empty.
-                update({ models: modelLines(text).map((modelId) => form.models.find((model) => model.id === modelId) ?? emptyModelEntry(modelId)) });
-              }} accessibilityLabel={t('ap.models')} autoCapitalize="none" autoCorrect={false} inputClassName="font-mono" />
-        </Field>
-      ) : (
+        <ModelConfigList agent={agent} models={form.models} stored={storedModels} onChange={(models) => update({ models })} />
+      ) : dshDeepseek ? null : (
         <Field label={t('ap.model')} hint={grokSubscription ? t('ap.grokModelHint') : undefined}>
           <Input value={form.model} onChangeText={(model) => update({ model })} accessibilityLabel={t('ap.model')} autoCapitalize="none" autoCorrect={false} />
         </Field>
       )}
+
+      {agent === 'codex' ? (
+        <>
+          <ContextWindowField value={form.contextWindow} onChange={(contextWindow) => update({ contextWindow })} />
+          <ReasoningEffortPicker value={form.reasoningEffort} onChange={(reasoningEffort) => update({ reasoningEffort })} />
+        </>
+      ) : null}
 
       {pickApiKind ? (
         <View className="flex-row items-center gap-3">
@@ -265,7 +293,8 @@ export function ProviderEditor({ agent, kind, source, initialId, busy, fetchMode
         </View>
       ) : null}
 
-      {modelFetch}
+      {dshDeepseek ? null : modelFetch}
+      {isDsh ? <Text size="sm" className="text-muted">{t(dshDeepseek ? 'ap.dshDeepseekHint' : 'ap.dshCustomHint')}</Text> : null}
       </>
       )}
 

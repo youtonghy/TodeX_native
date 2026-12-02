@@ -5,7 +5,15 @@ import {
   MASKED_SECRET,
   adoptSource,
   apiKindOptions,
+  buildSettingsConfig,
   claudeUnmanagedKeys,
+  defaultEfforts,
+  emptyModelEntry,
+  extractFormValues,
+  modelIdsFromText,
+  storedModelEntries,
+  validateModelEntry,
+  validateModelForm,
   isClaudeManagedKey,
   parseProviderTransfer,
   parseSettingsConfig,
@@ -61,10 +69,64 @@ test('Codex keeps the masked auth and patches only the edited TOML values', () =
 test('Pi keeps each model entry it does not edit and adds new ones', () => {
   const stored = profile({ baseUrl: 'https://a', apiKey: MASKED_SECRET, api: 'openai-completions', models: [{ id: 'm1', name: 'One', contextWindow: 1000, extra: true }] });
   const form = initialFormValues('pi', stored);
-  const { settingsConfig } = providerInput('pi', { ...form, models: [...form.models, { id: 'm2', name: '', contextWindow: '', maxTokens: '', reasoning: false, efforts: [] }] }, stored);
+  const { settingsConfig } = providerInput('pi', { ...form, models: [...form.models, emptyModelEntry('m2')] }, stored);
   expect(settingsConfig).toMatchObject({ apiKey: MASKED_SECRET, api: 'openai-completions', models: [{ id: 'm1', name: 'One', contextWindow: 1000, extra: true }, { id: 'm2' }] });
   expect(apiKindOptions('pi', 'custom-api')).toContain('custom-api');
   expect(initialFormValues('deepseek-harness').apiKind).toBe('openai-completions');
+});
+
+test('Pi reads and writes input types and prices, keeping other cost keys', () => {
+  const stored = profile({ models: [{ id: 'm1', input: ['text', 'audio'], cost: { input: 1, output: 2, tiers: [{ upTo: 1 }] } }, { id: 'm2' }] });
+  const form = extractFormValues('pi', stored);
+  expect(form.models[0]).toMatchObject({ imageInput: false, cost: { input: '1', output: '2', cacheRead: '', cacheWrite: '' } });
+  // Undeclared input types stay undeclared until the image toggle is touched.
+  expect(form.models[1]).toMatchObject({ imageInput: null, cost: { input: '', output: '', cacheRead: '', cacheWrite: '' } });
+  const [m1, m2] = form.models;
+  const models = [
+    { ...m1, imageInput: true, cost: { ...m1.cost, output: '', cacheRead: '0.5' } },
+    m2,
+  ];
+  const written = buildSettingsConfig('pi', { ...form, models }, stored).models;
+  expect(written).toEqual([
+    { id: 'm1', input: ['text', 'image', 'audio'], cost: { input: 1, cacheRead: 0.5, tiers: [{ upTo: 1 }] } },
+    { id: 'm2' },
+  ]);
+  // Clearing every price drops `cost`.
+  const cleared = buildSettingsConfig('pi', { ...form, models: [{ ...m1, cost: { input: '', output: '', cacheRead: '', cacheWrite: '' } }] }, stored).models;
+  expect(cleared).toEqual([{ id: 'm1', input: ['text', 'audio'] }]);
+});
+
+test('OpenCode writes input types under modalities and prices with snake keys', () => {
+  const stored = profile({ models: { m1: { limit: { context: 1000, output: 100 } } } });
+  const form = extractFormValues('opencode', stored);
+  const model = { ...form.models[0], imageInput: true, cost: { input: '', output: '3', cacheRead: '', cacheWrite: '0.25' } };
+  const written = buildSettingsConfig('opencode', { ...form, models: [model] }, stored).models;
+  expect(written).toEqual({
+    m1: { limit: { context: 1000, output: 100 }, modalities: { input: ['text', 'image'], output: ['text'] }, cost: { input: 0, output: 3, cache_write: 0.25 } },
+  });
+  expect(extractFormValues('opencode', { settingsConfig: { models: written } }).models[0]).toMatchObject({
+    imageInput: true, cost: { input: '0', output: '3', cacheRead: '', cacheWrite: '0.25' },
+  });
+});
+
+test('a model row is checked on its own, with prices only where the agent reads them', () => {
+  const model = { ...emptyModelEntry('m1'), cost: { input: '-1', output: '', cacheRead: '', cacheWrite: '' } };
+  expect(validateModelEntry('pi', model)).toBe('ap.invalidCost');
+  // DeepSeek Harness has no prices, so a stray value is not an error there.
+  expect(validateModelEntry('deepseek-harness', model)).toBeNull();
+  expect(validateModelEntry('pi', { ...model, cost: { ...model.cost, input: '0.15' } })).toBeNull();
+  expect(validateModelEntry('omp', { ...emptyModelEntry('m1'), maxTokens: '1.5' })).toBe('ap.invalidNumber');
+  // OpenCode needs context and output together, unless the stored limit completes the pair.
+  const half = { ...emptyModelEntry('m1'), contextWindow: '2000' };
+  expect(validateModelEntry('opencode', half)).toBe('ap.outputRequired');
+  const stored = profile({ models: { m1: { limit: { context: 1000, output: 100 } } } });
+  expect(validateModelEntry('opencode', half, storedModelEntries('opencode', stored).m1)).toBeNull();
+  expect(validateModelForm('opencode', { ...extractFormValues('opencode', stored), models: [half] }, stored)).toBeNull();
+  expect(validateModelForm('pi', { ...extractFormValues('pi'), models: [emptyModelEntry('ok'), model] })).toBe('ap.invalidCost');
+  expect(storedModelEntries('pi', profile({ models: [{ id: 'a', x: 1 }, { name: 'no id' }] }))).toEqual({ a: { id: 'a', x: 1 } });
+  expect(defaultEfforts('deepseek-harness')).toEqual(['off', 'minimal', 'low', 'medium', 'high']);
+  expect(defaultEfforts('opencode')).toEqual(['low', 'medium', 'high']);
+  expect(modelIdsFromText('a, b\nc  d')).toEqual(['a', 'b', 'c', 'd']);
 });
 
 const bucket = (patch: Partial<AgentProviderBucket> = {}): AgentProviderBucket => ({
