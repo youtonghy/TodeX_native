@@ -11,7 +11,8 @@ import { conversationTitleFrom, promptFields, type ChatSession } from '../../ses
 import { appendDraftText, composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
 import { clientSlashCommands, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
 import { lastReplyText, piTodexCommands, planSlashCommand, todexSlashCommands } from '../../session/slashCommands';
-import { workbenchScope, workbenchTabs } from '../../session/workbenchTabs';
+import { workbenchScopeFor, workbenchTabs } from '../../session/workbenchTabs';
+import { NONE_WORKSPACE_ID } from '../../session/conversations';
 import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
 import { conversationFileName, exportConversationMarkdown } from '../../session/referenceSources';
@@ -20,7 +21,7 @@ import { mergeSmartSkill, SMART_EXECUTE_PERMISSION, smartWorkMode } from '../../
 import { useStore } from '../../session/store';
 import { ComposerAttachments, MAX_COMPOSER_ATTACHMENTS, insertion, type AttachmentSource } from '../../session/uploads';
 import { useLinkStatus } from '../../session/useLinks';
-import { useFeatureEnabled } from '../../session/preferences';
+import { preferences, useFeatureEnabled } from '../../session/preferences';
 import { activeSchedule, defaultScheduleTime, formatScheduleTime, supportsScheduledConversations } from '../../session/schedules';
 import { providerPrivateMode, sendPrivateMessage } from '../../session/privateConversations';
 import { ScheduleTimeDialog } from '../schedule/schedule-bar';
@@ -438,7 +439,11 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
       case 'diff':
         if (!conversationId || !workspacePath) return refuse(t('alert.noWorkspace'));
         setText('');
-        workbenchTabs.openGitDiff(workbenchScope(backendId, conversationId));
+        // The scope the workbench shows under Settings → General's sharing mode ("None" keeps its own).
+        workbenchTabs.openGitDiff(workbenchScopeFor(
+          { backendId, conversationId, workspaceId: workspaceId === NONE_WORKSPACE_ID ? '' : workspaceId },
+          preferences.state.get().workbenchSharing,
+        ));
         onShowWorkbench?.();
         return true;
       case 'copy': {
