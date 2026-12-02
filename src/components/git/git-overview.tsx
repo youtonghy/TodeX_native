@@ -254,7 +254,32 @@ export function PullRequestCard({ pr }: { pr: GitPullRequest }) {
   );
 }
 
-export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: GitPanelState; onJump: (group: GitActionGroupId) => void }) {
+/** The latest commit's Actions runs as one chip that opens the CI tab (the desktop's `CiLine`). */
+function CiLine({ ci, onOpen }: { ci: { failing: number; running: number }; onOpen?: () => void }) {
+  const t = useT();
+  const [tone, label]: [TagTone, string] = ci.failing
+    ? ['danger', t('git.ciFailing', { count: ci.failing })]
+    : ci.running ? ['warning', t('git.ciRunning', { count: ci.running })]
+      : ['success', t('git.ciPassing')];
+  return (
+    <View className="flex-row items-center gap-3">
+      <Text size="xs" className="text-muted">{t('git.ciLabel')}</Text>
+      <Pressable onPress={onOpen} disabled={!onOpen} accessibilityRole="button" accessibilityLabel={`${t('git.ciOpenTab')}: ${label}`} hitSlop={6} className="flex-row items-center gap-1 active:opacity-70">
+        <Tag tone={tone}>{label}</Tag>
+        {onOpen ? <Icon name="chevron-forward" size={12} className="text-muted" /> : null}
+      </Pressable>
+    </View>
+  );
+}
+
+export function GitOverview({ panel, state, onJump, ci, onOpenTab }: {
+  panel: GitPanel;
+  state: GitPanelState;
+  onJump: (group: GitActionGroupId) => void;
+  /** The head commit's CI runs; null while unknown or without runs. */
+  ci?: { failing: number; running: number } | null;
+  onOpenTab?: (tab: 'pull-requests' | 'runs') => void;
+}) {
   const t = useT();
   const loadMore = useCallback(() => panel.loadMoreCommits(), [panel]);
   const status = state.status.data;
@@ -285,9 +310,15 @@ export function GitOverview({ panel, state, onJump }: { panel: GitPanel; state: 
       </Section>
       <Section icon="git-commit-outline" title={t('git.sectionCommits')} action={<JumpButton label={t('git.jumpPushActions')} onPress={() => onJump('repository')} />}>
         <RemoteTags status={status} />
+        {ci ? <CiLine ci={ci} onOpen={onOpenTab ? () => onOpenTab('runs') : undefined} /> : null}
         <CommitHistory commits={state.commits} onMore={loadMore} />
       </Section>
-      <Section icon="git-pull-request-outline" title={t('git.sectionPullRequest')} action={<JumpButton label={pr ? t('git.jumpPrActions') : t('git.createPrTitle')} onPress={() => onJump('pull-requests')} />}>
+      <Section icon="git-pull-request-outline" title={t('git.sectionPullRequest')} action={(
+        <View className="flex-row items-center">
+          {onOpenTab ? <JumpButton label={t('git.viewAllPrs')} onPress={() => onOpenTab('pull-requests')} /> : null}
+          <JumpButton label={pr ? t('git.jumpPrActions') : t('git.createPrTitle')} onPress={() => onJump('pull-requests')} />
+        </View>
+      )}>
         {pr ? <PullRequestCard pr={pr} />
           : state.pullRequest.error ? <SectionError error={state.pullRequest.error} />
             : prSnapshot ? <Text size="xs" className="text-muted">{prSnapshot.branch ? t('git.noPrOnBranch', { branch: prSnapshot.branch }) : t('git.noPrDetached')}</Text>

@@ -8,6 +8,7 @@ import { backends, isPaired } from './backends';
 import { openChatSessions } from './chat';
 import { composerMemory } from './composerDrafts';
 import { WorkspaceEditor } from './workspaces';
+import { WorktreeOpener } from './gitWorktree';
 import { CommandCatalog } from './composerSuggestions';
 import { ConversationActions } from './conversationActions';
 import { ConversationList } from './conversations';
@@ -109,6 +110,8 @@ export const conversationActions = new ConversationActions(links, conversationLi
 });
 /** Workspaces created, edited, grouped and deleted from the phone; the list reads them again after each change. */
 export const workspaceEditor = new WorkspaceEditor(links, (backendId) => { void conversationList.refresh(backendId); });
+/** Opens a Git worktree as a workspace of its own (the Git sheet's "Switch worktree" and a created worktree). */
+export const worktreeOpener = new WorktreeOpener({ list: conversationList, editor: workspaceEditor });
 /** Model catalogs and the remembered model / effort per backend and agent. */
 export const modelCatalog = new ModelCatalog(links);
 /** Agent slash-command catalogs per backend and agent. */

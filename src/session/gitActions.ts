@@ -21,11 +21,7 @@ export type GitActionGroup = { id: GitActionGroupId; title: MessageKey; actions:
 
 const action = (id: GitActionId, mode: GitAction['mode'], title: MessageKey, description: MessageKey): GitAction => ({ id, mode, title, description });
 
-/**
- * The desktop's groups and order. The phone leaves out "switch worktree":
- * opening a worktree there makes a new workspace record, and workspaces are
- * set up on the desktop.
- */
+/** The desktop's groups and order. */
 export const GIT_ACTION_GROUPS: readonly GitActionGroup[] = [
   { id: 'repository', title: 'git.groupRepository', actions: [
     action('init', 'direct', 'git.initTitle', 'git.initDesc'),
@@ -41,6 +37,7 @@ export const GIT_ACTION_GROUPS: readonly GitActionGroup[] = [
   { id: 'worktrees', title: 'git.groupWorktrees', actions: [
     action('list-worktrees', 'direct', 'git.listWorktreesTitle', 'git.listWorktreesDesc'),
     action('create-worktree', 'direct', 'git.createWorktreeTitle', 'git.createWorktreeDesc'),
+    action('switch-worktree', 'direct', 'git.switchWorktreeTitle', 'git.switchWorktreeDesc'),
     action('manage-worktrees', 'direct', 'git.manageWorktreesTitle', 'git.manageWorktreesDesc'),
   ] },
   { id: 'collaboration', title: 'git.groupCollaboration', actions: [
@@ -119,6 +116,27 @@ export function buildGitAgentPrompt(id: GitActionId, context: GitPromptContext):
   const scope = name ? `${t('git.promptWorkspaceName', { name: JSON.stringify(name) })}\n` : '';
   const prScope = id !== 'create-pr' && (id.endsWith('-pr') || id.includes('-pr-')) ? `\n\n${t('git.promptPrScope')}` : '';
   return `${scope}${t('git.promptWorkspacePath', { path: JSON.stringify(context.workspacePath) })}\n\n${t(PROMPTS[id])}${prScope}`;
+}
+
+export type GitHubPromptItem =
+  | { kind: 'issue'; number: number; title: string; url: string }
+  | { kind: 'run'; id: number; runNumber: number; workflow: string; title: string; branch: string; headSha: string; url: string };
+
+/** Hands an issue or a failed Actions run to the agent (the desktop's `buildGitHubItemPrompt`). */
+export function buildGitHubItemPrompt(item: GitHubPromptItem, context: GitPromptContext): string {
+  if (!context.workspacePath.trim()) throw new Error(t('git.needWorkspacePath'));
+  const name = context.workspaceName?.trim();
+  const scope = [
+    ...(name ? [t('git.promptWorkspaceName', { name: JSON.stringify(name) })] : []),
+    t('git.promptWorkspacePath', { path: JSON.stringify(context.workspacePath) }),
+  ].join('\n');
+  const request = item.kind === 'issue'
+    ? t('git.issuePrompt', { number: item.number, title: item.title, url: item.url })
+    : t('git.runPrompt', {
+      workflow: item.workflow, run: item.runNumber, title: item.title, branch: item.branch,
+      sha: item.headSha.slice(0, 12), url: item.url, id: item.id,
+    });
+  return `${scope}\n\n${request}`;
 }
 
 export type GitFailure = { id: GitActionId; operation?: object; error: string; unknown: boolean };

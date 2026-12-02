@@ -3,15 +3,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { useT } from '../../i18n';
 import type { ChatSession } from '../../session/chat';
+import { worktreeOpener } from '../../session';
+import { ciSummary, type GitHubIssueItem, type GitHubListState, type GitHubRunItem } from '../../session/git';
 import {
-  buildGitAgentPrompt, buildGitFailurePrompt, GIT_ACTION_GROUPS, gitAction, PR_VIEW_ACTIONS, type GitActionGroupId, type GitActionId,
+  buildGitAgentPrompt, buildGitFailurePrompt, buildGitHubItemPrompt, GIT_ACTION_GROUPS, gitAction, PR_VIEW_ACTIONS,
+  type GitActionGroupId, type GitActionId, type GitPromptContext,
 } from '../../session/gitActions';
+import { GitHubList, loadedOpenCount } from '../../session/gitHubLists';
 import { GitPanel } from '../../session/gitPanel';
 import { links } from '../../session/links';
 import { smartWorkMode } from '../../session/smartWorkMode';
 import { useStore } from '../../session/store';
 import { useLinkStatus } from '../../session/useLinks';
 import { usePromptOptions } from '../chat/use-prompt-options';
+import { useOpenDetail } from '../layout/use-open-detail';
 import { ProviderIcon } from '../conversations/sidebar-icons';
 import { Icon, iconSource } from '../icon';
 import { Notice } from '../notice';
@@ -23,6 +28,7 @@ import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { useThemeColors } from '../use-theme-colors';
 import { GitActionView } from './git-action-view';
 import { GitOverview } from './git-overview';
+import { GitIssuesPanel, GitPullRequestsPanel, GitRunsPanel, issueSendKey, runSendKey } from './github-lists';
 import { Button } from '@todex/beui/beui/components/button';
 import { Heading, Text } from '../text';
 import { Spinner } from '../spinner';
@@ -41,10 +47,15 @@ export type GitSheetProps = {
   running: boolean;
 };
 
+type SheetTab = 'status' | 'pull-requests' | 'issues' | 'runs' | 'operations';
+const SHEET_TABS: readonly SheetTab[] = ['status', 'pull-requests', 'issues', 'runs', 'operations'];
+
 /**
  * The desktop's Git menu (`GitActionsModal`) as a page sheet over the chat:
- * a status tab and the action list; a direct action opens its view, an agent
- * action sends the desktop's prompt to this conversation.
+ * a status tab, the repository's GitHub pull requests, issues and CI runs,
+ * and the action list; a direct action opens its view, an agent action (and
+ * an issue or failed run handed over) sends the desktop's prompt to this
+ * conversation.
  */
 export function GitSheet(props: GitSheetProps) {
   return (
@@ -73,12 +84,32 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
     },
   }));
   const state = useStore(panel.state);
-  const [tab, setTab] = useState<'status' | 'operations'>('status');
+  // The sheet mounts per opening, so each opening reads the lists afresh (the desktop's `reloadKey`).
+  const [lists] = useState(() => {
+    const deps = {
+      fetcher: () => {
+        const handle = links.link(backendId);
+        return handle ? (request: Parameters<typeof handle.fetch>[0]) => handle.fetch(request) : null;
+      },
+    };
+    return {
+      pullRequests: new GitHubList('pull-requests', deps),
+      issues: new GitHubList('issues', deps),
+      runs: new GitHubList('runs', deps),
+      headRuns: new GitHubList('runs', deps),
+    };
+  });
+  const [tab, setTab] = useState<SheetTab>('status');
   const [view, setView] = useState<GitActionId | null>(null);
   const [query, setQuery] = useState('');
   const [choosingRepo, setChoosingRepo] = useState(false);
-  const [sending, setSending] = useState<GitActionId | null>(null);
+  const [sending, setSending] = useState<string | null>(null);
   const [sendError, setSendError] = useState('');
+  const [prState, setPrState] = useState<GitHubListState>('open');
+  const [issueState, setIssueState] = useState<GitHubListState>('open');
+  const [runScope, setRunScope] = useState<'branch' | 'all'>('branch');
+  const [openingWorktree, setOpeningWorktree] = useState<string | null>(null);
+  const openDetail = useOpenDetail();
   const list = useRef<ScrollViewInstance>(null);
   const groupOffsets = useRef(new Map<GitActionGroupId, number>());
   const [foreground] = useThemeColors(['muted']);
@@ -87,11 +118,55 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
     if (connected) void panel.load();
     return () => panel.dispose();
   }, [panel, connected]);
+  useEffect(() => () => {
+    for (const list of Object.values(lists)) list.dispose();
+  }, [lists]);
+
+  // The GitHub lists load the first time their tab shows in this opening; the
+  // status tab's CI line covers the latest commit and waits for the overview's
+  // own reads (which end with the PR lookup) so it never competes for a read slot.
+  const repoPath = state.repoPath;
+  const listsEnabled = connected && !view && Boolean(state.status.data?.initialized);
+  const branch = state.status.data?.branch ?? '';
+  const headSha = state.commits.items[0]?.sha;
+  const overviewSettled = Boolean(state.pullRequest.data || state.pullRequest.error);
+  useEffect(() => {
+    if (listsEnabled && tab === 'pull-requests') lists.pullRequests.show(repoPath, { state: prState });
+  }, [lists, listsEnabled, tab, repoPath, prState]);
+  useEffect(() => {
+    if (listsEnabled && tab === 'issues') lists.issues.show(repoPath, { state: issueState });
+  }, [lists, listsEnabled, tab, repoPath, issueState]);
+  useEffect(() => {
+    if (listsEnabled && tab === 'runs') lists.runs.show(repoPath, { branch: runScope === 'branch' && branch ? branch : undefined });
+  }, [lists, listsEnabled, tab, repoPath, runScope, branch]);
+  useEffect(() => {
+    if (listsEnabled && tab === 'status' && overviewSettled && headSha) lists.headRuns.show(repoPath, { headSha });
+  }, [lists, listsEnabled, tab, repoPath, overviewSettled, headSha]);
+  const headRuns = useStore(lists.headRuns.state);
+  const prCount = useStore(lists.pullRequests.state, (list) => loadedOpenCount(list, prState));
+  const issueCount = useStore(lists.issues.state, (list) => loadedOpenCount(list, issueState));
+  const ci = headSha && headRuns.initialized && !headRuns.error ? ciSummary(headRuns.items) : null;
 
   const unavailable = !connected || !chat.conversationId;
   const writingBlocked = unavailable || running || chat.sending;
+  // Agent sends wait while the conversation runs, as the action list's agent actions do.
+  const agentBlocked = unavailable || running || Boolean(sending);
 
-  const sendToAgent = async (id: GitActionId, failed = false) => {
+  const sendToAgent = (id: GitActionId, failed = false) => {
+    const failure = failed ? state.failure : null;
+    void deliver(id, (context) => (failure ? buildGitFailurePrompt(context, failure) : buildGitAgentPrompt(id, context)));
+  };
+  const handIssue = (issue: GitHubIssueItem) => {
+    void deliver(issueSendKey(issue), (context) => buildGitHubItemPrompt({ kind: 'issue', number: issue.number, title: issue.title, url: issue.url }, context));
+  };
+  const fixRun = (run: GitHubRunItem) => {
+    void deliver(runSendKey(run), (context) => buildGitHubItemPrompt({
+      kind: 'run', id: run.id, runNumber: run.runNumber, workflow: run.workflow, title: run.title, branch: run.branch, headSha: run.headSha, url: run.url,
+    }, context));
+  };
+
+  /** Sends a prompt built for the selected repository with the composer's model and modes (the desktop's `deliver`). */
+  const deliver = async (key: string, build: (context: GitPromptContext) => string) => {
     if (sending || unavailable || running) return;
     if (missingPermission) {
       setSendError(t('sess.permissionSelectRequired'));
@@ -100,9 +175,14 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
     if (smartMissingSkill && chat.conversationId && smartWorkMode.warnMissingSkillOnce(backendId, chat.conversationId, smartMissingSkill)) {
       notify({ status: 'warning', title: t('smart.skillMissing', { skill: smartMissingSkill }) });
     }
-    const context = { workspacePath: state.repoPath, workspaceName };
-    const prompt = failed && state.failure ? buildGitFailurePrompt(context, state.failure) : buildGitAgentPrompt(id, context);
-    setSending(id);
+    let prompt: string;
+    try {
+      prompt = build({ workspacePath: state.repoPath, workspaceName });
+    } catch (cause) {
+      setSendError(cause instanceof Error ? cause.message : t('git.sendFailed'));
+      return;
+    }
+    setSending(key);
     setSendError('');
     const sent = await session.send(prompt, { ...sendOptions, ...(smartSkill ? { skills: [smartSkill] } : {}) });
     setSending(null);
@@ -114,9 +194,30 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
     notify({ status: 'success', title: t('git.sentToAgent') });
   };
 
+  /**
+   * Opens a worktree as a workspace of its own on this backend and goes there
+   * (the desktop's `openGitWorktree`): its latest conversation, else a new one
+   * with this conversation's agent.
+   */
+  const openWorktree = (path: string, created: boolean) => {
+    if (openingWorktree) return;
+    setOpeningWorktree(path);
+    setSendError('');
+    worktreeOpener.open(backendId, path).then((target) => {
+      onClose();
+      openDetail(target.conversationId
+        ? { pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: target.conversationId } }
+        : { pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: 'new', workspaceId: target.workspaceId, provider } });
+      if (created) notify({ status: 'success', title: t('git.worktreeOpened') });
+    }, (cause: unknown) => {
+      setOpeningWorktree(null);
+      setSendError(cause instanceof Error && cause.message ? cause.message : t('sess.worktreeInvalid'));
+    });
+  };
+
   const choose = (id: GitActionId) => {
     if (gitAction(id)?.mode === 'agent') {
-      void sendToAgent(id);
+      sendToAgent(id);
       return;
     }
     panel.resetAction();
@@ -212,28 +313,46 @@ function GitContent({ onClose, backendId, workspacePath, workspaceName, provider
             writingBlocked={writingBlocked}
             unavailable={unavailable || running}
             onChoose={choose}
-            onHandToAgent={(id) => { void sendToAgent(id, id === state.failure?.id); }}
+            onHandToAgent={(id) => sendToAgent(id, id === state.failure?.id)}
+            onOpenWorktree={openWorktree}
+            openingWorktree={openingWorktree}
           />
           {sendError ? <View className="pt-3"><Notice status="danger" description={sendError} /></View> : null}
         </ScrollView>
       ) : (
         <>
           <View className="px-4 pb-2">
-            <Tabs value={tab} onValueChange={(next) => setTab(next === 'operations' ? 'operations' : 'status')} variant="segment">
+            <Tabs value={tab} onValueChange={(next) => setTab(SHEET_TABS.find((item) => item === next) ?? 'status')} variant="segment" icons="selected">
               <TabsList>
-                <TabsTrigger value="status" className="flex-1" icon={iconSource('pulse-outline')}>
+                <TabsTrigger value="status" icon={iconSource('pulse-outline')}>
                   {changedFiles ? `${t('git.tabStatus')} ${changedFiles}` : t('git.tabStatus')}
                 </TabsTrigger>
-                <TabsTrigger value="operations" className="flex-1" icon={iconSource('flash-outline')}>
+                <TabsTrigger value="pull-requests" icon={iconSource('git-pull-request-outline')}>
+                  {prCount ? `${t('git.tabPullRequests')} ${prCount}` : t('git.tabPullRequests')}
+                </TabsTrigger>
+                <TabsTrigger value="issues" icon={iconSource('issue-outline')}>
+                  {issueCount ? `${t('git.tabIssues')} ${issueCount}` : t('git.tabIssues')}
+                </TabsTrigger>
+                <TabsTrigger value="runs" icon={iconSource('play-circle-outline')}>{t('git.tabCi')}</TabsTrigger>
+                <TabsTrigger value="operations" icon={iconSource('flash-outline')}>
                   {t('git.tabOperations')}
                 </TabsTrigger>
               </TabsList>
             </Tabs>
           </View>
-          {tab === 'status' ? (
+          {(tab === 'issues' || tab === 'runs') && sendError ? <View className="px-4 pb-2"><Notice status="danger" description={sendError} /></View> : null}
+          {(tab === 'issues' || tab === 'runs') && running ? <View className="px-4 pb-2"><Notice description={t('git.writingBlocked')} /></View> : null}
+          {tab === 'status' || (tab !== 'operations' && state.status.data?.initialized === false) ? (
+            // Outside a repository the list tabs show the overview's "not a repository" too.
             <ScrollView className="flex-1" contentContainerClassName="px-4 pb-8">
-              <GitOverview panel={panel} state={state} onJump={jump} />
+              <GitOverview panel={panel} state={state} onJump={jump} ci={ci} onOpenTab={setTab} />
             </ScrollView>
+          ) : tab === 'pull-requests' ? (
+            <GitPullRequestsPanel list={lists.pullRequests} state={prState} onStateChange={setPrState} currentNumber={state.pullRequest.data?.pullRequest?.number} />
+          ) : tab === 'issues' ? (
+            <GitIssuesPanel list={lists.issues} state={issueState} onStateChange={setIssueState} onAgent={handIssue} agentDisabled={agentBlocked} sendingKey={sending} />
+          ) : tab === 'runs' ? (
+            <GitRunsPanel list={lists.runs} scope={runScope} onScopeChange={setRunScope} branch={branch} onAgent={fixRun} agentDisabled={agentBlocked} sendingKey={sending} />
           ) : (
             <View className="flex-1">
               <View className="gap-2 px-4 pb-2">

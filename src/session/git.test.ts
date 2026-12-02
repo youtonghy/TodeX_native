@@ -112,7 +112,7 @@ test('agent prompts name the workspace, and PR actions get the PR scope', () => 
   const failure = buildGitFailurePrompt({ workspacePath: '/w' }, { id: 'push', operation: { action: 'push' }, error: 'rejected', unknown: false });
   expect(failure).toContain('"rejected"');
   expect(failure).toContain('{"action":"push"}');
-  expect(GIT_ACTIONS.some((action) => action.id === 'switch-worktree')).toBe(false);
+  expect(GIT_ACTIONS.find((action) => action.id === 'switch-worktree')?.mode).toBe('direct');
 });
 
 test('a worktree goes next to the main one under todex/', () => {

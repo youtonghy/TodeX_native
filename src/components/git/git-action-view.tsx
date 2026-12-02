@@ -28,7 +28,7 @@ function Line({ children }: { children: ReactNode }) {
   return <Text size="xs" className="text-muted" selectable>{children}</Text>;
 }
 
-export function GitActionView({ view, panel, state, writingBlocked, unavailable, onChoose, onHandToAgent }: {
+export function GitActionView({ view, panel, state, writingBlocked, unavailable, onChoose, onHandToAgent, onOpenWorktree, openingWorktree }: {
   view: GitActionId;
   panel: GitPanel;
   state: GitPanelState;
@@ -38,6 +38,10 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
   unavailable: boolean;
   onChoose: (id: GitActionId) => void;
   onHandToAgent: (id: GitActionId) => void;
+  /** Opens a worktree as its own workspace; `created` after "create worktree" made it. */
+  onOpenWorktree: (path: string, created: boolean) => void;
+  /** The worktree path being opened. */
+  openingWorktree: string | null;
 }) {
   const t = useT();
   const [branchName, setBranchName] = useState('');
@@ -209,7 +213,8 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
           <Button disabled={locked || !snapshot?.initialized || !branchName.trim() || (view === 'create-worktree' && !worktree)} onPress={() => {
               const start = startPoint.trim() ? { startPoint: startPoint.trim() } : {};
               if (view === 'create-worktree') {
-                if (worktree) void run(view, { action: 'create-worktree', path: worktree.path, branchName: worktree.branch, ...start });
+                // As on the desktop, a created worktree opens as its own workspace.
+                if (worktree) void run(view, { action: 'create-worktree', path: worktree.path, branchName: worktree.branch, ...start }).then((ok) => { if (ok) onOpenWorktree(worktree.path, true); });
               } else void run(view, { action: 'create-branch', branchName: branchName.trim(), ...start });
             }} loading={state.pending === view}>{title}</Button>
         </View>
@@ -231,13 +236,17 @@ export function GitActionView({ view, panel, state, writingBlocked, unavailable,
         </View>
       ) : null}
 
-      {(view === 'list-worktrees' || view === 'manage-worktrees') && snapshot ? (
+      {(view === 'list-worktrees' || view === 'switch-worktree' || view === 'manage-worktrees') && snapshot ? (
         <View className="gap-2">
+          {view === 'switch-worktree' ? <Text size="xs" className="text-muted">{t('git.switchWorktreeHint')}</Text> : null}
           {snapshot.worktrees.map((tree) => (
             <View key={tree.path} className={CARD}>
               <Text size="sm">{tree.branch || t('git.detachedHead')}{tree.current ? ` · ${t('git.currentBranch')}` : ''}{tree.main ? ` · ${t('git.mainWorktree')}` : ''}</Text>
               <Line>{tree.path}</Line>
               <Line>{!tree.accessible ? t('git.worktreeInaccessible') : tree.dirty ? t('git.dirtyChanges') : t('git.mergeStateClean')}{tree.locked ? ` · ${t('git.locked')}` : ''}</Line>
+              {view === 'switch-worktree' ? (
+                <Button size="sm" variant="secondary" className="self-start" loading={openingWorktree === tree.path} disabled={busy || Boolean(openingWorktree) || tree.current || !tree.accessible} onPress={() => onOpenWorktree(tree.path, false)}>{t('git.openWorktree')}</Button>
+              ) : null}
               {view === 'manage-worktrees' ? removePath === tree.path ? (
                 <View className="gap-2">
                   <Text size="sm">{t('git.removeWorktreeConfirm')}</Text>

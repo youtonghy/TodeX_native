@@ -157,15 +157,17 @@ function parseBody(response: SecureResponse): Json | null {
 }
 
 const READ_TIMEOUT_MS = 15_000;
+/** The GitHub lists wait on `gh`, which the backend gives up to 30 s. */
+const LIST_TIMEOUT_MS = 35_000;
 /** The backend gives a whole write up to 120 s. */
 const WRITE_TIMEOUT_MS = 125_000;
 
-async function call(fetcher: GitFetcher, request: SecureRequest, write: boolean, signal?: AbortSignal): Promise<Json> {
+async function call(fetcher: GitFetcher, request: SecureRequest, write: boolean, signal?: AbortSignal, timeoutMs?: number): Promise<Json> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
   else signal?.addEventListener('abort', abort, { once: true });
-  const timer = setTimeout(abort, write ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS);
+  const timer = setTimeout(abort, timeoutMs ?? (write ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS));
   let response: SecureResponse;
   try {
     response = await fetcher({ ...request, signal: controller.signal });
@@ -193,8 +195,8 @@ async function call(fetcher: GitFetcher, request: SecureRequest, write: boolean,
   return body;
 }
 
-const read = (fetcher: GitFetcher, path: string, query: Record<string, string>, signal?: AbortSignal) =>
-  call(fetcher, { method: 'GET', path, query, headers: { accept: 'application/json' } }, false, signal);
+const read = (fetcher: GitFetcher, path: string, query: Record<string, string>, signal?: AbortSignal, timeoutMs?: number) =>
+  call(fetcher, { method: 'GET', path, query, headers: { accept: 'application/json' } }, false, signal, timeoutMs);
 
 function parseStatus(body: Json, workspacePath: string): GitStatusSummary {
   const kind = body.worktreeKind;
@@ -310,6 +312,161 @@ export async function readGitPullRequest(fetcher: GitFetcher, workspacePath: str
   };
 }
 
+export type GitHubListKind = 'pull-requests' | 'issues' | 'runs';
+export type GitHubListState = 'open' | 'closed' | 'all';
+export type GitHubLabel = { name: string; color: string };
+
+export type GitHubPullRequestItem = {
+  number: number;
+  title: string;
+  url: string;
+  /** `open`, `closed` or `merged`. */
+  state: string;
+  draft: boolean;
+  author: string;
+  headRef: string;
+  baseRef: string;
+  updatedAt: string;
+  comments: number;
+  labels: GitHubLabel[];
+  /** `approved`, `changes_requested` or `review_required`. */
+  reviewDecision?: string;
+  /** The head commit's checks: `success`, `failure`, `pending`, `error` or `expected`. */
+  checks?: string;
+};
+
+export type GitHubIssueItem = {
+  number: number;
+  title: string;
+  url: string;
+  state: string;
+  /** `completed`, `not_planned`, `reopened` or `duplicate`. */
+  stateReason?: string;
+  author: string;
+  updatedAt: string;
+  comments: number;
+  labels: GitHubLabel[];
+};
+
+export type GitHubRunItem = {
+  id: number;
+  runNumber: number;
+  workflow: string;
+  title: string;
+  event: string;
+  branch: string;
+  headSha: string;
+  /** GitHub's own value: `queued`, `in_progress`, `completed`, … */
+  status: string;
+  conclusion?: string;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+  startedAt?: string;
+};
+
+export type GitHubListItem<K extends GitHubListKind> = K extends 'pull-requests' ? GitHubPullRequestItem
+  : K extends 'issues' ? GitHubIssueItem : GitHubRunItem;
+
+export type GitHubListPage<K extends GitHubListKind> = {
+  repositoryPath: string;
+  initialized: boolean;
+  /** `host/owner/repo`; empty when the folder is not a repository. */
+  repository: string;
+  branch: string;
+  items: GitHubListItem<K>[];
+  /** Only while another page exists. */
+  nextCursor?: string;
+};
+
+export type GitHubListFilter = { state?: GitHubListState; branch?: string; headSha?: string; cursor?: string };
+
+const labels = (value: unknown): GitHubLabel[] => list(value).map(record)
+  .map((label) => ({ name: str(label.name), color: str(label.color) })).filter((label) => label.name);
+
+function parsePullRequestItem(item: Json): GitHubPullRequestItem | null {
+  if (!num(item.number)) return null;
+  const review = str(item.reviewDecision);
+  const checks = str(item.checks);
+  return {
+    number: num(item.number), title: str(item.title), url: str(item.url), state: str(item.state), draft: bool(item.draft),
+    author: str(item.author), headRef: str(item.headRef), baseRef: str(item.baseRef), updatedAt: str(item.updatedAt),
+    comments: num(item.comments), labels: labels(item.labels),
+    ...(review ? { reviewDecision: review } : {}),
+    ...(checks ? { checks } : {}),
+  };
+}
+
+function parseIssueItem(item: Json): GitHubIssueItem | null {
+  if (!num(item.number)) return null;
+  const reason = str(item.stateReason);
+  return {
+    number: num(item.number), title: str(item.title), url: str(item.url), state: str(item.state),
+    ...(reason ? { stateReason: reason } : {}),
+    author: str(item.author), updatedAt: str(item.updatedAt), comments: num(item.comments), labels: labels(item.labels),
+  };
+}
+
+function parseRunItem(item: Json): GitHubRunItem | null {
+  if (!num(item.id)) return null;
+  const conclusion = str(item.conclusion);
+  const startedAt = str(item.startedAt);
+  return {
+    id: num(item.id), runNumber: num(item.runNumber), workflow: str(item.workflow), title: str(item.title), event: str(item.event),
+    branch: str(item.branch), headSha: str(item.headSha), status: str(item.status),
+    ...(conclusion ? { conclusion } : {}),
+    url: str(item.url), createdAt: str(item.createdAt), updatedAt: str(item.updatedAt),
+    ...(startedAt ? { startedAt } : {}),
+  };
+}
+
+const ITEM_PARSERS: { [K in GitHubListKind]: (item: Json) => GitHubListItem<K> | null } = {
+  'pull-requests': parsePullRequestItem,
+  issues: parseIssueItem,
+  runs: parseRunItem,
+};
+
+/** Field by field per kind; items without their key (number or id) are dropped. */
+export function parseGitHubListPage<K extends GitHubListKind>(kind: K, body: Json, workspacePath: string): GitHubListPage<K> {
+  const parse: (item: Json) => GitHubListItem<K> | null = ITEM_PARSERS[kind];
+  const items = list(body.items).map(record).flatMap((item) => {
+    const parsed = parse(item);
+    return parsed ? [parsed] : [];
+  });
+  const cursor = str(body.nextCursor);
+  return {
+    repositoryPath: str(body.repositoryPath, workspacePath),
+    initialized: bool(body.initialized),
+    repository: str(body.repository),
+    branch: str(body.branch),
+    items,
+    ...(cursor ? { nextCursor: cursor } : {}),
+  };
+}
+
+/**
+ * One page of the repository's pull requests, issues or Actions runs
+ * (`GET /v2/git/{kind}`, the desktop's `readGitHubList`): 20 per page,
+ * newest first; `cursor` is the previous page's `nextCursor`.
+ */
+export async function readGitHubList<K extends GitHubListKind>(fetcher: GitFetcher, workspacePath: string, kind: K,
+  filter: GitHubListFilter = {}, signal?: AbortSignal): Promise<GitHubListPage<K>> {
+  const query: Record<string, string> = { workspacePath };
+  for (const [key, value] of Object.entries(filter)) if (value) query[key] = value;
+  return parseGitHubListPage(kind, await read(fetcher, `/v2/git/${kind}`, query, signal, LIST_TIMEOUT_MS), workspacePath);
+}
+
+/** A finished run the agent can be asked to fix (the desktop's `runFailed`). */
+export function runFailed(run: Pick<GitHubRunItem, 'status' | 'conclusion'>): boolean {
+  return run.status === 'completed' && ['failure', 'timed_out', 'startup_failure'].includes(run.conclusion ?? '');
+}
+
+/** The status tab's CI line from the head commit's runs (the desktop's `GitActionsModal`); null without runs. */
+export function ciSummary(runs: readonly GitHubRunItem[] | null): { failing: number; running: number } | null {
+  if (!runs?.length) return null;
+  return { failing: runs.filter(runFailed).length, running: runs.filter((run) => run.status !== 'completed').length };
+}
+
 /** Runs one of the backend's fixed operations; returns its output ('' for the UI's own "done"). */
 export async function runGitOperation(fetcher: GitFetcher, workspacePath: string, operation: GitWorkspaceOperation): Promise<string> {
   const body = await call(fetcher, {
@@ -420,4 +577,21 @@ export function gitRepoOptions(workspacePath: string, workspaceName: string, sta
   const storedValid = stored && (repositories === null || known.has(stored)) ? stored : undefined;
   const selected = storedValid || containing || real.find(changed)?.path || real[0]?.path || workspacePath;
   return { options, selected };
+}
+
+/** "4m 12s" between two ISO times (the desktop's `GitHubListPanels` `duration`); '' when either is missing. */
+export function runDuration(from: string | undefined, to: string): string {
+  const ms = Date.parse(to) - Date.parse(from ?? '');
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const seconds = Math.round(ms / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours) return `${hours}h ${minutes}m`;
+  return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+}
+
+/** The current branch's pull request first, then the rest in their order (the desktop's `GitPullRequestsPanel`). */
+export function pinCurrentPullRequest<T extends { number: number }>(items: readonly T[], current: number | undefined): T[] {
+  if (current === undefined) return [...items];
+  return [...items.filter((item) => item.number === current), ...items.filter((item) => item.number !== current)];
 }
