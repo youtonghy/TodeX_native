@@ -62,6 +62,7 @@ const LINKS: Record<string, Href> = {
   agentCalling: '/settings/agent-calling',
   about: '/settings/about',
   features: '/settings/features',
+  todexHistory: '/settings/history-cleanup',
 };
 
 /**
@@ -136,6 +137,8 @@ export default function SettingsScreen() {
             readOnly: !cache.enabled || !cache.conversations,
           },
         ] : []),
+        // The desktop's General → TodeX conversations: the backend's own history, beside the device's cache.
+        { id: 'todexHistory', kind: 'link', icon: 'cloud', glyph: glyph('time-outline'), title: t('cleanup.todexTitle'), keywords: [...words('settings.todexHistoryEntry'), ...words('cleanup.autoTitle')] },
       ],
     },
     {

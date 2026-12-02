@@ -1,6 +1,6 @@
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatView, useChatControls, useChatSession } from '../../../components/chat/chat-view';
@@ -14,7 +14,9 @@ import { useWideLayout } from '../../../components/layout/use-wide-layout';
 import { WorkbenchColumn, WorkbenchSheet, useWorkbenchOpen } from '../../../components/workbench/workbench-column';
 import { useRevealNewRuns, type WorkbenchTarget } from '../../../components/workbench/workbench-panel';
 import { useT } from '../../../i18n';
-import { conversationList } from '../../../session';
+import { conversationActions, conversationList } from '../../../session';
+import { DeletionWatcher, listPresence } from '../../../session/conversationPresence';
+import { useNotify } from '../../../components/notify';
 import type { ChatTarget } from '../../../session/chat';
 import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
@@ -58,6 +60,18 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const listed = useStore(conversationList.byBackend, (all) => listItem(all) !== undefined);
   const listTitle = useStore(conversationList.byBackend, (all) => listItem(all)?.title);
   useWantTitles(backendId, state.conversationId ? [state.conversationId] : []);
+  // Deleted elsewhere (another device, a history cleanup): once a loaded list no longer holds it, say so and leave.
+  const notify = useNotify();
+  const presence = useStore(conversationList.byBackend, (all) => listPresence(all[backendId], state.conversationId));
+  const [deletion] = useState(() => new DeletionWatcher());
+  const deletedId = state.conversationId;
+  useEffect(() => {
+    if (!deletion.update(presence) || !deletedId) return;
+    // This device's own delete leaves through the menu's `onDeleted`.
+    if (conversationActions.wasDeletedHere(backendId, deletedId)) return;
+    notify({ status: 'warning', title: t('chat.deletedElsewhere') });
+    router.dismissTo('/');
+  }, [backendId, deletedId, deletion, notify, presence, t]);
   const menuItem = useStore(conversationList.byBackend, (all) => (menuOpen ? listItem(all) ?? null : null));
   const { wide } = useWideLayout();
   const [rowWidth, setRowWidth] = useState(0);

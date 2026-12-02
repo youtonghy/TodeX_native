@@ -108,15 +108,22 @@ export const hasThreshold = (policy: HistoryCleanupPolicy | undefined) => Boolea
 
 export type CleanupNotice = { status: 'success' | 'warning' | 'danger'; title: string };
 
-/** What a cleanup removed, and how much it skipped (the desktop's `reportCleanupResult`). */
-export function cleanupNotices(result: HistoryCleanupResult): CleanupNotice[] {
+export type CleanupLabels = {
+  cleaned: 'cleanup.cleaned' | 'cleanup.sessionsCleaned';
+  skipped: 'cleanup.skipped' | 'cleanup.sessionsSkipped';
+};
+
+const SESSION_LABELS: CleanupLabels = { cleaned: 'cleanup.sessionsCleaned', skipped: 'cleanup.sessionsSkipped' };
+
+/** What a cleanup removed, and how much it skipped (the desktop's `reportCleanupResult`); sessions unless other labels are given. */
+export function cleanupNotices(result: HistoryCleanupResult, labels: CleanupLabels = SESSION_LABELS): CleanupNotice[] {
   const notices: CleanupNotice[] = [];
   if (result.deleted.length > 0) {
-    notices.push({ status: 'success', title: t('cleanup.sessionsCleaned', { count: result.deleted.length, size: formatStorageBytes(result.freedBytes) }) });
+    notices.push({ status: 'success', title: t(labels.cleaned, { count: result.deleted.length, size: formatStorageBytes(result.freedBytes) }) });
   } else if (result.skipped.length === 0) {
     notices.push({ status: 'success', title: t('cleanup.nothingToClean') });
   }
-  if (result.skipped.length > 0) notices.push({ status: 'warning', title: t('cleanup.sessionsSkipped', { count: result.skipped.length }) });
+  if (result.skipped.length > 0) notices.push({ status: 'warning', title: t(labels.skipped, { count: result.skipped.length }) });
   return notices;
 }
 
