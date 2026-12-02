@@ -3673,7 +3673,6 @@ export const ko: Messages = {
   'shortcuts.toggleAside': '오른쪽 패널 표시/숨기기',
   'shortcuts.workbenchTab': '워크벤치 탭 {index}',
   'shortcuts.closeWorkbenchTab': '워크벤치 탭 닫기',
-  // TodeX conversation history cleanup (Settings → General; the desktop's TodexHistoryCleanup)
   'cleanup.todexTitle': 'TodeX 대화',
   'cleanup.todexHint': 'TodeX 백엔드에 저장된 대화 기록입니다. 정리한 대화는 복원할 수 없으며, 에이전트 자체의 세션 기록에는 영향을 주지 않습니다.',
   'cleanup.count': '대화 수',

@@ -3673,7 +3673,6 @@ export const ja: Messages = {
   'shortcuts.toggleAside': '右パネルの表示/非表示',
   'shortcuts.workbenchTab': 'ワークベンチタブ {index}',
   'shortcuts.closeWorkbenchTab': 'ワークベンチタブを閉じる',
-  // TodeX conversation history cleanup (Settings → General; the desktop's TodexHistoryCleanup)
   'cleanup.todexTitle': 'TodeX の会話',
   'cleanup.todexHint': 'TodeX バックエンドに保存された会話履歴です。削除した会話は復元できません。エージェント自身のセッション履歴には影響しません。',
   'cleanup.count': '会話数',
