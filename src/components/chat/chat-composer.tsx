@@ -1,12 +1,12 @@
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Pressable, View, type ViewInstance } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Button } from '@todex/beui/beui/components/button';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
-import { commandCatalog, conversationActions, conversationList, historyKeys, kanbanTasks, modelCatalog } from '../../session';
+import { commandCatalog, conversationActions, conversationList, historyKeys, kanbanTasks, modelCatalog, sentAttachments } from '../../session';
 import { conversationTitleFrom, promptFields, type ChatSession } from '../../session/chat';
 import { appendDraftText, composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
 import { clientSlashCommands, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
@@ -40,6 +40,11 @@ import { ModelSheet } from './model-sheet';
 import { useComposerSuggestions } from './use-composer-suggestions';
 import { usePromptOptions } from './use-prompt-options';
 import { Text } from '../text';
+import { AttachmentPreviewSheet, type PreviewAttachment } from './attachment-preview';
+import { ChatQuoteContext } from './quote-sheet';
+
+/** Where the chat's quote action hands a quote to its composer; `false` when it was refused. */
+export type QuoteTarget = MutableRefObject<((text: string, messageId: string) => boolean) | null>;
 
 const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
   ask: 'chat.permissionAsk',
@@ -58,7 +63,7 @@ const WORK_MODE_LABELS: Record<WorkMode, MessageKey> = { implement: 'chat.modeIm
  * open the desktop's suggestion menus (`useComposerSuggestions`); skills
  * picked there go with the next prompt as chips.
  */
-export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, onFork, onShowWorkbench, running, disabled }: {
+export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, onFork, onShowWorkbench, running, disabled, quoteTargetRef }: {
   session: ChatSession;
   backendId: string;
   provider: ProviderKind;
@@ -76,6 +81,8 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   onShowWorkbench?: () => void;
   running: boolean;
   disabled: boolean;
+  /** Takes quotes from the chat's replies (the desktop's "Add to conversation"). */
+  quoteTargetRef?: QuoteTarget;
 }) {
   const t = useT();
   const notify = useNotify();
@@ -119,6 +126,36 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     },
   ));
   const items = useStore(attachments.items);
+  const chatActions = useContext(ChatQuoteContext);
+  // A quote becomes a reference attachment (the desktop's `chat.quoteName` reference, without its draft token).
+  useEffect(() => {
+    if (!quoteTargetRef) return;
+    quoteTargetRef.current = (quoted, messageId) => {
+      const refused = attachments.addReference(t('chat.quoteName'), quoted, messageId);
+      if (refused) {
+        notify({ status: 'warning', title: refused });
+        return false;
+      }
+      notify({ status: 'success', title: t('chat.quoteAdded') });
+      return true;
+    };
+    return () => { quoteTargetRef.current = null; };
+  }, [quoteTargetRef, attachments, notify, t]);
+  // The attachment whose preview is open (the desktop's `ComposerAttachmentPreview`).
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const previewItem = previewId ? items.find((item) => item.id === previewId) : undefined;
+  const preview = useMemo((): PreviewAttachment | null => {
+    if (!previewItem) return null;
+    const { id, kind, name, mimeType, sizeBytes, previewUri, textContent, uploaded } = previewItem;
+    return {
+      id, kind, name, mimeType, sizeBytes,
+      ...(uploaded ? { location: uploaded.path } : {}),
+      ...(kind === 'image' ? (previewUri ? { content: { imageUri: previewUri } } : {})
+        : kind === 'reference' ? { content: { text: textContent ?? '' } }
+          : { load: () => attachments.readText(id).then((text) => (text === null ? null : { text })) }),
+    };
+  }, [previewItem, attachments]);
+  const previewMessage = previewItem?.kind === 'reference' ? previewItem.messageId : undefined;
   // The caret as the input reports it; `moveCaret` sets it once after an insertion.
   const [caret, setCaret] = useState({ start: 0, end: 0 });
   const [moveCaret, setMoveCaret] = useState<{ start: number; end: number }>();
@@ -280,6 +317,8 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
       notify({ status: 'warning', title: t('smart.skillMissing', { skill: smartMissingSkill }) });
     }
     setText('');
+    // Sent images keep their local thumbnails under the message while the app runs.
+    for (const item of items) if (item.uploaded && item.previewUri) sentAttachments.rememberPreview(item.uploaded.path, item.previewUri);
     const accepted = await session.send(message, {
       ...options,
       content: attachments.content(),
@@ -499,6 +538,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         onPasteImages={(uris) => { if (sendMode?.kind !== 'private') void reading(async () => addSources(await pastedImageFiles(uris))); }}
         onRetryAttachment={(id) => attachments.retry(id)}
         onRemoveAttachment={(id) => attachments.remove(id)}
+        onOpenAttachment={setPreviewId}
         selection={moveCaret}
         onSelectionChange={(next) => {
           setCaret(next);
@@ -665,6 +705,18 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
           ))}
         </View>
       </Dialog>
+      <AttachmentPreviewSheet
+        attachment={preview}
+        onClose={() => setPreviewId(null)}
+        onSaveText={(edited) => {
+          if (previewId) attachments.saveText(previewId, edited);
+          setPreviewId(null);
+        }}
+        onJump={previewMessage && chatActions ? () => {
+          setPreviewId(null);
+          chatActions.jumpTo(previewMessage);
+        } : undefined}
+      />
       <ModelSheet
         isOpen={pickingModel}
         onOpenChange={setPickingModel}

@@ -36,7 +36,7 @@ function webReturnSends(event: TextInputKeyPressEvent): boolean {
  */
 export function Composer({
   value, onChange, onSend, onStop, running, sending, disabled, canSend,
-  attachments, canAttach, onAttach, onPasteImages, onRetryAttachment, onRemoveAttachment, controls, trailing,
+  attachments, canAttach, onAttach, onPasteImages, onRetryAttachment, onRemoveAttachment, onOpenAttachment, controls, trailing,
   selection, onSelectionChange, suggestions, onReturn, skills, onSendLongPress, sendHint, sendRef,
 }: {
   value: string;
@@ -54,6 +54,8 @@ export function Composer({
   onPasteImages: (uris: string[]) => void;
   onRetryAttachment: (id: string) => void;
   onRemoveAttachment: (id: string) => void;
+  /** Opens an attachment's preview. */
+  onOpenAttachment: (id: string) => void;
   /** Toolbar controls after the attachment menu, in the desktop's order (agent, model, permission, mode). */
   controls: ReactNode;
   /** Kept beside send whatever the width (the context ring); a stop button joins them while a queued message waits. */
@@ -123,7 +125,7 @@ export function Composer({
         ) : trailing}
         accessory={hasExtras ? (
           <View className="gap-2 pb-1">
-            <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} />
+            <AttachmentStrip items={attachments} onRetry={onRetryAttachment} onRemove={onRemoveAttachment} onOpen={onOpenAttachment} />
             {skills}
           </View>
         ) : undefined}

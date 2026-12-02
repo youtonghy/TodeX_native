@@ -119,6 +119,7 @@ const ICONS = {
   'pulse-outline': 'activity',
   push: 'arrow-up-from-line',
   'qr-code-outline': 'qr-code',
+  'quote-outline': 'text-quote',
   radio: 'radio',
   'radio-button-off': 'circle',
   'radio-button-on': 'circle-dot',

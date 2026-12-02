@@ -28,7 +28,8 @@ export type AttachmentSource = {
 
 export type ComposerAttachment = {
   id: string;
-  kind: 'image' | 'file';
+  /** `reference`: text quoted from a reply, sent inline as the desktop's `[引用: …]` block; nothing is uploaded. */
+  kind: 'image' | 'file' | 'reference';
   name: string;
   mimeType: string;
   sizeBytes: number;
@@ -39,7 +40,32 @@ export type ComposerAttachment = {
   uploaded?: PromptUploadChunkResult;
   /** An image sent inline because the backend cannot take uploads. */
   inline?: { data: string; mimeType: string };
+  /** A reference's text. */
+  textContent?: string;
+  /** The reply a reference was quoted from (its timeline entry id), for "Jump to message". */
+  messageId?: string;
 };
+
+/** Text files the preview reads and edits, at most this large (the desktop's `MAX_COMPOSER_TEXT_BYTES`). */
+export const MAX_COMPOSER_TEXT_BYTES = 512 * 1024;
+
+/** Whether a file reads as text (the desktop's `isTextFile`). */
+export function isTextFile(name: string, mimeType: string): boolean {
+  return mimeType.startsWith('text/') || /\.(md|mdx|txt|json|ya?ml|toml|csv|tsv|tsx?|jsx?|css|html?|xml|svg|sh|py|rs|go|java|kt|swift)$/i.test(name);
+}
+
+/** A quote's prompt item (the desktop's `attachmentTextBlock` for a reference without a path). */
+export function referenceTextBlock(name: string, text: string): string {
+  return text ? `[引用: ${name}]\nContent:\n${text}` : `[引用: ${name}]`;
+}
+
+const byteLength = (text: string) => new TextEncoder().encode(text).length;
+
+/** A text held in memory as an attachment source. */
+function memorySource(name: string, mimeType: string, text: string): AttachmentSource {
+  const bytes = new TextEncoder().encode(text);
+  return { name, mimeType, size: bytes.length, read: async (offset, length) => bytes.slice(offset, offset + length) };
+}
 
 export type UploadApi = Pick<V2ApiClient, 'uploadPromptChunk'>;
 
@@ -104,6 +130,58 @@ export class ComposerAttachments {
     return null;
   }
 
+  /**
+   * Adds text quoted from a reply as a reference (the desktop's "Add to
+   * conversation" on a selection): named `base`, kept distinct, sent inline.
+   * Returns why it was refused, if it was.
+   */
+  addReference(base: string, text: string, messageId?: string): string | null {
+    const items = this.items.get();
+    if (items.length >= MAX_COMPOSER_ATTACHMENTS) return t('chat.maxAttachments', { max: MAX_COMPOSER_ATTACHMENTS });
+    nextId += 1;
+    const name = uniqueAttachmentName(base, items.map((item) => item.name));
+    this.items.set([...items, {
+      id: `attachment-${nextId}`, kind: 'reference', name, mimeType: 'text/plain', sizeBytes: byteLength(text),
+      state: 'uploaded', textContent: text, ...(messageId ? { messageId } : {}),
+    }]);
+    return null;
+  }
+
+  /**
+   * The text a preview shows (and may edit): a reference's own, or a text
+   * file's read back from its source while small enough; `null` for images,
+   * binary or larger files, and bytes that are not UTF-8.
+   */
+  async readText(id: string): Promise<string | null> {
+    const item = this.find(id);
+    if (!item || item.kind === 'image') return null;
+    if (item.kind === 'reference') return item.textContent ?? '';
+    const source = this.sources.get(id);
+    if (!source || !isTextFile(item.name, item.mimeType) || source.size > MAX_COMPOSER_TEXT_BYTES) return null;
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(await source.read(0, source.size));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Saves a preview's edit (the desktop's `saveAttachmentText`): a reference
+   * takes the new text; a file is uploaded again with it, under its name.
+   */
+  saveText(id: string, text: string): void {
+    const item = this.find(id);
+    if (!item || item.kind === 'image') return;
+    if (item.kind === 'reference') {
+      this.patch(id, { textContent: text, sizeBytes: byteLength(text) });
+      return;
+    }
+    const source = memorySource(item.name, item.mimeType || 'text/plain', text);
+    this.sources.set(id, source);
+    this.patch(id, { state: 'uploading', error: undefined, uploaded: undefined, inline: undefined, sizeBytes: source.size });
+    void this.upload(id, source);
+  }
+
   retry(id: string): void {
     const source = this.sources.get(id);
     if (!source || this.find(id)?.state !== 'failed') return;
@@ -133,6 +211,7 @@ export class ComposerAttachments {
   content(): PromptContentRef[] {
     const budget = { used: 0 };
     return this.items.get().flatMap((item): PromptContentRef[] => {
+      if (item.kind === 'reference') return [{ type: 'text', text: referenceTextBlock(item.name, item.textContent ?? '') }];
       if (item.uploaded) return [uploadedPromptContent(item.uploaded, budget)];
       if (item.inline) return [{ type: 'image', ...item.inline }];
       return [];
@@ -147,6 +226,7 @@ export class ComposerAttachments {
     this.items.set((items) => items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }
 
+  /** Uploads `source`; a later source of the same attachment (an edit, a removal) makes its result moot. */
   private async upload(id: string, source: AttachmentSource): Promise<void> {
     const api = this.api();
     if (!api) {
@@ -155,9 +235,9 @@ export class ComposerAttachments {
     }
     try {
       const uploaded = await uploadPromptFile(api, source, this.privateConversation());
-      if (this.sources.has(id)) this.patch(id, { state: 'uploaded', uploaded, sizeBytes: uploaded.sizeBytes });
+      if (this.sources.get(id) === source) this.patch(id, { state: 'uploaded', uploaded, sizeBytes: uploaded.sizeBytes });
     } catch (error) {
-      if (!this.sources.has(id)) return;
+      if (this.sources.get(id) !== source) return;
       if (isPromptUploadUnsupported(error)) {
         await this.inlineFallback(id, source);
         return;
@@ -175,9 +255,9 @@ export class ComposerAttachments {
     }
     try {
       const data = await source.base64();
-      if (this.sources.has(id)) this.patch(id, { state: 'uploaded', inline: { data, mimeType } });
+      if (this.sources.get(id) === source) this.patch(id, { state: 'uploaded', inline: { data, mimeType } });
     } catch (error) {
-      if (this.sources.has(id)) this.patch(id, { state: 'failed', error: errorText(error) });
+      if (this.sources.get(id) === source) this.patch(id, { state: 'failed', error: errorText(error) });
     }
   }
 }

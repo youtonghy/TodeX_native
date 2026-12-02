@@ -36,6 +36,7 @@ import { SshHosts, SshTerminalList } from './sshHosts';
 import { SshLogins } from './sshLogin';
 import { Terminals } from './terminals';
 import { UsageLog } from './usageLog';
+import { SentAttachmentReceipts } from './sentAttachments';
 import { ConversationWarmer } from './conversationWarm';
 import { PrivateStorageReader } from './privateStorage';
 import { perfMark, perfTime } from '../dev/jsBlockProbe';
@@ -162,6 +163,8 @@ export const meshGroups = new MeshGroups({
 
 /** Token usage of the conversations opened on this device, for the home page. */
 export const usageLog = new UsageLog();
+/** Attachments shown under sent messages (the desktop's sent attachment receipts; ids only on the device). */
+export const sentAttachments = new SentAttachmentReceipts(keyValueStore);
 
 /** Starts the open conversation's agent before its first prompt (`conversation.warm`, the desktop's warm effect). */
 export const conversationWarmer = new ConversationWarmer({ send: (backendId, type, payload, idPrefix) => links.send(backendId, type, payload, idPrefix) });
@@ -232,6 +235,7 @@ export function startSession(): void {
     if (state !== 'active') void historyCache?.flushAll();
   });
   void liveTranscripts.hydrate();
+  void sentAttachments.hydrate();
   // A source moving on (its list entry's lastSequence) refreshes the files that follow it.
   conversationList.byBackend.subscribe(() => liveTranscripts.scheduleRefresh());
   perfTime('attach model catalog', () => modelCatalog.attach());

@@ -14,6 +14,8 @@ import { formatElapsed, groupLabel, isToolEntry, thinkingStepTitle, toolStep, ty
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon, iconSource } from '../icon';
 import { Markdown, MarkdownBlocks } from './markdown';
+import { QuoteButton } from './quote-sheet';
+import { SentAttachmentList } from './sent-attachments';
 import { Dialog } from '../dialog';
 import { Button } from '@todex/beui/beui/components/button';
 import { Spinner } from '../spinner';
@@ -46,10 +48,13 @@ export type ChatItem =
   | { type: 'loadEarlier'; id: string }
   | { type: 'replying'; id: string };
 
-function Bubble({ entry }: { entry: TimelineEntry }) {
+function Bubble({ entry, backendId }: { entry: TimelineEntry; backendId?: string }) {
   return (
-    <View className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-surface px-4 py-2.5">
-      <Text className="text-foreground" selectable>{entry.subtitle || entry.title}</Text>
+    <View className="gap-2">
+      <View className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-surface px-4 py-2.5">
+        <Text className="text-foreground" selectable>{entry.subtitle || entry.title}</Text>
+      </View>
+      {backendId && entry.conversationId ? <SentAttachmentList backendId={backendId} conversationId={entry.conversationId} entryId={entry.id} /> : null}
     </View>
   );
 }
@@ -120,6 +125,7 @@ function Reply({ entry, part, usage, lastOfTurn, newestReply, forkScope, onFork,
       {lastOfTurn ? (
         <View className="flex-row items-center">
           <Button size="icon" variant="ghost" accessibilityLabel={t('chat.copyReply')} onPress={() => { void Clipboard.setStringAsync(text); }} icon={iconSource('copy-outline')} />
+          <QuoteButton text={text} messageId={entry.id} />
           {forkScope !== 'none' && onFork ? (
             <Button
               size="icon"
@@ -501,7 +507,7 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   }
   if (item.type === 'backgroundTasks') return <BackgroundTasks tasks={item.tasks} launchers={item.launchers} onStop={item.running ? undefined : onStopBackground} />;
   const { entry } = item;
-  if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
+  if (entry.kind === 'outgoing') return <Bubble entry={entry} backendId={backendId} />;
   if (entry.kind === 'incoming' && !entry.detailLocked) {
     return <Reply entry={entry} part={item.part} usage={item.usage} lastOfTurn={item.lastOfTurn} newestReply={item.newestReply === true} forkScope={forkScope} onFork={onFork} checkpointed={checkpointed} onRollback={onRollback} />;
   }

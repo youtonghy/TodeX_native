@@ -48,6 +48,7 @@ import { backendRateLimitState } from './followUps';
 import { activeSchedule, formatScheduleTime, setConversationSchedule } from './schedules';
 import { claudeRegionError, type ClaudeRegionBlock } from './claudeRegion';
 import { createStore, type Store } from './store';
+import { receiptScope, type SentAttachmentReceipts } from './sentAttachments';
 import { perfMark } from '../dev/jsBlockProbe';
 
 /**
@@ -176,6 +177,13 @@ export type ChatDeps = {
   onPromptAccepted?: (backendId: string, conversationId: string, extras: readonly PromptContentRef[]) => void;
   /** A private (`ephemeral`) conversation: no checkpoints, no rollback. */
   isPrivate?: (backendId: string, conversationId: string) => boolean;
+  /**
+   * Attachments of sent messages (the desktop's sent attachment receipts):
+   * fed the prompts sent and the events read here, and asked which shown
+   * messages to read back in full detail. `ephemeral` says whether the
+   * conversation is private, whose receipts are never stored.
+   */
+  receipts?: { store: SentAttachmentReceipts; ephemeral: (backendId: string, conversationId: string) => boolean };
 };
 
 /** How a rollback ended: `result` once the backend answered, else null (the reason is the session's error). */
@@ -748,7 +756,8 @@ export class ChatSession {
         // A scheduled conversation refuses prompts and a running one takes
         // one turn at a time: the backend holds the message (the desktop's
         // `queueV2FollowUp`). The item id makes a resend after a lost answer harmless.
-        const frame = followUpQueueFrame('add', this.conversationId, { ...fields, itemId: this.newItemId() });
+        const itemId = this.newItemId();
+        const frame = followUpQueueFrame('add', this.conversationId, { ...fields, itemId });
         let result: Record<string, unknown>;
         try {
           result = await link.request(frame.type, frame.payload, 30_000);
@@ -762,6 +771,7 @@ export class ChatSession {
           }
           throw error;
         }
+        this.receiptSent(typeof result.itemId === 'string' && result.itemId ? result.itemId : itemId, result.turnId, text, content);
         if (!scheduled && !scheduleAt && !busy && rateLimit.waiting && result.status !== 'started') {
           this.patch({ notice: {
             title: t('sess.sessionLimitQueued'),
@@ -770,7 +780,8 @@ export class ChatSession {
         }
         return accepted();
       }
-      await link.request('conversation.prompt', { conversationId: this.conversationId, ...fields }, 30_000);
+      const result = await link.request('conversation.prompt', { conversationId: this.conversationId, ...fields }, 30_000);
+      if (typeof result.turnId === 'string' && result.turnId) this.receiptSent(`turn:${result.turnId}`, result.turnId, text, content);
       return accepted();
     } catch (error) {
       this.fail(error);
@@ -1359,6 +1370,7 @@ export class ChatSession {
     }
     // A new checkpoint (or a rollback) changes which replies can roll back (the desktop's event check).
     if (live && checkpointsMoved) void this.loadCheckpoints();
+    this.receiptEvents(events);
     const runtime = this.state.get().runtime;
     if (!runtime) {
       for (const event of events) this.buffered.push({ event, live });
@@ -1472,7 +1484,9 @@ export class ChatSession {
     if (this.stale(epoch)) return { ...page, events: [], hasMore: false };
     const decryptAt = performance.now();
     try {
-      return await this.decryptPageEvents(page, detail, epoch, capture);
+      const opened = await this.decryptPageEvents(page, detail, epoch, capture);
+      this.receiptEvents(opened.events);
+      return opened;
     } finally {
       perfMark(`chat page ${detail} ${page.events.length} decrypted`, decryptAt);
     }
@@ -1527,6 +1541,43 @@ export class ChatSession {
 
   private patch(patch: Partial<ChatState>): void {
     this.state.set((state) => ({ ...state, ...patch }));
+    if (patch.runtime && this.deps.receipts) this.refillReceipts(patch.runtime);
+  }
+
+  /** A prompt with attachments was accepted: its message shows them (`SentAttachmentReceipts.sent`). */
+  private receiptSent(requestId: string, turnId: unknown, text: string, content: readonly PromptContentRef[]): void {
+    const receipts = this.deps.receipts;
+    if (!receipts || !content.length || !this.conversationId) return;
+    receipts.store.sent(receiptScope(this.backendId, this.conversationId), {
+      requestId, ...(typeof turnId === 'string' && turnId ? { turnId } : {}),
+    }, text, content, receipts.ephemeral(this.backendId, this.conversationId));
+  }
+
+  private receiptEvents(events: readonly ConversationEvent[]): void {
+    const receipts = this.deps.receipts;
+    if (!receipts || !events.length || !this.conversationId) return;
+    receipts.store.ingest(receiptScope(this.backendId, this.conversationId), events, receipts.ephemeral(this.backendId, this.conversationId));
+  }
+
+  /**
+   * Receipts read back from storage hold only ids: a shown message they
+   * belong to is read once in full detail, whose `retryRequest` holds the
+   * attachments it was sent with (the desktop's `refillSentAttachments`).
+   * Off the session's queue, one request per message; a failure leaves the
+   * row without them.
+   */
+  private refillReceipts(runtime: ConversationRuntime): void {
+    const receipts = this.deps.receipts;
+    if (!receipts || !this.conversationId || this.link?.status.get().phase !== 'open') return;
+    const reads = receipts.store.takeRefills(receiptScope(this.backendId, this.conversationId), runtime.timeline);
+    const api = reads.length ? this.link.api() : null;
+    if (!api) return;
+    const conversationId = this.conversationId;
+    for (const { sequence } of reads) {
+      void this.decryptedPage(api.replayEvents(conversationId, sequence - 1, 1, 'full'), 'full').catch((error: unknown) => {
+        console.warn('attachments: reading a sent message back failed', error);
+      });
+    }
   }
 }
 

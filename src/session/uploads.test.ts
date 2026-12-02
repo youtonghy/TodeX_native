@@ -110,3 +110,47 @@ test('a private conversation\'s attachments go to its private folder', async () 
   await flush();
   expect(calls).toEqual([{ name: 'secret.txt', offset: 0, length: 4, uploadId: undefined, conversationId: 'private-1' }]);
 });
+
+test('a quote is a reference sent inline, with nothing uploaded', async () => {
+  const { api, calls } = fakeApi();
+  const attachments = new ComposerAttachments(() => api);
+  expect(attachments.addReference('Conversation excerpt', 'quoted words', 'e7')).toBeNull();
+  expect(attachments.addReference('Conversation excerpt', 'more')).toBeNull();
+  await flush();
+  expect(calls).toEqual([]);
+  expect(attachments.blocker()).toBeNull();
+  expect(attachments.items.get().map((item) => [item.kind, item.name, item.messageId])).toEqual([
+    ['reference', 'Conversation excerpt', 'e7'],
+    ['reference', 'Conversation excerpt 2', undefined],
+  ]);
+  expect(attachments.content()).toEqual([
+    { type: 'text', text: '[引用: Conversation excerpt]\nContent:\nquoted words' },
+    { type: 'text', text: '[引用: Conversation excerpt 2]\nContent:\nmore' },
+  ]);
+  const [first] = attachments.items.get();
+  if (!first) throw new Error('missing');
+  attachments.saveText(first.id, 'edited');
+  expect(attachments.items.get()[0]?.textContent).toBe('edited');
+  expect(await attachments.readText(first.id)).toBe('edited');
+});
+
+test('a text file previews its text and an edit uploads it again', async () => {
+  const { api, calls } = fakeApi();
+  const attachments = new ComposerAttachments(() => api);
+  const bytes = new TextEncoder().encode('hello');
+  attachments.add({ name: 'notes.md', mimeType: 'application/octet-stream', size: bytes.length, read: async (offset, length) => bytes.slice(offset, offset + length) });
+  attachments.add(source('blob.bin', 4));
+  attachments.add(source('shot.png', 4, 'image/png'));
+  await flush();
+  const [text, binary, image] = attachments.items.get();
+  if (!text || !binary || !image) throw new Error('missing');
+  expect(await attachments.readText(text.id)).toBe('hello');
+  expect(await attachments.readText(binary.id)).toBeNull();
+  expect(await attachments.readText(image.id)).toBeNull();
+  attachments.saveText(text.id, 'hello again');
+  expect(attachments.items.get()[0]?.state).toBe('uploading');
+  await flush();
+  expect(attachments.items.get()[0]?.state).toBe('uploaded');
+  expect(calls.at(-1)).toMatchObject({ name: 'notes.md', length: 11 });
+  expect(await attachments.readText(text.id)).toBe('hello again');
+});

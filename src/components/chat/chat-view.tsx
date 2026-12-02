@@ -5,7 +5,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type ScrollViewInstance, type NativeSyntheticEvent } from 'react-native';
 import { Button } from '@todex/beui/beui/components/button';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { ChatComposer } from './chat-composer';
+import { ChatComposer, type QuoteTarget } from './chat-composer';
+import { ChatQuoteContext, type ChatQuoteActions } from './quote-sheet';
 import { PlanBar } from './plan-bar';
 import { QueueCard } from './queue-card';
 import { CompactionStatus } from './compaction-status';
@@ -25,7 +26,7 @@ import { TurnNavigatorSheet, chatTurns, turnRowIndex, type ChatTurn } from './tu
 import { toast } from '@todex/beui/beui/components/toast';
 import { useNotify } from '../notify';
 import { useT } from '../../i18n';
-import { conversationActions, conversationList, conversationWarmer, historyCache, historyKeys, kanbanTasks, modelCatalog, privateStorage, sshLogins, usageLog } from '../../session';
+import { conversationActions, conversationList, conversationWarmer, historyCache, historyKeys, kanbanTasks, modelCatalog, privateStorage, sentAttachments, sshLogins, usageLog } from '../../session';
 import { claudeRegionCapability, type ClaudeRegionBlock } from '../../session/claudeRegion';
 import type { PrivateConversationStorage } from '../../session/privateStorage';
 import { ChatSession, type ChatTarget, type QueueEdit } from '../../session/chat';
@@ -85,6 +86,7 @@ export function useChatSession(backendId: string, target: ChatTarget, options: C
       const ephemeral = conversationList.find(id, conversationId)?.ephemeral ?? false;
       smartWorkMode.applyPlanHandoff(id, conversationId, sequence, live, ephemeral);
     },
+    receipts: { store: sentAttachments, ephemeral: (id, conversationId) => conversationList.find(id, conversationId)?.ephemeral === true },
     ...(options.promptExtras ? { promptExtras: options.promptExtras } : {}),
     ...(options.onPromptAccepted ? { onPromptAccepted: options.onPromptAccepted } : {}),
     isPrivate: (id, conversationId) => conversationList.find(id, conversationId)?.ephemeral === true,
@@ -234,6 +236,19 @@ export const ChatView = memo(function ChatView({
     listRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, []);
   const unfoldPlan = useCallback(() => setPlanFolded(false), []);
+  // Quotes from replies go to the composer, and a quote's "Jump to message"
+  // scrolls to its reply while it is loaded (the desktop's `openAttachmentSource`).
+  const quoteTargetRef: QuoteTarget = useRef(null);
+  const itemsRef = useRef<readonly ChatItem[]>([]);
+  const jumpTo = useCallback((messageId: string) => {
+    const index = itemsRef.current.findIndex((item) => item.type === 'entry' && item.entry.id === messageId);
+    if (index >= 0) listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+  }, []);
+  // Rows not laid out yet: scroll near them first, then to the row once it is.
+  const scrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
+    listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+    setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 100);
+  }, []);
   // The cards scroll once they outgrow their share: a new request or login, at the bottom, scrolls into view.
   const cardsRef = useRef<ScrollViewInstance>(null);
   const requestKey = `${runtime?.pendingPermissions.map((permission) => permission.id).join('|') ?? ''}|${loginWaiting ? 1 : 0}`;
@@ -287,6 +302,11 @@ export const ChatView = memo(function ChatView({
   const [buildItems] = useState(createChatItemsBuilder);
   const items = useMemo(() => (runtime ? perfTime('chat items', () => buildItems(runtime, { hasEarlier: state.hasEarlier })) : []), [buildItems, runtime, state.hasEarlier]);
   // Fixed once the first rows arrive: the list reads it when it mounts.
+  useEffect(() => { itemsRef.current = items; }, [items]);
+  const quoteActions = useMemo<ChatQuoteActions | null>(() => (state.readOnly ? null : {
+    addQuote: (text, messageId) => quoteTargetRef.current?.(text, messageId) ?? false,
+    jumpTo,
+  }), [state.readOnly, jumpTo]);
   const [initialRows, setInitialRows] = useState(0);
   if (!initialRows && items.length) setInitialRows(firstFrameRows(items));
   const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
@@ -403,6 +423,7 @@ export const ChatView = memo(function ChatView({
 
   return (
     // automaticOffset measures the column in its window: the header's height differs by device (Android's status bar most of all), and a fixed offset left the composer partly under the keyboard. In a workbench page sheet it measures the sheet.
+    <ChatQuoteContext.Provider value={quoteActions}>
     <KeyboardAvoidingView behavior="padding" className="flex-1" automaticOffset>
       {/* The avoiding view pads itself above the keyboard: this child's height is what is left. */}
       <View className="flex-1" onLayout={(event) => setChatHeight(event.nativeEvent.layout.height)}>
@@ -439,6 +460,7 @@ export const ChatView = memo(function ChatView({
               onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
               onEndReachedThreshold={0.2}
               onScroll={trackScroll}
+              onScrollToIndexFailed={scrollToIndexFailed}
               scrollEventThrottle={100}
               onScrollToIndexFailed={retryScroll}
             />
@@ -526,10 +548,12 @@ export const ChatView = memo(function ChatView({
             onShowWorkbench={onShowWorkbench}
             running={running}
             disabled={state.opening}
+            quoteTargetRef={quoteTargetRef}
           />
         ) : null}
       </View>
     </KeyboardAvoidingView>
+    </ChatQuoteContext.Provider>
   );
 });
 

@@ -6,6 +6,7 @@ import { ChatSession, type ChatDeps } from './chat';
 import { ProtocolCommandError } from './commands';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore } from './store';
+import { SentAttachmentReceipts } from './sentAttachments';
 
 const event = (sequence: number, type: string, payload: Record<string, unknown> = {}): ConversationEvent => ({
   schemaVersion: 2, eventId: `e${sequence}`, conversationId: 'c1', sequence, time: '2026-10-01T00:00:00Z', type, payload,
@@ -1245,5 +1246,36 @@ describe('turn navigator', () => {
     expect(await chat.revealTurn(700)).toBe(true);
     expect(replays.length).toBe(opened + 1);
     chat.close();
+  });
+});
+
+describe('sent attachments', () => {
+  const content = [{ type: 'file', path: '/uploads/u1/a.md', name: 'a.md' }];
+
+  test('a prompt with attachments shows them under its message', async () => {
+    const { deps, live, flush } = setup(done);
+    const store = new SentAttachmentReceipts(null);
+    const chat = open({ ...deps, receipts: { store, ephemeral: () => false } }, 3);
+    await flush();
+    expect(await chat.send('look', { content: [{ type: 'file', path: '/uploads/u1/a.md', name: 'a.md' }] })).toBe(true);
+    live(event(4, 'message.created', { role: 'user', turnId: 't9', clientRequestId: 'cmd-1', content: 'look' }));
+    await flush();
+    expect(store.attachmentsFor('b1:c1', 'e4').map((item) => item.name)).toEqual(['a.md']);
+  });
+
+  test('a stored receipt reads its message back in full detail once it shows', async () => {
+    const events = [event(1, 'message.created', { role: 'user', turnId: 't1', content: 'look', retryRequest: { text: 'look', content } }), ...done.map((item) => ({ ...item, sequence: item.sequence + 1, eventId: `e${item.sequence + 1}` }))];
+    const { deps, flush, replays } = setup(events, withoutRequest);
+    const store = new SentAttachmentReceipts({
+      getJson: async () => [{ conversationId: 'b1:c1', requestId: 'r1', eventId: 'e1', turnId: 't1' }],
+      setJson: async () => undefined,
+      remove: async () => undefined,
+    });
+    await store.hydrate();
+    open({ ...deps, receipts: { store, ephemeral: () => false } }, 4);
+    await flush();
+    // The message alone, at full detail (the journal's default: no `detail` parameter).
+    expect(replays).toContainEqual({ after: 0, detail: null });
+    expect(store.attachmentsFor('b1:c1', 'e1').map((item) => item.name)).toEqual(['a.md']);
   });
 });

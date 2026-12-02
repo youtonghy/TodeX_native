@@ -6,28 +6,27 @@ import { Icon } from '../icon';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
 
-/** One attachment: a thumbnail or file name, its upload state, and a remove button. A failed one retries on tap. */
-function AttachmentTile({ item, onRetry, onRemove }: { item: ComposerAttachment; onRetry: () => void; onRemove: () => void }) {
+/** One attachment: a thumbnail or file name, its upload state, and a remove button. A failed one retries on tap; any other opens its preview. */
+function AttachmentTile({ item, onRetry, onRemove, onOpen }: { item: ComposerAttachment; onRetry: () => void; onRemove: () => void; onOpen: () => void }) {
   const t = useT();
   const failed = item.state === 'failed';
   const label = failed
     ? t('chat.uploadFailedTap', { name: item.name })
-    : item.state === 'uploading' ? t('chat.uploading', { name: item.name }) : item.name;
+    : item.state === 'uploading' ? t('chat.uploading', { name: item.name }) : t('chat.openAttachment', { name: item.name });
   return (
     <View className="relative pr-1.5 pt-1.5">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={failed ? item.error : undefined}
-        disabled={!failed}
-        onPress={onRetry}
+        onPress={failed ? onRetry : onOpen}
         className={`h-14 flex-row items-center gap-2 overflow-hidden rounded-xl border bg-surface ${failed ? 'border-destructive' : 'border-border'} ${item.previewUri ? 'w-14' : 'max-w-48 px-3'}`}
       >
         {item.previewUri ? (
           <Image source={{ uri: item.previewUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
           <>
-            <Icon name="document-text-outline" size={20} className="text-muted" />
+            <Icon name={item.kind === 'reference' ? 'quote-outline' : 'document-text-outline'} size={20} className="text-muted" />
             <Text size="sm" numberOfLines={2} className="shrink">{item.name}</Text>
           </>
         )}
@@ -51,16 +50,17 @@ function AttachmentTile({ item, onRetry, onRemove }: { item: ComposerAttachment;
 }
 
 /** The composer's attachments above the input. */
-export function AttachmentStrip({ items, onRetry, onRemove }: {
+export function AttachmentStrip({ items, onRetry, onRemove, onOpen }: {
   items: readonly ComposerAttachment[];
   onRetry: (id: string) => void;
   onRemove: (id: string) => void;
+  onOpen: (id: string) => void;
 }) {
   if (!items.length) return null;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerClassName="gap-2">
       {items.map((item) => (
-        <AttachmentTile key={item.id} item={item} onRetry={() => onRetry(item.id)} onRemove={() => onRemove(item.id)} />
+        <AttachmentTile key={item.id} item={item} onRetry={() => onRetry(item.id)} onRemove={() => onRemove(item.id)} onOpen={() => onOpen(item.id)} />
       ))}
     </ScrollView>
   );
