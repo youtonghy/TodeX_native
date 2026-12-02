@@ -18,7 +18,7 @@ import { useT, type MessageKey } from '../../i18n';
 import { meshGroups } from '../../session';
 import { isPaired } from '../../session/backends';
 import type { LinkPhase } from '../../session/link';
-import type { MeshGroupView, MeshJoinView, MeshMemberView } from '../../session/meshGroups';
+import { isValidMemberName, type MeshGroupView, type MeshJoinView, type MeshMemberView } from '../../session/meshGroups';
 import { useBackends } from '../../session/useBackends';
 import { useMeshGroups } from '../../session/useMeshGroups';
 import { links } from '../../session/links';
@@ -500,9 +500,14 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
   busy: boolean;
   error: string;
   onClose: () => void;
-  onSave: (patch: { addresses: string[]; relay: MeshRelayRole; relayTarget: boolean; hub: boolean }) => void;
+  onSave: (patch: { name?: string; addresses: string[]; relay: MeshRelayRole; relayTarget: boolean; hub: boolean }) => void;
 }) {
   const t = useT();
+  // The roster names the node for the whole group, in place of the name
+  // the backend reported when it joined.
+  const [name, setName] = useState(member.name);
+  const trimmedName = name.trim();
+  const nameValid = isValidMemberName(trimmedName);
   const [addresses, setAddresses] = useState<string[]>(member.addresses ?? []);
   const [draft, setDraft] = useState('');
   const [relay, setRelay] = useState<MeshRelayRole>(member.relay ?? 'allowed');
@@ -521,10 +526,13 @@ function NodeDialog({ member, busy, error, onClose, onSave }: {
       actions={(
         <>
           <Button variant="outline" onPress={onClose}>{t('common.cancel')}</Button>
-          <Button disabled={busy} onPress={() => onSave({ addresses, relay, relayTarget, hub })} loading={busy}>{t('mesh.save')}</Button>
+          <Button disabled={busy || !nameValid} onPress={() => onSave({ ...(trimmedName !== member.name ? { name: trimmedName } : {}), addresses, relay, relayTarget, hub })} loading={busy}>{t('mesh.save')}</Button>
         </>
       )}
     >
+      <Field label={t('mesh.nodeName')} hint={nameValid ? t('mesh.nodeNameHint') : undefined} error={nameValid ? undefined : t('mesh.nodeNameInvalid')}>
+        <Input value={name} onChangeText={setName} accessibilityLabel={t('mesh.nodeName')} error={!nameValid} />
+      </Field>
       <View className="flex-row items-center gap-3">
         <View className="flex-1">
           <Text size="sm" className="font-medium text-foreground">{t('mesh.hub')}</Text>

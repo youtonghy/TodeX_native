@@ -3101,4 +3101,18 @@ export const zhCN: Messages = {
   'chat.noAgentPresets': '还没有 Agent 预设：可在 设置 › Agent 预设 中创建',
   'chat.agentPresetsUnsupported': '请更新后端以使用 @agent:',
   'chat.agentPresetsLoadFailed': '无法读取 Agent 预设',
+  // about page (desktop)
+  'about.copyAria': '复制{label}',
+  'about.copied': '已复制',
+  'about.backendUrl': '后端地址',
+  'about.notConfigured': '未配置',
+  'about.dataDir': '数据目录',
+  'about.projectUrl': '项目地址',
+  'about.projectUrlCopied': '项目地址已复制',
+  // mesh node name (desktop)
+  'mesh.nodeName': '名称',
+  'mesh.nodeNameHint': '组内所有设备都会用这个名字显示该后端。',
+  'mesh.nodeNameInvalid': '请输入 1 到 80 个字符。',
+  // backend removal (desktop)
+  'settings.removeBackendWorkspaces': '以下工作区将从侧边栏移除，后端上的数据不受影响：',
 };

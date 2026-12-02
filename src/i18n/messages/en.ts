@@ -3104,4 +3104,18 @@ export const en = {
   'chat.noAgentPresets': 'No agent presets yet: create one in Settings › Agent presets',
   'chat.agentPresetsUnsupported': 'Update the backend to use @agent:',
   'chat.agentPresetsLoadFailed': 'Could not load the agent presets',
+  // about page (desktop)
+  'about.copyAria': 'Copy {label}',
+  'about.copied': 'Copied',
+  'about.backendUrl': 'Backend address',
+  'about.notConfigured': 'Not configured',
+  'about.dataDir': 'Data directory',
+  'about.projectUrl': 'Project URL',
+  'about.projectUrlCopied': 'Project URL copied',
+  // mesh node name (desktop)
+  'mesh.nodeName': 'Name',
+  'mesh.nodeNameHint': 'Every device of the group shows this name for the backend.',
+  'mesh.nodeNameInvalid': 'Enter 1 to 80 characters.',
+  // backend removal (desktop)
+  'settings.removeBackendWorkspaces': 'These workspaces leave the sidebar. The backend itself keeps them:',
 } as const;

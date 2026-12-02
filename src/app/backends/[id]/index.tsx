@@ -1,6 +1,6 @@
 import { transportFingerprint } from '@todex/protocol/secureChannel';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Dialog } from '../../../components/dialog';
 import { Field } from '../../../components/field';
@@ -8,6 +8,9 @@ import { Icon } from '../../../components/icon';
 import { useT } from '../../../i18n';
 import { BACKEND_LABEL_COLORS, backendLabelColor, backends, isPaired } from '../../../session/backends';
 import { links } from '../../../session/links';
+import { conversationList } from '../../../session';
+import { NONE_WORKSPACE_ID } from '../../../session/conversations';
+import { useStore } from '../../../session/store';
 import { useBackend } from '../../../session/useBackends';
 import { useLinkStatus } from '../../../session/useLinks';
 import { ConnectionChip } from '../../../components/backends/connection-chip';
@@ -29,6 +32,8 @@ export default function BackendDetailScreen() {
   const [name, setName] = useState(profile?.name ?? '');
   const [url, setUrl] = useState(profile?.serverUrl ?? '');
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const workspaces = useStore(conversationList.byBackend, (all) => all[id]?.workspaces);
+  const lostWorkspaces = useMemo(() => (workspaces ?? []).filter((workspace) => workspace.id !== NONE_WORKSPACE_ID), [workspaces]);
   const [error, setError] = useState('');
 
   if (!profile) return <Redirect href="/" />;
@@ -145,7 +150,17 @@ export default function BackendDetailScreen() {
               }}>{t('common.delete')}</Button>
           </>
         }
-      />
+      >
+        {/* The desktop's `LostWorkspacesNote`: the workspaces that leave this device with the backend. */}
+        {lostWorkspaces.length ? (
+          <View className="gap-1">
+            <Text size="sm" className="text-muted">{t('settings.removeBackendWorkspaces')}</Text>
+            <ScrollView className="max-h-48">
+              {lostWorkspaces.map((workspace) => <Text key={workspace.id} size="sm">{`• ${workspace.name}`}</Text>)}
+            </ScrollView>
+          </View>
+        ) : null}
+      </Dialog>
     </>
   );
 }

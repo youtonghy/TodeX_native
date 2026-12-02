@@ -95,7 +95,10 @@ export default function HistoryScreen() {
         ) : null}
 
         {view.accessRevoked ? <Notice status="danger" description={t('history.accessRevoked')} /> : null}
-        {view.keyError ? <Notice status="danger" description={view.keyError} /> : null}
+        {view.keyError ? <Notice status="danger" description={view.keyError} />
+          // The desktop's check: this device's key is not among the backend's recipients yet.
+          : view.status === 'ready' && !view.accessRevoked && !(view.localRid && view.state?.myRid === view.localRid)
+            ? <Notice status="warning" description={t('history.notRegistered')} /> : null}
 
         {message ? <Notice status={message.status} description={message.text} /> : null}
 

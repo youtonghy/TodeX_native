@@ -192,6 +192,17 @@ export type MeshGroupsDeps = {
 
 const yieldTurn = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
+/**
+ * A roster name the nodes accept (TodeX_backend `validate_device_name`, the
+ * desktop's `isValidMemberName`): 1 to 80 characters, no control or
+ * bidirectional formatting characters. Callers trim it first. The control
+ * characters (Unicode Cc) are spelled out rather than `\p{Cc}`.
+ */
+export function isValidMemberName(name: string): boolean {
+  const length = [...name].length;
+  return length > 0 && length <= 80 && !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(name);
+}
+
 export class MeshGroups {
   readonly state: Store<MeshState> = createStore<MeshState>({
     loaded: false, groups: [], joinRequests: {}, joinProgress: { status: 'idle' }, presence: {}, relay: true,
@@ -547,7 +558,7 @@ export class MeshGroups {
 
   /** A node's roster entry: pinned addresses, relay role, reachable through
    * a relay, hub (a hub always relays: its role is dropped). */
-  async updateNode(groupId: string, nodeId: string, patch: { addresses?: string[]; relay?: MeshRelayRole; relayTarget?: boolean; hub?: boolean }): Promise<void> {
+  async updateNode(groupId: string, nodeId: string, patch: { name?: string; addresses?: string[]; relay?: MeshRelayRole; relayTarget?: boolean; hub?: boolean }): Promise<void> {
     await this.editRoster(groupId, (chain) => ({
       members: chain.head.members.map((member) => {
         if (member.id !== nodeId || member.kind !== 'node') return member;

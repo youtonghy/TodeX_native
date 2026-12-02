@@ -19,7 +19,7 @@ import type { KeyValueStore, SecretStore } from '../platform/storage';
 import { BackendStore } from './backends';
 import { ProtocolCommandError } from './commands';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
-import { MeshGroups, type MeshGroupsDeps, type MeshNotice } from './meshGroups';
+import { isValidMemberName, MeshGroups, type MeshGroupsDeps, type MeshNotice } from './meshGroups';
 import { createStore } from './store';
 
 function memoryStorage() {
@@ -539,4 +539,19 @@ describe('MeshGroups', () => {
     expect(ofNode().map((item) => item.id)).toEqual([kept.id]);
     expect(ofNode()[0].name).toBe('nas');
   });
+});
+
+test('a node name is 1 to 80 characters without control or bidirectional formatting ones', () => {
+  expect(isValidMemberName('NAS')).toBe(true);
+  expect(isValidMemberName('家里的 NAS')).toBe(true);
+  expect(isValidMemberName('')).toBe(false);
+  expect(isValidMemberName('a'.repeat(80))).toBe(true);
+  expect(isValidMemberName('a'.repeat(81))).toBe(false);
+  // Characters, not UTF-16 units.
+  expect(isValidMemberName('😀'.repeat(80))).toBe(true);
+  expect(isValidMemberName('tab\there')).toBe(false);
+  expect(isValidMemberName('del\u007f')).toBe(false);
+  expect(isValidMemberName('c1\u0085')).toBe(false);
+  expect(isValidMemberName('rtl‮')).toBe(false);
+  expect(isValidMemberName('iso⁦')).toBe(false);
 });

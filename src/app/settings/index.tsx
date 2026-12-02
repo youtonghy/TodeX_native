@@ -52,6 +52,7 @@ const LINKS: Record<string, Href> = {
   smart: '/settings/smart-work-mode',
   agentSsh: '/settings/agent-ssh',
   agentDesktop: '/settings/agent-desktop',
+  about: '/settings/about',
 };
 
 /**
@@ -148,6 +149,7 @@ export default function SettingsScreen() {
           id: `backend:${profile.id}`, kind: 'value' as const, readOnly: true, icon: 'cloud' as const, glyph: dot(profile),
           title: profile.name, value: versions.get(profile.id) || t('about.notLoaded'), keywords: [profile.serverUrl.toLowerCase()],
         })),
+        { id: 'about', kind: 'link', icon: 'help', glyph: glyph('server-outline'), title: t('app.about'), keywords: [...words('about.dataDir'), ...words('about.projectUrl')] },
       ],
     },
   ];
