@@ -1049,3 +1049,28 @@ describe('a page of ciphertext', () => {
     expect(chat.state.get().runtime).toBeNull();
   });
 });
+
+test('a Claude Code region block is explained once instead of shown as an error', async () => {
+  const { deps, live, flush, answers } = setup(done);
+  const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false }, deps);
+  chat.open();
+  await flush();
+  answers['conversation.prompt'] = () => {
+    throw new ProtocolCommandError('[CLAUDE_REGION_UNSUPPORTED] Claude Code is not available in the detected region (RU)', 'rejected', 'r1', 'CLAUDE_REGION_UNSUPPORTED');
+  };
+  expect(await chat.send('hello')).toBe(false);
+  expect(chat.state.get().error).toBe('');
+  expect(chat.state.get().regionBlock).toEqual({ kind: 'unsupported', region: 'RU' });
+  chat.dismissRegionBlock();
+
+  // A started turn that fails on the preflight explains it once, however often the event arrives.
+  const failed = event(4, 'turn.failed', { turnId: 't2', code: 'CLAUDE_REGION_UNVERIFIED', message: 'unverified' });
+  live(failed);
+  await flush();
+  expect(chat.state.get().regionBlock).toEqual({ kind: 'unverified' });
+  chat.dismissRegionBlock();
+  live(failed);
+  await flush();
+  expect(chat.state.get().regionBlock).toBeNull();
+  chat.close();
+});

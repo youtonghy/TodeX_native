@@ -42,6 +42,7 @@ import { hasUserMessage, turnStartFloor } from './historyWindow';
 import type { GoalAction } from './composerSuggestions';
 import { backendRateLimitState } from './followUps';
 import { activeSchedule, formatScheduleTime, setConversationSchedule } from './schedules';
+import { claudeRegionError, type ClaudeRegionBlock } from './claudeRegion';
 import { createStore, type Store } from './store';
 import { perfMark } from '../dev/jsBlockProbe';
 
@@ -115,6 +116,11 @@ export type ChatState = {
   schedule: ConversationSchedule | null;
   /** Something to know that is not an error (a message queued until a usage limit resets). */
   notice: { title: string; description: string } | null;
+  /**
+   * Claude Code refused to run where the backend connects from (the
+   * desktop's `claudeRegionBlock`): explained in a dialog, not as an error.
+   */
+  regionBlock: ClaudeRegionBlock | null;
 };
 
 /** Edits of the backend's follow-up queue the queue card offers. */
@@ -250,6 +256,8 @@ export class ChatSession {
    */
   private readonly resolvedPermissions = new Set<string>();
   private sawGoalUpdate = false;
+  /** Failed turns whose region block was shown, so a replay of the same event does not show it again. */
+  private readonly regionBlockedTurns = new Set<string>();
   /** The cached tail shown before the journal answered: its newest event, checked against the journal. */
   private fromCache: { sequence: number; eventId: string; wholeTurn: boolean } | null = null;
   /**
@@ -282,6 +290,7 @@ export class ChatSession {
       readOnly: target.kind === 'conversation' && target.readOnly,
       schedule: null,
       notice: null,
+      regionBlock: null,
     });
   }
 
@@ -544,7 +553,7 @@ export class ChatSession {
       await link.request('conversation.prompt', { conversationId: this.conversationId, ...fields }, 30_000);
       return accepted();
     } catch (error) {
-      this.patch({ error: commandMessage(error) });
+      this.fail(error);
       // A rejected prompt was never accepted: the caller keeps the draft text.
       return error instanceof ProtocolCommandError && error.state === 'unknown';
     } finally {
@@ -566,7 +575,7 @@ export class ChatSession {
       this.adoptFollowUps(result.queue);
       return true;
     } catch (error) {
-      this.patch({ error: commandMessage(error) });
+      this.fail(error);
       return false;
     }
   }
@@ -619,7 +628,7 @@ export class ChatSession {
       await link.request('conversation.retry', { conversationId: this.conversationId, ...fields });
       return true;
     } catch (error) {
-      this.patch({ error: commandMessage(error) });
+      this.fail(error);
       return false;
     } finally {
       this.enqueue(() => this.fillForward());
@@ -661,7 +670,7 @@ export class ChatSession {
       await link.request('conversation.goal', { conversationId: this.conversationId, action, ...(action === 'set' ? { objective } : {}) }, 45_000);
       return true;
     } catch (error) {
-      this.patch({ error: commandMessage(error) });
+      this.fail(error);
       return false;
     }
   }
@@ -691,7 +700,7 @@ export class ChatSession {
       await link.request('conversation.compact', { conversationId: this.conversationId, ...(instructions ? { instructions } : {}) });
       return true;
     } catch (error) {
-      this.patch({ error: commandMessage(error) });
+      this.fail(error);
       return false;
     } finally {
       this.enqueue(() => this.fillForward());
@@ -722,7 +731,7 @@ export class ChatSession {
       this.patch({ schedule });
       return true;
     } catch (error) {
-      this.patch({ error: commandMessage(error) });
+      this.fail(error);
       return false;
     }
   }
@@ -737,7 +746,7 @@ export class ChatSession {
       this.patch({ schedule: null });
       return true;
     } catch (error) {
-      this.patch({ error: commandMessage(error) });
+      this.fail(error);
       return false;
     }
   }
@@ -749,7 +758,7 @@ export class ChatSession {
     try {
       await this.link?.request('conversation.cancel', { conversationId: this.conversationId, turnId: runtime.activeTurnId });
     } catch (error) {
-      this.patch({ error: commandMessage(error) });
+      this.fail(error);
     }
   }
 
@@ -770,7 +779,7 @@ export class ChatSession {
       });
       return true;
     } catch (error) {
-      this.patch({ error: commandMessage(error) });
+      this.fail(error);
       return false;
     } finally {
       this.enqueue(() => this.fillForward());
@@ -783,6 +792,16 @@ export class ChatSession {
 
   clearNotice(): void {
     this.patch({ notice: null });
+  }
+
+  dismissRegionBlock(): void {
+    this.patch({ regionBlock: null });
+  }
+
+  /** A command failed: a region block is explained on its own (the desktop's `claudeRegionError` checks), anything else is the error. */
+  private fail(error: unknown): void {
+    const block = claudeRegionError(error);
+    this.patch(block ? { regionBlock: block } : { error: commandMessage(error) });
   }
 
   /**
@@ -1099,8 +1118,27 @@ export class ChatSession {
     const update = applyConversationRuntimeEvents(runtime, events);
     if (update.state !== runtime) this.patch({ runtime: update.state });
     this.notifyPlanHandoffs(events, live);
+    if (live) this.notifyRegionBlocks(events);
     if (update.missingSequences.length && !this.filling && update.state.appliedSequence !== this.stalledAt) {
       this.enqueue(() => this.fillForward());
+    }
+  }
+
+  /**
+   * A live turn that failed on Claude Code's region preflight explains why,
+   * once per turn (the desktop's `turn.failed` check in `useTodeXSession`);
+   * history replays only show the failed row.
+   */
+  private notifyRegionBlocks(events: readonly ConversationEvent[]): void {
+    for (const event of events) {
+      if (canonicalConversationEventType(event) !== 'turn.failed') continue;
+      const block = claudeRegionError(event.payload);
+      if (!block) continue;
+      const turnId = event.payload && typeof event.payload === 'object' && 'turnId' in event.payload && typeof event.payload.turnId === 'string' ? event.payload.turnId : '';
+      const key = turnId || String(event.sequence);
+      if (this.regionBlockedTurns.has(key)) continue;
+      this.regionBlockedTurns.add(key);
+      this.patch({ regionBlock: block });
     }
   }
 

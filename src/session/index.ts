@@ -36,6 +36,8 @@ import { SshHosts, SshTerminalList } from './sshHosts';
 import { SshLogins } from './sshLogin';
 import { Terminals } from './terminals';
 import { UsageLog } from './usageLog';
+import { ConversationWarmer } from './conversationWarm';
+import { PrivateStorageReader } from './privateStorage';
 import { perfMark, perfTime } from '../dev/jsBlockProbe';
 
 /** The app's history keys, following the app's links. */
@@ -160,6 +162,12 @@ export const meshGroups = new MeshGroups({
 
 /** Token usage of the conversations opened on this device, for the home page. */
 export const usageLog = new UsageLog();
+
+/** Starts the open conversation's agent before its first prompt (`conversation.warm`, the desktop's warm effect). */
+export const conversationWarmer = new ConversationWarmer({ send: (backendId, type, payload, idPrefix) => links.send(backendId, type, payload, idPrefix) });
+
+/** Whether a backend keeps private conversations' files on disk (`/v2/version`), for the private conversation notice. */
+export const privateStorage = new PrivateStorageReader((backendId) => links.link(backendId));
 
 const pairedBackends = () => backends.state.get().profiles.filter(isPaired);
 
