@@ -3149,4 +3149,10 @@ export const ko: Messages = {
   'runStatus.noUsage': '이번 차례에 귀속되는 사용량 데이터가 아직 없습니다.',
   'chat.historyCorrupt': '이 기록은 무결성 검사를 통과하지 못해 숨겨졌습니다',
   'private.noticeDisk': '이 백엔드에는 RAM 디스크가 없어 첨부 파일이 임시 폴더에 잠시 기록되며 대화와 함께 삭제됩니다.',
+  'header.details': '대화 및 Git 정보',
+  'git.statusSummary': '{branch}, {worktree}, 변경 파일 {count}개, 추가 {additions}줄, 삭제 {deletions}줄{truncated}',
+  'git.statusSummaryRepo': '{branch}, 변경 파일 {count}개, 추가 {additions}줄, 삭제 {deletions}줄{truncated}',
+  'git.reading': 'Git 상태 읽는 중',
+  'git.statusUnavailable': 'Git 상태를 사용할 수 없습니다. 클릭하여 재시도',
+  'git.notInitialized': 'Git 초기화되지 않음',
 };

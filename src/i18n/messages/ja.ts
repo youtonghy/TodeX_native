@@ -3149,4 +3149,10 @@ export const ja: Messages = {
   'runStatus.noUsage': 'このターンに帰属する使用量データはまだありません。',
   'chat.historyCorrupt': 'この履歴は整合性チェックに失敗したため、非表示になっています',
   'private.noticeDisk': 'このバックエンドには RAM ディスクがないため、添付ファイルは一時フォルダーに短時間書き込まれ、会話とともに削除されます。',
+  'header.details': '会話と Git の情報',
+  'git.statusSummary': '{branch}、{worktree}、変更ファイル {count} 件、追加 {additions} 行、削除 {deletions} 行{truncated}',
+  'git.statusSummaryRepo': '{branch}、変更ファイル {count} 件、追加 {additions} 行、削除 {deletions} 行{truncated}',
+  'git.reading': 'Git ステータスを読み込み中',
+  'git.statusUnavailable': 'Git ステータスを利用できません。クリックで再試行',
+  'git.notInitialized': 'Git 未初期化',
 };

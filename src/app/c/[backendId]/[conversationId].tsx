@@ -1,11 +1,13 @@
 import type { ProviderKind } from '@todex/protocol/v2';
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SafeAreaView } from '../../../components/safe-area-view';
 import { ChatView, useChatControls, useChatSession } from '../../../components/chat/chat-view';
 import { ConversationActionsSheet } from '../../../components/conversations/conversation-actions';
 import { GitSheet } from '../../../components/git/git-sheet';
+import { HeaderDetailsSheet } from '../../../components/chat/header-details';
+import { Text } from '../../../components/text';
 import { iconSource } from '../../../components/icon';
 import { useOpenDetail } from '../../../components/layout/use-open-detail';
 import { useWideLayout } from '../../../components/layout/use-wide-layout';
@@ -60,6 +62,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const [rowWidth, setRowWidth] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const workbenchOpen = useWorkbenchOpen(rowWidth);
   // Beside the chat only when both fit (an iPad in portrait with the sidebar open does not): else over it.
   const besideChat = wide && fitWorkbenchWidth(WORKBENCH_MIN_WIDTH, rowWidth) > 0;
@@ -93,6 +96,12 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const screenOptions = useMemo(() => ({
     ...OPAQUE_HEADER,
     title: listTitle || title,
+    // The desktop's header details: the title opens the agent, workspace and Git status.
+    headerTitle: listed ? () => (
+      <Pressable accessibilityRole="button" accessibilityLabel={`${listTitle || title}, ${t('header.details')}`} onPress={() => setDetailsOpen(true)} hitSlop={8} className="max-w-56">
+        <Text numberOfLines={1} className="font-semibold">{listTitle || title}</Text>
+      </Pressable>
+    ) : undefined,
     headerRight: listed ? () => (
       <View className="flex-row items-center">
         {hasWorkbench ? (
@@ -140,6 +149,18 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
           conversationTitle={listTitle || title}
           session={session}
           running={running}
+        />
+      ) : null}
+      {listed ? (
+        <HeaderDetailsSheet
+          isOpen={detailsOpen}
+          onClose={() => setDetailsOpen(false)}
+          backendId={backendId}
+          title={listTitle || title}
+          provider={provider}
+          workspaceName={workspaceName}
+          workspacePath={workspacePath}
+          onOpenGit={workspacePath ? () => setGitOpen(true) : undefined}
         />
       ) : null}
       {workbench && !besideChat ? <WorkbenchSheet target={workbench} runtime={runtime ?? null} visible={sheetOpen} onClose={() => setSheetOpen(false)} /> : null}

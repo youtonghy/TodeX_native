@@ -3194,4 +3194,11 @@ export const zhCN: Messages = {
   'runStatus.noUsage': '暂无可归属本轮的用量数据。',
   'chat.historyCorrupt': '这段历史未通过完整性校验，内容已隐藏',
   'private.noticeDisk': '此后端没有内存盘，附件会短暂写入临时目录，随对话删除。',
+  // conversation header details (desktop)
+  'header.details': '对话与 Git 信息',
+  'git.statusSummary': '{branch}，{worktree}，{count} 个变更文件，新增 {additions} 行，删除 {deletions} 行{truncated}',
+  'git.statusSummaryRepo': '{branch}，{count} 个变更文件，新增 {additions} 行，删除 {deletions} 行{truncated}',
+  'git.reading': '正在读取 Git 状态',
+  'git.statusUnavailable': 'Git 状态不可用，点击重试',
+  'git.notInitialized': '未初始化 Git',
 };

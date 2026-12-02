@@ -3197,4 +3197,11 @@ export const en = {
   'runStatus.noUsage': 'No usage data attributable to this turn yet.',
   'chat.historyCorrupt': 'This part of the history failed its integrity check and is hidden',
   'private.noticeDisk': 'This backend has no RAM disk: attachments are briefly written to a temp folder and deleted with the conversation.',
+  // conversation header details (desktop)
+  'header.details': 'Conversation and Git info',
+  'git.statusSummary': '{branch}, {worktree}, {count} changed files, {additions} additions, {deletions} deletions{truncated}',
+  'git.statusSummaryRepo': '{branch}, {count} changed files, {additions} additions, {deletions} deletions{truncated}',
+  'git.reading': 'Reading Git status',
+  'git.statusUnavailable': 'Git status unavailable, click to retry',
+  'git.notInitialized': 'Git not initialized',
 } as const;
