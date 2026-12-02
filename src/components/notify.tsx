@@ -20,12 +20,20 @@ const FEED_STATUS: Record<NotifyStatus, FeedStatus> = {
   danger: 'error',
 };
 
-export type Notification = { status?: NotifyStatus; title: string; description?: string };
+export type Notification = {
+  status?: NotifyStatus;
+  title: string;
+  description?: string;
+  /** A button on the toast (the history keeps only the text). */
+  action?: { label: string; onPress: () => void };
+  /** How long the toast stays, in milliseconds (beUI's default otherwise). */
+  duration?: number;
+};
 
 /** Shows a beUI toast (the `Toaster` sits in AppProviders); every notice also lands in the notification history, as on the desktop. */
 export function notify(notification: Notification | string): void {
-  const { status = 'default', title, description } = typeof notification === 'string' ? { title: notification } : notification;
-  toast(title, { status: STATUS[status], description });
+  const { status = 'default', title, description, action, duration } = typeof notification === 'string' ? { title: notification } : notification;
+  toast(title, { status: STATUS[status], description, ...(action ? { action } : {}), ...(duration !== undefined ? { duration } : {}) });
   notificationFeed.add({ kind: 'system', status: FEED_STATUS[status], title, description: description ?? '' });
 }
 

@@ -25,7 +25,6 @@ import { SshLoginCards } from './ssh-login-card';
 import { TimelineItem, type ChatItem, type ForkHandler, type ForkScope, type HydrateRanges, type RollbackHandler } from './timeline-item';
 import { RollbackDialog } from './rollback-dialog';
 import { TurnNavigatorSheet, chatTurns, turnRowIndex, type ChatTurn } from './turn-navigator';
-import { toast } from '@todex/beui/beui/components/toast';
 import { useNotify } from '../notify';
 import { useT } from '../../i18n';
 import { conversationActions, conversationList, conversationWarmer, historyCache, historyKeys, kanbanTasks, modelCatalog, privateStorage, sentAttachments, sshLogins, usageLog } from '../../session';
@@ -347,14 +346,15 @@ export const ChatView = memo(function ChatView({
     const result = await session.rollback(rollbackTarget.turnId, rollbackMode);
     if (!result) return;
     // The desktop's toasts: done, with an undo that restores the files as they were before.
-    toast(t('chat.rollbackDone', { count: result.changedFiles }), {
+    notify({
       status: 'success',
+      title: t('chat.rollbackDone', { count: result.changedFiles }),
       duration: 10_000,
       action: {
         label: t('chat.rollbackUndo'),
         onPress: () => {
           void session.rollback(result.undoCheckpointId, 'filesOnly').then((undone) => {
-            if (undone) toast(t('chat.rollbackUndone', { count: undone.changedFiles }), { status: 'info' });
+            if (undone) notify(t('chat.rollbackUndone', { count: undone.changedFiles }));
           });
         },
       },
@@ -364,7 +364,7 @@ export const ChatView = memo(function ChatView({
       await conversationList.refresh(backendId);
       onFork?.(result.conversationId);
     }
-  }, [session, rollbackTarget, rollbackMode, backendId, onFork, t]);
+  }, [session, rollbackTarget, rollbackMode, backendId, onFork, notify, t]);
 
   // The turn list (the desktop's `TurnNavigator`): read when it opens; a pick
   // jumps to the turn's row, paging its history in first (`revealTurn`).
