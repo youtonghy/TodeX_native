@@ -20,6 +20,7 @@ import {
 import { clientHandshake, deriveDevicePairingV3Material, deriveTransportKeys } from '@todex/protocol/secureChannel';
 import { highlightLines, type HighlightLanguage } from '../components/code/highlight';
 import { maskedSshOutput } from '../components/workbench/format';
+import { decodeOsc52, parseOscProgress } from '../session/terminalActivity';
 import historyVectors from '@todex/protocol-fixtures/history-crypto-v1.json';
 import transportVectors from '@todex/protocol-fixtures/transport-v2.json';
 import meshVectors from '@todex/protocol-fixtures/mesh-v1.json';
@@ -92,6 +93,16 @@ const checks: Check[] = [
       expectEqual(encoded, '5L2g8J+YgA==', 'btoa');
       const decoded = atob(encoded);
       expectEqual(new TextDecoder().decode(Uint8Array.from(decoded, (char) => char.charCodeAt(0))), '你😀', 'atob');
+    },
+  },
+  {
+    name: 'terminal OSC 52 clipboard and OSC 9;4 progress',
+    run: () => {
+      // atob, a fatal UTF-8 TextDecoder and the regexes the terminal tab's activity uses.
+      expectEqual(decodeOsc52('c;5L2g8J+YgA=='), '你😀', 'OSC 52 text');
+      expectEqual(decodeOsc52('c;?'), null, 'OSC 52 query');
+      expectEqual(decodeOsc52('c;/w=='), null, 'OSC 52 invalid UTF-8');
+      expectEqual(JSON.stringify(parseOscProgress('4;1;42')), '{"state":1,"value":42}', 'OSC 9;4 progress');
     },
   },
   {

@@ -29,6 +29,11 @@ export type TerminalViewProps = {
   onConfirmPaste?: (text: string, accept: () => void) => void;
   /** Text the app pastes (its paste action), checked like a keyboard paste; a new `nonce` pastes again. */
   paste?: TerminalPaste | null;
+  /** Output arrived from the stream (not the kept output written again). */
+  onOutput?: () => void;
+  /** An OSC 7, 9, 52, 133 or 777 sequence as the program sent it; `replay` when it came from kept output written again. */
+  onOsc?: (ident: number, data: string, replay: boolean) => void;
+  onBell?: () => void;
 };
 
 export type TerminalPaste = { text: string; nonce: number };
@@ -46,7 +51,9 @@ type PageMessage =
   | { type: 'openPath'; path: string }
   | { type: 'openUrl'; url: string }
   | { type: 'findResult'; index: number; count: number }
-  | { type: 'paste'; text: string; bracketed: boolean };
+  | { type: 'paste'; text: string; bracketed: boolean }
+  | { type: 'osc'; ident: number; data: string; replay: boolean }
+  | { type: 'bell' };
 
 function parsePageMessage(text: string): PageMessage | null {
   try {
@@ -56,6 +63,10 @@ function parsePageMessage(text: string): PageMessage | null {
     if (message.type === 'input' && typeof message.data === 'string') return { type: 'input', data: message.data };
     if (message.type === 'copy' && typeof message.text === 'string') return { type: 'copy', text: message.text };
     if (message.type === 'clear') return { type: 'clear' };
+    if (message.type === 'bell') return { type: 'bell' };
+    if (message.type === 'osc' && typeof message.ident === 'number' && typeof message.data === 'string') {
+      return { type: 'osc', ident: message.ident, data: message.data, replay: message.replay === true };
+    }
     if (message.type === 'title' && typeof message.title === 'string') return { type: 'title', title: message.title };
     if (message.type === 'openPath' && typeof message.path === 'string') return { type: 'openPath', path: message.path };
     if (message.type === 'openUrl' && typeof message.url === 'string') return { type: 'openUrl', url: message.url };
@@ -81,15 +92,15 @@ function parsePageMessage(text: string): PageMessage | null {
  * message to the page (a WebView, or an iframe on web).
  */
 export function useTerminalBridge(
-  { stream, onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, find, fontSize, cursorStyle, paste }: TerminalViewProps,
+  { stream, onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, find, fontSize, cursorStyle, paste, onOutput, onOsc, onBell }: TerminalViewProps,
   post: (message: string) => void,
 ) {
   const [background, foreground, cursor, selection] = useThemeColors(['background', 'foreground', 'primary', 'border-strong']);
   const ready = useRef(false);
   const unsubscribe = useRef<(() => void) | null>(null);
-  const handlers = useRef({ onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, post });
+  const handlers = useRef({ onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, onOutput, onOsc, onBell, post });
   useLayoutEffect(() => {
-    handlers.current = { onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, post };
+    handlers.current = { onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, onOutput, onOsc, onBell, post };
   });
   const settings = useRef({ find, fontSize, cursorStyle });
   useLayoutEffect(() => {
@@ -128,6 +139,7 @@ export function useTerminalBridge(
     handlers.current.post(JSON.stringify({ type: 'reset', data: stream.snapshot() }));
     unsubscribe.current = stream.subscribe((update) => {
       handlers.current.post(JSON.stringify({ type: update.kind === 'reset' ? 'reset' : 'write', data: update.data }));
+      if (update.kind !== 'reset' && update.data) handlers.current.onOutput?.();
     });
   }
 
@@ -144,6 +156,14 @@ export function useTerminalBridge(
     }
     if (message.type === 'clear') {
       handlers.current.onClear?.();
+      return;
+    }
+    if (message.type === 'osc') {
+      handlers.current.onOsc?.(message.ident, message.data, message.replay);
+      return;
+    }
+    if (message.type === 'bell') {
+      handlers.current.onBell?.();
       return;
     }
     if (message.type === 'title') {

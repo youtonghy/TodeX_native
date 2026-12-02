@@ -36,6 +36,20 @@ term.onData((data) => send({ type: 'input', data }));
 term.onBinary((data) => send({ type: 'input', data }));
 // The tab title follows the program's (OSC 0 / 2), as on the desktop.
 term.onTitleChange((title) => send({ type: 'title', title }));
+// Shell integration and program notices (the desktop's XtermTerminal): OSC 7
+// directory, OSC 9 notices and 9;4 progress, OSC 52 clipboard writes, OSC 133
+// prompt marks and OSC 777 notices go to the app as they are, which parses
+// them (@todex/protocol/terminalText) and decides what to tell the user.
+// Output written again from the kept stream (a reset) is marked as a replay,
+// so old commands and clipboard writes are not announced a second time.
+let replaying = 0;
+for (const ident of [7, 9, 52, 133, 777]) {
+  term.parser.registerOscHandler(ident, (data) => {
+    send({ type: 'osc', ident, data, replay: replaying > 0 });
+    return true;
+  });
+}
+term.onBell(() => { if (!replaying) send({ type: 'bell' }); });
 // Find (the desktop's find bar): the app sends the query, the page answers with the match count.
 const SEARCH_DECORATIONS = {
   matchBackground: '#7a5c00', matchOverviewRuler: '#d4a72c',
@@ -140,7 +154,11 @@ const handle = (raw) => {
   try { message = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (error) { return; }
   if (!message || typeof message !== 'object') return;
   if (message.type === 'write') term.write(message.data);
-  else if (message.type === 'reset') { term.reset(); term.write(message.data); }
+  else if (message.type === 'reset') {
+    replaying += 1;
+    term.reset();
+    term.write(message.data, () => { replaying -= 1; });
+  }
   else if (message.type === 'focus') term.focus();
   else if (message.type === 'blur') term.blur();
   else if (message.type === 'find') {
