@@ -3498,7 +3498,6 @@ export const ja: Messages = {
   'workbench.selectExcerptHint': 'テキストを選択してから会話に追加します。',
   'xterm.attachImage': '画像を貼り付け',
   'xterm.clipboardNoImage': 'クリップボードに画像がありません',
-  // Agent camera (the desktop's AgentCamera / CameraSettings)
   'agentDesktop.cameraEntry': 'オン／オフ、許可するカメラ、取り込み方法',
   'cameraSettings.title': 'カメラ',
   'cameraSettings.enable': '{host} のカメラをエージェントに使わせる',

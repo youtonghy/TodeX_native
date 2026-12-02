@@ -3498,7 +3498,6 @@ export const ko: Messages = {
   'workbench.selectExcerptHint': '텍스트를 선택한 뒤 대화에 추가하세요.',
   'xterm.attachImage': '이미지 붙여넣기',
   'xterm.clipboardNoImage': '클립보드에 이미지가 없습니다',
-  // Agent camera (the desktop's AgentCamera / CameraSettings)
   'agentDesktop.cameraEntry': '사용 여부, 허용할 카메라, 캡처 방식',
   'cameraSettings.title': '카메라',
   'cameraSettings.enable': '에이전트가 {host}의 카메라를 사용하도록 허용',
