@@ -9,6 +9,7 @@ import {
   type ConversationItem,
   type WorkspaceItem,
 } from './conversations';
+import { sameSnippet, type SearchSnippet } from './conversationSearch';
 
 /** A workspace's most urgent conversation status (the desktop's status ring). */
 export type WorkspaceStatus = 'working' | 'issue' | 'unread';
@@ -26,6 +27,8 @@ export type WorkspaceNode = {
   label: string | null;
   /** The merged list of several backends marks each workspace with its backend's dot. */
   showBackend: boolean;
+  /** While searching: excerpts of the message text that matched, by conversation id (none for a title match). */
+  snippets: ReadonlyMap<string, SearchSnippet> | null;
 };
 
 export type GroupNode = {
@@ -68,6 +71,12 @@ export type SidebarTreeOptions = {
   pinnedWorkspaces?: ReadonlySet<string>;
   /** Backends whose workspaces (not their "None" row) are left out unless searching: the merged list's offline ones. */
   hiddenBackends?: ReadonlySet<string>;
+  /**
+   * While searching: an excerpt of the conversation's message text that
+   * holds the query, or null (`ConversationTextIndex.snippet`). Pass a new
+   * function when the indexed text changed, so the tree is built again.
+   */
+  contentMatch?: (item: ConversationItem) => SearchSnippet | null;
 };
 
 /** A workspace whose directory is gone on the backend (the desktop greys it out and leaves it out of searches). */
@@ -114,12 +123,15 @@ const includes = (text: string, query: string) => text.toLowerCase().includes(qu
 const sameItems = <T>(left: readonly T[], right: readonly T[]) =>
   left === right || (left.length === right.length && left.every((item, index) => item === right[index]));
 
+const sameSnippets = (left: WorkspaceNode['snippets'], right: WorkspaceNode['snippets']) =>
+  left === right || (left !== null && right !== null && left.size === right.size && [...left].every(([id, snippet]) => sameSnippet(snippet, right.get(id))));
+
 /** Whether `node` shows exactly what `old` (the same key, one build earlier) showed. */
 function sameNode<T extends TreeNode>(old: TreeNode, node: T): old is T {
   if (old.key !== node.key) return false;
   if (old.kind === 'workspace' && node.kind === 'workspace') {
     return old.workspace === node.workspace && old.status === node.status && old.label === node.label && old.showBackend === node.showBackend
-      && sameItems(old.conversations, node.conversations);
+      && sameItems(old.conversations, node.conversations) && sameSnippets(old.snippets, node.snippets);
   }
   if (old.kind === 'group' && node.kind === 'group') {
     return old.id === node.id && old.fold === node.fold && old.name === node.name && old.builtIn === node.builtIn
@@ -248,7 +260,7 @@ export function createMergedSidebarTreeBuilder(): (sources: SidebarSource[], opt
 const byOrder = (a: WorkspaceRecord, b: WorkspaceRecord) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
 
 function build(sources: Source[], merged: boolean, options: SidebarTreeOptions, share: Share): TreeNode[] {
-  const { seen, query, tagView, labels, pinnedWorkspaces, hiddenBackends } = options;
+  const { seen, query, tagView, labels, pinnedWorkspaces, hiddenBackends, contentMatch } = options;
   // Several backends in one tree: every workspace shows its backend's dot, and "None" is one row per backend.
   const several = merged && sources.length > 1;
   const nodes = new Map<string, WorkspaceNode>();
@@ -261,7 +273,7 @@ function build(sources: Source[], merged: boolean, options: SidebarTreeOptions, 
       const id = merged ? foldKey(source.backendId, workspace.id) : workspace.id;
       const none = workspace.id === NONE_WORKSPACE_ID;
       const node: WorkspaceNode = {
-        kind: 'workspace', key: id, workspace, conversations, status: statusOf(conversations, seen), label: null, showBackend: several,
+        kind: 'workspace', key: id, workspace, conversations, status: statusOf(conversations, seen), label: null, showBackend: several, snippets: null,
       };
       if (none) nones.push({ node, name: source.name });
       // Searching lists every backend's workspaces (as the desktop's search does).
@@ -282,13 +294,32 @@ function build(sources: Source[], merged: boolean, options: SidebarTreeOptions, 
   // A single backend's groups and tags fold per backend, as before the merged list.
   const foldScope = merged ? MERGED_SCOPE : sources[0]?.backendId ?? '';
 
+  // Message text matches too (the desktop's search over the preview and the
+  // messages it holds); private conversations never match by their text.
+  const textMatch = (item: ConversationItem) => (contentMatch && !item.ephemeral ? contentMatch(item) : null);
+
   const filterNode = (node: WorkspaceNode, scoped: WorkspaceNode, names: string[], tags: string[], keepAll: boolean): WorkspaceNode | null => {
     if (!query) return share(scoped);
     if (workspacePathMissing(node.workspace)) return null;
-    if (keepAll) return share(scoped);
-    if (names.some((name) => includes(name, query)) || tags.some((tag) => includes(tag, query))) return share(scoped);
-    const conversations = node.conversations.filter((item) => includes(item.title ?? '', query));
-    return conversations.length ? share({ ...scoped, conversations, status: statusOf(conversations, seen) }) : null;
+    const titleHits: ConversationItem[] = [];
+    const textHits: ConversationItem[] = [];
+    const snippets = new Map<string, SearchSnippet>();
+    for (const item of node.conversations) {
+      if (includes(item.title ?? '', query)) {
+        titleHits.push(item);
+        continue;
+      }
+      const snippet = textMatch(item);
+      if (!snippet) continue;
+      textHits.push(item);
+      snippets.set(item.id, snippet);
+    }
+    const found = snippets.size ? snippets : null;
+    // A matching workspace, group or tag keeps every conversation, in its order.
+    if (keepAll || names.some((name) => includes(name, query)) || tags.some((tag) => includes(tag, query))) return share({ ...scoped, snippets: found });
+    // Title matches first, then message matches (the desktop's ranking), each in the list's order.
+    const conversations = [...titleHits, ...textHits];
+    return conversations.length ? share({ ...scoped, conversations, status: statusOf(conversations, seen), snippets: found }) : null;
   };
 
   const workspaceNode = (record: WorkspaceRecord, scope: string, keepAll: boolean): WorkspaceNode | null => {

@@ -2,7 +2,8 @@ import { router, useGlobalSearchParams, useSegments } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
-import { conversationList } from '../../session';
+import { conversationList, conversationTextIndex } from '../../session';
+import type { SearchSnippet } from '../../session/conversationSearch';
 import { backendLabelColor, isPaired, type BackendProfile } from '../../session/backends';
 import { conversationKey, listedConversation, type BackendConversations as BackendList, type ConversationItem } from '../../session/conversations';
 import { newConversationAgent } from '../../session/models';
@@ -79,6 +80,20 @@ function useTreeLabels() {
   return useMemo(() => ({ noWorkspace: t('sidebar.noWorkspace'), unnamedGroup: t('sidebar.newGroupName'), untagged: t('sidebar.untagged') }), [t]);
 }
 
+/**
+ * While searching, what matches a conversation's message text (the in-memory
+ * index of the chats opened in this run): a new function when the indexed
+ * text moved, so the tree is filtered again. Nothing when not searching.
+ */
+function useContentMatch(query: string): ((item: ConversationItem) => SearchSnippet | null) | undefined {
+  const version = useStore(conversationTextIndex.version, (value) => (query ? value : 0));
+  return useMemo(
+    () => (query ? (item: ConversationItem) => conversationTextIndex.snippet(item.backendId, item.id, query) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the index's contents, which the function reads
+    [query, version],
+  );
+}
+
 /** Pair or re-pair, for a backend that is not paired or whose link failed; nothing otherwise. */
 function PairButton({ profile }: { profile: BackendProfile }) {
   const t = useT();
@@ -137,17 +152,18 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
 }) {
   const t = useT();
   const data = useBackendConversations(profile.id);
-  // Searching matches titles: every one is needed then.
+  // Searching matches titles (and the message text of chats opened here): every title is needed then.
   useWantTitles(profile.id, query ? undefined : NO_TITLES);
   const seen = useSeen();
   const tagView = useStore(sidebarTree.state, (state) => state.tagView);
   const labels = useTreeLabels();
   // Keeps the nodes a change does not reach, so the memoized branches under them do not render again.
   const pinnedWorkspaces = usePinnedWorkspaces();
+  const contentMatch = useContentMatch(query);
   const [buildTree] = useState(createSidebarTreeBuilder);
   const tree = useMemo(
-    () => perfTime('sidebar tree', () => buildTree(data, { pins, seen, query, tagView, labels, pinnedWorkspaces })),
-    [buildTree, data, pins, seen, query, tagView, labels, pinnedWorkspaces],
+    () => perfTime('sidebar tree', () => buildTree(data, { pins, seen, query, tagView, labels, pinnedWorkspaces, contentMatch })),
+    [buildTree, data, pins, seen, query, tagView, labels, pinnedWorkspaces, contentMatch],
   );
   useRevealSelected(tree, selected, data.loadedAt > 0, query);
   const onNew = useNewConversation();
@@ -208,10 +224,11 @@ function MergedConversations({ profiles, query, pins, selected, onOpen, onAction
   })), [phases]);
   const offlineCount = useMemo(() => hiddenWorkspaceCount(sources, offline), [sources, offline]);
   const hiddenBackends = showOffline ? NO_HIDDEN : offline;
+  const contentMatch = useContentMatch(query);
   const [buildTree] = useState(createMergedSidebarTreeBuilder);
   const tree = useMemo(
-    () => perfTime('sidebar tree merged', () => buildTree(sources, { pins, seen, query, tagView, labels, pinnedWorkspaces, hiddenBackends })),
-    [buildTree, sources, pins, seen, query, tagView, labels, pinnedWorkspaces, hiddenBackends],
+    () => perfTime('sidebar tree merged', () => buildTree(sources, { pins, seen, query, tagView, labels, pinnedWorkspaces, hiddenBackends, contentMatch })),
+    [buildTree, sources, pins, seen, query, tagView, labels, pinnedWorkspaces, hiddenBackends, contentMatch],
   );
   // Revealed once the selected conversation's backend has answered.
   const selectedLoaded = Boolean(selected && profiles.some((profile) => selected.startsWith(`${profile.id}:`) && (all[profile.id]?.loadedAt ?? 0) > 0));
@@ -304,6 +321,8 @@ export function ConversationList({ inSidebar = false }: { inSidebar?: boolean })
       >
         {/* The desktop sidebar's order: search, the primary entries, then the workspaces. */}
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('sidebar.searchPlaceholder')} />
+        {/* Message text is decrypted only by opening a chat, and kept in memory only: say what a search covers. */}
+        {trimmed ? <Text size="xs" className="-mt-2 px-2 text-muted">{t('sidebar.searchMessagesHint')}</Text> : null}
         {!query ? <AppSections /> : null}
         <View className="flex-row items-center gap-2 px-2">
           <Text size="xs" className="flex-1 font-medium uppercase text-muted">{t('sidebar.workspaces')}</Text>

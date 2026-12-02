@@ -124,6 +124,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
                 item={item}
                 depth={depth + 1}
                 pinned={ctx.pins.has(itemKey)}
+                snippet={node.snippets?.get(item.id)}
                 onOpen={ctx.onOpen}
                 onActions={ctx.onActions}
               />

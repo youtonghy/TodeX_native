@@ -3727,4 +3727,6 @@ export const zhCN: Messages = {
   'kanban.calendarJumpGo': '跳转',
   'kanban.calendarDayEmpty': '这一天没有安排',
   'kanban.activityLocal': '统计在本设备上打开过的关联对话的轮次。',
+  // Conversation search over message text (in memory only).
+  'sidebar.searchMessagesHint': '仅搜索本次启动后在此设备上打开过的对话的消息内容。',
 };

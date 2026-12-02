@@ -3730,4 +3730,6 @@ export const en = {
   'kanban.calendarJumpGo': 'Go',
   'kanban.calendarDayEmpty': 'Nothing on this day',
   'kanban.activityLocal': 'Counts the turns of the linked conversations opened on this device.',
+  // Conversation search over message text (in memory only).
+  'sidebar.searchMessagesHint': 'Message text is searched in conversations opened on this device since the app started.',
 } as const;

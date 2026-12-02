@@ -3668,4 +3668,5 @@ export const ja: Messages = {
   'kanban.calendarJumpGo': '移動',
   'kanban.calendarDayEmpty': 'この日の予定はありません',
   'kanban.activityLocal': 'このデバイスで開いた関連会話のターンを数えています。',
+  'sidebar.searchMessagesHint': 'メッセージ本文は、アプリの起動後にこのデバイスで開いた会話のみ検索されます。',
 };

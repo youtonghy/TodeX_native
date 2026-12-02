@@ -1,6 +1,7 @@
 import type { ConversationManifest } from '@todex/protocol/v2';
 import type { WorkspaceRecord } from '@todex/protocol/todex';
 import { NONE_WORKSPACE_ID, type BackendConversations, type ConversationItem, type ConversationStatus, type WorkspaceItem } from './conversations';
+import { searchSnippet, type SearchSnippet } from './conversationSearch';
 import { buildMergedSidebarTree, buildSidebarTree, createMergedSidebarTreeBuilder, createSidebarTreeBuilder, folderStatuses, hiddenWorkspaceCount, nodeWorkspaces, type GroupNode, type SidebarTreeOptions, type TagNode, type TreeNode } from './sidebarTree';
 
 const record = (id: string, extra: Partial<WorkspaceRecord> = {}): WorkspaceRecord => ({
@@ -231,4 +232,56 @@ test('the merged list hides offline backends\' workspaces, not their None row, u
   ]);
   const searched = mergedShape(buildMergedSidebarTree(sources, options({ hiddenBackends: hidden, query: 'docs' })));
   expect(searched).toEqual(['docs@b2']);
+});
+
+describe('searching message text', () => {
+  const texts: Record<string, string> = { c1: 'we fixed the login redirect', c2: 'database login timeout', c5: 'private login notes' };
+  const contentMatch = (query: string) => (item: ConversationItem): SearchSnippet | null => {
+    const text = texts[item.id];
+    return text ? searchSnippet(text, query) : null;
+  };
+  const withPrivate = data([record('web', { sortOrder: 1 }), record('api', { sortOrder: 2 })], [
+    conversation('c1', 'web', 'idle', 'Redirects'),
+    conversation('c3', 'web', 'idle', 'Fix the login page'),
+    conversation('c5', 'web', 'idle', 'Secret'),
+    conversation('c2', 'api', 'idle', 'DB'),
+  ].map((item) => (item.id === 'c5' ? { ...item, ephemeral: true } : item)));
+
+  test('matches the indexed message text, title matches first, with a snippet for text matches only', () => {
+    const tree = buildSidebarTree(withPrivate, options({ query: 'login', contentMatch: contentMatch('login') }));
+    const web = tree.find((node) => node.kind === 'workspace' && node.workspace.id === 'web');
+    expect(web?.kind).toBe('workspace');
+    if (web?.kind !== 'workspace') return;
+    // The private conversation never matches by its text.
+    expect(web.conversations.map((item) => item.id)).toEqual(['c3', 'c1']);
+    expect(web.snippets?.get('c3')).toBeUndefined();
+    const snippet = web.snippets?.get('c1');
+    expect(snippet && snippet.text.slice(snippet.start, snippet.start + snippet.length)).toBe('login');
+    expect(shape(tree)).toEqual(['web', 'api']);
+  });
+
+  test('a matching workspace keeps all of its conversations, with snippets for the text matches', () => {
+    const tree = buildSidebarTree(withPrivate, options({ query: 'api', contentMatch: (item) => (item.id === 'c2' ? searchSnippet('the api answered', 'api') : null) }));
+    expect(tree).toHaveLength(1);
+    const api = tree[0];
+    expect(api?.kind === 'workspace' && api.snippets?.get('c2')?.text).toBe('the api answered');
+  });
+
+  test('without a query no snippets are computed', () => {
+    const match = jest.fn(contentMatch(''));
+    const tree = buildSidebarTree(withPrivate, options({ contentMatch: match }));
+    expect(match).not.toHaveBeenCalled();
+    expect(tree.every((node) => node.kind !== 'workspace' || node.snippets === null)).toBe(true);
+  });
+
+  test('the builder keeps a node whose snippets read the same, and replaces one whose snippet changed', () => {
+    const build = createSidebarTreeBuilder();
+    const first = build(withPrivate, options({ query: 'login', contentMatch: contentMatch('login') }));
+    const again = build(withPrivate, options({ query: 'login', contentMatch: contentMatch('login') }));
+    expect(again[0]).toBe(first[0]);
+    texts.c1 = 'the login now works';
+    const changed = build(withPrivate, options({ query: 'login', contentMatch: contentMatch('login') }));
+    expect(changed[0]).not.toBe(first[0]);
+    expect(changed[1]).toBe(first[1]);
+  });
 });

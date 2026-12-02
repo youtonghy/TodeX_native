@@ -12,6 +12,7 @@ import { WorktreeOpener } from './gitWorktree';
 import { CommandCatalog } from './composerSuggestions';
 import { ConversationActions } from './conversationActions';
 import { ConversationList } from './conversations';
+import { ConversationTextIndex } from './conversationSearch';
 import { HistoryTailCache } from './historyCache';
 import { HistoryKeys } from './historyKeys';
 import { historyCacheFiles } from '../platform/historyCacheStore';
@@ -59,6 +60,16 @@ if (historyCache) {
 /** Workspaces and conversations of every backend. */
 // Titles are decrypted once something shows them (rows on screen, home, search): most sit folded away.
 export const conversationList = new ConversationList(links, historyKeys, undefined, undefined, { lazyTitles: true, ...(historyCache ? { cache: historyCache } : {}) });
+/**
+ * Message text of the chats opened in this run, for the conversation list's
+ * search: in memory only, never written anywhere, private conversations left
+ * out (and any conversation the list does not know yet).
+ */
+export const conversationTextIndex = new ConversationTextIndex({
+  sessions: openChatSessions,
+  excluded: (backendId, conversationId) => conversationList.find(backendId, conversationId)?.ephemeral !== false,
+});
+
 /** The backend client of a connected link; rejects when it is not connected. */
 function connectedApi(backendId: string) {
   const api = links.link(backendId)?.api();
@@ -106,6 +117,7 @@ export const conversationActions = new ConversationActions(links, conversationLi
     smartWorkMode.clearConversation(backendId, conversationId);
     composerMemory.drop(backendId, conversationId);
     liveTranscripts.forget(backendId, conversationId);
+    conversationTextIndex.forget(backendId, conversationId);
   },
   onFork: (backendId, sourceId, forkedId, lastSequence) => smartWorkMode.forkConversation(backendId, sourceId, forkedId, lastSequence),
 });
@@ -232,6 +244,9 @@ export function startSession(): void {
   perfTime('attach history keys', () => historyKeys.attach(backends));
   perfTime('attach mesh groups', () => meshGroups.attach());
   perfTime('attach conversation list', () => conversationList.attach());
+  conversationTextIndex.attach();
+  // Revoked, re-keyed or removed: text decrypted from the backend's history goes with its cache.
+  historyKeys.onLocalHistoryDropped((backendId) => conversationTextIndex.forgetBackend(backendId));
   const restoreAt = performance.now();
   void conversationList.restore(backends.state.get().profiles.filter(isPaired).map((profile) => profile.id))
     .then(() => perfMark('list restored', restoreAt));

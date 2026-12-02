@@ -3668,4 +3668,5 @@ export const ko: Messages = {
   'kanban.calendarJumpGo': '이동',
   'kanban.calendarDayEmpty': '이 날에는 일정이 없습니다',
   'kanban.activityLocal': '이 기기에서 연 연결된 대화의 턴을 셉니다.',
+  'sidebar.searchMessagesHint': '메시지 내용은 앱을 시작한 뒤 이 기기에서 연 대화에서만 검색됩니다.',
 };
