@@ -127,6 +127,8 @@ export type ChatViewProps = {
   onPrivateSent?: (conversationId: string) => void;
   /** Called before something here opens another page (the recovery key page). */
   onLeave?: () => void;
+  /** Brings the workbench into view (the composer's `/diff`). */
+  onShowWorkbench?: () => void;
   /** Narrow (a side chat in the workbench): smaller gutters. */
   dense?: boolean;
   /** The turn list is open (the screen's header opens it); without `onTurnsClose` there is none. */
@@ -145,7 +147,7 @@ const TURN_SCROLL_RETRIES = 6;
  */
 export const ChatView = memo(function ChatView({
   session, backendId, target, provider, onProviderChange, workspacePath, title, draftKey,
-  visible = true, onFork, onPrivateSent, onLeave, dense = false, turnsOpen = false, onTurnsClose,
+  visible = true, onFork, onPrivateSent, onLeave, onShowWorkbench, dense = false, turnsOpen = false, onTurnsClose,
 }: ChatViewProps) {
   const t = useT();
   const profile = useBackend(backendId);
@@ -520,6 +522,8 @@ export const ChatView = memo(function ChatView({
             draftKey={draftKey}
             onProviderChange={onProviderChange}
             onPrivateSent={onPrivateSent}
+            onFork={state.readOnly ? undefined : onFork}
+            onShowWorkbench={onShowWorkbench}
             running={running}
             disabled={state.opening}
           />

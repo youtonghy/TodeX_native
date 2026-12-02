@@ -57,6 +57,12 @@ export function usePromptOptions(backendId: string, provider: ProviderKind, targ
     ? { model: smartFields.model, reasoningEffort: smartFields.reasoningEffort ?? '' }
     : rememberedChoice;
   const effectivePermission = smartPhase === 'execute' ? SMART_EXECUTE_PERMISSION : runModes.permissionMode;
+  /** The remembered model and modes, Smart work mode aside (`/plan <prompt>` sends with them once it leaves Smart). */
+  const plainSendOptions = {
+    ...rememberedChoice,
+    ...(runModes.permissionMode ? { permissionMode: runModes.permissionMode } : {}),
+    workMode: runModes.workMode,
+  };
   const sendOptions = smartFields
     ? {
       ...(smartFields.model ? { model: smartFields.model } : {}),
@@ -65,11 +71,7 @@ export function usePromptOptions(backendId: string, provider: ProviderKind, targ
       workMode: smartFields.workMode,
       ...(smartFields.afterPlan ? { afterPlan: smartFields.afterPlan } : {}),
     }
-    : {
-      ...rememberedChoice,
-      ...(runModes.permissionMode ? { permissionMode: runModes.permissionMode } : {}),
-      workMode: runModes.workMode,
-    };
+    : plainSendOptions;
   /** A permission mode must be picked before sending when the agent has modes (Smart execute forces `auto`). */
   const missingPermission = smartPhase === 'execute' ? false : modes.length > 0 && !runModes.permissionMode;
 
@@ -81,6 +83,7 @@ export function usePromptOptions(backendId: string, provider: ProviderKind, targ
     modes,
     runModes,
     sendOptions,
+    plainSendOptions,
     missingPermission,
     smartAvailable,
     smartPhase,

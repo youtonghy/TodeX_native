@@ -99,18 +99,35 @@ export const runsAsPrompt = (command: ProviderCommandDescriptor) =>
   command.invocation === 'prompt' || command.invocation === 'provider-prompt';
 
 /**
- * `/word` suggestions: commands the app runs itself first (`clientSlashCommands`),
- * replacing catalog commands of the same name, then the agent's prompt commands.
+ * `/word` suggestions, merged as the desktop's ChatPanel does: commands the
+ * app runs itself first (`clientSlashCommands`), replacing catalog commands of
+ * the same name; then the agent's catalog when it has one, else TodeX's own
+ * commands (`fallback`, `todexSlashCommands`); then `trailing` (Pi's `/todex`
+ * commands). From the catalog only commands that work from the phone are
+ * listed: the agent's prompt commands, and those it leaves to the client
+ * (Codex's `desktop` ones) that the phone runs too, named in `fallback`.
  */
-export function slashSuggestions(commands: readonly ProviderCommandDescriptor[], query: string, client: readonly ProviderCommandDescriptor[] = []): ProviderCommandDescriptor[] {
+export function slashSuggestions(
+  commands: readonly ProviderCommandDescriptor[],
+  query: string,
+  client: readonly ProviderCommandDescriptor[] = [],
+  fallback: readonly ProviderCommandDescriptor[] = [],
+  trailing: readonly ProviderCommandDescriptor[] = [],
+): ProviderCommandDescriptor[] {
   const needle = query.toLowerCase();
+  const matches = (command: ProviderCommandDescriptor) => command.name.toLowerCase().startsWith(needle);
   const own = new Set(client.map((command) => command.name.toLowerCase()));
+  const runnable = new Set(fallback.map((command) => command.name.toLowerCase()));
   // A client command without its own description borrows the catalog's (Codex lists `/goal` as one it leaves to the client).
   const described = (command: ProviderCommandDescriptor) => (command.description ? command
     : { ...command, description: commands.find((other) => other.name.toLowerCase() === command.name.toLowerCase())?.description ?? '' });
+  const listed = commands.length
+    ? commands.filter((command) => runsAsPrompt(command) || runnable.has(command.name.toLowerCase()))
+    : fallback;
   return [
-    ...client.filter((command) => command.name.toLowerCase().startsWith(needle)).map(described),
-    ...commands.filter((command) => runsAsPrompt(command) && !own.has(command.name.toLowerCase()) && command.name.toLowerCase().startsWith(needle)),
+    ...client.filter(matches).map(described),
+    ...listed.filter((command) => !own.has(command.name.toLowerCase()) && matches(command)),
+    ...trailing.filter(matches),
   ].slice(0, SLASH_SUGGESTION_LIMIT);
 }
 
@@ -170,6 +187,7 @@ export type CommandLinks = {
  */
 export class CommandCatalog {
   readonly live: Store<Record<string, ProviderCommandDescriptor[]>> = createStore<Record<string, ProviderCommandDescriptor[]>>({});
+  private readonly failed = new Set<string>();
 
   constructor(private readonly links: CommandLinks) {}
 
@@ -181,15 +199,27 @@ export class CommandCatalog {
     return this.live.get()[this.key(backendId, provider, conversationId)] ?? [];
   }
 
+  /**
+   * Whether a catalog has arrived, for Pi's command routing (the desktop's
+   * `ProviderCommandCatalog.status`): a catalog once read stays ready while
+   * later reads fail.
+   */
+  status(backendId: string, provider: ProviderKind, conversationId?: string): 'loading' | 'ready' | 'error' {
+    const key = this.key(backendId, provider, conversationId);
+    return key in this.live.get() ? 'ready' : this.failed.has(key) ? 'error' : 'loading';
+  }
+
   async refresh(backendId: string, provider: ProviderKind, workspacePath: string, conversationId?: string): Promise<void> {
     const api = this.links.link(backendId)?.api();
     if (!api) return;
     try {
       const response = await api.listProviderCommands(provider, workspacePath, provider === 'pi' ? conversationId : undefined);
       const key = this.key(backendId, provider, conversationId);
+      this.failed.delete(key);
       this.live.set((live) => ({ ...live, [key]: response.commands }));
     } catch {
       // Keep the last good catalog while the backend recovers, as the desktop does.
+      this.failed.add(this.key(backendId, provider, conversationId));
     }
   }
 }

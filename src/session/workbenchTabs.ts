@@ -180,6 +180,13 @@ export class WorkbenchTabs {
     }));
   }
 
+  /** Selects the Git diff tab (the first one, or a new one): the desktop's `/diff`. */
+  openGitDiff(scope: string): void {
+    const existing = this.get(scope).items.find((item) => item.type === 'git-diff');
+    if (existing) this.select(scope, existing.id);
+    else this.add(scope, 'git-diff');
+  }
+
   /** Remembers the page a Browser tab shows, so it opens again there. */
   setUrl(scope: string, id: string, url: string): void {
     this.update(scope, (state) => {

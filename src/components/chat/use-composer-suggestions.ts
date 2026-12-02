@@ -27,6 +27,7 @@ import {
   type SelectedSkill,
 } from '../../session/composerSuggestions';
 import type { ConversationItem } from '../../session/conversations';
+import { describePiCommands } from '../../session/slashCommands';
 import { links } from '../../session/links';
 import { capabilityScope, referencableConversation } from '../../session/referenceSources';
 import { useStore } from '../../session/store';
@@ -61,7 +62,7 @@ export type SuggestionMenu = {
 
 /**
  * The composer's `/`, `@` and `#` menus (the desktop's ChatPanel suggestions):
- * `/word` lists the agent's prompt commands; `@` lists reference types, the
+ * `/word` lists the app's own and the agent's commands; `@` lists reference types, the
  * workspace search and, after `@type:`, files, folders, other conversations
  * (attached as Markdown), skills, MCP servers, SSH hosts, backend apps or agent presets;
  * `#` lists skills and MCP servers. Picking a skill attaches it to the next
@@ -69,6 +70,7 @@ export type SuggestionMenu = {
  */
 export function useComposerSuggestions({
   text, caret, backendId, provider, workspacePath, workspaceId, conversationId, skills, onSkillsChange, replaceText, attachConversation, clientCommands,
+  fallbackCommands, trailingCommands,
 }: {
   text: string;
   caret: number;
@@ -84,6 +86,10 @@ export function useComposerSuggestions({
   attachConversation: (item: ConversationItem) => void;
   /** Slash commands the app runs itself (`clientSlashCommands`), listed first. */
   clientCommands: readonly ProviderCommandDescriptor[];
+  /** TodeX's own commands (`todexSlashCommands`), listed when the agent has no catalog. */
+  fallbackCommands: readonly ProviderCommandDescriptor[];
+  /** Listed last whatever the catalog (Pi's `/todex` commands). */
+  trailingCommands: readonly ProviderCommandDescriptor[];
 }): SuggestionMenu | null {
   const t = useT();
   const link = useLinkStatus(backendId);
@@ -155,7 +161,10 @@ export function useComposerSuggestions({
   }, [backendId, provider, workspacePath, conversationId]);
   useStore(commandCatalog.live);
   const slashQuery = slashCommandQuery(text);
-  const commands = slashQuery === null ? [] : slashSuggestions(commandCatalog.commands(backendId, provider, conversationId), slashQuery, clientCommands);
+  // Pi's rows carry their compatibility label (the desktop's menu).
+  const catalog = slashQuery === null ? [] : commandCatalog.commands(backendId, provider, conversationId);
+  const commands = slashQuery === null ? []
+    : slashSuggestions(provider === 'pi' ? describePiCommands(catalog) : catalog, slashQuery, clientCommands, fallbackCommands, trailingCommands);
 
   /** Shared by the `#` list and `@skill:` / `@mcp:`; `trigger` is the text it replaces. */
   const applyCapability = (item: CapabilitySuggestion, trigger: Trigger) => {

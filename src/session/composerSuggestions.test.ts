@@ -70,6 +70,13 @@ test('command catalogs are kept per backend and agent, and per conversation for 
   listProviderCommands.mockRejectedValueOnce(new Error('offline'));
   await catalog.refresh('b1', 'claude-code', '/repo');
   expect(catalog.commands('b1', 'claude-code')).toHaveLength(1);
+  // Pi's routing waits for its session's catalog; one once read stays ready.
+  expect(catalog.status('b1', 'pi', 'c1')).toBe('ready');
+  expect(catalog.status('b1', 'pi', 'c2')).toBe('loading');
+  expect(catalog.status('b1', 'claude-code')).toBe('ready');
+  listProviderCommands.mockRejectedValueOnce(new Error('offline'));
+  await catalog.refresh('b1', 'pi', '/repo', 'c2');
+  expect(catalog.status('b1', 'pi', 'c2')).toBe('error');
 });
 
 test('the app\'s own /compact comes first and replaces the catalog\'s, where the agent compacts as a control action', () => {

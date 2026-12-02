@@ -82,6 +82,11 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     if (besideChat) workbenchLayout.setCollapsed(false);
   }, [besideChat]);
   useRevealNewRuns(workbench, runtime ?? null, revealWorkbench);
+  // The composer's `/diff` selected the Git diff tab: beside the chat it unfolds, else the sheet opens.
+  const showWorkbench = useCallback(() => {
+    if (besideChat) workbenchLayout.setCollapsed(false);
+    else setSheetOpen(true);
+  }, [besideChat]);
 
   const { canRetry, retry, running } = useChatControls(session, backendId, provider);
   const openDetail = useOpenDetail();
@@ -140,6 +145,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
           onPrivateSent={openPrivate}
           turnsOpen={turnsOpen}
           onTurnsClose={closeTurns}
+          onShowWorkbench={showWorkbench}
         />
         <ConversationActionsSheet item={menuItem} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} onRetry={canRetry && !running && runtime?.timeline.some((entry) => entry.kind === 'outgoing') ? retry : undefined} />
       </SafeAreaView>

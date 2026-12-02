@@ -927,6 +927,29 @@ export class ChatSession {
     }
   }
 
+  /**
+   * Resumes the agent session (`conversation.resume`, the desktop's `/resume`
+   * for agents with the `resume` control action), then catches up with the
+   * journal as the desktop does.
+   */
+  async resume(): Promise<boolean> {
+    const link = this.link;
+    if (!link || !this.conversationId) return false;
+    if (!this.capabilities()?.controlActions?.includes('resume')) {
+      this.patch({ error: t('sess.resumeNeedsMessage') });
+      return false;
+    }
+    try {
+      await link.request('conversation.resume', { conversationId: this.conversationId });
+      return true;
+    } catch (error) {
+      this.fail(error);
+      return false;
+    } finally {
+      this.enqueue(() => this.fillForward());
+    }
+  }
+
   /** A draft's agent can change until its conversation is created (the desktop's `canSwitchConversationAgent`). */
   switchDraftProvider(provider: ProviderKind): boolean {
     if (this.target.kind !== 'draft' || this.state.get().sending) return false;

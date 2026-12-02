@@ -733,6 +733,18 @@ test('compaction is a control action, refused while busy, for private conversati
   expect(chat.state.get().error).toBe(t('sess.operationUnsupported'));
 });
 
+test('resume is a control action, refused where the agent has none', async () => {
+  const { deps, commands, flush, capabilities } = setup(done);
+  capabilities({ controlActions: ['cancel'] });
+  const chat = open(deps, 3);
+  await flush();
+  expect(await chat.resume()).toBe(false);
+  expect(chat.state.get().error).toBe(t('sess.resumeNeedsMessage'));
+  capabilities({ controlActions: ['resume'] });
+  expect(await chat.resume()).toBe(true);
+  expect(commands.filter((command) => command.type === 'conversation.resume')).toEqual([{ type: 'conversation.resume', payload: { conversationId: 'c1' } }]);
+});
+
 test('compaction waits for the running turn', async () => {
   const { deps, commands, flush, capabilities } = setup(journal(3));
   capabilities({ controlActions: ['compact'] });

@@ -2,12 +2,16 @@ import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View, type ViewInstance } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Button } from '@todex/beui/beui/components/button';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
-import { conversationList, historyKeys, kanbanTasks, modelCatalog } from '../../session';
+import { commandCatalog, conversationActions, conversationList, historyKeys, kanbanTasks, modelCatalog } from '../../session';
 import { conversationTitleFrom, promptFields, type ChatSession } from '../../session/chat';
 import { appendDraftText, composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
-import { clientSlashCommands, compactCommand, goalCommand, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
+import { clientSlashCommands, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
+import { lastReplyText, piTodexCommands, planSlashCommand, todexSlashCommands } from '../../session/slashCommands';
+import { workbenchScope, workbenchTabs } from '../../session/workbenchTabs';
 import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
 import { conversationFileName, exportConversationMarkdown } from '../../session/referenceSources';
@@ -20,6 +24,8 @@ import { useFeatureEnabled } from '../../session/preferences';
 import { activeSchedule, defaultScheduleTime, formatScheduleTime, supportsScheduledConversations } from '../../session/schedules';
 import { providerPrivateMode, sendPrivateMessage } from '../../session/privateConversations';
 import { ScheduleTimeDialog } from '../schedule/schedule-bar';
+import { Dialog } from '../dialog';
+import { useOpenDetail } from '../layout/use-open-detail';
 import { Icon } from '../icon';
 import { SendWheel, type SendWheelAnchor, type SendWheelItem } from './send-wheel';
 import { useNotify } from '../notify';
@@ -52,7 +58,7 @@ const WORK_MODE_LABELS: Record<WorkMode, MessageKey> = { implement: 'chat.modeIm
  * open the desktop's suggestion menus (`useComposerSuggestions`); skills
  * picked there go with the next prompt as chips.
  */
-export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, running, disabled }: {
+export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, onFork, onShowWorkbench, running, disabled }: {
   session: ChatSession;
   backendId: string;
   provider: ProviderKind;
@@ -64,6 +70,10 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   onProviderChange?: (provider: ProviderKind) => void;
   /** Shows the private conversation a private send started; without it the send wheel offers no private send. */
   onPrivateSent?: (conversationId: string) => void;
+  /** Shows the fork `/fork` made; without it `/fork` is not offered. */
+  onFork?: (conversationId: string) => void;
+  /** Brings the workbench into view after `/diff` selects its Git diff tab. */
+  onShowWorkbench?: () => void;
   running: boolean;
   disabled: boolean;
 }) {
@@ -141,12 +151,24 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   // The conversation's privacy and the agent's capabilities gate the app's own slash commands.
   const ephemeral = useStore(conversationList.byBackend, (all) => (conversationId ? all[backendId]?.conversations.find((entry) => entry.id === conversationId)?.ephemeral === true : false));
   const capabilities = link.providers.find((item) => item.id === provider)?.capabilities;
-  const clientCommands = conversationId ? clientSlashCommands(capabilities, provider, ephemeral) : [];
-  const canCompact = clientCommands.some((command) => command.name === 'compact');
-  const canGoal = clientCommands.some((command) => command.name === 'goal');
+  const controlActions = capabilities?.controlActions ?? [];
+  const canCompact = conversationId ? clientSlashCommands(capabilities, provider, ephemeral).some((command) => command.name === 'compact') : false;
+  // The `/` menu as the desktop's: Pi lists its session's catalog and `/todex …`; other agents
+  // their catalog, else TodeX's own commands, after the app's `/compact` and `/goal`.
+  const clientCommands = conversationId && provider !== 'pi' ? clientSlashCommands(capabilities, provider, ephemeral) : [];
+  const fallbackCommands = provider === 'pi' ? [] : todexSlashCommands({
+    conversation: Boolean(conversationId),
+    workspace: Boolean(workspacePath),
+    canFork: Boolean(onFork) && !ephemeral && controlActions.includes('fork'),
+  });
+  const trailingCommands = provider === 'pi' ? piTodexCommands() : [];
+  const openDetail = useOpenDetail();
+  const [pickingPermission, setPickingPermission] = useState(false);
 
   const menu = useComposerSuggestions({
     clientCommands,
+    fallbackCommands,
+    trailingCommands,
     text,
     caret: Math.min(caret.end, text.length),
     backendId,
@@ -176,6 +198,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     modes,
     runModes,
     sendOptions,
+    plainSendOptions,
     missingPermission,
     smartAvailable,
     smartPhase,
@@ -245,24 +268,9 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   };
 
   /** Sends now, or at `scheduleAt` (scheduled send); resolves whether the message was accepted. */
-  const send = async (scheduleAt?: Date): Promise<boolean> => {
-    // `/compact [instructions]` runs as a control action where the agent has one; otherwise it goes as text.
-    const compact = canCompact ? compactCommand(text) : null;
-    if (compact) {
-      const message = text;
-      setText('');
-      if (!await session.compact(compact.instructions, ephemeral)) setText((current) => current || message);
-      return true;
-    }
-    // `/goal …` sets or changes the agent's goal; `/goal` alone stays in the composer.
-    const goal = canGoal ? goalCommand(text) : null;
-    if (goal) {
-      if (goal.action === 'set' && !goal.objective) return false;
-      const message = text;
-      setText('');
-      if (!await session.goal(goal.action, goal.objective)) setText((current) => current || message);
-      return true;
-    }
+  const send = (scheduleAt?: Date): Promise<boolean> => sendMessage(text, { ...sendOptions, ...(scheduleAt ? { scheduleAt } : {}) });
+
+  const sendMessage = async (message: string, options: typeof sendOptions & { scheduleAt?: Date }): Promise<boolean> => {
     const blocked = attachments.blocker() ?? (missingPermission ? t('sess.permissionSelectRequired') : null);
     if (blocked) {
       notify({ status: 'warning', title: blocked });
@@ -271,13 +279,11 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     if (smartMissingSkill && smartWorkMode.warnMissingSkillOnce(backendId, targetId, smartMissingSkill)) {
       notify({ status: 'warning', title: t('smart.skillMissing', { skill: smartMissingSkill }) });
     }
-    const message = text;
     setText('');
     const accepted = await session.send(message, {
-      ...sendOptions,
+      ...options,
       content: attachments.content(),
       skills: mergeSmartSkill(promptSkills(skills), smartSkill),
-      ...(scheduleAt ? { scheduleAt } : {}),
     });
     if (accepted) {
       attachments.clear();
@@ -286,6 +292,125 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     // A prompt the backend rejected comes back to the composer.
     else setText((current) => current || message);
     return accepted;
+  };
+
+  /** Clears the draft for an action and puts it back when the action fails. */
+  const clearing = async (action: () => Promise<boolean>): Promise<void> => {
+    const message = text;
+    setText('');
+    if (!await action()) setText((current) => current || message);
+  };
+  const failed = (fallback: string) => (error: unknown) => {
+    notify({ status: 'danger', title: error instanceof Error && error.message ? error.message : fallback });
+    return false;
+  };
+
+  /**
+   * Runs a TodeX slash command instead of sending it (the desktop's
+   * `sendSlashCommand`; planned by `planSlashCommand`); false when the text
+   * goes to the agent as typed. A refused command keeps the draft.
+   */
+  const runSlashCommand = async (): Promise<boolean> => {
+    const listed = conversationId ? conversationList.find(backendId, conversationId) : undefined;
+    const action = planSlashCommand(text, {
+      provider,
+      controlActions,
+      catalog: commandCatalog.commands(backendId, provider, conversationId || undefined),
+      piStatus: commandCatalog.status(backendId, provider, conversationId || undefined),
+      conversation: Boolean(conversationId),
+      ephemeral,
+    });
+    const refuse = (title: string, description?: string) => {
+      notify({ status: 'warning', title, ...(description ? { description } : {}) });
+      return true;
+    };
+    switch (action.kind) {
+      case 'text':
+        return false;
+      case 'keep':
+        return true;
+      case 'refused':
+        return action.title ? refuse(action.title, action.message) : refuse(action.message);
+      case 'refreshCommands':
+        setText('');
+        void commandCatalog.refresh(backendId, provider, workspacePath, conversationId || undefined);
+        return true;
+      case 'compact':
+        await clearing(() => session.compact(action.instructions, ephemeral));
+        return true;
+      case 'goal':
+        await clearing(() => session.goal(action.action, action.objective));
+        return true;
+      case 'retry':
+        await clearing(() => session.retry());
+        return true;
+      case 'resume':
+        await clearing(() => session.resume());
+        return true;
+      case 'fork':
+        if (!listed || !onFork) return refuse(t('sess.operationUnsupported'));
+        await clearing(() => conversationActions.fork(listed).then((id) => {
+          onFork(id);
+          return true;
+        }, failed(t('sess.forkFailed'))));
+        return true;
+      case 'rename':
+        if (!action.title) return refuse(t('alert.nameRequired'), t('alert.conversationTitleBody'));
+        if (!listed) return refuse(t('sess.operationUnsupported'));
+        await clearing(() => conversationActions.rename(listed, action.title).then(() => true, failed(t('sess.renameFailed'))));
+        return true;
+      case 'new':
+        // The desktop's `createConversation` in this workspace, with this agent.
+        setText('');
+        openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: 'new', workspaceId, provider } });
+        return true;
+      case 'permissions':
+        if (!modes.length) return refuse(t('sess.permissionNotProvided'));
+        setText('');
+        if (action.mode && modes.includes(action.mode)) {
+          setRunModes({ permissionMode: action.mode });
+          notify({ title: t('sess.permissionSettings'), description: t('sess.permissionApplyNext') });
+        } else {
+          // The desktop's permissions menu.
+          setPickingPermission(true);
+        }
+        return true;
+      case 'approve': {
+        const pending = session.state.get().runtime?.pendingPermissions ?? [];
+        // The named request, else this conversation's oldest open one.
+        const target = action.requestId ? pending.find((permission) => permission.id === action.requestId) : pending[0];
+        if (!target) return refuse(t('alert.noPendingRequests'), t('alert.noPendingRequestsBody'));
+        await clearing(() => session.respond(target, action.allow));
+        return true;
+      }
+      case 'mention':
+        replaceText('@', 1);
+        return true;
+      case 'plan':
+        if (!config?.supportsPlan) return refuse(t('sess.operationUnsupported'));
+        smartWorkMode.clearConversation(backendId, targetId);
+        setRunModes({ workMode: 'plan' });
+        if (!action.prompt) {
+          setText('');
+          return true;
+        }
+        await sendMessage(action.prompt, { ...plainSendOptions, workMode: 'plan' });
+        return true;
+      case 'diff':
+        if (!conversationId || !workspacePath) return refuse(t('alert.noWorkspace'));
+        setText('');
+        workbenchTabs.openGitDiff(workbenchScope(backendId, conversationId));
+        onShowWorkbench?.();
+        return true;
+      case 'copy': {
+        const reply = lastReplyText(session.state.get().runtime?.timeline ?? []);
+        if (reply === null) return refuse(t('alert.noCodexReply'));
+        setText('');
+        await Clipboard.setStringAsync(reply);
+        notify({ status: 'success', title: t('sess.copiedLastResponse') });
+        return true;
+      }
+    }
   };
 
   /**
@@ -321,8 +446,9 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     }
   };
 
-  /** Send applies the mode set on the wheel. */
+  /** Send applies the mode set on the wheel; a TodeX slash command runs instead, as on the desktop. */
   const submit = async () => {
+    if (text.trim().startsWith('/') && await runSlashCommand()) return;
     if (sendMode?.kind === 'private') return sendPrivate();
     if (sendMode?.kind === 'schedule') {
       if (await send(sendMode.at)) setSendMode(null);
@@ -515,6 +641,30 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
           }}
         />
       ) : null}
+      {/* `/permissions` without a mode: the desktop's permissions menu. */}
+      <Dialog
+        isOpen={pickingPermission}
+        onClose={() => setPickingPermission(false)}
+        title={t('sess.permissionSettings')}
+        description={t('sess.permissionApplyNext')}
+        actions={<Button variant="ghost" size="sm" onPress={() => setPickingPermission(false)}>{t('common.cancel')}</Button>}
+      >
+        <View className="gap-2">
+          {modes.map((mode) => (
+            <Button
+              key={mode}
+              variant={runModes.permissionMode === mode ? 'primary' : 'secondary'}
+              size="sm"
+              onPress={() => {
+                setRunModes({ permissionMode: mode });
+                setPickingPermission(false);
+              }}
+            >
+              {t(PERMISSION_LABELS[mode])}
+            </Button>
+          ))}
+        </View>
+      </Dialog>
       <ModelSheet
         isOpen={pickingModel}
         onOpenChange={setPickingModel}
