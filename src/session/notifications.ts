@@ -1,5 +1,5 @@
 import { AGENT_SSH_HOST_GRANT_KIND } from '@todex/protocol/ssh';
-import { DESKTOP_BROWSER_ACTION_KIND, DESKTOP_BROWSER_GRANT_KIND } from '@todex/protocol/agentDesktop';
+import { DESKTOP_BROWSER_ACTION_KIND, DESKTOP_BROWSER_GRANT_KIND, DESKTOP_BROWSER_HOST_KIND } from '@todex/protocol/agentDesktop';
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import { permissionRequestSummary, type PendingRequest } from '@todex/protocol/todex';
 import { AppState } from 'react-native';
@@ -56,6 +56,10 @@ export function agentToolRequestTitle(request: PendingRequest, translate: Transl
   }
   if (kind === DESKTOP_BROWSER_GRANT_KIND && text(details.host)) return translate('agentBrowser.grantTitle', { host: text(details.host) });
   if (kind === DESKTOP_BROWSER_ACTION_KIND && text(details.action)) return translate('agentBrowser.actionTitle', { action: text(details.action) });
+  // A site beyond the backend's computer, on first open (`desktop_browser_host`).
+  if (kind === DESKTOP_BROWSER_HOST_KIND && text(details.host)) {
+    return translate(details.localNetwork === true ? 'agentBrowser.hostLocalTitle' : 'agentBrowser.hostTitle', { host: text(details.host) });
+  }
   return undefined;
 }
 
