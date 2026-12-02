@@ -3132,4 +3132,12 @@ export const zhCN: Messages = {
   // conversation label colour (desktop)
   'sidebar.labelColor': '标签颜色',
   'sidebar.labelClear': '移除标签',
+  // ssh_config import (desktop)
+  'ssh.import.title': '导入 SSH 配置',
+  'ssh.import.label': 'ssh_config 片段',
+  'ssh.import.hint': '每个 Host 块会成为一个 TodeX 管理的主机；~/.ssh/config 不会被修改。',
+  'ssh.import.submit': '导入',
+  'ssh.import.created': '已导入 {count} 个主机',
+  'ssh.import.errors': '{count} 个条目未导入',
+  'ssh.import.failed': '导入失败',
 };

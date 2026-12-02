@@ -9,6 +9,7 @@ import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Notice } from '../../components/notice';
 import { useNotify } from '../../components/notify';
 import { SshPasswordDialog, type EnteredPassword } from '../../components/ssh/password-dialog';
+import { SshImportDialog } from '../../components/ssh/import-dialog';
 import { Tag } from '../../components/tag';
 import { Menu, MenuContent, MenuItem } from '@todex/beui/beui/components/menu';
 import { MenuButton } from '../../components/menu-button';
@@ -99,6 +100,7 @@ export default function TerminalScreen() {
   const link = useLinkStatus(backendId);
   const open = link.phase === 'open';
   const state = useStore(sshHosts.byBackend, (all) => all[backendId]);
+  const [importing, setImporting] = useState(false);
   const openTerminals = useStore(sshTerminalList.byBackend, (all) => all[backendId]);
   const [testing, setTesting] = useState<SshHost | null>(null);
   const [deleting, setDeleting] = useState<SshHost | null>(null);
@@ -166,10 +168,14 @@ export default function TerminalScreen() {
         options={{
           title: t('ssh.title'),
           headerRight: () => (
-            <Button className="self-center" size="icon" variant="ghost" accessibilityLabel={t('ssh.hosts.add')} disabled={!open} onPress={() => router.push({ pathname: '/terminal/host', params: { backendId } })} icon={iconSource('add')} />
+            <View className="flex-row">
+              <Button className="self-center" size="icon" variant="ghost" accessibilityLabel={t('ssh.import.title')} disabled={!open} onPress={() => setImporting(true)} icon={iconSource('document-text-outline')} />
+              <Button className="self-center" size="icon" variant="ghost" accessibilityLabel={t('ssh.hosts.add')} disabled={!open} onPress={() => router.push({ pathname: '/terminal/host', params: { backendId } })} icon={iconSource('add')} />
+            </View>
           ),
         }}
       />
+      {backendId ? <SshImportDialog backendId={backendId} isOpen={importing} onClose={() => setImporting(false)} /> : null}
       <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-4 p-4">
         {paired.length > 1 ? (
           <View className="flex-row">

@@ -13,6 +13,12 @@ function fakeApi() {
     testSshHost: async (alias, password) => ({ ok: password === 'pw', durationMs: 5, ...(password === 'pw' ? {} : { failure: 'authenticationFailed' as const }) }),
     disconnectSshHost: async () => ({ disconnected: true }),
     setSshHostAgentAccess: async (alias, enabled) => ({ alias, agentAccess: enabled }),
+    importSshHosts: async (text) => {
+      calls.push('import');
+      const created: ManagedHost[] = text.includes('Host prod') ? [{ alias: 'prod', hostName: '203.0.113.10' }] : [];
+      hosts = [...hosts, ...created.map(managed)];
+      return { hosts: created, errors: text.includes('Match') ? ['Match blocks are not supported'] : [] };
+    },
   };
   return { api, calls };
 }
@@ -47,4 +53,13 @@ test('the client\'s SSH terminals are remembered per backend with backend-safe i
   const reloaded = new SshTerminalList(kv);
   await reloaded.hydrate();
   expect(reloaded.byBackend.get().b1.map((item) => item.host)).toEqual(['Local']);
+});
+
+test('an ssh_config import lists the new hosts and reports what it skipped', async () => {
+  const { api } = fakeApi();
+  const hosts = new SshHosts(() => api);
+  await hosts.refresh('b1');
+  const result = await hosts.importConfig('b1', 'Host prod\n  HostName 203.0.113.10\nMatch all');
+  expect(result.errors).toHaveLength(1);
+  expect(hosts.get('b1').hosts.map((host) => host.alias)).toEqual(['web', 'prod']);
 });

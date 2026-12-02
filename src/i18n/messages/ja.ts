@@ -3093,4 +3093,11 @@ export const ja: Messages = {
   'sidebar.hideOfflineWorkspaces': '未接続の Backend のワークスペースを非表示 ({n})',
   'sidebar.labelColor': 'ラベルカラー',
   'sidebar.labelClear': 'ラベルを削除',
+  'ssh.import.title': 'SSH 設定をインポート',
+  'ssh.import.label': 'ssh_config の断片',
+  'ssh.import.hint': '各 Host ブロックが TodeX 管理のホストになります。~/.ssh/config は変更されません。',
+  'ssh.import.submit': 'インポート',
+  'ssh.import.created': '{count} 件のホストをインポートしました',
+  'ssh.import.errors': '{count} 件はインポートされませんでした',
+  'ssh.import.failed': 'インポートに失敗しました',
 };

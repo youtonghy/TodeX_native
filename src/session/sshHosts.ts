@@ -1,10 +1,10 @@
-import type { ManagedHost, SshHost, SshTestResult } from '@todex/protocol/ssh';
+import type { ManagedHost, SshHost, SshHostImportResult, SshTestResult } from '@todex/protocol/ssh';
 import type { V2ApiClient } from '@todex/protocol/v2';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
 import { createStore, type Store } from './store';
 
 /** The calls the terminal page makes; a `V2ApiClient` has them all. */
-export type SshHostsApi = Pick<V2ApiClient, 'listSshHosts' | 'createSshHost' | 'updateSshHost' | 'deleteSshHost' | 'testSshHost' | 'disconnectSshHost' | 'setSshHostAgentAccess'>;
+export type SshHostsApi = Pick<V2ApiClient, 'listSshHosts' | 'createSshHost' | 'updateSshHost' | 'deleteSshHost' | 'testSshHost' | 'disconnectSshHost' | 'setSshHostAgentAccess' | 'importSshHosts'>;
 
 export type SshHostsState = { status: 'idle' | 'loading' | 'ready' | 'error'; hosts: SshHost[]; localTerminal: boolean; error: string };
 
@@ -45,6 +45,17 @@ export class SshHosts {
     if (previousAlias) await api.updateSshHost(previousAlias, host);
     else await api.createSshHost(host);
     await this.refresh(backendId);
+  }
+
+  /**
+   * Imports an `ssh_config` snippet: each Host block becomes a managed host;
+   * `~/.ssh/config` is left alone (the desktop's `SshImportDialog`). Throws
+   * what the backend refused; entries it skipped come back in `errors`.
+   */
+  async importConfig(backendId: string, text: string): Promise<SshHostImportResult> {
+    const result = await this.require(backendId).importSshHosts(text);
+    if (result.hosts.length) await this.refresh(backendId);
+    return result;
   }
 
   async remove(backendId: string, alias: string): Promise<void> {

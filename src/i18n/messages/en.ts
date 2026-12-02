@@ -3135,4 +3135,12 @@ export const en = {
   // conversation label colour (desktop)
   'sidebar.labelColor': 'Label color',
   'sidebar.labelClear': 'Clear label',
+  // ssh_config import (desktop)
+  'ssh.import.title': 'Import SSH config',
+  'ssh.import.label': 'ssh_config snippet',
+  'ssh.import.hint': 'Each Host block becomes a TodeX-managed host; ~/.ssh/config is not modified.',
+  'ssh.import.submit': 'Import',
+  'ssh.import.created': '{count, plural, one {Imported # host} other {Imported # hosts}}',
+  'ssh.import.errors': '{count, plural, one {# entry was not imported} other {# entries were not imported}}',
+  'ssh.import.failed': 'Import failed',
 } as const;

@@ -3093,4 +3093,11 @@ export const ko: Messages = {
   'sidebar.hideOfflineWorkspaces': '연결 안 된 Backend의 워크스페이스 숨기기 ({n})',
   'sidebar.labelColor': '라벨 색상',
   'sidebar.labelClear': '라벨 지우기',
+  'ssh.import.title': 'SSH 구성 가져오기',
+  'ssh.import.label': 'ssh_config 조각',
+  'ssh.import.hint': '각 Host 블록이 TodeX 관리 호스트가 되며 ~/.ssh/config는 수정되지 않습니다.',
+  'ssh.import.submit': '가져오기',
+  'ssh.import.created': '호스트 {count}개를 가져왔습니다',
+  'ssh.import.errors': '{count}개 항목을 가져오지 못했습니다',
+  'ssh.import.failed': '가져오기 실패',
 };
