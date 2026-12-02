@@ -53,6 +53,8 @@ export type LiveActivityDeps = {
   /** Asks for the title of the conversation shown (titles are decrypted when something shows them). */
   wantTitle: (backendId: string, conversationId: string) => void;
   backendName: (backendId: string) => string;
+  /** Whether a backend's conversations show anywhere: a node of a group being left does not (`isListed`). */
+  listed?: (backendId: string) => boolean;
   now: () => number;
   setTimeout: (callback: () => void, ms: number) => unknown;
   clearTimeout: (handle: unknown) => void;
@@ -187,8 +189,8 @@ export class LiveActivityService {
   /** The listed conversations of every backend whose list came from the backend itself. */
   private items(): ConversationItem[] {
     const items: ConversationItem[] = [];
-    for (const data of Object.values(this.deps.conversations.byBackend.get())) {
-      if (!data.loadedAt || data.fromCache) continue;
+    for (const [backendId, data] of Object.entries(this.deps.conversations.byBackend.get())) {
+      if (!data.loadedAt || data.fromCache || this.deps.listed?.(backendId) === false) continue;
       for (const item of data.conversations) if (listedConversation(item)) items.push(item);
     }
     return items;

@@ -21,7 +21,7 @@ const list = (conversations: ConversationItem[], extra: Partial<BackendConversat
 
 type Call = { kind: 'show'; content: LiveActivityContent; staleAt?: number } | { kind: 'end'; content: LiveActivityContent | null; dismissAt?: number };
 
-function setup(options: { supported?: boolean; enabled?: boolean } = {}) {
+function setup(options: { supported?: boolean; enabled?: boolean; listed?: (backendId: string) => boolean } = {}) {
   const calls: Call[] = [];
   const titles: string[] = [];
   const timers = new Map<number, () => void>();
@@ -44,6 +44,7 @@ function setup(options: { supported?: boolean; enabled?: boolean } = {}) {
     conversations: { byBackend },
     wantTitle: (backendId, conversationId) => { titles.push(`${backendId}/${conversationId}`); },
     backendName: () => 'Studio',
+    ...(options.listed ? { listed: options.listed } : {}),
     now: () => now,
     setTimeout: (callback) => { const id = nextTimer++; timers.set(id, callback); return id; },
     clearTimeout: (handle) => { if (typeof handle === 'number') timers.delete(handle); },
@@ -149,4 +150,11 @@ test('an unsupported device does nothing', async () => {
   byBackend.set({ b1: list([item('c1', 'running')]) });
   await flush();
   expect(calls).toEqual([]);
+});
+
+test('a backend hidden while its group is left does not start it', async () => {
+  const { calls, byBackend, flush } = setup({ listed: (backendId) => backendId !== 'b2' });
+  byBackend.set({ b2: list([item('c9', 'running', { backendId: 'b2' })]) });
+  await flush();
+  expect(calls.filter((call) => call.kind === 'show')).toEqual([]);
 });

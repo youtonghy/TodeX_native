@@ -212,6 +212,10 @@ export const liveActivity = new LiveActivityService({
   conversations: conversationList,
   wantTitle: (backendId, conversationId) => conversationList.wantTitles(backendId, [conversationId]),
   backendName: (backendId) => backends.state.get().profiles.find((profile) => profile.id === backendId)?.name ?? '',
+  listed: (backendId) => {
+    const profile = backends.state.get().profiles.find((item) => item.id === backendId);
+    return profile ? isListed(profile) : true;
+  },
   now: () => Date.now(),
   setTimeout: (callback, ms) => setTimeout(callback, ms),
   clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
