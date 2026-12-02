@@ -55,6 +55,7 @@ const LINKS: Record<string, Href> = {
   accounts: '/settings/accounts',
   smart: '/settings/smart-work-mode',
   agentSsh: '/settings/agent-ssh',
+  agentPresets: '/settings/agent-presets',
   agentDesktop: '/settings/agent-desktop',
   about: '/settings/about',
   features: '/settings/features',
@@ -101,6 +102,7 @@ export default function SettingsScreen() {
     { id: 'cli', icon: 'terminal-outline', title: 'app.cliManager', description: 'settingsPage.cliHint' },
     { id: 'accounts', icon: 'key-outline', title: 'cliPage.tabAccounts', description: 'settingsPage.accountsHint' },
     { id: 'smart', icon: 'sparkles-outline', title: 'smart.title', description: 'settingsPage.smartWorkModeHint' },
+    { id: 'agentPresets', icon: 'people-outline', title: 'agentPresets.title', description: 'agentPresets.description' },
     { id: 'agentSsh', icon: 'shield-checkmark-outline', title: 'settingsPage.agentSsh', description: 'settingsPage.agentSshHint' },
     { id: 'agentDesktop', icon: 'desktop-outline', title: 'agentDesktop.title', description: 'settingsPage.agentDesktopHint' },
   ];
