@@ -9,6 +9,8 @@ import {
   takeNewAgentComputerSession,
   takeNewRuns,
   workbenchScope,
+  workbenchScopeFor,
+  workbenchTerminalOwner,
   type LiveViewPlacements,
 } from './workbenchTabs';
 
@@ -186,4 +188,42 @@ test('a browser tab remembers its loopback page', async () => {
   const offsite = new WorkbenchTabs({ getJson: async (key) => stored[key] ?? null, setJson: async () => undefined, remove: async () => undefined });
   await offsite.hydrate(scope);
   expect(offsite.get(scope).items).toEqual([{ id: 'browser-y', type: 'browser' }]);
+});
+
+test('a shared workbench is keyed by workspace, its terminals named after it; no workspace keeps its own', () => {
+  const a = { backendId: 'b1', conversationId: 'c1', workspaceId: 'w1' };
+  const b = { backendId: 'b1', conversationId: 'c2', workspaceId: 'w1' };
+  expect(workbenchScopeFor(a, 'conversation')).toBe(workbenchScope('b1', 'c1'));
+  expect(workbenchScopeFor(a, 'conversation')).not.toBe(workbenchScopeFor(b, 'conversation'));
+  expect(workbenchScopeFor(a, 'workspace')).toBe(workbenchScopeFor(b, 'workspace'));
+  expect(workbenchScopeFor(a, 'workspace')).not.toBe(workbenchScopeFor({ ...a, backendId: 'b2' }, 'workspace'));
+  // Never the same key as a conversation's own workbench.
+  expect(workbenchScopeFor(a, 'workspace')).not.toBe(workbenchScope('b1', 'w1'));
+  expect(workbenchScopeFor({ ...a, workspaceId: '' }, 'workspace')).toBe(workbenchScope('b1', 'c1'));
+
+  expect(workbenchTerminalOwner(a, 'conversation')).toBe('c1');
+  expect(workbenchTerminalOwner(a, 'workspace')).toBe(workbenchTerminalOwner(b, 'workspace'));
+  expect(workbenchTerminalOwner({ ...a, workspaceId: '' }, 'workspace')).toBe('c1');
+});
+
+test('a workspace HTML file opens in the browser tab and gives way to a page address', async () => {
+  const { kv, saved } = memoryKv();
+  const tabs = new WorkbenchTabs(kv, ids());
+  tabs.openWebFile(scope, '/w/index.html');
+  const [browser] = tabs.get(scope).items;
+  expect(browser).toEqual({ id: 'browser-1', type: 'browser', file: '/w/index.html' });
+  expect(tabs.get(scope).activeId).toBe('browser-1');
+
+  tabs.add(scope, 'terminal');
+  tabs.openWebFile(scope, '/w/other.html');
+  expect(tabs.get(scope).items[0]).toEqual({ id: 'browser-1', type: 'browser', file: '/w/other.html' });
+  expect(tabs.get(scope).activeId).toBe('browser-1');
+
+  await Promise.resolve();
+  const restored = new WorkbenchTabs(memoryKv(Object.fromEntries(saved)).kv, ids());
+  await restored.hydrate(scope);
+  expect(restored.get(scope).items[0]).toEqual({ id: 'browser-1', type: 'browser', file: '/w/other.html' });
+
+  tabs.setUrl(scope, 'browser-1', 'http://127.0.0.1:5173/');
+  expect(tabs.get(scope).items[0]).toEqual({ id: 'browser-1', type: 'browser', url: 'http://127.0.0.1:5173/' });
 });

@@ -27,6 +27,13 @@ export type LiveViewPlacement = 'workbench' | 'composer';
 export type LiveViewTool = 'browser' | 'computer';
 
 /**
+ * Whether each conversation has its own workbench tabs or every conversation
+ * of a workspace shares one (the desktop's `WorkbenchSharing`,
+ * `session/useWorkbenchSharing.ts`); per conversation by default.
+ */
+export type WorkbenchSharing = 'conversation' | 'workspace';
+
+/**
  * Optional features the user can show, fold under "More", or turn off (the
  * desktop's `session/featureToggles.ts`). `scheduledConversations` is the
  * composer's scheduled send, only on or off.
@@ -63,6 +70,8 @@ export type AppPreferences = {
   features: FeatureModes;
   /** Whether the list's "More" row shows its folded features. */
   featuresMoreOpen: boolean;
+  /** One workbench per conversation, or one shared by a workspace's conversations. */
+  workbenchSharing: WorkbenchSharing;
 };
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -78,10 +87,11 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   computerLiveView: 'composer',
   features: DEFAULT_FEATURES,
   featuresMoreOpen: false,
+  workbenchSharing: 'conversation',
 };
 
 const PREFERENCES_KEY = 'preferences.v1';
-const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'terminalCursorStyle', 'terminalShellIntegration', 'notifications', 'backgroundDelivery', 'liveActivity', 'browserLiveView', 'computerLiveView', 'features', 'featuresMoreOpen'];
+const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'terminalCursorStyle', 'terminalShellIntegration', 'notifications', 'backgroundDelivery', 'liveActivity', 'browserLiveView', 'computerLiveView', 'features', 'featuresMoreOpen', 'workbenchSharing'];
 
 function readPlacement(value: unknown, fallback: LiveViewPlacement): LiveViewPlacement {
   return value === 'workbench' || value === 'composer' ? value : fallback;
@@ -151,6 +161,7 @@ export class PreferenceStore {
         computerLiveView: readPlacement(saved.computerLiveView, DEFAULT_PREFERENCES.computerLiveView),
         features: readFeatures(saved.features),
         featuresMoreOpen: saved.featuresMoreOpen === true,
+        workbenchSharing: saved.workbenchSharing === 'workspace' ? 'workspace' : 'conversation',
       };
       this.state.set((current) => ({
         language: this.changed.has('language') ? current.language : loaded.language,
@@ -165,6 +176,7 @@ export class PreferenceStore {
         computerLiveView: this.changed.has('computerLiveView') ? current.computerLiveView : loaded.computerLiveView,
         features: this.changed.has('features') ? current.features : loaded.features,
         featuresMoreOpen: this.changed.has('featuresMoreOpen') ? current.featuresMoreOpen : loaded.featuresMoreOpen,
+        workbenchSharing: this.changed.has('workbenchSharing') ? current.workbenchSharing : loaded.workbenchSharing,
       }));
     }
     this.applyLanguage();
@@ -216,6 +228,11 @@ export class PreferenceStore {
 
   setFeaturesMoreOpen(open: boolean): void {
     if (this.state.get().featuresMoreOpen !== open) this.update({ featuresMoreOpen: open });
+  }
+
+  setWorkbenchSharing(sharing: WorkbenchSharing): void {
+    if (sharing !== 'conversation' && sharing !== 'workspace') return;
+    if (this.state.get().workbenchSharing !== sharing) this.update({ workbenchSharing: sharing });
   }
 
   /** The locale the app shows: the picked one, else the system's. */
@@ -292,4 +309,9 @@ export function useFeatureEnabled(id: FeatureId): boolean {
 
 export function useFeaturesMoreOpen(): boolean {
   return useStore(preferences.state, (state) => state.featuresMoreOpen);
+}
+
+/** Whether workbench tabs are per conversation or shared per workspace (Settings → General). */
+export function useWorkbenchSharing(): WorkbenchSharing {
+  return useStore(preferences.state, (state) => state.workbenchSharing);
 }

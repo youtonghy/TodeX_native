@@ -36,7 +36,7 @@ test('"system" follows the system language', async () => {
 test('junk reads as the defaults, sizes are clamped, and an early change wins', async () => {
   const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big', terminalCursorStyle: 'beam', terminalShellIntegration: 'no' } });
   await junk.prefs.hydrate();
-  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, terminalCursorStyle: 'block', terminalShellIntegration: true, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer', features: { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' }, featuresMoreOpen: false });
+  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, terminalCursorStyle: 'block', terminalShellIntegration: true, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer', features: { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' }, featuresMoreOpen: false, workbenchSharing: 'conversation' });
   junk.prefs.setTerminalFontSize(99);
   expect(junk.prefs.state.get().terminalFontSize).toBe(TERMINAL_FONT_SIZE_MAX);
 
@@ -112,4 +112,15 @@ test('feature modes default to shown, read junk as shown, and survive a restart'
   const second = store(Object.fromEntries(first.saved));
   await second.prefs.hydrate();
   expect(second.prefs.state.get()).toMatchObject({ features: { scheduledConversations: 'off', terminal: 'shown', kanban: 'folded' }, featuresMoreOpen: true });
+});
+
+test('workbench sharing defaults to per conversation, reads junk as that, and survives a restart', async () => {
+  const junk = store({ 'preferences.v1': { workbenchSharing: 'global' } });
+  await junk.prefs.hydrate();
+  expect(junk.prefs.state.get().workbenchSharing).toBe('conversation');
+  junk.prefs.setWorkbenchSharing('workspace');
+
+  const second = store(Object.fromEntries(junk.saved));
+  await second.prefs.hydrate();
+  expect(second.prefs.state.get().workbenchSharing).toBe('workspace');
 });

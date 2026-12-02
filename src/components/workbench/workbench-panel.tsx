@@ -1,12 +1,13 @@
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps, type JSX } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { conversationList, terminals } from '../../session';
 import { useWantTitles } from '../../session/useConversations';
 import { composerDrafts } from '../../session/composerDrafts';
-import { useLiveViewPlacements } from '../../session/preferences';
+import { useLiveViewPlacements, useWorkbenchSharing } from '../../session/preferences';
 import { useStore } from '../../session/store';
+import { IDLE_ACTIVITY, terminalActivities } from '../../session/terminalActivity';
 import { terminalIdFor, terminalKey } from '../../session/terminals';
 import {
   MAX_SIDE_CHATS,
@@ -18,8 +19,9 @@ import {
   takeNewAgentBrowserTab,
   takeNewAgentComputerSession,
   takeNewRuns,
-  workbenchScope,
+  workbenchScopeFor,
   workbenchTabs,
+  workbenchTerminalOwner,
   type SystemTabType,
   type UserTabType,
   type WorkbenchItem,
@@ -29,6 +31,7 @@ import { ComputerLiveView } from '../agent-desktop/computer-live-view';
 import { Dialog } from '../dialog';
 import { useNotify } from '../notify';
 import { Icon, iconSource } from '../icon';
+import type { IconProps } from '@todex/beui/beui/primitives/render-icon';
 import { Menu, MenuContent, MenuItem } from '@todex/beui/beui/components/menu';
 import { MenuButton } from '../menu-button';
 import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
@@ -58,6 +61,32 @@ const TAB_META: Record<UserTabType | SystemTabType, { title: MessageKey; icon: I
   'agent-computer': { title: 'computerSettings.title', icon: 'desktop-outline' },
 };
 
+type TerminalDot = 'attention' | 'printing' | '';
+const TERMINAL_DOT_CLASS: Record<Exclude<TerminalDot, ''>, string> = { attention: 'bg-primary', printing: 'bg-success' };
+const terminalIcons = new Map<TerminalDot, (props: IconProps) => JSX.Element>();
+
+/**
+ * A terminal tab's icon, with a dot while output arrives or when something
+ * finished out of sight (the desktop's `TerminalTabIcon`). One component per
+ * dot, so a tab's icon only changes when its dot does.
+ */
+function terminalIcon(dot: TerminalDot): (props: IconProps) => JSX.Element {
+  let icon = terminalIcons.get(dot);
+  if (!icon) {
+    const Base = iconSource('terminal-outline');
+    icon = function TerminalTabIcon(props: IconProps) {
+      return (
+        <View>
+          <Base {...props} />
+          {dot ? <View className={`absolute -right-1 -top-0.5 size-2 rounded-full ${TERMINAL_DOT_CLASS[dot]}`} /> : null}
+        </View>
+      );
+    };
+    terminalIcons.set(dot, icon);
+  }
+  return icon;
+}
+
 /** The tabs the + menu offers: the browser only in a build that can show pages. */
 const OFFERED_TAB_TYPES = USER_TAB_TYPES.filter((type) => type !== 'browser' || browserTabAvailable);
 
@@ -86,9 +115,10 @@ export function useRevealNewRuns(target: WorkbenchTarget | null, runtime: Conver
   });
   const placements = useLiveViewPlacements();
   const reveal = useEffectEvent(onReveal);
+  const sharing = useWorkbenchSharing();
   const backendId = target?.backendId ?? '';
   const conversationId = target?.conversationId ?? '';
-  const scope = workbenchScope(backendId, conversationId);
+  const scope = workbenchScopeFor({ backendId, conversationId, workspaceId: target?.workspaceId ?? '' }, sharing);
   useEffect(() => {
     if (!runtime || !conversationId) return;
     const sequence = runtime.appliedSequence;
@@ -147,7 +177,10 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
 }) {
   const t = useT();
   const { backendId, conversationId, workspaceId, workspacePath } = target;
-  const scope = workbenchScope(backendId, conversationId);
+  // Per conversation, or shared by the workspace's conversations (Settings → General).
+  const sharing = useWorkbenchSharing();
+  const scope = workbenchScopeFor(target, sharing);
+  const terminalOwner = workbenchTerminalOwner(target, sharing);
   const tabs = useStore(workbenchTabs.byScope, (all) => all[scope]);
   // A browser tab restored into a build that cannot show pages stays stored but hidden.
   const items = useMemo(() => (tabs?.items ?? []).filter((item) => item.type !== 'browser' || browserTabAvailable), [tabs]);
@@ -169,7 +202,7 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
   // A terminal tab takes its program's title (OSC 0 / 2), as on the desktop.
   const terminalTitles = useStore(terminals.states, (all) => items
     .filter((item) => item.type === 'terminal')
-    .map((item) => all[terminalKey(backendId, terminalIdFor(conversationId, item.id))]?.title ?? '')
+    .map((item) => all[terminalKey(backendId, terminalIdFor(terminalOwner, item.id))]?.title ?? '')
     .join('\n'));
   // A side chat tab takes its conversation's title.
   const chatIds = useMemo(() => items.flatMap((item) => (item.type === 'chat' && item.conversationId ? [item.conversationId] : [])), [items]);
@@ -177,6 +210,18 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
   const chatTitles = useStore(conversationList.byBackend, (all) => chatIds
     .map((id) => all[backendId]?.conversations.find((entry) => entry.id === id)?.title ?? '')
     .join('\n'));
+  // Each terminal tab's dot, as one string so the strip renders only when a dot changes.
+  const terminalDots = useStore(terminalActivities.state, (all) => items
+    .filter((item) => item.type === 'terminal')
+    .map((item) => {
+      const activity = all[terminalKey(backendId, terminalIdFor(terminalOwner, item.id))] ?? IDLE_ACTIVITY;
+      return activity.attention ? 'attention' : activity.printing ? 'printing' : '';
+    })
+    .join('\n'));
+  const dotOf = (item: WorkbenchItem): TerminalDot => {
+    const dot = terminalDots.split('\n')[items.filter((other) => other.type === 'terminal').indexOf(item)];
+    return dot === 'attention' || dot === 'printing' ? dot : '';
+  };
   const titleOf = (item: WorkbenchItem) => {
     const same = items.filter((other) => other.type === item.type);
     if (item.type === 'terminal') {
@@ -195,6 +240,11 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
     composerDrafts.append(backendId, conversationId, `@${path} `);
     notify({ status: 'success', title: t('filePreview.addToChat') });
   }, [backendId, conversationId, notify, t]);
+  // A selected excerpt goes on its own line (the desktop adds it as a reference capsule).
+  const addExcerpt = useCallback((text: string) => {
+    composerDrafts.append(backendId, conversationId, `${text}\n`, { line: true });
+  }, [backendId, conversationId]);
+  const openInBrowser = useCallback((path: string) => workbenchTabs.openWebFile(scope, path), [scope]);
   const launch = useMemo(() => ({ cwd: workspacePath, workspaceId }), [workspacePath, workspaceId]);
   const openPath = useCallback((raw: string, cwd: string) => {
     const path = resolveTerminalPath(raw, cwd, workspacePath);
@@ -203,7 +253,10 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
   }, [notify, scope, t, workspacePath]);
 
   const close = (item: WorkbenchItem) => {
-    if (item.type === 'terminal') terminals.close(backendId, terminalIdFor(conversationId, item.id));
+    if (item.type === 'terminal') {
+      terminals.close(backendId, terminalIdFor(terminalOwner, item.id));
+      terminalActivities.forget(terminalKey(backendId, terminalIdFor(terminalOwner, item.id)));
+    }
     // A side chat's conversation stays in the list; only its unsent draft goes.
     if (item.type === 'chat') dropSideDraft(backendId, item.id);
     workbenchTabs.close(scope, item.id);
@@ -218,7 +271,12 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
     else linkNewSideChat(target, item.id);
   };
   const requestClose = (item: WorkbenchItem) => {
-    const running = item.type === 'terminal' && terminals.state(backendId, terminalIdFor(conversationId, item.id)).phase === 'running';
+    const terminalId = terminalIdFor(terminalOwner, item.id);
+    // With shell integration, only a running command asks first (the desktop's
+    // `commandRunning`); without it, any live shell does.
+    const activity = terminalActivities.get(terminalKey(backendId, terminalId));
+    const running = item.type === 'terminal' && terminals.state(backendId, terminalId).phase === 'running'
+      && (!activity.integrated || activity.commandRunning);
     if (running) setConfirmClose(item);
     else close(item);
   };
@@ -233,7 +291,7 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
             <Tabs value={active} onValueChange={(value) => workbenchTabs.select(scope, value)} className="h-12" variant="underline">
               <TabsList className="border-b-0">
                 {items.map((item) => (
-                  <TabsTrigger key={item.id} value={item.id} className="h-12" icon={iconSource(TAB_META[item.type].icon)}>
+                  <TabsTrigger key={item.id} value={item.id} className="h-12" icon={item.type === 'terminal' ? terminalIcon(dotOf(item)) : iconSource(TAB_META[item.type].icon)}>
                     {titleOf(item)}
                   </TabsTrigger>
                 ))}
@@ -274,9 +332,16 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
         // Hidden panes stay mounted: a terminal keeps its page and scrollback.
         <View key={item.id} className={item.id === active ? 'flex-1' : 'hidden'}>
           {item.type === 'terminal' ? (
-            <TerminalPane backendId={backendId} terminalId={terminalIdFor(conversationId, item.id)} launch={launch} onOpenPath={openPath} />
+            <TerminalPane backendId={backendId} terminalId={terminalIdFor(terminalOwner, item.id)} launch={launch} onOpenPath={openPath} visible={shown && item.id === active} />
           ) : item.type === 'files' ? (
-            <FilesPane backendId={backendId} workspacePath={workspacePath} target={item.path} onAddToChat={addToChat} />
+            <FilesPane
+              backendId={backendId}
+              workspacePath={workspacePath}
+              target={item.path}
+              onAddToChat={addToChat}
+              onAddExcerpt={addExcerpt}
+              onOpenInBrowser={browserTabAvailable ? openInBrowser : undefined}
+            />
           ) : item.type === 'chat' ? (
             <SideChatPane target={target} item={item} scope={scope} visible={shown && item.id === active} onClose={() => close(item)} onLeave={onLeave} />
           ) : item.type === 'browser' ? (
@@ -286,6 +351,7 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
               scope={scope}
               itemId={item.id}
               url={item.url}
+              file={item.file}
               visible={item.id === active}
               workspacePath={workspacePath}
             />

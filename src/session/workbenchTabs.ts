@@ -1,7 +1,7 @@
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import { isLoopbackUrl } from '@todex/protocol/loopback';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
-import type { LiveViewPlacement, LiveViewTool } from './preferences';
+import type { LiveViewPlacement, LiveViewTool, WorkbenchSharing } from './preferences';
 import { createStore, type Store } from './store';
 
 /** Tabs the user opens and closes (the desktop's + menu). The browser needs the `preview-server` native module. */
@@ -21,10 +21,12 @@ export type SystemTabType = (typeof SYSTEM_TAB_TYPES)[number];
 /**
  * `path`: the file a Files tab shows (a path tapped in a terminal, the desktop's `target.filePath`).
  * `url`: the page a Browser tab shows, as the backend host names it (the desktop's `target.url`).
+ * `file`: the workspace HTML file a Browser tab shows instead, read and
+ * loaded as inline HTML (the desktop's browser `target.filePath`).
  * `conversationId`: the conversation a Chat tab (a side chat) shows; none
  * while it is a draft, which lives in memory only (the desktop's `chat`).
  */
-export type WorkbenchItem = { id: string; type: UserTabType; path?: string; url?: string; conversationId?: string };
+export type WorkbenchItem = { id: string; type: UserTabType; path?: string; url?: string; file?: string; conversationId?: string };
 /** `activeId` is a user tab's id, a system tab's type, or '' for the first tab. */
 export type WorkbenchTabsState = { items: WorkbenchItem[]; activeId: string };
 
@@ -34,6 +36,30 @@ const TABS_KEY = 'workbench.tabs.v1';
 /** One conversation's workbench, keyed like the desktop's `conversation` sharing mode. */
 export function workbenchScope(backendId: string, conversationId: string): string {
   return JSON.stringify([backendId, conversationId]);
+}
+
+/** What a workbench belongs to: a conversation, and the workspace it is in ('' for none). */
+export type WorkbenchOwner = { backendId: string; conversationId: string; workspaceId: string };
+
+/**
+ * The workbench a conversation shows under the Settings → General sharing
+ * mode (the desktop's `workbenchScopeKey`): its own, or, shared per
+ * workspace, the one every conversation of its workspace shows. A
+ * conversation outside any workspace keeps its own either way.
+ */
+export function workbenchScopeFor(owner: WorkbenchOwner, sharing: WorkbenchSharing): string {
+  if (sharing === 'workspace' && owner.workspaceId) return JSON.stringify(['workspace', owner.backendId, owner.workspaceId]);
+  return workbenchScope(owner.backendId, owner.conversationId);
+}
+
+/**
+ * The id the workbench's terminals are named after (`terminalIdFor`): the
+ * conversation, or its workspace when the workbench is shared, so every
+ * conversation of the workspace shows the same shells (the desktop names
+ * them after the scope key).
+ */
+export function workbenchTerminalOwner(owner: WorkbenchOwner, sharing: WorkbenchSharing): string {
+  return sharing === 'workspace' && owner.workspaceId ? `ws-${owner.workspaceId}` : owner.conversationId;
 }
 
 export function isUserTabType(value: unknown): value is UserTabType {
@@ -61,6 +87,7 @@ function parseTabs(value: unknown): WorkbenchTabsState | null {
         type: item.type,
         ...(item.type === 'files' && typeof item.path === 'string' && item.path ? { path: item.path } : {}),
         ...(item.type === 'browser' && typeof item.url === 'string' && isLoopbackUrl(item.url) ? { url: item.url } : {}),
+        ...(item.type === 'browser' && typeof item.file === 'string' && item.file.startsWith('/') && !(typeof item.url === 'string' && isLoopbackUrl(item.url)) ? { file: item.file } : {}),
         ...(conversationId ? { conversationId } : {}),
       });
     }
@@ -187,13 +214,32 @@ export class WorkbenchTabs {
     else this.add(scope, 'git-diff');
   }
 
-  /** Remembers the page a Browser tab shows, so it opens again there. */
+  /** Remembers the page a Browser tab shows, so it opens again there; a workspace file it showed gives way. */
   setUrl(scope: string, id: string, url: string): void {
     this.update(scope, (state) => {
       const item = state.items.find((entry) => entry.id === id);
-      if (!item || item.type !== 'browser' || item.url === url) return state;
-      return { ...state, items: state.items.map((entry) => (entry.id === id ? { ...entry, url } : entry)) };
+      if (!item || item.type !== 'browser' || (item.url === url && !item.file)) return state;
+      const { file: _file, ...rest } = item;
+      return { ...state, items: state.items.map((entry) => (entry.id === id ? { ...rest, url } : entry)) };
     });
+  }
+
+  /**
+   * Shows a workspace HTML file in the Browser tab (the first one, or a new
+   * one), and selects it: the desktop opens a chat link to such a file there.
+   */
+  openWebFile(scope: string, path: string): void {
+    const existing = this.get(scope).items.find((item) => item.type === 'browser');
+    if (!existing) {
+      const item: WorkbenchItem = { id: `browser-${this.newId()}`, type: 'browser', file: path };
+      this.update(scope, (state) => ({ items: [...state.items, item], activeId: item.id }));
+      return;
+    }
+    const { url: _url, ...rest } = existing;
+    this.update(scope, (state) => ({
+      items: state.items.map((item) => (item.id === existing.id ? { ...rest, file: path } : item)),
+      activeId: existing.id,
+    }));
   }
 
   /** Closes a user tab; the one before it (or after, for the first) becomes active. */

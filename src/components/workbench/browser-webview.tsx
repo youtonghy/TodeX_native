@@ -12,7 +12,8 @@ export type BrowserWebViewHandle = {
 
 export type BrowserWebViewProps = {
   handle: Ref<BrowserWebViewHandle>;
-  uri: string;
+  /** A page of the loopback server, or a workspace HTML file loaded inline (its URL is `about:blank`). */
+  page: { uri: string } | { html: string };
   /** `incognito`: see `PreviewServers.webStorage`. */
   fresh: boolean;
   /** The navigation guard; false keeps the WebView where it is. */
@@ -42,7 +43,7 @@ const DENY_MOTION_SENSORS = `(function () {
 true;`;
 
 /** One Browser tab's page. Loaded by `browser-pane.tsx` only when react-native-webview's native module exists. */
-export default function BrowserWebView({ handle, uri, fresh, shouldStart, onOpenWindow, onNavigation, onMessage, onLoadEnd }: BrowserWebViewProps) {
+export default function BrowserWebView({ handle, page, fresh, shouldStart, onOpenWindow, onNavigation, onMessage, onLoadEnd }: BrowserWebViewProps) {
   const webView = useRef<WebView<NoExtraProps>>(null);
   useImperativeHandle(handle, () => ({
     goBack: () => webView.current?.goBack(),
@@ -52,7 +53,7 @@ export default function BrowserWebView({ handle, uri, fresh, shouldStart, onOpen
   return (
     <WebView<NoExtraProps>
       ref={webView}
-      source={{ uri }}
+      source={'html' in page ? { html: page.html, baseUrl: 'about:blank' } : { uri: page.uri }}
       // Every top-level load passes `shouldStart`; nothing is handed to other apps.
       originWhitelist={['*']}
       onShouldStartLoadWithRequest={(request) => shouldStart(request.url, request.isTopFrame ?? true)}

@@ -2,6 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { TurboModuleRegistry, View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { composerDrafts } from '../../session/composerDrafts';
+import { links } from '../../session/links';
+import { useLinkStatus } from '../../session/useLinks';
 import { parsePort, previewServers, urlPort, type PreviewWebStorage } from '../../session/previewServers';
 import { useStore } from '../../session/store';
 import { workbenchTabs } from '../../session/workbenchTabs';
@@ -39,9 +41,11 @@ function isMessageKey(value: string): value is MessageKey {
  * backend's `/v2/browser/proxy`. The page is only there while the tab is
  * shown and the app is in the foreground; showing it again loads it anew.
  * No WebSocket (so no dev-server hot reload), and event streams arrive one
- * chunk late.
+ * chunk late. A workspace HTML file (`file`, opened from the Files tab) is
+ * read through the backend and loaded inline, as the desktop does
+ * (`target.filePath`); its loopback links open as the tab's next page.
  */
-export function BrowserPane({ backendId, conversationId, scope, itemId, url, visible, workspacePath }: {
+export function BrowserPane({ backendId, conversationId, scope, itemId, url, file, visible, workspacePath }: {
   backendId: string;
   conversationId: string;
   /** The conversation's workbench (`workbenchScope`), which remembers the tab's page. */
@@ -49,6 +53,8 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
   itemId: string;
   /** The page the tab shows, as the backend host names it. */
   url?: string;
+  /** The workspace HTML file the tab shows instead of a page. */
+  file?: string;
   visible: boolean;
   workspacePath: string;
 }) {
@@ -65,6 +71,27 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
   /** Bumped by every navigation the user asks for, so the same address loads again. */
   const [loadRequest, setLoadRequest] = useState(0);
   const webView = useRef<BrowserWebViewHandle>(null);
+  const linkOpen = useLinkStatus(backendId).phase === 'open';
+  /** The workspace file read for this showing: its text, or why it could not be read. */
+  const [webFile, setWebFile] = useState<{ key: string; html: string | null; error: string }>({ key: '', html: null, error: '' });
+  const fileKey = !url && file && visible ? `${file}\n${loadRequest}` : '';
+  useEffect(() => {
+    const api = fileKey && file && linkOpen ? links.link(backendId)?.api() : null;
+    if (!api || !file) return undefined;
+    let current = true;
+    api.readWorkspaceFile(file).then(
+      (view) => {
+        if (!current) return;
+        if (view.text) setWebFile({ key: fileKey, html: view.text, error: '' });
+        else setWebFile({ key: fileKey, html: null, error: t('workbench.webFileNotText') });
+      },
+      (error: unknown) => {
+        if (current) setWebFile({ key: fileKey, html: null, error: error instanceof Error && error.message ? error.message : t('workbench.webFileReadFailed') });
+      },
+    );
+    return () => { current = false; };
+  }, [backendId, file, fileKey, linkOpen, t]);
+  const filePage = fileKey && webFile.key === fileKey ? webFile : null;
 
   const target = useMemo(() => {
     if (!url) return null;
@@ -174,15 +201,20 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
     setPortDraft('');
   };
 
-  const hasPage = Boolean(source);
+  const page = source ? { uri: source } : filePage?.html ? { html: filePage.html } : null;
+  const hasPage = page !== null;
   return (
     <View className="flex-1">
       <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
         {hasPage && canGoBack ? (
           <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.back')} onPress={() => webView.current?.goBack()} icon={iconSource('chevron-back')} />
         ) : null}
-        <Input className="flex-1" value={draft ?? url ?? ''} onChangeText={setDraft} onBlur={() => setDraft(null)} onSubmitEditing={() => navigate(draft ?? url ?? '')} placeholder="http://127.0.0.1:..." accessibilityLabel={t('workbench.address')} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go" classNames={{ input: "text-xs" }} />
-        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshPage')} disabled={!hasPage} onPress={() => webView.current?.reload()} icon={iconSource('refresh')} />
+        <Input className="flex-1" value={draft ?? url ?? file ?? ''} onChangeText={setDraft} onBlur={() => setDraft(null)} onSubmitEditing={() => navigate(draft ?? url ?? '')} placeholder="http://127.0.0.1:..." accessibilityLabel={t('workbench.address')} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go" classNames={{ input: "text-xs" }} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.refreshPage')} disabled={!hasPage && !filePage?.error} onPress={() => {
+          // A workspace file is read again: reloading inline HTML would only show a blank page.
+          if (!url && file) setLoadRequest((count) => count + 1);
+          else webView.current?.reload();
+        }} icon={iconSource('refresh')} />
         <Button size="icon" variant="ghost" accessibilityLabel={inspect ? t('workbench.exitInspect') : t('workbench.selectElement')} disabled={!hasPage} onPress={() => setInspect((current) => !current)} icon={iconSource('scan-outline')} />
         <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.extraPorts')} onPress={() => setShowPorts((current) => !current)} icon={iconSource('git-network-outline')} />
       </View>
@@ -207,7 +239,31 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
       ) : null}
       {inspect ? <Text size="xs" className="px-3 py-1.5 text-muted">{t('workbench.inspectHint')}</Text> : null}
 
-      {!url ? (
+      {!url && file ? (
+        filePage?.error ? (
+          <Notice status="danger" className="m-2" description={filePage.error} />
+        ) : page && storage ? (
+          <View className="flex-1" accessibilityLabel={t('workbench.webPreview')}>
+            <Suspense fallback={<View className="flex-1 items-center justify-center"><Spinner /></View>}>
+              <BrowserWebView
+                key={`${fileKey}\n${storage}`}
+                handle={webView}
+                page={page}
+                fresh={storage === 'fresh'}
+                shouldStart={shouldStart}
+                onOpenWindow={onOpenWindow}
+                onNavigation={onNavigation}
+                onMessage={onMessage}
+                onLoadEnd={injectPicker}
+              />
+            </Suspense>
+          </View>
+        ) : !linkOpen ? (
+          <Text size="sm" className="p-4 text-muted">{t('workbench.disconnected')}</Text>
+        ) : (
+          <View className="flex-1 items-center justify-center"><Spinner /></View>
+        )
+      ) : !url ? (
         <View className="flex-1 items-center justify-center gap-2 p-6">
           <Icon name="globe-outline" size={28} className="text-muted" />
           <Text className="font-medium text-foreground">{t('workbench.browserPreview')}</Text>
@@ -215,7 +271,7 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
             {t('workbench.browserPreviewHint', { workspace: workspacePath || t('workbench.noWorkspace') })}
           </Text>
         </View>
-      ) : source && storage ? (
+      ) : page && storage ? (
         <View className="flex-1" accessibilityLabel={t('workbench.webPreview')}>
           <Suspense fallback={<View className="flex-1 items-center justify-center"><Spinner /></View>}>
             <BrowserWebView
@@ -223,7 +279,7 @@ export function BrowserPane({ backendId, conversationId, scope, itemId, url, vis
               // `incognito` start from the bootstrap.
               key={`${source}\n${storage}`}
               handle={webView}
-              uri={source}
+              page={page}
               fresh={storage === 'fresh'}
               shouldStart={shouldStart}
               onOpenWindow={onOpenWindow}
