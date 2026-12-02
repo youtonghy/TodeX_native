@@ -26,6 +26,7 @@ import { nativeFetch } from '../platform/fetch';
 import { ModelCatalog } from './models';
 import { LiveActivityService } from './liveActivity';
 import { NotificationService } from './notifications';
+import { notificationFeed } from './notificationFeed';
 import { preferences } from './preferences';
 import { pushChannel } from './pushChannel';
 import { exportConversationMarkdown, ReferenceSources } from './referenceSources';
@@ -186,6 +187,7 @@ export const notifications = new NotificationService({
   backendIds: () => pairedBackends().map((profile) => profile.id),
   pushChannel,
   report: (error) => console.warn('Notification failed', error),
+  feed: notificationFeed,
 });
 
 /** iOS: running and waiting tasks in the Dynamic Island and on the Lock Screen. */
@@ -247,6 +249,14 @@ export function startSession(): void {
   perfTime('attach agent browser', () => agentBrowser.attach());
   perfTime('configure notifications', () => configureNotifications());
   perfTime('attach notifications', () => notifications.attach());
+  // The history forgets conversations a backend no longer lists (the desktop's `forgetConversationNotifications`).
+  conversationList.byBackend.subscribe(() => {
+    const feedBackends = new Set(notificationFeed.items.get().flatMap((item) => (item.conversationId && item.backendId ? [item.backendId] : [])));
+    for (const [backendId, data] of Object.entries(conversationList.byBackend.get())) {
+      if (!feedBackends.has(backendId) || !data.loadedAt || data.fromCache) continue;
+      notificationFeed.forgetMissing(backendId, new Set(data.conversations.map((item) => item.id)));
+    }
+  });
   perfTime('attach live activity', () => liveActivity.attach());
   perfTime('attach background link', () => backgroundLink.attach());
   perfTime('attach links', () => links.attach());

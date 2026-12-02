@@ -23,6 +23,7 @@ import { startSession, usageLog } from '../session';
 import { sidebar, sidebarTree } from '../session/sidebar';
 import { workbenchLayout } from '../session/workbenchLayout';
 import { homeLayout } from '../session/homeLayout';
+import { notificationFeed } from '../session/notificationFeed';
 import { useStore } from '../session/store';
 import { useBackends } from '../session/useBackends';
 
@@ -100,6 +101,7 @@ export default function RootLayout() {
     void workbenchLayout.hydrate().then(hydrated('workbench layout'));
     void homeLayout.hydrate().then(hydrated('home layout'));
     void usageLog.hydrate().then(hydrated('usage log'));
+    void notificationFeed.hydrate().then(hydrated('notification feed'));
     void preferences.hydrate().then(hydrated('preferences'));
     void smartWorkMode.hydrate().then(hydrated('smart work mode'));
   }, []);

@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { toast, type ToastStatus } from '@todex/beui/beui/components/toast';
+import { notificationFeed, type FeedStatus } from '../session/notificationFeed';
 
 export type NotifyStatus = 'default' | 'success' | 'warning' | 'danger';
 
@@ -11,12 +12,21 @@ const STATUS: Record<NotifyStatus, ToastStatus> = {
   danger: 'error',
 };
 
+// The history's status of each notice, as the desktop's toast store maps its variants (a warning is neutral there).
+const FEED_STATUS: Record<NotifyStatus, FeedStatus> = {
+  default: 'neutral',
+  success: 'success',
+  warning: 'neutral',
+  danger: 'error',
+};
+
 export type Notification = { status?: NotifyStatus; title: string; description?: string };
 
-/** Shows a beUI toast (the `Toaster` sits in AppProviders). */
+/** Shows a beUI toast (the `Toaster` sits in AppProviders); every notice also lands in the notification history, as on the desktop. */
 export function notify(notification: Notification | string): void {
   const { status = 'default', title, description } = typeof notification === 'string' ? { title: notification } : notification;
   toast(title, { status: STATUS[status], description });
+  notificationFeed.add({ kind: 'system', status: FEED_STATUS[status], title, description: description ?? '' });
 }
 
 /** `notify` as a hook, for components written against it; the function is stable. */

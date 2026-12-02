@@ -3,6 +3,7 @@ import type { ConversationEvent, ConversationManifest } from '@todex/protocol/v2
 import type { AppStateStatus } from 'react-native';
 import type { BackendConversations, ConversationItem, ConversationStatus } from './conversations';
 import type { AppStateSource } from './links';
+import type { FeedEntry } from './notificationFeed';
 import { NotificationService, type DeviceNotification, type NotificationPermission, type WatchedChat } from './notifications';
 import type { PushChannel } from './pushChannel';
 import { createStore } from './store';
@@ -34,6 +35,7 @@ function setup(options: { permission?: NotificationPermission | Error; enabled?:
   const chats = createStore<readonly WatchedChat[]>([]);
   const registered: string[] = [];
   const reported: unknown[] = [];
+  const feed: FeedEntry[] = [];
   const pushChannel: PushChannel = {
     kind: 'remote',
     deviceToken: async () => ({ service: 'fcm', token: 'tok' }),
@@ -61,12 +63,13 @@ function setup(options: { permission?: NotificationPermission | Error; enabled?:
     backendIds: () => ['b1'],
     pushChannel,
     report: (error) => { reported.push(error); },
+    feed: { add: (entry) => { feed.push(entry); } },
   });
   service.attach(appState);
   const chatState = createStore<{ conversationId: string; runtime: ConversationRuntime | null }>({ conversationId: 'c1', runtime: null });
   const chat: WatchedChat = { backendId: 'b1', state: chatState };
   const setRuntime = (runtime: ConversationRuntime) => chatState.set((state) => ({ ...state, runtime }));
-  return { service, posted, dismissed, prefs, byBackend, chats, chat, setRuntime, registered, reported, appState: (state: AppStateStatus) => onChange(state) };
+  return { service, posted, feed, dismissed, prefs, byBackend, chats, chat, setRuntime, registered, reported, appState: (state: AppStateStatus) => onChange(state) };
 }
 
 const running = () => apply(createConversationRuntime('c1', 'w1'), event(1, 'turn.started', { turnId: 't1' }), event(2, 'message.delta', { text: 'Done  with\nthe work', turnId: 't1' }));
@@ -117,6 +120,35 @@ test('nothing alerts for the conversation on screen, or with alerts off', () => 
   off.setRuntime(running());
   off.setRuntime(apply(running(), event(3, 'turn.completed', { turnId: 't1' })));
   expect(off.posted).toHaveLength(0);
+});
+
+test('alerts raised out of sight go to the in-app history, also with device alerts off', () => {
+  const off = setup({ enabled: false });
+  off.byBackend.set({ b1: list([item('c1', 'running')]) });
+  off.chats.set([off.chat]);
+  off.setRuntime(running());
+  off.setRuntime(apply(running(), event(3, 'turn.completed', { turnId: 't1' })));
+  expect(off.posted).toHaveLength(0);
+  expect(off.feed).toEqual([{
+    kind: 'conversation', status: 'success', title: 'Title c1', description: 'Done with the work', backendId: 'b1', conversationId: 'c1',
+  }]);
+
+  // On screen: nothing is recorded either.
+  const viewing = setup();
+  viewing.service.viewed.set({ backendId: 'b1', conversationId: 'c1' });
+  viewing.chats.set([viewing.chat]);
+  viewing.setRuntime(running());
+  viewing.setRuntime(apply(running(), event(3, 'turn.completed', { turnId: 't1' })));
+  expect(viewing.feed).toHaveLength(0);
+
+  // A private conversation's entry carries no content and is marked ephemeral; other conversations' manifest changes are recorded too.
+  const others = setup();
+  others.byBackend.set({ b1: list([item('c2', 'running', { ephemeral: true }), item('c3', 'running')]) });
+  others.byBackend.set({ b1: list([item('c2', 'idle', { ephemeral: true }), item('c3', 'failed')]) });
+  expect(others.feed).toEqual([
+    expect.objectContaining({ conversationId: 'c2', status: 'success', description: '', ephemeral: true }),
+    expect.objectContaining({ conversationId: 'c3', status: 'error', title: 'Title c3: the task failed' }),
+  ]);
 });
 
 test('a side chat on screen beside the main one is quiet too, and showing it withdraws its alerts', () => {

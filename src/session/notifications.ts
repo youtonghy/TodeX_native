@@ -8,6 +8,7 @@ import { pendingRequestOf } from './chat';
 import { conversationKey, listedConversation, type BackendConversations, type ConversationItem, type ConversationStatus } from './conversations';
 import type { AppStateSource } from './links';
 import type { PushChannel } from './pushChannel';
+import type { FeedEntry, FeedStatus } from './notificationFeed';
 import { createStore, type Store } from './store';
 
 // Ported from the desktop's `session/completionNotifications.ts` and the
@@ -134,7 +135,11 @@ export type NotificationDeps = {
   pushChannel: PushChannel;
   /** Unexpected failures (posting, registering); never message text. */
   report?: (error: unknown) => void;
+  /** The in-app history (`session/notificationFeed.ts`): every alert raised out of sight goes there, whether or not device alerts are on. */
+  feed?: { add: (entry: FeedEntry) => void };
 };
+
+type AlertContent = { title: string; body: string; ephemeral?: boolean };
 
 const RUNNING: ReadonlySet<ConversationRuntime['status']> = new Set(['running', 'waitingPermission']);
 
@@ -303,9 +308,9 @@ export class NotificationService {
         remember(this.settledTurns, turnKey);
         const failed = runtime.status === 'failed';
         this.announced.set(key, failed ? 'failed' : 'idle');
-        this.notify(target, `${failed ? 'failed' : 'done'}:${turnKey}`, () => {
+        this.notify(target, `${failed ? 'failed' : 'done'}:${turnKey}`, failed ? 'error' : 'success', () => {
           const item = this.item(target);
-          if (item?.ephemeral) return { title: t(failed ? 'private.notifyFailed' : 'private.notifyReply'), body: '' };
+          if (item?.ephemeral) return { title: t(failed ? 'private.notifyFailed' : 'private.notifyReply'), body: '', ephemeral: true };
           const name = this.name(target, item);
           return failed
             ? { title: t('notify.failedTitle', { name }), body: failureNotificationBody(runtime) }
@@ -330,10 +335,10 @@ export class NotificationService {
       if (!request) continue;
       this.announced.set(key, 'waiting_permission');
       const id = `request:${requestKey}`;
-      const posted = this.notify(target, id, () => {
+      const posted = this.notify(target, id, 'information', () => {
         const item = this.item(target);
         const question = requestNotificationKind(request) === 'question';
-        if (item?.ephemeral) return { title: t(question ? 'private.notifyQuestion' : 'private.notifyPermission'), body: '' };
+        if (item?.ephemeral) return { title: t(question ? 'private.notifyQuestion' : 'private.notifyPermission'), body: '', ephemeral: true };
         return { title: requestNotificationTitle(request, this.name(target, item)), body: requestNotificationBody(request) };
       });
       if (posted) this.requestAlerts.set(id, { key, requestId: permission.id });
@@ -381,9 +386,9 @@ export class NotificationService {
     // An open chat announces its own events, with their content.
     if (chatKeys.has(key)) return;
     const id = `${kind}:${key}:${item.lastSequence}`;
-    const posted = this.notify(target, id, () => {
+    const posted = this.notify(target, id, kind === 'done' ? 'success' : kind === 'waiting' ? 'information' : 'error', () => {
       if (item.ephemeral) {
-        return { title: t(kind === 'done' ? 'private.notifyReply' : kind === 'waiting' ? 'private.notifyPermission' : 'private.notifyFailed'), body: '' };
+        return { title: t(kind === 'done' ? 'private.notifyReply' : kind === 'waiting' ? 'private.notifyPermission' : 'private.notifyFailed'), body: '', ephemeral: true };
       }
       const name = this.name(target, item);
       if (kind === 'waiting') return { title: t('notify.approvalTitle', { name }), body: '' };
@@ -395,10 +400,25 @@ export class NotificationService {
 
   // Posting and withdrawing.
 
-  /** Posts an alert unless alerts are off or the user is looking at the conversation; true when posted. */
-  private notify(target: NotificationTarget, id: string, content: () => { title: string; body: string }): boolean {
-    if (!this.enabled || this.viewing(target)) return false;
-    const { title, body } = content();
+  /**
+   * Records an alert in the in-app history and posts it, unless the user is
+   * looking at the conversation (and, for posting, unless alerts are off);
+   * true when posted.
+   */
+  private notify(target: NotificationTarget, id: string, status: FeedStatus, content: () => AlertContent): boolean {
+    if (this.viewing(target)) return false;
+    if (!this.enabled && !this.deps.feed) return false;
+    const { title, body, ephemeral } = content();
+    this.deps.feed?.add({
+      kind: 'conversation',
+      status,
+      title,
+      description: body,
+      backendId: target.backendId,
+      conversationId: target.conversationId,
+      ...(ephemeral ? { ephemeral: true } : {}),
+    });
+    if (!this.enabled) return false;
     const key = conversationKey(target.backendId, target.conversationId);
     let ids = this.posted.get(key);
     if (!ids) {
