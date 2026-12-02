@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, ScrollView, TextInput, View } from 'react-native';
 import { withUniwind } from 'uniwind';
 import { useT } from '../../i18n';
+import { buildConflictMergeDocument, conflictMarkersRemain, excerptMarkdown, excerptName, isWebFile, lineRangeForOffsets } from '../../session/filePreview';
 import { links } from '../../session/links';
 import { useLinkStatus } from '../../session/useLinks';
 import { listDirectory, WORKSPACE_LIST_LIMIT, type WorkspaceEntry } from '../../session/workspaceData';
@@ -31,13 +32,26 @@ type FileView = { name: string; path: string; mimeType: string; text?: string; d
 type OpenFile = { path: string; status: 'loading' | 'ready' | 'error'; view: FileView | null; error: string };
 /** The last directory read; `path` tells a stale listing from the one being shown. */
 type Listing = { path: string; status: 'loading' | 'ready' | 'error'; entries: WorkspaceEntry[]; error: string };
-/** An open edit: `base` is the text read from the backend, which a save must still find there. */
-type Edit = { base: string; text: string; saving: boolean };
+/**
+ * An open edit: `base` is the text read from the backend, which a save must
+ * still find there; `merged` once it holds an adopted merge not saved yet.
+ */
+type Edit = { base: string; text: string; saving: boolean; merged?: boolean };
+/** The manual merge after a save conflict: the marker document being edited and the backend text it was built from. */
+type Merge = { text: string; remote: string; error: string };
+/** The selectable source view: the selection's offsets in the file's text. */
+type Selecting = { start: number; end: number };
 
 function parentOf(path: string, root: string): string {
   if (path === root) return root;
   const parent = path.replace(/\/[^/]*\/?$/, '');
   return parent.length < root.length ? root : parent;
+}
+
+/** The fence language of an excerpt: the highlighter's name, none for plain text. */
+function fenceLanguage(path: string): string {
+  const language = codeLanguage(path);
+  return language === 'plaintext' ? '' : language;
 }
 
 const directoryOf = (path: string) => path.replace(/\/[^/]*$/, '') || '/';
@@ -54,12 +68,16 @@ const editable = (view: FileView | null) => Boolean(view && typeof view.text ===
  * leaving unsaved edits asks first. `target` opens a file (a path tapped in
  * a terminal); the path field re-roots the listing.
  */
-export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
+export function FilesPane({ backendId, workspacePath, target, onAddToChat, onAddExcerpt, onOpenInBrowser }: {
   backendId: string;
   workspacePath: string;
   target?: string;
   /** Adds a reference to the file to the conversation's composer. */
   onAddToChat?: (path: string) => void;
+  /** Adds selected text of the file (as Markdown) to the conversation's composer. */
+  onAddExcerpt?: (text: string) => void;
+  /** Opens a workspace HTML file in the Browser tab (the desktop's `browser-file` links). */
+  onOpenInBrowser?: (path: string) => void;
 }) {
   const t = useT();
   const notify = useNotify();
@@ -75,6 +93,9 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
   const [markdownMode, setMarkdownMode] = useState<'preview' | 'source'>('preview');
   const [edit, setEdit] = useState<Edit | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const [merge, setMerge] = useState<Merge | null>(null);
+  const [selecting, setSelecting] = useState<Selecting | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState<(() => void) | null>(null);
   const [pathDraft, setPathDraft] = useState<string | null>(null);
   const [shownTarget, setShownTarget] = useState<string | undefined>(undefined);
@@ -100,6 +121,8 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
     if (!api) return;
     setFile({ path, status: 'loading', view: null, error: '' });
     setEdit(null);
+    setMerge(null);
+    setSelecting(null);
     setMarkdownMode('preview');
     try {
       const view = await api.readWorkspaceFile(path);
@@ -159,6 +182,40 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
     }
   };
 
+  /**
+   * The desktop's "Compare & merge": reads the backend's latest text and opens
+   * a marker document of both versions to edit; adopting it continues the
+   * edit against that latest text, so saving still checks it.
+   */
+  const compareMerge = async () => {
+    const api = links.link(backendId)?.api();
+    if (!api || !file || !edit || merging) return;
+    setMerging(true);
+    try {
+      const latest = await api.readWorkspaceFile(file.path);
+      if (typeof latest.text !== 'string') {
+        notify({ status: 'danger', title: t('filePreview.mergeUnavailable') });
+        return;
+      }
+      setMerge({ text: buildConflictMergeDocument(edit.text, latest.text, t('filePreview.mergeMarkerLocal'), t('filePreview.mergeMarkerRemote')), remote: latest.text, error: '' });
+      setConflict(false);
+    } catch {
+      notify({ status: 'danger', title: t('filePreview.mergeUnavailable') });
+    } finally {
+      setMerging(false);
+    }
+  };
+
+  const adoptMerge = () => {
+    if (!merge) return;
+    if (conflictMarkersRemain(merge.text)) {
+      setMerge({ ...merge, error: t('filePreview.mergeMarkersLeft') });
+      return;
+    }
+    setEdit({ base: merge.remote, text: merge.text, saving: false, merged: true });
+    setMerge(null);
+  };
+
   if (!root) {
     return <Text size="sm" className="p-4 text-muted">{t('workbench.noWorkspace')}</Text>;
   }
@@ -173,6 +230,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
         actions={(
           <>
             <Button variant="ghost" size="sm" onPress={() => setConflict(false)}>{t('filePreview.keepEditing')}</Button>
+            <Button size="sm" disabled={merging} loading={merging} onPress={() => { void compareMerge(); }}>{t('filePreview.compareMerge')}</Button>
             <Button variant="secondary" size="sm" onPress={() => { setConflict(false); if (file) void preview(file.path); }}>{t('filePreview.loadLatest')}</Button>
             <Button variant="destructive" size="sm" onPress={() => { void overwrite(); }}>{t('filePreview.overwrite')}</Button>
           </>
@@ -204,6 +262,41 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
     const markdown = text !== null && isMarkdownFile(file.path);
     const canEdit = editable(file.view) && text !== null;
     const tooLarge = canEdit && text.length > EDIT_LIMIT;
+    // Excerpts are picked in a selectable copy of the source, as large as an edit may be.
+    const canSelect = Boolean(onAddExcerpt) && text !== null && text.length > 0 && text.length <= EDIT_LIMIT;
+    const selected = selecting && text !== null && selecting.end > selecting.start ? text.slice(selecting.start, selecting.end) : '';
+    const addExcerpt = () => {
+      if (!onAddExcerpt || !selecting || text === null || !selected.trim()) return;
+      const reference = excerptName(file.path, lineRangeForOffsets(text, selecting.start, selecting.end));
+      onAddExcerpt(excerptMarkdown(t('workbench.excerpt', { name: reference }), file.path, selected, fenceLanguage(file.path)));
+      notify({ status: 'success', title: t('workbench.referenceAdded', { name: reference }) });
+      setSelecting(null);
+    };
+    if (merge) {
+      return (
+        <View className="flex-1">
+          <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
+            <Button size="sm" variant="ghost" onPress={() => setMerge(null)}>{t('filePreview.mergeBack')}</Button>
+            <Text size="sm" numberOfLines={1} className="flex-1 text-center">{t('filePreview.mergeTitle')}</Text>
+            <Button size="sm" onPress={adoptMerge}>{t('filePreview.mergeAdopt')}</Button>
+          </View>
+          <Text size="xs" className="px-3 pt-2 text-muted">{t('filePreview.mergeHint')}</Text>
+          {merge.error ? <Notice status="danger" className="mx-3 mt-2" description={merge.error} /> : null}
+          <StyledTextInput
+            value={merge.text}
+            onChangeText={(next) => setMerge((current) => (current ? { ...current, text: next, error: '' } : current))}
+            multiline
+            textAlignVertical="top"
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            scrollEnabled
+            accessibilityLabel={t('filePreview.mergeEditorLabel')}
+            className="flex-1 p-3 font-mono text-[13px] leading-[19px] text-foreground"
+          />
+        </View>
+      );
+    }
     return (
       <View className="flex-1">
         <View className="h-11 flex-row items-center gap-1 border-b border-border px-1">
@@ -213,6 +306,11 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
             <>
               <Button size="sm" variant="ghost" disabled={edit.saving} onPress={() => leaving(() => setEdit(null))}>{t('filePreview.cancelEdit')}</Button>
               <Button size="sm" disabled={!dirty || edit.saving} onPress={() => { void save(edit.base); }} loading={edit.saving}>{edit.saving ? t('filePreview.saving') : t('filePreview.save')}</Button>
+            </>
+          ) : selecting ? (
+            <>
+              <Button size="sm" variant="ghost" onPress={() => setSelecting(null)}>{t('common.cancel')}</Button>
+              <Button size="sm" disabled={!selected.trim()} onPress={addExcerpt}>{t('filePreview.addToChat')}</Button>
             </>
           ) : (
             <>
@@ -224,6 +322,12 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
                   </TabsList>
                 </Tabs>
               ) : null}
+              {onOpenInBrowser && file.status === 'ready' && isWebFile(file.path) && text !== null ? (
+                <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.openWebFile')} onPress={() => onOpenInBrowser(file.path)} icon={iconSource('globe-outline')} />
+              ) : null}
+              {canSelect ? (
+                <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.selectExcerpt')} onPress={() => setSelecting({ start: 0, end: 0 })} icon={iconSource('text-outline')} />
+              ) : null}
               {onAddToChat && file.status === 'ready' ? (
                 <Button size="icon" variant="ghost" accessibilityLabel={t('filePreview.addToChat')} onPress={() => onAddToChat(file.path)} icon={iconSource('chatbox-ellipses-outline')} />
               ) : null}
@@ -234,6 +338,8 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
           )}
         </View>
         {tooLarge && !edit ? <Text size="xs" className="px-3 pt-2 text-muted">{t('filePreview.tooLarge')}</Text> : null}
+        {edit?.merged ? <Text size="xs" className="px-3 pt-2 text-warning">{t('filePreview.mergePending')}</Text> : null}
+        {selecting && !edit ? <Text size="xs" className="px-3 pt-2 text-muted">{t('workbench.selectExcerptHint')}</Text> : null}
         {edit ? (
           <StyledTextInput
             value={edit.text}
@@ -245,6 +351,28 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat }: {
             spellCheck={false}
             scrollEnabled
             accessibilityLabel={t('filePreview.editorLabel')}
+            className="flex-1 p-3 font-mono text-[13px] leading-[19px] text-foreground"
+          />
+        ) : selecting && text !== null ? (
+          // A read-only copy of the source the system's selection handles work in:
+          // the value never changes and no keyboard comes up.
+          <StyledTextInput
+            value={text}
+            // A key typed on a hardware keyboard renders again, which puts the text back.
+            onChangeText={() => setSelecting((current) => (current ? { ...current } : current))}
+            onSelectionChange={(event) => {
+              const { start, end } = event.nativeEvent.selection;
+              setSelecting({ start: Math.min(start, end), end: Math.max(start, end) });
+            }}
+            multiline
+            showSoftInputOnFocus={false}
+            caretHidden
+            textAlignVertical="top"
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            scrollEnabled
+            accessibilityLabel={t('workbench.selectExcerpt')}
             className="flex-1 p-3 font-mono text-[13px] leading-[19px] text-foreground"
           />
         ) : file.status === 'loading' ? (
