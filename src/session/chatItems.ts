@@ -1,5 +1,5 @@
 import { activeChatProcessId, buildChatRenderItems } from '@todex/protocol/chatRenderItems';
-import { awaitedBackgroundTasks, type ConversationRuntime } from '@todex/protocol/conversationRuntime';
+import { awaitedBackgroundTasks, usageTotalTokens, type ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import type { MarkdownBlock } from '@todex/protocol/markdown';
 import {
   isCollapsibleProgressEntry,
@@ -7,8 +7,9 @@ import {
   isVisibleConversationEntry,
   latestIncomingEntryIds,
   type TimelineEntry,
+  type UsageRecord,
 } from '@todex/protocol/mobileParity';
-import type { ChatItem, ReplyPart } from '../components/chat/timeline-item';
+import type { ChatItem, ReplyPart, TurnUsage } from '../components/chat/timeline-item';
 import type { MessageKey, MessageParams } from '../i18n';
 import { blockChars, endsInOpenFence, keepMarkdownBlocks, KEEP_BLOCKS_FROM, markdownBlocks, replyParts, sameBlocks, SPLIT_REPLY_FROM } from './markdownBlocks';
 import { isToolEntry, launchesBackgroundTask } from './toolSteps';
@@ -150,6 +151,36 @@ export type ReplyBlocks = (entry: TimelineEntry, keep: boolean) => MarkdownBlock
 
 const replyText = (entry: TimelineEntry) => entry.subtitle || entry.title;
 
+/**
+ * Token usage per turn, summed as the desktop's `TurnUsageSummary` does
+ * (input, output, cache read and write, the total by `usageTotalTokens`, and
+ * the models in the order first seen); records without a turn are left out.
+ */
+export function turnUsageByTurn(records: readonly UsageRecord[]): Map<string, TurnUsage> {
+  const byTurn = new Map<string, TurnUsage>();
+  // The runtime keeps its records newest first: read them oldest first, so models keep their first-seen order.
+  for (let index = records.length - 1; index >= 0; index -= 1) {
+    const record = records[index];
+    if (!record?.turnId) continue;
+    const sum = byTurn.get(record.turnId) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, models: [] };
+    byTurn.set(record.turnId, {
+      input: sum.input + record.inputTokens,
+      output: sum.output + record.outputTokens,
+      cacheRead: sum.cacheRead + record.cachedInputTokens,
+      cacheWrite: sum.cacheWrite + record.cacheWriteTokens,
+      total: sum.total + usageTotalTokens(record),
+      models: record.model && !sum.models.includes(record.model) ? [...sum.models, record.model] : sum.models,
+    });
+  }
+  return byTurn;
+}
+
+function sameUsage(previous: TurnUsage | undefined, next: TurnUsage | undefined): boolean {
+  if (!previous || !next) return previous === next;
+  return previous.input === next.input && previous.output === next.output && previous.cacheRead === next.cacheRead
+    && previous.cacheWrite === next.cacheWrite && previous.total === next.total && sameList(previous.models, next.models);
+}
+
 export function buildChatItems(runtime: ConversationRuntime, options: { hasEarlier: boolean; blocks?: ReplyBlocks }): ChatItem[] {
   // The runtime keeps its timeline newest first; grouping reads it in order.
   const chronological = [...runtime.timeline].reverse()
@@ -197,10 +228,17 @@ export function buildChatItems(runtime: ConversationRuntime, options: { hasEarli
   const blocksOf = options.blocks ?? ((entry: TimelineEntry, keep: boolean) => markdownBlocks(replyText(entry), keep));
   // The running turn's replies may still grow.
   const live = (entry: TimelineEntry) => running && Boolean(runtime.activeTurnId) && entry.turnId === runtime.activeTurnId;
+  // A turn's last reply carries its usage (the desktop's reply stats).
+  const usage = turnUsageByTurn(runtime.usageRecords);
+  const usageOf = (entry: TimelineEntry): { usage?: TurnUsage } => {
+    const turn = entry.kind === 'incoming' && entry.turnId && lastOfTurn.has(entry.id) ? usage.get(entry.turnId) : undefined;
+    return turn ? { usage: turn } : {};
+  };
   const items: ChatItem[] = rendered.flatMap((item): ChatItem[] => (item.type === 'entry'
     ? replyRows({
       type: 'entry', id: unique(item.entry.id), entry: item.entry, lastOfTurn: lastOfTurn.has(item.entry.id), retry: item.entry.id === retryId,
       newestReply: item.entry.id === newestReplyId,
+      ...usageOf(item.entry),
     }, blocksOf, live(item.entry), unique)
     : [{
       type: 'executionGroup',
@@ -237,8 +275,10 @@ function replyRows(item: EntryItem, blocksOf: ReplyBlocks, live: boolean, unique
   const parts = replyParts(blocks);
   return parts.map((run, index) => {
     const last = index === parts.length - 1;
+    const { usage, ...rest } = item;
     return {
-      ...item,
+      ...rest,
+      ...(last && usage ? { usage } : {}),
       id: index ? unique(`${entry.id}:part${index}`) : item.id,
       lastOfTurn: last && item.lastOfTurn,
       retry: last && item.retry,
@@ -277,6 +317,7 @@ function sameItem(previous: ChatItem, next: ChatItem): boolean {
         && sameList(Object.values(previous.launchers), Object.values(next.launchers));
     case 'entry':
       if (next.type !== 'entry' || previous.lastOfTurn !== next.lastOfTurn || previous.retry !== next.retry || previous.newestReply !== next.newestReply) return false;
+      if (!sameUsage(previous.usage, next.usage)) return false;
       if (previous.entry === next.entry) return samePart(previous.part, next.part);
       // Without its footer a reply's row shows only its blocks: a split reply
       // growing below a run (a new entry object for every delta) leaves it as it is.

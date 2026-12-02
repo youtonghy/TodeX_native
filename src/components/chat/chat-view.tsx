@@ -3,6 +3,7 @@ import { isSshLoginPending } from '@todex/protocol/ssh';
 import type { PromptContentRef, ProviderKind } from '@todex/protocol/v2';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type ScrollViewInstance, type NativeSyntheticEvent } from 'react-native';
+import { Button } from '@todex/beui/beui/components/button';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { ChatComposer } from './chat-composer';
 import { PlanBar } from './plan-bar';
@@ -11,15 +12,19 @@ import { CompactionStatus } from './compaction-status';
 import { GoalBar } from './goal-bar';
 import { LockedHistoryNotice } from '../history/locked-history-notice';
 import { Notice } from '../notice';
+import { Dialog } from '../dialog';
+import { iconSource } from '../icon';
 import { AgentBrowserLiveView } from '../agent-desktop/agent-browser-live-view';
 import { ComputerLiveView } from '../agent-desktop/computer-live-view';
 import { PermissionCard } from './permission-card';
 import { ScheduleBar } from '../schedule/schedule-bar';
 import { SshLoginCards } from './ssh-login-card';
-import { TimelineItem, type ForkHandler, type ForkScope, type HydrateRanges } from './timeline-item';
+import { TimelineItem, type ChatItem, type ForkHandler, type ForkScope, type HydrateRanges } from './timeline-item';
 import { useNotify } from '../notify';
 import { useT } from '../../i18n';
-import { conversationActions, conversationList, historyCache, historyKeys, kanbanTasks, modelCatalog, sshLogins, usageLog } from '../../session';
+import { conversationActions, conversationList, conversationWarmer, historyCache, historyKeys, kanbanTasks, modelCatalog, privateStorage, sshLogins, usageLog } from '../../session';
+import { claudeRegionCapability, type ClaudeRegionBlock } from '../../session/claudeRegion';
+import type { PrivateConversationStorage } from '../../session/privateStorage';
 import { ChatSession, type ChatTarget, type QueueEdit } from '../../session/chat';
 import { createChatItemsBuilder, firstFrameRows } from '../../session/chatItems';
 import { perfMark, perfTime } from '../../dev/jsBlockProbe';
@@ -36,6 +41,9 @@ import { Text } from '../text';
 /** How far (pt) above the newest rows a plan review folds, and how close it unfolds again. */
 const PLAN_FOLD_OFFSET = 160;
 const PLAN_UNFOLD_OFFSET = 40;
+/** How far (pt) above the newest rows "jump to latest" shows, and how close it hides again. */
+const JUMP_SHOW_OFFSET = 320;
+const JUMP_HIDE_OFFSET = 120;
 
 export type ChatSessionOptions = {
   /** What the draft's composer and Smart work mode state are kept under until the conversation exists. */
@@ -193,13 +201,25 @@ export const ChatView = memo(function ChatView({
   // Scrolling up through the plan folds its review to one line; back at the newest rows it unfolds.
   const [planFolded, setPlanFolded] = useState(false);
   const scrolledAway = useRef(false);
+  // Scrolled up away from the newest rows: a button jumps back (the desktop's "jump to latest").
+  const [showJump, setShowJump] = useState(false);
+  const jumpShown = useRef(false);
   const trackScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     // Inverted: the offset is the distance from the newest rows.
     const y = event.nativeEvent.contentOffset.y;
+    const jump = y > (jumpShown.current ? JUMP_HIDE_OFFSET : JUMP_SHOW_OFFSET);
+    if (jump !== jumpShown.current) {
+      jumpShown.current = jump;
+      setShowJump(jump);
+    }
     const away = y > (scrolledAway.current ? PLAN_UNFOLD_OFFSET : PLAN_FOLD_OFFSET);
     if (away === scrolledAway.current) return;
     scrolledAway.current = away;
     setPlanFolded(away);
+  }, []);
+  const listRef = useRef<FlatList<ChatItem>>(null);
+  const jumpToLatest = useCallback(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, []);
   const unfoldPlan = useCallback(() => setPlanFolded(false), []);
   // The cards scroll once they outgrow their share: a new request or login, at the bottom, scrolls into view.
@@ -221,6 +241,32 @@ export const ChatView = memo(function ChatView({
   // Token usage feeds the home page's counts (private conversations are not recorded).
   const usageRecords = runtime?.usageRecords;
   const privateConversation = useStore(conversationList.byBackend, (all) => listItem(all)?.ephemeral === true);
+  const archived = useStore(conversationList.byBackend, (all) => Boolean(listItem(all)?.manifest.archivedAt));
+
+  // A private conversation says where its content lives, and on a backend
+  // without a RAM disk that attachments touch the disk (the desktop's private notice).
+  const linkOpen = link.phase === 'open';
+  const [storage, setStorage] = useState<PrivateConversationStorage>();
+  useEffect(() => {
+    if (!privateConversation || !linkOpen) return;
+    let current = true;
+    void privateStorage.read(backendId, link.epoch).then((value) => { if (current) setStorage(value); });
+    return () => { current = false; };
+  }, [backendId, privateConversation, linkOpen, link.epoch]);
+
+  // Starts the agent before the next prompt: when the conversation shows and
+  // on every connection to its backend, at most every 30 s (the desktop's warm
+  // effect). Busy is sampled then, not followed; a backend that cannot run
+  // Claude Code here is not asked to.
+  const regionCapability = claudeRegionCapability(provider, link.providers);
+  useEffect(() => {
+    if (!visible || !linkOpen || !state.conversationId || state.readOnly || archived || regionCapability) return;
+    const { runtime: current, sending } = session.state.get();
+    const status = current?.status;
+    const busy = sending || status === 'running' || status === 'waitingPermission' || (!current && target.kind === 'conversation' && target.running);
+    conversationWarmer.warm(backendId, state.conversationId, link.epoch, busy);
+  }, [backendId, session, target, visible, linkOpen, link.epoch, state.conversationId, state.readOnly, archived, regionCapability]);
+  const dismissRegionBlock = useCallback(() => session.dismissRegionBlock(), [session]);
   useEffect(() => {
     if (state.conversationId && usageRecords) usageLog.record(backendId, state.conversationId, usageRecords, privateConversation);
   }, [backendId, state.conversationId, usageRecords, privateConversation]);
@@ -265,39 +311,48 @@ export const ChatView = memo(function ChatView({
             {link.phase !== 'open' ? <Text className="text-muted">{t('conversations.notConnected')}</Text> : null}
           </View>
         ) : (
-          <FlatList
-            inverted
-            className="flex-1"
-            contentContainerClassName={dense ? 'gap-3 px-3 py-3' : 'gap-4 px-4 py-4'}
-            data={items}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-              <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} />
-            )}
-            // A long history mounts a screenful at a time and keeps two screens either side.
-            initialNumToRender={initialRows || 10}
-            maxToRenderPerBatch={4}
-            windowSize={5}
-            // No transform of its own: the list turns its empty component back upright (both axes on Android), and a style here would replace that.
-            ListEmptyComponent={(
-              <View className="flex-1 items-center justify-center py-10">
-                <Text className="text-muted">{t('chat.emptyHint')}</Text>
+          <View className="flex-1">
+            <FlatList
+              ref={listRef}
+              inverted
+              className="flex-1"
+              contentContainerClassName={dense ? 'gap-3 px-3 py-3' : 'gap-4 px-4 py-4'}
+              data={items}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
+                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} />
+              )}
+              // A long history mounts a screenful at a time and keeps two screens either side.
+              initialNumToRender={initialRows || 10}
+              maxToRenderPerBatch={4}
+              windowSize={5}
+              // No transform of its own: the list turns its empty component back upright (both axes on Android), and a style here would replace that.
+              ListEmptyComponent={(
+                <View className="flex-1 items-center justify-center py-10">
+                  <Text className="text-muted">{t('chat.emptyHint')}</Text>
+                </View>
+              )}
+              keyboardShouldPersistTaps="handled"
+              // Inverted: the list's end is the top, so scrolling up to it loads the previous task (the button stays for taps).
+              onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
+              onEndReachedThreshold={0.2}
+              onScroll={trackScroll}
+              scrollEventThrottle={100}
+            />
+            {showJump ? (
+              <View pointerEvents="box-none" className="absolute inset-x-0 bottom-3 items-center">
+                <Button size="sm" variant="secondary" startIcon={iconSource('chevron-double-down')} onPress={jumpToLatest}>{t('chat.scrollToLatest')}</Button>
               </View>
-            )}
-            keyboardShouldPersistTaps="handled"
-            // Inverted: the list's end is the top, so scrolling up to it loads the previous task (the button stays for taps).
-            onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
-            onEndReachedThreshold={0.2}
-            onScroll={trackScroll}
-            scrollEventThrottle={100}
-          />
+            ) : null}
+          </View>
         )}
         <ScrollView ref={cardsRef} style={{ flexGrow: 0, maxHeight: cardsMaxHeight }} onContentSizeChange={revealRequests} contentContainerClassName="gap-2 px-3" keyboardShouldPersistTaps="handled">
           {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} onLeave={onLeave} /> : null}
           {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
           {state.notice ? <Notice status="accent" title={state.notice.title} description={state.notice.description} onClose={() => session.clearNotice()} closeLabel={t('common.close')} /> : null}
           {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}
+          {privateConversation ? <Notice description={storage === 'disk' ? `${t('private.notice')} ${t('private.noticeDisk')}` : t('private.notice')} /> : null}
           {runtime?.goal && !state.readOnly ? <GoalBar goal={runtime.goal} onChange={changeGoal} /> : null}
           {runtime?.plan ? <PlanBar key={runtime.plan.turnId} plan={runtime.plan} /> : null}
           {state.schedule ? (
@@ -345,6 +400,7 @@ export const ChatView = memo(function ChatView({
             </>
           ) : null}
         </ScrollView>
+        <ClaudeRegionDialog block={state.regionBlock} onClose={dismissRegionBlock} />
         {!state.readOnly ? (
           <ChatComposer
             session={session}
@@ -363,3 +419,23 @@ export const ChatView = memo(function ChatView({
     </KeyboardAvoidingView>
   );
 });
+
+/** Why Claude Code would not run (the desktop's region modal in `App.tsx`): the block's explanation and, when known, the detected region. */
+function ClaudeRegionDialog({ block, onClose }: { block: ClaudeRegionBlock | null; onClose: () => void }) {
+  const t = useT();
+  // Kept through the closing animation, which still shows its text.
+  const [shown, setShown] = useState(block);
+  if (block && block !== shown) setShown(block);
+  if (!shown) return null;
+  return (
+    <Dialog
+      isOpen={block !== null}
+      onClose={onClose}
+      title={t('claudeRegion.title')}
+      description={t(`claudeRegion.${shown.kind}`)}
+      actions={<Button size="sm" onPress={onClose}>{t('common.close')}</Button>}
+    >
+      {shown.kind === 'unsupported' && shown.region ? <Text className="text-muted">{t('claudeRegion.detected', { region: shown.region })}</Text> : null}
+    </Dialog>
+  );
+}

@@ -6,6 +6,7 @@ import * as Clipboard from 'expo-clipboard';
 import { memo, useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useLocale, useT } from '../../i18n';
+import { formatUsageTokens } from '../format';
 import { modelCatalog } from '../../session';
 import { providerNoticeText, providerTriggerText } from '../../session/chatItems';
 import { useStore } from '../../session/store';
@@ -29,11 +30,15 @@ export { providerNoticeText, providerTriggerText };
  */
 export type ReplyPart = { blocks: readonly MarkdownBlock[]; open: boolean; continued: boolean };
 
+/** A turn's token usage, summed over its records (the desktop's `TurnUsageSummary`). */
+export type TurnUsage = { input: number; output: number; cacheRead: number; cacheWrite: number; total: number; models: readonly string[] };
+
 export type ChatItem =
   // `retry`: the newest failure since the last message, which can send that message again.
   // `newestReply`: the conversation's latest reply, where a fork keeps the whole history.
   // `part`: a long reply's parsed blocks; of a split reply, only the last row has `lastOfTurn` (its copy and fork).
-  | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean; retry?: boolean; newestReply?: boolean; part?: ReplyPart }
+  // `usage`: a turn's last reply carries the turn's token usage, when any was recorded.
+  | { type: 'entry'; id: string; entry: TimelineEntry; lastOfTurn: boolean; retry?: boolean; newestReply?: boolean; part?: ReplyPart; usage?: TurnUsage }
   // `background`: ids of the group's tool rows that launched a background task the agent still waits on.
   | { type: 'executionGroup'; id: string; entries: TimelineEntry[]; active: boolean; awaitingApproval: boolean; background: readonly string[] }
   // The tasks the agent waits on after (or during) its turn, with the tool call that launched each, by its tool id.
@@ -59,16 +64,43 @@ export type ForkScope = 'all' | 'latest' | 'none';
 /** Forks the conversation, through `throughTurnId` when given. */
 export type ForkHandler = (throughTurnId?: string) => void;
 
-function Reply({ entry, part, lastOfTurn, newestReply, forkScope, onFork }: {
+/**
+ * A turn's usage under its reply (the desktop's `TurnUsageSummary`, shown
+ * there in the reply stats button's tooltip): models, tokens in and out,
+ * cache read and write, and the total.
+ */
+function TurnUsageSummary({ usage }: { usage?: TurnUsage }) {
+  const t = useT();
+  const locale = useLocale();
+  const listSeparator = locale === 'zh-CN' || locale === 'ja' ? '、' : ', ';
+  return (
+    <View className="gap-0.5 rounded-lg bg-surface px-3 py-2">
+      <Text size="xs" className="font-medium">{t('runStatus.turnStats')}</Text>
+      {usage ? (
+        <>
+          {usage.models.length ? <Text size="xs" className="text-muted" selectable>{t('runStatus.models', { models: usage.models.join(listSeparator) })}</Text> : null}
+          <Text size="xs" style={{ fontVariant: ['tabular-nums'] }}>{t('runStatus.inOut', { input: formatUsageTokens(usage.input, locale), output: formatUsageTokens(usage.output, locale) })}</Text>
+          <Text size="xs" style={{ fontVariant: ['tabular-nums'] }}>{t('runStatus.cache', { read: formatUsageTokens(usage.cacheRead, locale), write: formatUsageTokens(usage.cacheWrite, locale) })}</Text>
+          <Text size="xs" style={{ fontVariant: ['tabular-nums'] }}>{t('runStatus.total', { total: formatUsageTokens(usage.total, locale) })}</Text>
+        </>
+      ) : <Text size="xs" className="text-muted">{t('runStatus.noUsage')}</Text>}
+    </View>
+  );
+}
+
+function Reply({ entry, part, usage, lastOfTurn, newestReply, forkScope, onFork }: {
   entry: TimelineEntry;
   part?: ReplyPart;
+  usage?: TurnUsage;
   lastOfTurn: boolean;
   newestReply: boolean;
   forkScope: ForkScope;
   onFork?: ForkHandler;
 }) {
   const t = useT();
+  const locale = useLocale();
   const [confirming, setConfirming] = useState(false);
+  const [showStats, setShowStats] = useState(false);
   const text = entry.subtitle || entry.title;
   // Under an earlier reply the fork keeps the history through that reply's turn.
   const canFork = newestReply ? forkScope !== 'none' : forkScope === 'all' && Boolean(entry.turnId);
@@ -94,8 +126,27 @@ function Reply({ entry, part, lastOfTurn, newestReply, forkScope, onFork }: {
               icon={iconSource('git-branch-outline')}
             />
           ) : null}
+          {entry.turnId ? (
+            // The turn's tokens at a glance; tapping opens the whole summary (the desktop's reply stats).
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.replyStats')}
+              accessibilityState={{ expanded: showStats }}
+              onPress={() => setShowStats((value) => !value)}
+              hitSlop={6}
+              className="h-9 flex-row items-center gap-1.5 rounded-md px-2 active:bg-surface"
+            >
+              <Icon name="stats-chart-outline" size={16} className="text-muted" />
+              {usage ? (
+                <Text size="xs" className="text-muted" style={{ fontVariant: ['tabular-nums'] }}>
+                  {t('chat.tokensInOut', { input: formatUsageTokens(usage.input, locale), output: formatUsageTokens(usage.output, locale) })}
+                </Text>
+              ) : null}
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
+      {lastOfTurn && showStats ? <TurnUsageSummary usage={usage} /> : null}
       {confirming ? (
         <Dialog
           isOpen
@@ -140,8 +191,9 @@ function SystemLine({ entry, backendId, provider, onRetry }: { entry: TimelineEn
   if (entry.detailLocked) {
     return (
       <View className="flex-row items-center gap-2">
-        <Icon name="lock-closed-outline" size={14} className="text-muted" />
-        <Text size="sm" className="flex-1 text-muted">{t('chat.lockedRow')}</Text>
+        <Icon name={entry.detailCorrupt ? 'warning-outline' : 'lock-closed-outline'} size={14} className="text-muted" />
+        {/* Content that failed its integrity check says so instead (the desktop's `detailCorrupt` row). */}
+        <Text size="sm" className="flex-1 text-muted">{t(entry.detailCorrupt ? 'chat.historyCorrupt' : 'chat.lockedRow')}</Text>
       </View>
     );
   }
@@ -430,7 +482,7 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   const { entry } = item;
   if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
   if (entry.kind === 'incoming' && !entry.detailLocked) {
-    return <Reply entry={entry} part={item.part} lastOfTurn={item.lastOfTurn} newestReply={item.newestReply === true} forkScope={forkScope} onFork={onFork} />;
+    return <Reply entry={entry} part={item.part} usage={item.usage} lastOfTurn={item.lastOfTurn} newestReply={item.newestReply === true} forkScope={forkScope} onFork={onFork} />;
   }
   if (entry.plan !== undefined && !entry.detailLocked) return <PlanCard plan={entry.plan} />;
   // The agent's narration between step runs reads like its reply (the desktop keeps it out of the folded trace).

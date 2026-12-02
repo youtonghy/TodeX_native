@@ -1,7 +1,8 @@
 import { applyConversationRuntimeEvents, createConversationRuntime } from '@todex/protocol/conversationRuntime';
 import type { ConversationEvent } from '@todex/protocol/v2';
 import { t } from '../i18n';
-import { buildChatItems, createChatItemsBuilder, firstFrameRows, providerNoticeText, providerTriggerText } from './chatItems';
+import type { UsageRecord } from '@todex/protocol/mobileParity';
+import { buildChatItems, createChatItemsBuilder, firstFrameRows, providerNoticeText, providerTriggerText, turnUsageByTurn } from './chatItems';
 
 const event = (sequence: number, type: string, payload: Record<string, unknown> = {}): ConversationEvent => ({
   schemaVersion: 2, eventId: `e${sequence}`, conversationId: 'c', sequence, time: '2026-10-01T00:00:00Z', type, payload,
@@ -334,5 +335,42 @@ describe('a long reply', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.type === 'entry' && rows[0].part?.blocks.length).toBe(10);
     expect(rows[0]?.type === 'entry' && rows[0].lastOfTurn).toBe(true);
+  });
+});
+
+describe('turn usage', () => {
+  const record = (id: string, turnId: string | undefined, model: string, tokens: Partial<UsageRecord> = {}): UsageRecord => ({
+    id, conversationId: 'c', provider: 'codex', model, inputTokens: 100, outputTokens: 10, cachedInputTokens: 50, cacheWriteTokens: 5, updatedAt: 0,
+    ...(turnId ? { turnId } : {}), ...tokens,
+  });
+
+  it('sums each turn and lists its models in the order first seen', () => {
+    // Newest first, as the runtime keeps them.
+    const usage = turnUsageByTurn([record('3', 't1', 'small'), record('2', 't1', 'large', { cacheSemantics: 'additional' }), record('1', 't1', 'small'), record('0', undefined, 'x')]);
+    expect(usage.get('t1')).toEqual({ input: 300, output: 30, cacheRead: 150, cacheWrite: 15, total: 385, models: ['small', 'large'] });
+    expect(usage.size).toBe(1);
+  });
+
+  it('goes on the turn\'s last reply, and only that row changes when it grows', () => {
+    const runtime = project(
+      event(1, 'message.created', { text: 'hi', turnId: 't', role: 'user' }),
+      event(2, 'turn.started', { turnId: 't' }),
+      event(3, 'message.delta', { text: 'Hello.', turnId: 't' }),
+      event(4, 'turn.completed', { turnId: 't' }),
+    );
+    const build = createChatItemsBuilder();
+    const first = build({ ...runtime, usageRecords: [record('1', 't', 'm')] }, { hasEarlier: false });
+    const reply = first.find((item) => item.type === 'entry' && item.entry.kind === 'incoming');
+    expect(reply?.type === 'entry' && reply.usage?.input).toBe(100);
+    const prompt = first.find((item) => item.type === 'entry' && item.entry.kind === 'outgoing');
+    expect(prompt?.type === 'entry' && prompt.usage).toBeUndefined();
+
+    const same = build({ ...runtime, usageRecords: [record('1', 't', 'm')] }, { hasEarlier: false });
+    expect(same.find((item) => item.id === reply?.id)).toBe(reply);
+    const grown = build({ ...runtime, usageRecords: [record('2', 't', 'm'), record('1', 't', 'm')] }, { hasEarlier: false });
+    const next = grown.find((item) => item.id === reply?.id);
+    expect(next).not.toBe(reply);
+    expect(next?.type === 'entry' && next.usage?.input).toBe(200);
+    expect(grown.find((item) => item.id === prompt?.id)).toBe(prompt);
   });
 });
