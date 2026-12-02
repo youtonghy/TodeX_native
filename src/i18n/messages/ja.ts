@@ -3155,7 +3155,6 @@ export const ja: Messages = {
   'git.reading': 'Git ステータスを読み込み中',
   'git.statusUnavailable': 'Git ステータスを利用できません。クリックで再試行',
   'git.notInitialized': 'Git 未初期化',
-  // Markdown images (the desktop's markdown.tsx)
   'markdown.loadImage': '{host} から画像を読み込む',
   'markdown.loadImageAlt': '{host} から画像「{alt}」を読み込む',
 };
