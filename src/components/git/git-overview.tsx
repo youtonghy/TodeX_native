@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
@@ -10,6 +11,7 @@ import type { GitActionGroupId } from '../../session/gitActions';
 import type { GitPanel, GitPanelState } from '../../session/gitPanel';
 import { relativeTime } from '../format';
 import { Icon } from '../icon';
+import { useNotify } from '../notify';
 import { Tag, type TagTone } from '../tag';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
@@ -143,9 +145,14 @@ function RemoteTags({ status }: { status: GitStatusSummary }) {
 
 function CommitRow({ commit, head }: { commit: GitLogCommit; head: boolean }) {
   const t = useT();
+  const notify = useNotify();
   const unpushed = commit.pushed === false;
+  // The desktop commit trail's copy button; here a long press, as rows have no hover.
+  const copyHash = () => {
+    void Clipboard.setStringAsync(commit.sha).then(() => notify({ status: 'success', title: t('common.copied') }));
+  };
   return (
-    <View className="flex-row items-start gap-2.5 py-1">
+    <Pressable onLongPress={copyHash} accessibilityRole="button" accessibilityHint={t('git.copyHash')} accessibilityActions={[{ name: 'copy', label: t('git.copyHash') }]} onAccessibilityAction={copyHash} className="flex-row items-start gap-2.5 py-1">
       <View className={`mt-1 size-3 rounded-full border-2 ${unpushed ? 'border-warning bg-warning/20' : 'border-muted bg-background'}`} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text size="sm" numberOfLines={2} selectable>{commit.subject}</Text>
@@ -156,7 +163,7 @@ function CommitRow({ commit, head }: { commit: GitLogCommit; head: boolean }) {
           {head ? <Tag>HEAD</Tag> : null}
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

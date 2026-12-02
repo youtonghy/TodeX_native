@@ -3143,4 +3143,6 @@ export const zhCN: Messages = {
   // plan drafts and repeat creation (desktop)
   'kanban.draftToChat': '写入对话草稿',
   'kanban.keepCreating': '连续创建',
+  // git commit hash (desktop)
+  'git.copyHash': '复制哈希',
 };

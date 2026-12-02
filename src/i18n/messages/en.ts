@@ -3146,4 +3146,6 @@ export const en = {
   // plan drafts and repeat creation (desktop)
   'kanban.draftToChat': 'Write to chat draft',
   'kanban.keepCreating': 'Keep creating',
+  // git commit hash (desktop)
+  'git.copyHash': 'Copy hash',
 } as const;

@@ -3102,4 +3102,5 @@ export const ko: Messages = {
   'ssh.import.failed': '가져오기 실패',
   'kanban.draftToChat': '대화 초안에 작성',
   'kanban.keepCreating': '계속 만들기',
+  'git.copyHash': '해시 복사',
 };

@@ -3102,4 +3102,5 @@ export const ja: Messages = {
   'ssh.import.failed': 'インポートに失敗しました',
   'kanban.draftToChat': '会話下書きに書き込む',
   'kanban.keepCreating': '続けて作成',
+  'git.copyHash': 'ハッシュをコピー',
 };
