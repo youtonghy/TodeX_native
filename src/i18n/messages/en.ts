@@ -3143,4 +3143,7 @@ export const en = {
   'ssh.import.created': '{count, plural, one {Imported # host} other {Imported # hosts}}',
   'ssh.import.errors': '{count, plural, one {# entry was not imported} other {# entries were not imported}}',
   'ssh.import.failed': 'Import failed',
+  // plan drafts and repeat creation (desktop)
+  'kanban.draftToChat': 'Write to chat draft',
+  'kanban.keepCreating': 'Keep creating',
 } as const;

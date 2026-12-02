@@ -1,4 +1,4 @@
-import { ComposerDrafts, ComposerMemory, newDraftTarget } from './composerDrafts';
+import { ComposerDrafts, ComposerMemory, appendDraftText, newDraftTarget } from './composerDrafts';
 
 test('a draft is taken once and reports its created conversation once', () => {
   const drafts = new ComposerDrafts();
@@ -54,4 +54,21 @@ describe('ComposerMemory', () => {
     expect(memory.get('b1', 'c1')?.text).toBe('again');
     expect(memory.get('b1', 'c2')).toBeUndefined();
   });
+});
+
+test('a line draft goes on its own line after what the composer holds', () => {
+  expect(appendDraftText('', 'Task', true)).toBe('Task');
+  expect(appendDraftText('  ', 'Task', true)).toBe('Task');
+  expect(appendDraftText('Notes ', 'Task', true)).toBe('Notes\nTask');
+  expect(appendDraftText('a', 'b')).toBe('a b');
+  expect(appendDraftText('a ', 'b')).toBe('a b');
+  const drafts = new ComposerDrafts();
+  drafts.append('b', 'c1', 'First', { line: true });
+  drafts.append('b', 'c1', 'Second', { line: true });
+  expect(drafts.take('b', 'c1')).toEqual({ text: 'First\nSecond', line: true });
+  const heard: [string, boolean][] = [];
+  const stop = drafts.listen('b', 'c1', (text, line) => heard.push([text, line]));
+  drafts.append('b', 'c1', 'Third', { line: true });
+  stop();
+  expect(heard).toEqual([['Third', true]]);
 });

@@ -6,7 +6,7 @@ import { useT, type MessageKey } from '../../i18n';
 import { pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { conversationList, historyKeys, kanbanTasks, modelCatalog } from '../../session';
 import { conversationTitleFrom, promptFields, type ChatSession } from '../../session/chat';
-import { composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
+import { appendDraftText, composerDrafts, composerMemory, newDraftTarget } from '../../session/composerDrafts';
 import { clientSlashCommands, compactCommand, goalCommand, promptSkills, type SelectedSkill } from '../../session/composerSuggestions';
 import type { ConversationItem } from '../../session/conversations';
 import { links } from '../../session/links';
@@ -44,11 +44,6 @@ const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
 const WORK_MODE_LABELS: Record<WorkMode, MessageKey> = { implement: 'chat.modeImplement', plan: 'chat.modePlan' };
 
 /** Remembered text, then text handed over since, as the Files tab appends it to an open composer. */
-function joinDraft(kept: string, handed: string): string {
-  if (!kept || !handed) return kept || handed;
-  return /\s$/.test(kept) ? kept + handed : `${kept} ${handed}`;
-}
-
 /**
  * The conversation's composer: text, attachments, and the agent, model,
  * permission and work mode of the next prompt (the desktop's ChatPanel
@@ -94,7 +89,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const draftTarget = draftKey ?? newDraftTarget(workspaceId);
   const [remembered] = useState(() => composerMemory.get(backendId, conversationId || draftTarget));
   const [handed] = useState(() => composerDrafts.take(backendId, conversationId || draftTarget));
-  const [text, setText] = useState(() => joinDraft(remembered?.text ?? '', handed?.text ?? ''));
+  const [text, setText] = useState(() => appendDraftText(remembered?.text ?? '', handed?.text ?? '', handed?.line));
   const createdId = conversationId;
   useEffect(() => {
     if (createdId) handed?.onCreated?.(createdId);
@@ -102,7 +97,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   // References added from elsewhere while the composer is open (the Files tab's "add to conversation").
   useEffect(() => {
     if (!createdId) return;
-    return composerDrafts.listen(backendId, createdId, (added) => setText((current) => (current && !/\s$/.test(current) ? `${current} ${added}` : current + added)));
+    return composerDrafts.listen(backendId, createdId, (added, line) => setText((current) => appendDraftText(current, added, line)));
   }, [backendId, createdId]);
   const [pickingModel, setPickingModel] = useState(false);
   const [attachments] = useState(() => remembered?.attachments ?? new ComposerAttachments(

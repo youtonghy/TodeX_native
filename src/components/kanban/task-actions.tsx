@@ -50,6 +50,19 @@ export function useStartTaskConversation(backendId: string): (task: KanbanTask) 
   }, [backendId, notify, openDetail, t]);
 }
 
+/**
+ * Writes a task's draft text into a linked conversation's composer, on a
+ * line of its own after what is there, and opens it (the desktop card
+ * menu's "Write to chat draft").
+ */
+export function useDraftToTaskConversation(backendId: string): (task: KanbanTask, conversationId: string) => void {
+  const open = useOpenTaskConversation(backendId);
+  return useCallback((task: KanbanTask, conversationId: string) => {
+    composerDrafts.append(backendId, conversationId, kanbanTaskDraftText(task), { line: true });
+    open(conversationId);
+  }, [backendId, open]);
+}
+
 /** Opens the create form (with the workspace and status to start from) or the edit form of a task. */
 export function openTaskForm(params: { backendId: string; taskId?: string; workspaceId?: string; status?: string; dueDate?: string }): void {
   router.push({ pathname: '/kanban/edit', params });

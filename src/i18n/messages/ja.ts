@@ -3100,4 +3100,6 @@ export const ja: Messages = {
   'ssh.import.created': '{count} 件のホストをインポートしました',
   'ssh.import.errors': '{count} 件はインポートされませんでした',
   'ssh.import.failed': 'インポートに失敗しました',
+  'kanban.draftToChat': '会話下書きに書き込む',
+  'kanban.keepCreating': '続けて作成',
 };

@@ -3100,4 +3100,6 @@ export const ko: Messages = {
   'ssh.import.created': '호스트 {count}개를 가져왔습니다',
   'ssh.import.errors': '{count}개 항목을 가져오지 못했습니다',
   'ssh.import.failed': '가져오기 실패',
+  'kanban.draftToChat': '대화 초안에 작성',
+  'kanban.keepCreating': '계속 만들기',
 };

@@ -6,7 +6,7 @@ import { ProviderIcon } from '../../components/conversations/sidebar-icons';
 import { Icon, iconSource } from '../../components/icon';
 import { ChoiceChips } from '../../components/kanban/choice-chips';
 import { PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, keptConversationIds, linkedConversations, localDate, scheduleText, scheduleTone } from '../../components/kanban/kanban-data';
-import { DeleteTaskDialog, TaskActionsMenu, useOpenTaskConversation, useStartTaskConversation } from '../../components/kanban/task-actions';
+import { DeleteTaskDialog, TaskActionsMenu, useDraftToTaskConversation, useOpenTaskConversation, useStartTaskConversation } from '../../components/kanban/task-actions';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Tag } from '../../components/tag';
 import { useThemeColors } from '../../components/use-theme-colors';
@@ -104,6 +104,7 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
   useWantTitles(backendId);
   const openConversation = useOpenTaskConversation(backendId);
   const startConversation = useStartTaskConversation(backendId);
+  const draftToConversation = useDraftToTaskConversation(backendId);
   const [linking, setLinking] = useState(false);
   const { linked, stale } = linkedConversations(task, data);
   const hasSubtasks = all.some((item) => item.parentId === task.id && !item.deletedAt);
@@ -129,7 +130,10 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
               onPress={() => openConversation(item.id)}
               accessibilityLabel={`${t('kanban.openConversation')}: ${conversationTitle(item, t)}`}
               suffix={(
-                <Button size="sm" variant="ghost" accessibilityLabel={t('kanban.detachAria')} onPress={() => kanbanTasks.detachConversation(backendId, task.id, item.id)}>{t('kanban.detach')}</Button>
+                <View className="flex-row items-center">
+                  <Button size="icon" variant="ghost" accessibilityLabel={`${t('kanban.draftToChat')}: ${conversationTitle(item, t)}`} onPress={() => draftToConversation(task, item.id)} icon={iconSource('create-outline')} />
+                  <Button size="sm" variant="ghost" accessibilityLabel={t('kanban.detachAria')} onPress={() => kanbanTasks.detachConversation(backendId, task.id, item.id)}>{t('kanban.detach')}</Button>
+                </View>
               )}
             />
           ))}

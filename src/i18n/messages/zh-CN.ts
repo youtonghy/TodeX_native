@@ -3140,4 +3140,7 @@ export const zhCN: Messages = {
   'ssh.import.created': '已导入 {count} 个主机',
   'ssh.import.errors': '{count} 个条目未导入',
   'ssh.import.failed': '导入失败',
+  // plan drafts and repeat creation (desktop)
+  'kanban.draftToChat': '写入对话草稿',
+  'kanban.keepCreating': '连续创建',
 };

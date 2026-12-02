@@ -1,5 +1,6 @@
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { View, type TextInputInstance } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Field } from '../../components/field';
 import { ChoiceChips } from '../../components/kanban/choice-chips';
@@ -21,6 +22,8 @@ import { useBackendConversations } from '../../session/useConversations';
 import { Button } from '@todex/beui/beui/components/button';
 import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../../components/text-area';
+import { Switch } from '@todex/beui/beui/components/switch';
+import { Text } from '../../components/text';
 
 const NO_PRIORITY = 'none';
 type PriorityChoice = KanbanTaskPriority | typeof NO_PRIORITY;
@@ -49,6 +52,9 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
   // The list may load after the form opened: fall back to its first workspace.
   const workspaceId = task?.parentId || workspaces.some((workspace) => workspace.id === pickedWorkspace) ? pickedWorkspace : workspaces[0]?.id ?? '';
   const [error, setError] = useState('');
+  // The desktop create form's "Keep creating": the form stays for the next task.
+  const [keepCreating, setKeepCreating] = useState(false);
+  const titleRef = useRef<TextInputInstance>(null);
   const subtask = Boolean(task?.parentId);
   const dueValid = validDueDate(dueDate.trim());
 
@@ -71,6 +77,14 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
         return;
       }
       if (status !== 'planned') kanbanTasks.setStatus(backendId, created.id, status);
+      if (keepCreating) {
+        setTitle('');
+        setDescription('');
+        setDueDate(initialDueDate);
+        setError('');
+        titleRef.current?.focus();
+        return;
+      }
     }
     router.back();
   };
@@ -97,7 +111,7 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
       >
         {error ? <Notice status="danger" description={error} /> : null}
         <Field label={t('kanban.titlePlaceholder')} isRequired>
-          <Input value={title} onChangeText={setTitle} placeholder={t('kanban.titlePlaceholder')} maxLength={KANBAN_TASK_TITLE_LIMIT} autoFocus={!task} returnKeyType="done" />
+          <Input ref={titleRef} value={title} onChangeText={setTitle} placeholder={t('kanban.titlePlaceholder')} maxLength={KANBAN_TASK_TITLE_LIMIT} autoFocus={!task} returnKeyType="done" />
         </Field>
         <Field label={descriptionLabel}>
           <TextArea value={description} onChangeText={setDescription} placeholder={subtask ? t('kanban.promptPlaceholder') : t('kanban.descPlaceholder')} accessibilityLabel={descriptionLabel} maxLength={KANBAN_TASK_DESCRIPTION_LIMIT} />
@@ -126,6 +140,12 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
               <Notice description={t('kanban.noWorkspacesHint')} />
             )}
           </Field>
+        ) : null}
+        {!task ? (
+          <View className="flex-row items-center justify-between gap-3">
+            <Text size="sm" className="text-muted">{t('kanban.keepCreating')}</Text>
+            <Switch accessibilityLabel={t('kanban.keepCreating')} checked={keepCreating} onCheckedChange={() => setKeepCreating(!keepCreating)} />
+          </View>
         ) : null}
       </KeyboardAwareScrollView>
     </>
