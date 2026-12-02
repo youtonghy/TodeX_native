@@ -3088,4 +3088,7 @@ export const ko: Messages = {
   'settings.featureTerminalHint': 'SSH 호스트, 키, 터미널 및 원격 파일.',
   'settings.featureKanbanHint': '대화에서 계획한 작업과 대화 목록의 작업 표시.',
   'sidebar.moreFeatures': '더 보기',
+  'sidebar.workspaceMissingPath': 'Backend에서 디렉터리를 사용할 수 없음',
+  'sidebar.showOfflineWorkspaces': '연결 안 된 Backend의 워크스페이스 표시 ({n})',
+  'sidebar.hideOfflineWorkspaces': '연결 안 된 Backend의 워크스페이스 숨기기 ({n})',
 };

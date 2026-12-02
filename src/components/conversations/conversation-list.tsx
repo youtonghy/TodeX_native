@@ -8,7 +8,7 @@ import { conversationKey, listedConversation, type BackendConversations as Backe
 import { newConversationAgent } from '../../session/models';
 import { links } from '../../session/links';
 import { sidebarTree } from '../../session/sidebar';
-import { createMergedSidebarTreeBuilder, createSidebarTreeBuilder, foldKey, nodeWorkspaces, type SidebarSource, type TreeNode } from '../../session/sidebarTree';
+import { createMergedSidebarTreeBuilder, createSidebarTreeBuilder, foldKey, hiddenWorkspaceCount, nodeWorkspaces, type SidebarSource, type TreeNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
 import { useBackends } from '../../session/useBackends';
 import { useBackendConversations, usePins, useSeen, useWantTitles } from '../../session/useConversations';
@@ -121,6 +121,13 @@ type TreeProps = {
 };
 
 const NO_TITLES: readonly string[] = [];
+const NO_HIDDEN: ReadonlySet<string> = new Set();
+
+/** The pinned workspaces as a set, the same one while they do not change. */
+function usePinnedWorkspaces(): ReadonlySet<string> {
+  const pinned = useStore(sidebarTree.state, (state) => state.pinnedWorkspaces);
+  return useMemo(() => new Set(pinned), [pinned]);
+}
 const NO_BACKENDS: ReadonlyMap<string, TreeBackend> = new Map();
 
 /** One backend's workspaces, groups or tags, and conversations: the desktop's unified sidebar tree. */
@@ -136,10 +143,11 @@ function BackendConversations({ profile, showHeader, query, pins, selected, onOp
   const tagView = useStore(sidebarTree.state, (state) => state.tagView);
   const labels = useTreeLabels();
   // Keeps the nodes a change does not reach, so the memoized branches under them do not render again.
+  const pinnedWorkspaces = usePinnedWorkspaces();
   const [buildTree] = useState(createSidebarTreeBuilder);
   const tree = useMemo(
-    () => perfTime('sidebar tree', () => buildTree(data, { pins, seen, query, tagView, labels })),
-    [buildTree, data, pins, seen, query, tagView, labels],
+    () => perfTime('sidebar tree', () => buildTree(data, { pins, seen, query, tagView, labels, pinnedWorkspaces })),
+    [buildTree, data, pins, seen, query, tagView, labels, pinnedWorkspaces],
   );
   useRevealSelected(tree, selected, data.loadedAt > 0, query);
   const onNew = useNewConversation();
@@ -175,6 +183,7 @@ const EMPTY_DATA: BackendList = { workspaces: [], conversations: [], loading: fa
  */
 function MergedConversations({ profiles, query, pins, selected, onOpen, onActions, onWorkspaceMenu }: TreeProps & { profiles: BackendProfile[] }) {
   const t = useT();
+  const pinnedWorkspaces = usePinnedWorkspaces();
   const all = useStore(conversationList.byBackend);
   const ids = profiles.map((profile) => profile.id).join('\n');
   // Searching matches titles: every one is needed then.
@@ -190,10 +199,19 @@ function MergedConversations({ profiles, query, pins, selected, onOpen, onAction
     const data = all[profile.id] ?? EMPTY_DATA;
     return data.loadedAt > 0 || data.fromCache === true ? [{ backendId: profile.id, name: profile.name, data }] : [];
   }), [profiles, all]);
+  // As on the desktop, the workspaces of backends that are not connected are hidden until revealed (a search lists them).
+  const phases = useStore(links.statuses, (statuses) => profiles.map((profile) => `${profile.id}\t${statuses[profile.id]?.phase ?? ''}`).join('\n'));
+  const showOffline = useStore(sidebarTree.state, (state) => state.showOfflineWorkspaces);
+  const offline = useMemo(() => new Set(phases.split('\n').flatMap((line) => {
+    const [id = '', phase = ''] = line.split('\t');
+    return id && phase !== 'open' ? [id] : [];
+  })), [phases]);
+  const offlineCount = useMemo(() => hiddenWorkspaceCount(sources, offline), [sources, offline]);
+  const hiddenBackends = showOffline ? NO_HIDDEN : offline;
   const [buildTree] = useState(createMergedSidebarTreeBuilder);
   const tree = useMemo(
-    () => perfTime('sidebar tree merged', () => buildTree(sources, { pins, seen, query, tagView, labels })),
-    [buildTree, sources, pins, seen, query, tagView, labels],
+    () => perfTime('sidebar tree merged', () => buildTree(sources, { pins, seen, query, tagView, labels, pinnedWorkspaces, hiddenBackends })),
+    [buildTree, sources, pins, seen, query, tagView, labels, pinnedWorkspaces, hiddenBackends],
   );
   // Revealed once the selected conversation's backend has answered.
   const selectedLoaded = Boolean(selected && profiles.some((profile) => selected.startsWith(`${profile.id}:`) && (all[profile.id]?.loadedAt ?? 0) > 0));
@@ -217,6 +235,11 @@ function MergedConversations({ profiles, query, pins, selected, onOpen, onAction
       {profiles.map((profile) => <BackendAttention key={profile.id} profile={profile} />)}
       {loading ? <Spinner size="small" className="self-start px-2" /> : null}
       {tree.map((node) => <TreeBranch key={node.key} node={node} depth={0} ctx={ctx} />)}
+      {!query && offlineCount > 0 ? (
+        <Button size="sm" variant="ghost" className="self-start" onPress={() => sidebarTree.setShowOfflineWorkspaces(!showOffline)}>
+          {showOffline ? t('sidebar.hideOfflineWorkspaces', { n: offlineCount }) : t('sidebar.showOfflineWorkspaces', { n: offlineCount })}
+        </Button>
+      ) : null}
       {loaded && (query ? !tree.length : empty) ? (
         <Text size="sm" className="px-2 text-muted">{query ? t('conversations.noMatches', { query }) : t('conversations.empty')}</Text>
       ) : null}

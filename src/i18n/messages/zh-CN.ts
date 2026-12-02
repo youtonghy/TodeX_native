@@ -3125,4 +3125,8 @@ export const zhCN: Messages = {
   'settings.featureTerminalHint': 'SSH 主机、密钥、终端和远程文件。',
   'settings.featureKanbanHint': '从对话中规划的任务，以及对话列表中的任务标记。',
   'sidebar.moreFeatures': '更多',
+  // workspace list (desktop)
+  'sidebar.workspaceMissingPath': '目录在后端不可用',
+  'sidebar.showOfflineWorkspaces': '显示未连接后端的工作区 ({n})',
+  'sidebar.hideOfflineWorkspaces': '隐藏未连接后端的工作区 ({n})',
 };

@@ -1,7 +1,7 @@
 import type { ConversationManifest } from '@todex/protocol/v2';
 import type { WorkspaceRecord } from '@todex/protocol/todex';
 import { NONE_WORKSPACE_ID, type BackendConversations, type ConversationItem, type ConversationStatus, type WorkspaceItem } from './conversations';
-import { buildMergedSidebarTree, buildSidebarTree, createMergedSidebarTreeBuilder, createSidebarTreeBuilder, folderStatuses, nodeWorkspaces, type GroupNode, type SidebarTreeOptions, type TagNode, type TreeNode } from './sidebarTree';
+import { buildMergedSidebarTree, buildSidebarTree, createMergedSidebarTreeBuilder, createSidebarTreeBuilder, folderStatuses, hiddenWorkspaceCount, nodeWorkspaces, type GroupNode, type SidebarTreeOptions, type TagNode, type TreeNode } from './sidebarTree';
 
 const record = (id: string, extra: Partial<WorkspaceRecord> = {}): WorkspaceRecord => ({
   id, name: id, path: `/w/${id}`, sessionId: '', tenantId: 'local', threadId: '', model: '', approvalPolicy: '', sandboxMode: '',
@@ -197,4 +197,38 @@ test('the merged builder keeps the nodes of a backend a change does not reach', 
   for (const extra of [{}, { tagView: true }, { query: 'login' }]) {
     expect(mergedShape(build(sources, options(extra)))).toEqual(mergedShape(buildMergedSidebarTree(sources, options(extra))));
   }
+});
+
+test('pinned workspaces lead, a group following its first pinned member (the desktop sorts before grouping)', () => {
+  expect(shape(buildSidebarTree(sample, options({ pinnedWorkspaces: new Set(['b1:notes', 'b1:db']) })))).toEqual([
+    NONE_WORKSPACE_ID,
+    { group: 'Backend', workspaces: ['db', 'api'] },
+    'notes',
+    'web',
+    'solo',
+  ]);
+});
+
+test('a workspace whose directory is missing stays listed but is left out of searches', () => {
+  const missing = data([record('gone', { pathMissing: true }), record('here')], [
+    conversation('c1', 'gone', 'idle', 'login fix'),
+    conversation('c2', 'here', 'idle', 'login page'),
+  ]);
+  expect(shape(buildSidebarTree(missing, options()))).toEqual([NONE_WORKSPACE_ID, 'gone', 'here']);
+  expect(shape(buildSidebarTree(missing, options({ query: 'login' })))).toEqual(['here']);
+  expect(shape(buildSidebarTree(missing, options({ query: 'gone' })))).toEqual([]);
+});
+
+test('the merged list hides offline backends\' workspaces, not their None row, until a search', () => {
+  const hidden = new Set(['b2']);
+  expect(hiddenWorkspaceCount(sources, hidden)).toBe(3);
+  expect(mergedShape(buildMergedSidebarTree(sources, options({ hiddenBackends: hidden })))).toEqual([
+    { group: 'No workspace', workspaces: ['Laptop@b1', 'Server@b2'] },
+    'web@b1',
+    { group: 'Backend', workspaces: ['api@b1', 'db@b1'] },
+    'solo@b1',
+    'notes@b1',
+  ]);
+  const searched = mergedShape(buildMergedSidebarTree(sources, options({ hiddenBackends: hidden, query: 'docs' })));
+  expect(searched).toEqual(['docs@b2']);
 });

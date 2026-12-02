@@ -3,7 +3,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { NONE_WORKSPACE_ID, conversationKey, type ConversationItem } from '../../session/conversations';
 import { sidebarTree } from '../../session/sidebar';
-import { foldKey, folderStatuses, nodeWorkspaces, type GroupNode, type TagNode, type TreeNode, type WorkspaceNode } from '../../session/sidebarTree';
+import { foldKey, folderStatuses, nodeWorkspaces, workspacePathMissing, type GroupNode, type TagNode, type TreeNode, type WorkspaceNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
 import { Icon } from '../icon';
 import { useThemeColors } from '../use-theme-colors';
@@ -78,6 +78,9 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
   const { workspace, conversations, status } = node;
   const key = foldKey(workspace.backendId, workspace.id);
   const expanded = useStore(sidebarTree.state, (state) => state.expandedWorkspaces.includes(key));
+  const pinned = useStore(sidebarTree.state, (state) => state.pinnedWorkspaces.includes(key));
+  // The directory is gone on the backend: greyed out and no new conversation there, as on the desktop.
+  const missing = workspacePathMissing(workspace);
   const open = ctx.searching || expanded;
   const name = node.label ?? (workspace.id === NONE_WORKSPACE_ID ? t('sidebar.noWorkspace') : workspace.name);
   const backend = node.showBackend ? ctx.backends.get(workspace.backendId) : undefined;
@@ -90,7 +93,7 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
         depth={depth}
         selected={selected}
         expanded={open}
-        accessibilityLabel={[name, backend && node.label === null ? backend.name : '', statusLabel].filter(Boolean).join(', ')}
+        accessibilityLabel={[name, backend && node.label === null ? backend.name : '', pinned ? t('sidebar.pinned') : '', missing ? t('sidebar.workspaceMissingPath') : '', statusLabel].filter(Boolean).join(', ')}
         onPress={() => sidebarTree.toggleWorkspace(key)}
         onLongPress={workspace.id === NONE_WORKSPACE_ID ? undefined : () => ctx.onWorkspaceMenu({ kind: 'workspace', backendId: workspace.backendId, workspaceId: workspace.id })}
       >
@@ -98,12 +101,16 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
           {status ? <WorkspaceStatusRing status={status} ringStyle={workspace.record?.ringStyle} /> : null}
           <WorkspaceGlyph icon={workspace.record?.icon} color={iconColor} size={14} />
         </View>
-        <Text size="sm" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted'}`}>
-          {name}
-        </Text>
+        <View className={`flex-1 flex-row items-center gap-1 ${missing ? 'opacity-50' : ''}`}>
+          <Text size="sm" numberOfLines={1} className={`shrink font-medium ${selected ? 'text-foreground' : 'text-muted'}`}>
+            {name}
+          </Text>
+          {pinned ? <Icon name="pin" size={12} className="text-muted" /> : null}
+          {missing ? <Icon name="warning-outline" size={12} className="text-warning" /> : null}
+        </View>
         {/* The desktop's backend dot, after the name. */}
         {backend ? <View className="size-2.5 rounded-full border border-border" style={{ backgroundColor: backend.color }} /> : null}
-        <AddButton label={t('sidebar.newConversationIn', { name })} onPress={() => ctx.onNew(workspace.backendId, workspace.id)} />
+        {missing ? null : <AddButton label={t('sidebar.newConversationIn', { name })} onPress={() => ctx.onNew(workspace.backendId, workspace.id)} />}
         <Count value={conversations.length} />
         <Chevron open={open} />
       </TreeRow>

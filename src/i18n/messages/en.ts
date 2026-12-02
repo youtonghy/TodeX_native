@@ -3128,4 +3128,8 @@ export const en = {
   'settings.featureTerminalHint': 'SSH hosts, keys, terminals and remote files.',
   'settings.featureKanbanHint': 'Tasks planned from conversations, and their badges in the conversation list.',
   'sidebar.moreFeatures': 'More',
+  // workspace list (desktop)
+  'sidebar.workspaceMissingPath': 'Directory is unavailable on the backend',
+  'sidebar.showOfflineWorkspaces': '{n, plural, one {Show # workspace on offline backends} other {Show # workspaces on offline backends}}',
+  'sidebar.hideOfflineWorkspaces': '{n, plural, one {Hide # workspace on offline backends} other {Hide # workspaces on offline backends}}',
 } as const;

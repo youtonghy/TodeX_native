@@ -64,7 +64,26 @@ export type SidebarTreeOptions = {
   tagView: boolean;
   /** What "None", an unnamed group and the untagged section read as, so a search can match them. */
   labels: { noWorkspace: string; unnamedGroup: string; untagged: string };
+  /** Workspaces listed first, as `foldKey(backendId, workspaceId)`. */
+  pinnedWorkspaces?: ReadonlySet<string>;
+  /** Backends whose workspaces (not their "None" row) are left out unless searching: the merged list's offline ones. */
+  hiddenBackends?: ReadonlySet<string>;
 };
+
+/** A workspace whose directory is gone on the backend (the desktop greys it out and leaves it out of searches). */
+export const workspacePathMissing = (workspace: WorkspaceItem) => workspace.record?.pathMissing === true;
+
+/**
+ * The workspaces (not "None") the merged list leaves out for backends that
+ * are not connected, by backend: what its "Show N workspaces" counts.
+ */
+export function hiddenWorkspaceCount(sources: readonly SidebarSource[], hiddenBackends: ReadonlySet<string>): number {
+  let count = 0;
+  for (const source of sources) {
+    if (hiddenBackends.has(source.backendId)) count += source.data.workspaces.filter((workspace) => workspace.id !== NONE_WORKSPACE_ID).length;
+  }
+  return count;
+}
 
 function statusOf(conversations: ConversationItem[], seen: Record<string, number>): WorkspaceStatus | null {
   let best: WorkspaceStatus | null = null;
@@ -229,7 +248,7 @@ export function createMergedSidebarTreeBuilder(): (sources: SidebarSource[], opt
 const byOrder = (a: WorkspaceRecord, b: WorkspaceRecord) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
 
 function build(sources: Source[], merged: boolean, options: SidebarTreeOptions, share: Share): TreeNode[] {
-  const { seen, query, tagView, labels } = options;
+  const { seen, query, tagView, labels, pinnedWorkspaces, hiddenBackends } = options;
   // Several backends in one tree: every workspace shows its backend's dot, and "None" is one row per backend.
   const several = merged && sources.length > 1;
   const nodes = new Map<string, WorkspaceNode>();
@@ -245,16 +264,28 @@ function build(sources: Source[], merged: boolean, options: SidebarTreeOptions, 
         kind: 'workspace', key: id, workspace, conversations, status: statusOf(conversations, seen), label: null, showBackend: several,
       };
       if (none) nones.push({ node, name: source.name });
+      // Searching lists every backend's workspaces (as the desktop's search does).
+      else if (!query && hiddenBackends?.has(source.backendId)) continue;
       else nodes.set(id, node);
       if (!none && workspace.record) records.push(merged ? { ...workspace.record, id } : workspace.record);
     }
   }
   if (merged) records.sort(byOrder);
+  // Pinned workspaces lead, in their order (the desktop's `sortedWorkspaces`); groups follow their first member.
+  if (pinnedWorkspaces?.size) {
+    const pinned = (record: WorkspaceRecord) => {
+      const node = nodes.get(record.id);
+      return node ? pinnedWorkspaces.has(foldKey(node.workspace.backendId, node.workspace.id)) : false;
+    };
+    records.sort((a, b) => Number(pinned(b)) - Number(pinned(a)));
+  }
   // A single backend's groups and tags fold per backend, as before the merged list.
   const foldScope = merged ? MERGED_SCOPE : sources[0]?.backendId ?? '';
 
   const filterNode = (node: WorkspaceNode, scoped: WorkspaceNode, names: string[], tags: string[], keepAll: boolean): WorkspaceNode | null => {
-    if (!query || keepAll) return share(scoped);
+    if (!query) return share(scoped);
+    if (workspacePathMissing(node.workspace)) return null;
+    if (keepAll) return share(scoped);
     if (names.some((name) => includes(name, query)) || tags.some((tag) => includes(tag, query))) return share(scoped);
     const conversations = node.conversations.filter((item) => includes(item.title ?? '', query));
     return conversations.length ? share({ ...scoped, conversations, status: statusOf(conversations, seen) }) : null;

@@ -6,6 +6,9 @@ import { useT, type MessageKey } from '../../i18n';
 import { workspaceEditor } from '../../session';
 import { sidebarOrder, type LayoutChange } from '../../session/workspaces';
 import { useBackendConversations } from '../../session/useConversations';
+import { sidebarTree } from '../../session/sidebar';
+import { foldKey } from '../../session/sidebarTree';
+import { useStore } from '../../session/store';
 import { Button } from '@todex/beui/beui/components/button';
 import { BottomSheet, BottomSheetTextInput, BottomSheetTitle } from '../bottom-sheet';
 import { Icon } from '../icon';
@@ -20,11 +23,11 @@ export type WorkspaceMenuTarget =
   | { kind: 'group'; backendIds: string[]; groupId: string };
 
 type Mode = 'menu' | 'tags' | 'move' | 'groupWith' | 'rename' | 'delete';
-type Row = { mode: Mode | 'edit' | 'leave' | 'ungroup'; label: MessageKey; icon: ComponentProps<typeof Icon>['name']; danger?: boolean };
+type Row = { mode: Mode | 'edit' | 'leave' | 'ungroup' | 'pin'; label: MessageKey; icon: ComponentProps<typeof Icon>['name']; danger?: boolean };
 
 /**
  * The workspace and group menus of the conversation tree (the desktop
- * sidebar's context menus): edit, tags, group changes and delete for a
+ * sidebar's context menus): pin, edit, tags, group changes and delete for a
  * workspace; rename, tags and ungroup for a group. Each step shows in the
  * same sheet, and every change goes through `workspaceEditor`.
  */
@@ -44,6 +47,7 @@ function ActionsSheet({ target, onClose }: { target: WorkspaceMenuTarget; onClos
   const group = entries.find((entry) => entry.kind === 'group' && entry.id === (target.kind === 'group' ? target.groupId : workspace?.groupId));
   const groups = entries.flatMap((entry) => (entry.kind === 'group' && entry.id !== workspace?.groupId ? [entry] : []));
   const lone = entries.flatMap((entry) => (entry.kind === 'workspace' && entry.workspace.id !== workspace?.id ? [entry.workspace] : []));
+  const pinned = useStore(sidebarTree.state, (state) => target.kind === 'workspace' && state.pinnedWorkspaces.includes(foldKey(target.backendId, target.workspaceId)));
   const [mode, setMode] = useState<Mode>('menu');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -70,7 +74,9 @@ function ActionsSheet({ target, onClose }: { target: WorkspaceMenuTarget; onClos
   if (target.kind === 'workspace' && !workspace) return null;
   const title = target.kind === 'workspace' ? workspace?.name ?? '' : group?.kind === 'group' ? group.name || t('sidebar.newGroupName') : '';
 
+  const pinKey = target.kind === 'workspace' ? foldKey(target.backendId, target.workspaceId) : '';
   const rows: Row[] = target.kind === 'workspace' ? [
+    { mode: 'pin', label: pinned ? 'sidebar.unpin' : 'sidebar.pin', icon: pinned ? 'pin' : 'pin-outline' },
     { mode: 'edit', label: 'sidebar.edit', icon: 'create-outline' },
     { mode: 'tags', label: 'sidebar.editTags', icon: 'pricetag-outline' },
     ...(groups.length ? [{ mode: 'move' as const, label: 'sidebar.moveToGroup' as const, icon: 'folder-open-outline' as const }] : []),
@@ -85,7 +91,11 @@ function ActionsSheet({ target, onClose }: { target: WorkspaceMenuTarget; onClos
 
   const choose = (row: Row) => {
     setError('');
-    if (row.mode === 'edit') {
+    if (row.mode === 'pin') {
+      // Per device, as the desktop's sidebar pins.
+      sidebarTree.togglePinnedWorkspace(pinKey);
+      onClose();
+    } else if (row.mode === 'edit') {
       onClose();
       router.push({ pathname: '/workspaces/edit', params: { backendId, workspaceId: target.kind === 'workspace' ? target.workspaceId : '' } });
     } else if (row.mode === 'leave' && target.kind === 'workspace') {

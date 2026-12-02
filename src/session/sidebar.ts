@@ -43,6 +43,10 @@ export type SidebarTreeState = {
   tagView: boolean;
   /** One section per backend, or every backend's workspaces in one tree, told apart by the backend's dot. */
   layout: ConversationListLayout;
+  /** Workspaces pinned above the others, as `backendId:workspaceId` (the desktop's `useSidebarPins` `workspace`). */
+  pinnedWorkspaces: string[];
+  /** The merged list also shows the workspaces of backends that are not connected (hidden by default, as on the desktop). */
+  showOfflineWorkspaces: boolean;
 };
 
 export type ConversationListLayout = 'byBackend' | 'merged';
@@ -52,11 +56,12 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? [...new Se
 /**
  * The conversation list's folds and view, per device and never synced (the
  * desktop's `useSidebarGroupCollapse`, `useSidebarWorkspaceExpansion` and
- * workspace view). As on the desktop, workspaces start folded and the ones
- * the user opens are remembered; groups and tag sections start open.
+ * workspace view, and its workspace pins). As on the desktop, workspaces
+ * start folded and the ones the user opens are remembered; groups and tag
+ * sections start open.
  */
 export class SidebarTreePreference {
-  readonly state: Store<SidebarTreeState> = createStore<SidebarTreeState>({ folded: [], expandedWorkspaces: [], tagView: false, layout: 'byBackend' });
+  readonly state: Store<SidebarTreeState> = createStore<SidebarTreeState>({ folded: [], expandedWorkspaces: [], tagView: false, layout: 'byBackend', pinnedWorkspaces: [], showOfflineWorkspaces: false });
   private changed = false;
 
   constructor(private readonly kv: KeyValueStore = keyValueStore) {}
@@ -71,7 +76,14 @@ export class SidebarTreePreference {
     const legacy = saved ? null : await read(LEGACY_TREE_KEY);
     const value = saved ?? legacy;
     if (this.changed || !value) return;
-    this.state.set({ folded: strings(value.folded), expandedWorkspaces: saved ? strings(value.expandedWorkspaces) : [], tagView: value.tagView === true, layout: value.layout === 'merged' ? 'merged' : 'byBackend' });
+    this.state.set({
+      folded: strings(value.folded),
+      expandedWorkspaces: saved ? strings(value.expandedWorkspaces) : [],
+      tagView: value.tagView === true,
+      layout: value.layout === 'merged' ? 'merged' : 'byBackend',
+      pinnedWorkspaces: strings(value.pinnedWorkspaces),
+      showOfflineWorkspaces: value.showOfflineWorkspaces === true,
+    });
   }
 
   toggleFolded(key: string): void {
@@ -100,6 +112,15 @@ export class SidebarTreePreference {
 
   setLayout(layout: ConversationListLayout): void {
     if (this.state.get().layout !== layout) this.update({ layout });
+  }
+
+  togglePinnedWorkspace(key: string): void {
+    const { pinnedWorkspaces } = this.state.get();
+    this.update({ pinnedWorkspaces: pinnedWorkspaces.includes(key) ? pinnedWorkspaces.filter((item) => item !== key) : [...pinnedWorkspaces, key] });
+  }
+
+  setShowOfflineWorkspaces(shown: boolean): void {
+    if (this.state.get().showOfflineWorkspaces !== shown) this.update({ showOfflineWorkspaces: shown });
   }
 
   toggleTagView(): void {
