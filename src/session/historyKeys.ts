@@ -44,9 +44,45 @@ export type HistoryView = {
   error?: string;
   /** Why this device's history key could not be loaded or created. */
   keyError?: string;
+  /** What kind of failure `keyError` is: only a missing or corrupt seed is
+   * fixed by regenerating the key (`canResetKey`). */
+  keyErrorKind?: HistoryKeyErrorKind;
   /** Revoked devices neither register nor run history actions until restored. */
   accessRevoked: boolean;
 };
+
+/**
+ * `missing`: this device registered a key on the backend before, but its
+ * seed is gone; `corrupt`: the stored seed does not decode to 32 bytes;
+ * `storage`: the secret store could not be read (iOS keeps the keychain shut
+ * while the device is locked), which a later read may get past; `other`:
+ * anything else, such as a command that failed on the way.
+ */
+export type HistoryKeyErrorKind = 'missing' | 'corrupt' | 'storage' | 'other';
+
+/** A failure reading this device's history seed, with its kind. */
+export class HistoryKeyError extends Error {
+  constructor(readonly kind: HistoryKeyErrorKind, message: string) {
+    super(message);
+    this.name = 'HistoryKeyError';
+  }
+}
+
+function keyErrorOf(error: unknown): { keyError: string; keyErrorKind: HistoryKeyErrorKind } {
+  return {
+    keyError: error instanceof Error ? error.message : t('history.keyFailed'),
+    keyErrorKind: error instanceof HistoryKeyError ? error.kind : 'other',
+  };
+}
+
+/**
+ * Regenerating the key is offered only when the seed itself is lost or
+ * damaged: a locked keychain or a failed request would replace a key that is
+ * still good, and history wrapped for it would then need a new grant.
+ */
+export function canResetKey(view: HistoryView | undefined): boolean {
+  return Boolean(view && !view.accessRevoked && (view.keyErrorKind === 'missing' || view.keyErrorKind === 'corrupt'));
+}
 
 export type RecoveryKeyDraft = { seed: Uint8Array; words: string[]; qrPayload: string };
 
@@ -95,6 +131,9 @@ export type UnlockListener = (backendId: string, conversationIds?: readonly stri
 const ridOf = (publicKey: Uint8Array) => encodeBase64Url(historyRecipientId(publicKey));
 const seedKey = (backendId: string) => `todex.historySeed.v1.${backendId}`;
 const DISMISSED_NOTICES_KEY = 'history.recoveryNoticeDismissed.v1';
+/** The recipient id this device last registered per backend (public data):
+ * tells a lost seed from a first connect, and names the key a reset replaces. */
+const LOCAL_RIDS_KEY = 'history.localRids.v1';
 /** Pushed updates arrive in bursts (one per grant batch); they are folded. */
 const UPDATE_FOLD_MS = 250;
 const IDLE_VIEW: HistoryView = { status: 'idle', accessRevoked: false };
@@ -127,8 +166,11 @@ export class HistoryKeys {
   private readonly unlockListeners = new Set<UnlockListener>();
   /** Backends removed while a registration ran: nothing may be saved for them. */
   private readonly removed = new Set<string>();
-  /** Devices whose grants are fulfilled without asking (a device group's members). */
-  private autoGrantDevices: (backendId: string) => ReadonlySet<string> = () => new Set();
+  /** Devices whose grants are fulfilled without asking (a device group's members), with the history key the verified roster lists for each. */
+  private autoGrantDevices: (backendId: string) => ReadonlyMap<string, string> = () => new Map();
+  /** A backend-group node's seed is its group's history key: a reset or a lost seed installs that again instead of a random one. */
+  private groupSeed: (backendId: string) => Promise<Uint8Array | null> = async () => null;
+  private localRids: Promise<Record<string, string>> | null = null;
   /** The local ciphertext cache: wraps are read from it, and it is wiped whenever this device may no longer read a backend's history. */
   private cache: Pick<HistoryTailCache, 'wrapsFetcher' | 'forgetBackend'> | null = null;
   private readonly droppedListeners = new Set<(backendId: string) => void>();
@@ -192,7 +234,7 @@ export class HistoryKeys {
         // Unreadable now (keychain locked, damaged seed): decrypt nothing this
         // time and read the seed again on the next call.
         this.seedsLoaded.delete(backendId);
-        this.patch(backendId, { keyError: error instanceof Error ? error.message : t('history.keyFailed') });
+        this.patch(backendId, keyErrorOf(error));
       });
       this.seedsLoaded.set(backendId, loaded);
     }
@@ -257,7 +299,7 @@ export class HistoryKeys {
       seed = await this.loadSeed(backendId);
       if (!seed) throw new Error(t('history.deviceKeyMissing'));
       const result = await rewrapHistoryKeys({
-        send: (frame) => this.send(backendId, frame), sourceSeed: seed, targetPublicKey, grantId: grant.grantId,
+        send: (frame) => this.send(backendId, frame), sourceSeed: seed, targetPublicKey, expectedTargetRid: grant.rid, grantId: grant.grantId,
         cursor: start.cursor, signal: controller.signal,
         onProgress: (progress) => {
           last = { processed: start.processed + progress.processed, added: start.added + progress.added, skipped: start.skipped + progress.skipped, ...(progress.cursor ? { cursor: progress.cursor } : {}) };
@@ -388,6 +430,7 @@ export class HistoryKeys {
     this.seedsLoaded.delete(backendId);
     this.views.set(({ [backendId]: _removed, ...rest }) => rest);
     await this.storage.secrets.remove(seedKey(backendId));
+    await this.rememberRid(backendId, undefined);
   }
 
   /** Runs a settings action that answers with the encryption state (the desktop's `applyState`). */
@@ -417,13 +460,26 @@ export class HistoryKeys {
     }
     const before = this.view(backendId);
     let localRid: string | undefined;
-    let keyError: string | undefined;
+    let keyFailure: { keyError: string; keyErrorKind: HistoryKeyErrorKind } | undefined;
     // A revoked device never registers (nor re-keys) until it is restored.
     let revoked = state.myAccess === 'revoked';
     try {
       let seed = await this.loadSeed(backendId);
       if (!seed && register && !revoked) {
-        seed = generateHistoryRecipientKeyPair().secretKey;
+        const groupSeed = await this.groupSeed(backendId);
+        if (groupSeed) {
+          // A group node's key is the group's: installing it again loses nothing.
+          seed = groupSeed;
+        } else {
+          // A key this device registered before is gone: a silent new one
+          // would replace it on the backend (and with device auth revoke it).
+          // The user decides (`resetDeviceKey`).
+          const previous = (await this.knownRids())[backendId];
+          if (previous && state.recipients.some((item) => item.rid === previous && !item.revokedAt)) {
+            throw new HistoryKeyError('missing', t('history.keyLost'));
+          }
+          seed = generateHistoryRecipientKeyPair().secretKey;
+        }
         await this.saveSeed(backendId, seed);
       }
       if (seed) {
@@ -455,10 +511,12 @@ export class HistoryKeys {
       }
     } catch (error) {
       if (error instanceof ProtocolCommandError && error.code === HISTORY_ACCESS_REVOKED) revoked = true;
-      else keyError = error instanceof Error ? error.message : t('history.keyFailed');
+      else keyFailure = keyErrorOf(error);
     }
     if (this.removed.has(backendId)) return;
-    this.views.set((views) => ({ ...views, [backendId]: { status: 'ready', state, localRid, keyError, accessRevoked: revoked } }));
+    const keyError = keyFailure?.keyError;
+    this.views.set((views) => ({ ...views, [backendId]: { status: 'ready', state, localRid, ...keyFailure, accessRevoked: revoked } }));
+    if (localRid && !revoked && state.recipients.some((item) => item.rid === localRid && !item.revokedAt)) await this.rememberRid(backendId, localRid);
     if (revoked) this.dropLocalHistory(backendId);
     // Another key than before (a fresh seed): what was cached under the old one goes.
     else if (before.localRid && localRid && before.localRid !== localRid) this.wipeLocal(backendId);
@@ -476,15 +534,73 @@ export class HistoryKeys {
    * group members, whose pending grants are then fulfilled without asking,
    * as on the desktop.
    */
-  setAutoGrantDevices(devices: (backendId: string) => ReadonlySet<string>): void {
+  setAutoGrantDevices(devices: (backendId: string) => ReadonlyMap<string, string>): void {
     this.autoGrantDevices = devices;
   }
 
-  /** Fulfills `deviceId`'s pending grant with this device's key (adding a paired backend to a group). */
-  async authorizeDevice(backendId: string, deviceId: string): Promise<void> {
+  /** Where a backend-group node's seed comes from (its group's history key); `null` for other backends. */
+  setGroupSeedSource(source: (backendId: string) => Promise<Uint8Array | null>): void {
+    this.groupSeed = source;
+  }
+
+  /**
+   * Fulfills `deviceId`'s pending grant with this device's key (adding a
+   * paired backend to a group). `historyKey` is the device's key in the
+   * verified roster: a grant for another key is refused (the desktop's
+   * `authorizeDevice`).
+   */
+  async authorizeDevice(backendId: string, deviceId: string, historyKey: string): Promise<void> {
     const state = parseHistoryEncryptionState(await this.send(backendId, historyCommands.get()));
     const grant = state.grants.find((item) => item.deviceId === deviceId && item.status === 'pending' && item.publicKey);
-    if (grant) await this.authorizeGrant(backendId, grant);
+    if (!grant) return;
+    if (trustedGrantRid(grant, new Map([[deviceId, historyKey]])) !== grant.rid) throw new Error(t('history.grantKeyMismatch'));
+    await this.authorizeGrant(backendId, grant);
+  }
+
+  /**
+   * Replaces this device's history key when its seed is lost or damaged (the
+   * desktop's `resetDeviceKey`). A backend-group node gets its group's key
+   * back instead of a random one. History wrapped only for the old key needs
+   * a new grant from another device or the recovery key. Without device
+   * auth every client's key stays registered side by side, so the old one is
+   * revoked once the new one is in (with device auth registering revokes it).
+   */
+  async resetDeviceKey(backendId: string): Promise<void> {
+    if (this.view(backendId).accessRevoked) throw new Error(t('history.accessRevoked'));
+    const link = this.links.link(backendId);
+    if (!link || link.status.get().phase !== 'open') throw new Error(t('history.notConnected'));
+    for (let running = this.registering.get(backendId); running; running = this.registering.get(backendId)) {
+      await running.catch(() => undefined);
+    }
+    const prefix = `${backendId}:`;
+    for (const [key, controller] of this.grantControllers) if (key.startsWith(prefix)) controller.abort();
+    this.grantRuns.set((runs) => Object.fromEntries(Object.entries(runs).filter(([key]) => !key.startsWith(prefix))));
+    const previousRid = this.view(backendId).localRid ?? (await this.knownRids())[backendId];
+    const groupSeed = await this.groupSeed(backendId);
+    this.decryptors.get(backendId)?.clear();
+    this.decryptors.delete(backendId);
+    this.seedsLoaded.delete(backendId);
+    if (groupSeed) {
+      try {
+        await this.installSeed(backendId, groupSeed);
+      } finally {
+        groupSeed.fill(0);
+      }
+    } else {
+      await this.storage.secrets.remove(seedKey(backendId));
+      this.wipeLocal(backendId);
+      // Lets `readState` generate a fresh key although one was registered before.
+      await this.rememberRid(backendId, undefined);
+    }
+    await this.refresh(backendId, true);
+    const view = this.view(backendId);
+    if (view.keyError) throw new Error(view.keyError);
+    if (!view.localRid) throw new Error(t('history.keyFailed'));
+    const old = previousRid && previousRid !== view.localRid
+      ? view.state?.recipients.find((item) => item.rid === previousRid && item.kind === 'device' && !item.revokedAt)
+      : undefined;
+    // Only without device auth (every connection is `local`): a revoke there blocks no device.
+    if (old && old.deviceId === 'local') await this.revokeRecipient(backendId, old.rid);
   }
 
   /** Stores `seed` as `backendId`'s history key before its first connect registers it (a group node's profile). */
@@ -499,7 +615,10 @@ export class HistoryKeys {
     const devices = this.autoGrantDevices(backendId);
     if (!devices.size) return;
     for (const grant of state.grants) {
-      if (grant.status !== 'pending' || !grant.publicKey || grant.rid === localRid || !devices.has(grant.deviceId)) continue;
+      if (grant.status !== 'pending' || !grant.publicKey || grant.rid === localRid) continue;
+      // The key the roster lists for the device, never just the device id
+      // the backend reports (`authorizeGrant` also checks the key hashes to it).
+      if (trustedGrantRid(grant, devices) !== grant.rid) continue;
       const key = grantRunKey(backendId, grant.grantId);
       // A failed run waits for the user (or the next pushed update) instead of looping.
       if (this.grantControllers.has(key) || this.grantRuns.get()[key]?.error) continue;
@@ -571,11 +690,42 @@ export class HistoryKeys {
   }
 
   private async loadSeed(backendId: string): Promise<Uint8Array | null> {
-    const saved = await this.storage.secrets.get(seedKey(backendId));
+    let saved: string | null;
+    try {
+      saved = await this.storage.secrets.get(seedKey(backendId));
+    } catch {
+      throw new HistoryKeyError('storage', t('history.keyUnreadable'));
+    }
     if (!saved) return null;
-    const seed = decodeBase64Url(saved);
-    if (seed.length !== 32) throw new Error(t('history.keyFailed'));
+    let seed: Uint8Array;
+    try {
+      seed = decodeBase64Url(saved);
+    } catch {
+      throw new HistoryKeyError('corrupt', t('history.keyCorrupt'));
+    }
+    if (seed.length !== 32) {
+      seed.fill(0);
+      throw new HistoryKeyError('corrupt', t('history.keyCorrupt'));
+    }
     return seed;
+  }
+
+  private knownRids(): Promise<Record<string, string>> {
+    this.localRids ??= this.storage.kv.getJson(LOCAL_RIDS_KEY).then((value) => (
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+        : {}
+    ), () => ({}));
+    return this.localRids;
+  }
+
+  private async rememberRid(backendId: string, rid: string | undefined): Promise<void> {
+    const known = await this.knownRids();
+    if (known[backendId] === rid) return;
+    const { [backendId]: _previous, ...rest } = known;
+    const next = rid ? { ...rest, [backendId]: rid } : rest;
+    this.localRids = Promise.resolve(next);
+    await this.storage.kv.setJson(LOCAL_RIDS_KEY, next).catch(() => undefined);
   }
 
   private async saveSeed(backendId: string, seed: Uint8Array): Promise<void> {
@@ -586,6 +736,21 @@ export class HistoryKeys {
 
   private patch(backendId: string, patch: Partial<HistoryView>): void {
     this.views.set((views) => ({ ...views, [backendId]: { ...(views[backendId] ?? IDLE_VIEW), ...patch } }));
+  }
+}
+
+/**
+ * The recipient id a grant must carry to be fulfilled without asking: the rid
+ * of the history key the verified roster lists for that device (the
+ * desktop's `trustedGrantRid`), never the key the backend reports.
+ */
+export function trustedGrantRid(grant: HistoryGrant, rosterKeys: ReadonlyMap<string, string>): string | null {
+  const rosterKey = rosterKeys.get(grant.deviceId);
+  if (!rosterKey) return null;
+  try {
+    return ridOf(decodeBase64Url(rosterKey));
+  } catch {
+    return null;
   }
 }
 

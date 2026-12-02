@@ -172,8 +172,9 @@ export type MeshGroupsDeps = {
     connect: (id: string) => void;
   };
   history: {
-    setAutoGrantDevices: (devices: (backendId: string) => ReadonlySet<string>) => void;
-    authorizeDevice: (backendId: string, deviceId: string) => Promise<void>;
+    setAutoGrantDevices: (devices: (backendId: string) => ReadonlyMap<string, string>) => void;
+    setGroupSeedSource: (source: (backendId: string) => Promise<Uint8Array | null>) => void;
+    authorizeDevice: (backendId: string, deviceId: string, historyKey: string) => Promise<void>;
     installSeed: (backendId: string, seed: Uint8Array) => Promise<void>;
   };
   storage: { kv: KeyValueStore; secrets: SecretStore };
@@ -226,7 +227,12 @@ export class MeshGroups {
   /** Loads the groups and follows the links and profiles; returns a stop function. */
   attach(): () => void {
     this.attached = true;
-    this.deps.history.setAutoGrantDevices((backendId) => this.autoGrantDeviceIds(backendId));
+    this.deps.history.setAutoGrantDevices((backendId) => this.autoGrantRecipients(backendId));
+    // A node's history key is its group's: a lost or reset seed gets that back.
+    this.deps.history.setGroupSeedSource(async (backendId) => {
+      const groupId = this.profile(backendId)?.mesh?.groupId;
+      return groupId && this.groupOf(groupId) ? this.historySeed(groupId) : null;
+    });
     const stopLinks = this.deps.links.listen({
       onOpen: (link) => { if (this.profile(link.id)?.mesh) void this.syncProfile(link.id); },
       onMessage: (link, message) => {
@@ -342,11 +348,18 @@ export class MeshGroups {
     });
   }
 
-  /** Device ids of `profileId`'s group other than this device: their grants need no approval. */
-  autoGrantDeviceIds(profileId: string): ReadonlySet<string> {
+  /**
+   * The other devices of `profileId`'s group, each with the history key the
+   * verified roster lists for it: their grants for that key need no approval
+   * (the desktop's `autoGrantRecipients`).
+   */
+  autoGrantRecipients(profileId: string): ReadonlyMap<string, string> {
     const group = this.groupOf(this.profile(profileId)?.mesh?.groupId);
     const chain = group ? storedChain(group) : null;
-    return new Set(chain && group ? chain.head.members.filter((member) => member.kind === 'device' && member.id !== group.deviceId).map((member) => member.id) : []);
+    if (!group || !chain) return new Map();
+    return new Map(chain.head.members.flatMap((member) => (
+      member.kind === 'device' && member.id !== group.deviceId && member.historyKey ? [[member.id, member.historyKey] as const] : []
+    )));
   }
 
   setRelayEnabled(relay: boolean): void {
@@ -484,7 +497,9 @@ export class MeshGroups {
     const withInfo = { ...group, nodeInfos: { ...group.nodeInfos, [nodeId]: nodeInfoDoc }, nodeUrls: { ...group.nodeUrls, [nodeId]: [profile.serverUrl] } };
     this.replaceGroup(withInfo);
     // The node opened a grant for the group key; this profile's own key still opens everything.
-    await this.deps.history.authorizeDevice(profileId, identity.deviceId);
+    const historyKey = storedChain(withInfo)?.head.members.find((member) => member.id === identity.deviceId)?.historyKey;
+    if (!historyKey) throw new Error(t('mesh.keyMissing'));
+    await this.deps.history.authorizeDevice(profileId, identity.deviceId, historyKey);
     const seed = await this.historySeed(groupId);
     await this.deps.history.installSeed(profileId, seed);
     seed.fill(0);

@@ -3756,4 +3756,14 @@ export const zhCN: Messages = {
   'runStatus.recoverFailed': '核对失败，请重试',
   'runStatus.review': '核对记录',
   'sess.sendRestoredDraft': '消息未送达，已恢复为草稿。',
+  // History key reset (desktop HistoryEncryptionPanel) and roster-checked auto grants
+  'history.resetKey': '重新生成此设备的历史密钥',
+  'history.resetKeyTitle': '重新生成历史密钥？',
+  'history.resetKeyBody': '此设备将使用新的历史密钥。用旧密钥加密的历史需要其他设备重新授权或导入恢复密钥后才能读取。',
+  'history.grantKeyMismatch': '该设备的公钥与设备组或本机记录的不一致，请核实后手动授权',
+  'history.resetKeyLoss': '如果没有其他能读取这些历史的设备，也没有恢复密钥，这些历史可能会永久丢失。',
+  'history.resetKeyDone': '此设备已改用新的历史密钥',
+  'history.keyUnreadable': '无法读取此设备的历史密钥，请解锁设备后重试',
+  'history.keyCorrupt': '此设备保存的历史密钥已损坏',
+  'history.keyLost': '此设备的历史密钥已丢失，但后端仍登记着它',
 };

@@ -135,6 +135,7 @@ function setup() {
     },
     history: {
       setAutoGrantDevices: () => undefined,
+      setGroupSeedSource: () => undefined,
       authorizeDevice: async () => undefined,
       installSeed: async (backendId, value) => { installed.set(backendId, encodeBase64Url(value)); },
     },
@@ -268,7 +269,7 @@ describe('MeshGroups', () => {
     expect(request.groupName).toBe('Home');
     await env.mesh.approveJoin(request);
     expect(node.chain?.head.members.some((item) => item.id === member.id)).toBe(true);
-    expect(env.mesh.autoGrantDeviceIds(profileId).has(member.id)).toBe(true);
+    expect(env.mesh.autoGrantRecipients(profileId).get(member.id) === member.historyKey).toBe(true);
     expect(env.mesh.joinViews()).toHaveLength(0);
   });
 

@@ -3759,4 +3759,14 @@ export const en = {
   'runStatus.recoverFailed': 'Review failed, please try again',
   'runStatus.review': 'Review history',
   'sess.sendRestoredDraft': 'The message was not delivered and has been restored to the draft.',
+  // History key reset (desktop HistoryEncryptionPanel) and roster-checked auto grants
+  'history.resetKey': 'Regenerate this device\'s history key',
+  'history.resetKeyTitle': 'Regenerate the history key?',
+  'history.resetKeyBody': 'This device will use a new history key. History encrypted for the old key needs a new grant from another device or the recovery key.',
+  'history.grantKeyMismatch': 'The device\'s public key does not match the key its group or this computer holds for it; authorize it manually after checking',
+  'history.resetKeyLoss': 'Without another device that can read this history, or the recovery key, it may be lost for good.',
+  'history.resetKeyDone': 'This device now uses a new history key',
+  'history.keyUnreadable': 'Could not read this device\'s history key; unlock the device and try again',
+  'history.keyCorrupt': 'This device\'s stored history key is damaged',
+  'history.keyLost': 'This device\'s history key is missing, although the backend still lists it',
 } as const;

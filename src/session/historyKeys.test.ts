@@ -3,7 +3,7 @@ import { historyRecipientId, historyRecipientKeyPairFromSeed } from '@todex/prot
 import type { HistoryWrapsFetcher } from '@todex/protocol/historyEncryption';
 import type { KeyValueStore, SecretStore } from '../platform/storage';
 import { ProtocolCommandError } from './commands';
-import { GRANT_WATCH_MS, HistoryKeys, grantPending, grantRunKey, incomingGrants, recoveryMissing } from './historyKeys';
+import { GRANT_WATCH_MS, HistoryKeys, canResetKey, grantPending, grantRunKey, incomingGrants, recoveryMissing } from './historyKeys';
 import { INITIAL_LINK_STATUS, type LinkEvents, type LinkHandle, type LinkStatus } from './link';
 import { createStore } from './store';
 
@@ -24,7 +24,11 @@ function fakeBackend(options: {
   myAccess?: 'active' | 'unregistered' | 'revoked';
   keyPages?: Record<string, KeysPage>;
   onList?: (cursor: string) => void;
+  /** `local` stands for a backend without device auth, where every client's key stays registered. */
+  deviceId?: string;
+  registerError?: () => Error | null;
 } = {}) {
+  const deviceId = options.deviceId ?? 'dev_phone';
   const recipients: Recipient[] = [];
   const grants: { grantId: string; rid: string; deviceId: string; requestedAt: string; status: string; publicKey?: string }[] = [];
   const calls: string[] = [];
@@ -41,7 +45,8 @@ function fakeBackend(options: {
       const recipient = recipients.find((item) => item.rid === payload.rid);
       if (recipient) {
         recipient.revokedAt = '2026-01-01T00:00:00Z';
-        if (recipient.deviceId) revokedDevices.push({ deviceId: recipient.deviceId, revokedAt: recipient.revokedAt });
+        // Without device auth a revoke blocks no device.
+        if (recipient.deviceId && recipient.deviceId !== 'local') revokedDevices.push({ deviceId: recipient.deviceId, revokedAt: recipient.revokedAt });
       }
       return state();
     }
@@ -53,8 +58,15 @@ function fakeBackend(options: {
     const publicKey = String(payload.publicKey ?? '');
     const rid = publicKey ? encodeBase64Url(historyRecipientId(decodeBase64Url(publicKey))) : '';
     if (type === 'history.recipient.register') {
+      const failure = options.registerError?.();
+      if (failure) throw failure;
       if (options.revokedRids?.includes(rid)) throw new ProtocolCommandError('[CONFLICT] revoked', 'rejected', 'r', 'CONFLICT');
-      recipients.push({ rid, kind: 'device', deviceId: 'dev_phone', publicKey, addedAt: '', revokedAt: null });
+      if (recipients.some((item) => item.rid === rid && !item.revokedAt)) return { rid };
+      // With device auth a new key revokes the device's previous one.
+      if (deviceId !== 'local') {
+        for (const item of recipients) if (item.deviceId === deviceId && !item.revokedAt) item.revokedAt = '2026-01-02T00:00:00Z';
+      }
+      recipients.push({ rid, kind: 'device', deviceId, publicKey, addedAt: '', revokedAt: null });
       myRid = rid;
       return {};
     }
@@ -63,7 +75,7 @@ function fakeBackend(options: {
       return {};
     }
     if (type === 'history.grant.request') {
-      grants.push({ grantId: 'g1', rid: myRid ?? '', deviceId: 'dev_phone', requestedAt: '', status: 'pending' });
+      grants.push({ grantId: 'g1', rid: myRid ?? '', deviceId, requestedAt: '', status: 'pending' });
       return { grantId: 'g1' };
     }
     if (type === 'history.keys.list') {
@@ -100,11 +112,16 @@ function setup(backend = fakeBackend()) {
     set: async (key, value) => { secretData.set(key, value); },
     remove: async (key) => { secretData.delete(key); },
   };
-  const kv: KeyValueStore = { getJson: async () => null, setJson: async () => undefined, remove: async () => undefined };
+  const kvData = new Map<string, unknown>();
+  const kv: KeyValueStore = {
+    getJson: async (key) => kvData.get(key) ?? null,
+    setJson: async (key, value) => { kvData.set(key, value); },
+    remove: async (key) => { kvData.delete(key); },
+  };
   const keys = new HistoryKeys({ link: (id) => (id === 'b1' ? link : undefined), listen: (listener) => { events = listener; return () => undefined; } }, { secrets, kv });
   let removed: (id: string) => Promise<void> = async () => undefined;
   keys.attach({ onRemoved: (listener) => { removed = listener; return () => undefined; } });
-  return { keys, backend, secretData, open: () => events.onOpen?.(link), remove: (id: string) => removed(id) };
+  return { keys, backend, secretData, status, open: () => events.onOpen?.(link), remove: (id: string) => removed(id) };
 }
 
 test('the first connect creates, stores and registers this device key; a reconnect does not register again', async () => {
@@ -183,8 +200,9 @@ test('a seed that cannot be read now is read again on the next decrypt', async (
 });
 
 const otherDevice = encodeBase64Url(historyRecipientKeyPairFromSeed(new Uint8Array(32).fill(7)).publicKey);
+const otherRid = encodeBase64Url(historyRecipientId(decodeBase64Url(otherDevice)));
 const askFromOther = (backend: ReturnType<typeof fakeBackend>, grantId = 'g2') => {
-  backend.grants.push({ grantId, rid: 'other-rid', deviceId: 'dev_laptop', requestedAt: '2026-11-01T10:00:00Z', status: 'pending', publicKey: otherDevice });
+  backend.grants.push({ grantId, rid: otherRid, deviceId: 'dev_laptop', requestedAt: '2026-11-01T10:00:00Z', status: 'pending', publicKey: otherDevice });
 };
 
 test('requests from other devices are offered for authorization; this device\'s own is not', async () => {
@@ -348,4 +366,126 @@ test('a reconnect does not derive the device key again; a new seed does', async 
   await keys.refresh('b1', true);
   expect(derivations).toHaveBeenCalled();
   expect(keys.view('b1').localRid).not.toBe(rid);
+});
+
+const SEED = 'todex.historySeed.v1.b1';
+
+test('a damaged seed offers a reset, which registers a new key and wipes the cache', async () => {
+  const { keys, backend, secretData } = setup();
+  const cached = recordingCache();
+  keys.setCache(cached.cache);
+  await keys.refresh('b1', true);
+  const oldRid = keys.view('b1').localRid ?? '';
+  secretData.set(SEED, 'AAAA');
+  await keys.refresh('b1', true);
+  expect(keys.view('b1').keyErrorKind).toBe('corrupt');
+  expect(canResetKey(keys.view('b1'))).toBe(true);
+
+  await keys.resetDeviceKey('b1');
+  const view = keys.view('b1');
+  expect(view.keyError).toBeUndefined();
+  expect(view.localRid).toBeDefined();
+  expect(view.localRid).not.toBe(oldRid);
+  expect(backend.rid()).toBe(view.localRid);
+  expect(secretData.get(SEED)).not.toBe('AAAA');
+  expect(cached.forgotten).toContain('b1');
+  // Device auth revoked the old key when the new one registered: no explicit revoke, no block.
+  expect(backend.recipients.find((item) => item.rid === oldRid)?.revokedAt).toBeTruthy();
+  expect(backend.calls).not.toContain('history.recipient.revoke');
+});
+
+test('without device auth the reset revokes the old key itself', async () => {
+  const { keys, backend, secretData } = setup(fakeBackend({ deviceId: 'local' }));
+  await keys.refresh('b1', true);
+  const oldRid = keys.view('b1').localRid ?? '';
+  secretData.set(SEED, encodeBase64Url(new Uint8Array(12)));
+  await keys.refresh('b1', true);
+  expect(canResetKey(keys.view('b1'))).toBe(true);
+  await keys.resetDeviceKey('b1');
+  expect(keys.view('b1').localRid).not.toBe(oldRid);
+  expect(backend.recipients.find((item) => item.rid === oldRid)?.revokedAt).toBeTruthy();
+  expect(backend.recipients.find((item) => item.rid === keys.view('b1').localRid)?.revokedAt).toBeNull();
+  expect(backend.revokedDevices).toEqual([]);
+});
+
+test('a lost seed of a registered key is reported instead of silently replaced', async () => {
+  const { keys, backend, secretData } = setup();
+  await keys.refresh('b1', true);
+  secretData.delete(SEED);
+  await keys.refresh('b1', true);
+  expect(keys.view('b1').keyErrorKind).toBe('missing');
+  expect(canResetKey(keys.view('b1'))).toBe(true);
+  expect(backend.calls.filter((call) => call === 'history.recipient.register')).toHaveLength(1);
+  expect(secretData.has(SEED)).toBe(false);
+});
+
+test('a revoked device does not reset its key', async () => {
+  const { keys, backend, secretData } = setup(fakeBackend({ myAccess: 'revoked' }));
+  secretData.set(SEED, 'AAAA');
+  await keys.refresh('b1', true);
+  expect(canResetKey(keys.view('b1'))).toBe(false);
+  await expect(keys.resetDeviceKey('b1')).rejects.toThrow();
+  expect(secretData.get(SEED)).toBe('AAAA');
+  expect(backend.calls).not.toContain('history.recipient.register');
+});
+
+test('a failed request offers no reset and keeps the key', async () => {
+  let failing = true;
+  const { keys, secretData } = setup(fakeBackend({ registerError: () => (failing ? new Error('socket closed') : null) }));
+  await keys.refresh('b1', true);
+  expect(keys.view('b1').keyError).toBe('socket closed');
+  expect(keys.view('b1').keyErrorKind).toBe('other');
+  expect(canResetKey(keys.view('b1'))).toBe(false);
+  failing = false;
+  await keys.refresh('b1', true);
+  expect(keys.view('b1').keyError).toBeUndefined();
+  expect(secretData.has(SEED)).toBe(true);
+});
+
+test('a locked keychain is a storage failure, not a lost key', async () => {
+  const backend = fakeBackend();
+  const status = createStore<LinkStatus>({ ...INITIAL_LINK_STATUS, phase: 'open', version: { name: 'todex-agentd', version: '1', deployment: 'host', pathMappings: [], historyEncryption: 1 } });
+  const link: LinkHandle = { id: 'b1', status, request: backend.handle, api: () => null, fetch: async () => ({ status: 404, headers: {}, body: new Uint8Array() }) };
+  const secrets: SecretStore = { get: async () => { throw new Error('User interaction is not allowed'); }, set: async () => undefined, remove: async () => undefined };
+  const kv: KeyValueStore = { getJson: async () => null, setJson: async () => undefined, remove: async () => undefined };
+  const keys = new HistoryKeys({ link: () => link, listen: () => () => undefined }, { secrets, kv });
+  await keys.refresh('b1', true);
+  expect(keys.view('b1').keyErrorKind).toBe('storage');
+  expect(canResetKey(keys.view('b1'))).toBe(false);
+  expect(backend.calls).not.toContain('history.recipient.register');
+});
+
+test('a backend-group node gets its group seed back instead of a random one', async () => {
+  const { keys, secretData } = setup();
+  const groupSeed = new Uint8Array(32).fill(9);
+  keys.setGroupSeedSource(async (backendId) => (backendId === 'b1' ? groupSeed.slice() : null));
+  await keys.refresh('b1', true);
+  expect(secretData.get(SEED)).toBe(encodeBase64Url(groupSeed));
+  const groupRid = keys.view('b1').localRid;
+  secretData.set(SEED, 'AAAA');
+  await keys.refresh('b1', true);
+  expect(canResetKey(keys.view('b1'))).toBe(true);
+  await keys.resetDeviceKey('b1');
+  expect(secretData.get(SEED)).toBe(encodeBase64Url(groupSeed));
+  expect(keys.view('b1').localRid).toBe(groupRid);
+  expect(keys.view('b1').keyError).toBeUndefined();
+});
+
+test('a group member\'s grant is fulfilled without asking only for the key the roster lists', async () => {
+  const backend = fakeBackend();
+  const { keys } = setup(backend);
+  const otherKey = encodeBase64Url(historyRecipientKeyPairFromSeed(new Uint8Array(32).fill(8)).publicKey);
+  keys.setAutoGrantDevices(() => new Map([['dev_laptop', otherKey]]));
+  await keys.refresh('b1', true);
+  askFromOther(backend);
+  await keys.refresh('b1');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(backend.fulfilled).toEqual([]);
+  await expect(keys.authorizeDevice('b1', 'dev_laptop', otherKey)).rejects.toThrow();
+  expect(backend.fulfilled).toEqual([]);
+
+  keys.setAutoGrantDevices(() => new Map([['dev_laptop', otherDevice]]));
+  await keys.refresh('b1');
+  for (let round = 0; round < 10; round += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(backend.fulfilled).toEqual([expect.objectContaining({ grantId: 'g2', complete: true })]);
 });

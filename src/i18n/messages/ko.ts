@@ -3693,4 +3693,13 @@ export const ko: Messages = {
   'runStatus.recoverFailed': '확인 실패, 다시 시도하세요',
   'runStatus.review': '기록 확인',
   'sess.sendRestoredDraft': '메시지가 전달되지 않아 초안으로 복원되었습니다.',
+  'history.resetKey': '이 기기의 기록 키 다시 생성',
+  'history.resetKeyTitle': '기록 키를 다시 생성할까요?',
+  'history.resetKeyBody': '이 기기는 새 기록 키를 사용합니다. 이전 키로 암호화된 기록은 다른 기기의 재승인이나 복구 키 가져오기가 필요합니다.',
+  'history.grantKeyMismatch': '이 기기의 공개 키가 기기 그룹 또는 이 컴퓨터에 기록된 키와 일치하지 않습니다. 확인한 뒤 직접 승인하세요',
+  'history.resetKeyLoss': '이 기록을 읽을 수 있는 다른 기기나 복구 키가 없으면 기록이 영구히 사라질 수 있습니다.',
+  'history.resetKeyDone': '이 기기는 이제 새 기록 키를 사용합니다',
+  'history.keyUnreadable': '이 기기의 기록 키를 읽을 수 없습니다. 기기 잠금을 해제한 뒤 다시 시도하세요',
+  'history.keyCorrupt': '이 기기에 저장된 기록 키가 손상되었습니다',
+  'history.keyLost': '이 기기의 기록 키가 없습니다. 백엔드에는 아직 등록되어 있습니다',
 };

@@ -13,7 +13,7 @@ import { Checkbox } from '@todex/beui/beui/components/checkbox';
 import { QrCode } from '../../../components/qr-code';
 import { useT } from '../../../i18n';
 import { historyKeys } from '../../../session';
-import { grantPending, recoveryMissing, type RecoveryKeyDraft } from '../../../session/historyKeys';
+import { canResetKey, grantPending, recoveryMissing, type RecoveryKeyDraft } from '../../../session/historyKeys';
 import { useBackend } from '../../../session/useBackends';
 import { useGrantWatch, useHistoryView, useLinkStatus } from '../../../session/useLinks';
 import { Button } from '@todex/beui/beui/components/button';
@@ -22,7 +22,7 @@ import { Spinner } from '../../../components/spinner';
 import { Text } from '../../../components/text';
 import { TextArea } from '../../../components/text-area';
 
-type Confirm = { kind: 'revoke'; recipient: HistoryRecipient } | { kind: 'restore'; device: HistoryRevokedDevice } | null;
+type Confirm = { kind: 'revoke'; recipient: HistoryRecipient } | { kind: 'restore'; device: HistoryRevokedDevice } | { kind: 'resetKey' } | null;
 
 /** History encryption for one backend: recovery key, access to older history, recipients and revoked devices (the desktop's `HistoryEncryptionPanel`). */
 export default function HistoryScreen() {
@@ -95,7 +95,16 @@ export default function HistoryScreen() {
         ) : null}
 
         {view.accessRevoked ? <Notice status="danger" description={t('history.accessRevoked')} /> : null}
-        {view.keyError ? <Notice status="danger" description={view.keyError} />
+        {view.keyError ? (
+          <Notice status="danger" description={view.keyError}>
+            {/* Only a lost or damaged seed: a locked keychain or a failed request keeps the key. */}
+            {canResetKey(view) ? (
+              <View className="flex-row">
+                <Button size="sm" variant="destructive" disabled={locked} onPress={() => setConfirm({ kind: 'resetKey' })}>{t('history.resetKey')}</Button>
+              </View>
+            ) : null}
+          </Notice>
+        )
           // The desktop's check: this device's key is not among the backend's recipients yet.
           : view.status === 'ready' && !view.accessRevoked && !(view.localRid && view.state?.myRid === view.localRid)
             ? <Notice status="warning" description={t('history.notRegistered')} /> : null}
@@ -201,8 +210,9 @@ export default function HistoryScreen() {
       <Dialog
         isOpen={confirm !== null}
         onClose={() => setConfirm(null)}
-        title={confirm?.kind === 'restore' ? t('history.restoreTitle') : t('history.revokeTitle')}
-        description={confirm?.kind === 'restore' ? t('history.restoreBody', { name: deviceLabel(confirm.device) })
+        title={confirm?.kind === 'resetKey' ? t('history.resetKeyTitle') : confirm?.kind === 'restore' ? t('history.restoreTitle') : t('history.revokeTitle')}
+        description={confirm?.kind === 'resetKey' ? `${t('history.resetKeyBody')} ${t('history.resetKeyLoss')}`
+          : confirm?.kind === 'restore' ? t('history.restoreBody', { name: deviceLabel(confirm.device) })
           : confirm?.kind === 'revoke' ? t(confirm.recipient.kind === 'recovery' ? 'history.revokeRecoveryBody' : 'history.revokeBody', { name: recipientLabel(confirm.recipient) })
           : undefined}
         actions={
@@ -211,9 +221,10 @@ export default function HistoryScreen() {
             <Button variant={confirm?.kind === 'restore' ? 'primary' : 'destructive'} size="sm" disabled={busy} onPress={() => {
                 const current = confirm;
                 setConfirm(null);
-                if (current?.kind === 'restore') void run(() => historyKeys.restoreDevice(id, current.device.deviceId), t('history.restored'));
+                if (current?.kind === 'resetKey') void run(() => historyKeys.resetDeviceKey(id), t('history.resetKeyDone'));
+                else if (current?.kind === 'restore') void run(() => historyKeys.restoreDevice(id, current.device.deviceId), t('history.restored'));
                 else if (current?.kind === 'revoke') void run(() => historyKeys.revokeRecipient(id, current.recipient.rid), t('history.revoked'));
-              }}>{confirm?.kind === 'restore' ? t('history.restore') : t('history.revoke')}</Button>
+              }}>{confirm?.kind === 'resetKey' ? t('history.resetKey') : confirm?.kind === 'restore' ? t('history.restore') : t('history.revoke')}</Button>
           </>
         }
       />

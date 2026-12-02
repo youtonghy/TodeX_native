@@ -3693,4 +3693,13 @@ export const ja: Messages = {
   'runStatus.recoverFailed': '確認に失敗しました。もう一度お試しください',
   'runStatus.review': '履歴を確認',
   'sess.sendRestoredDraft': 'メッセージは配信されず、下書きに復元されました。',
+  'history.resetKey': 'このデバイスの履歴キーを再生成',
+  'history.resetKeyTitle': '履歴キーを再生成しますか？',
+  'history.resetKeyBody': 'このデバイスは新しい履歴キーを使います。古いキーで暗号化された履歴は、他のデバイスの再許可または回復キーのインポートが必要です。',
+  'history.grantKeyMismatch': 'このデバイスの公開鍵がグループまたはこのコンピューターの記録と一致しません。確認してから手動で承認してください',
+  'history.resetKeyLoss': 'この履歴を読める別のデバイスも回復キーもない場合、履歴は永久に失われる可能性があります。',
+  'history.resetKeyDone': 'このデバイスは新しい履歴キーを使っています',
+  'history.keyUnreadable': 'このデバイスの履歴キーを読み取れません。デバイスのロックを解除してから再試行してください',
+  'history.keyCorrupt': 'このデバイスに保存された履歴キーが破損しています',
+  'history.keyLost': 'このデバイスの履歴キーが見つかりません（バックエンドにはまだ登録されています）',
 };
