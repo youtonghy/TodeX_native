@@ -2,10 +2,12 @@ import {
   MAX_SIDE_CHATS,
   WorkbenchTabs,
   createAgentBrowserTabWatch,
+  createAgentCameraWatch,
   createAgentComputerWatch,
   createRunWatch,
   systemTabsFor,
   takeNewAgentBrowserTab,
+  takeNewAgentCameraSession,
   takeNewAgentComputerSession,
   takeNewRuns,
   workbenchScope,
@@ -97,10 +99,10 @@ test('side chats are capped, stored once sent, and one conversation shows in one
 });
 
 test('system tabs follow the runtime runs and where the live views show', () => {
-  const workbench: LiveViewPlacements = { browser: 'workbench', computer: 'workbench' };
-  const composer: LiveViewPlacements = { browser: 'composer', computer: 'composer' };
+  const workbench: LiveViewPlacements = { browser: 'workbench', computer: 'workbench', camera: 'workbench' };
+  const composer: LiveViewPlacements = { browser: 'composer', computer: 'composer', camera: 'composer' };
   expect(systemTabsFor(null, workbench)).toEqual([]);
-  const idle = { subagents: [], agentCalls: [], sshExecs: [], desktopBrowser: { granted: false, actions: [] }, desktopComputer: { active: false, actions: [] } };
+  const idle = { subagents: [], agentCalls: [], sshExecs: [], desktopBrowser: { granted: false, actions: [] }, desktopComputer: { active: false, actions: [] }, desktopCamera: { active: false } };
   expect(systemTabsFor(idle, workbench)).toEqual([]);
   const run = { id: 'r', conversationId: 'c1', title: '', task: '', status: 'running' as const };
   expect(systemTabsFor({ ...idle, subagents: [run] }, workbench)).toEqual(['subagents']);
@@ -108,7 +110,27 @@ test('system tabs follow the runtime runs and where the live views show', () => 
   expect(systemTabsFor(busy, workbench)).toEqual(['agent-browser', 'agent-computer']);
   // Live views above the composer leave the workbench.
   expect(systemTabsFor(busy, composer)).toEqual([]);
-  expect(systemTabsFor(busy, { browser: 'composer', computer: 'workbench' })).toEqual(['agent-computer']);
+  expect(systemTabsFor(busy, { browser: 'composer', computer: 'workbench', camera: 'workbench' })).toEqual(['agent-computer']);
+  // The camera's tab stays after a recording ended, to say how it ended.
+  const ended = { sessionId: 's1', reason: 'agent', frames: 12, durationMs: 9000, time: '' };
+  expect(systemTabsFor({ ...idle, desktopCamera: { active: true, sessionId: 's1' } }, workbench)).toEqual(['agent-camera']);
+  expect(systemTabsFor({ ...idle, desktopCamera: { active: false, lastEnded: ended } }, workbench)).toEqual(['agent-camera']);
+  expect(systemTabsFor({ ...idle, desktopCamera: { active: true, sessionId: 's1' } }, composer)).toEqual([]);
+});
+
+test('a new camera recording is reported once; history only seeds it', () => {
+  const watch = createAgentCameraWatch();
+  const runtime = (state: { active: boolean; sessionId?: string }, appliedSequence: number) => ({ desktopCamera: state, appliedSequence });
+  // Already recording when the conversation became the viewed one.
+  expect(takeNewAgentCameraSession(watch, 'c1', runtime({ active: true, sessionId: 's1' }, 10))).toBe(false);
+  expect(takeNewAgentCameraSession(watch, 'c1', runtime({ active: true, sessionId: 's1' }, 11))).toBe(false);
+  expect(takeNewAgentCameraSession(watch, 'c1', runtime({ active: false, sessionId: 's1' }, 12))).toBe(false);
+  expect(takeNewAgentCameraSession(watch, 'c1', runtime({ active: true, sessionId: 's2' }, 13))).toBe(true);
+  // A session following straight on another is new too.
+  expect(takeNewAgentCameraSession(watch, 'c1', runtime({ active: true, sessionId: 's3' }, 14))).toBe(true);
+  // Paged-in history does not advance the sequence.
+  expect(takeNewAgentCameraSession(watch, 'c1', runtime({ active: true, sessionId: 's4' }, 14))).toBe(false);
+  expect(takeNewAgentCameraSession(watch, 'c2', runtime({ active: true, sessionId: 's5' }, 20))).toBe(false);
 });
 
 test('a Computer Use session or host confirmation starting is reported once; history only seeds it', () => {

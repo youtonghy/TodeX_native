@@ -299,9 +299,15 @@ export function PermissionFormView({ request, form, onSelect, busy }: {
  * also takes written feedback (the daemon accepts `reject_once` with
  * `{ feedback }` for `kind: "plan"`), and its buttons read as approving or
  * revising the plan. The feedback field stays closed until that button is
- * pressed, so the card stays short above the composer.
+ * pressed, so the card stays short above the composer. `allowData` goes
+ * with every allowing option (a camera card's chosen camera and capture).
  */
-export function PermissionButtons({ request, onSelect, busy }: { request: PendingRequest; onSelect: PermissionSelect; busy: boolean }) {
+export function PermissionButtons({ request, onSelect, busy, allowData }: {
+  request: PendingRequest;
+  onSelect: PermissionSelect;
+  busy: boolean;
+  allowData?: PermissionAnswerData;
+}) {
   const t = useT();
   const [feedback, setFeedback] = useState('');
   const [writing, setWriting] = useState(false);
@@ -341,7 +347,7 @@ export function PermissionButtons({ request, onSelect, busy }: { request: Pendin
               size="sm"
               variant={reject ? (typeof option !== 'boolean' && option.kind === 'abort_turn' ? 'destructive' : 'secondary') : 'primary'}
               disabled={busy}
-              onPress={() => (option === feedbackOption ? setWriting(true) : onSelect(option))}
+              onPress={() => (option === feedbackOption ? setWriting(true) : onSelect(option, allow ? allowData : undefined))}
               startIcon={allow ? iconSource('checkmark') : undefined}
             >
               {label(option, allow)}

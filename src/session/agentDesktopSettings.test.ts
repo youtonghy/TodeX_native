@@ -1,8 +1,9 @@
-import type { AgentBrowserInstall, AgentDesktopSettings, ComputerHostStatus } from '@todex/protocol/agentDesktop';
+import type { AgentBrowserInstall, AgentCameraStatus, AgentDesktopSettings, ComputerHostStatus } from '@todex/protocol/agentDesktop';
 import {
   SETTINGS_FAST_POLL_MS,
   SETTINGS_POLL_MS,
   browserSummary,
+  cameraSummary,
   computerSummary,
   profileUsers,
   settingsPollInterval,
@@ -30,6 +31,30 @@ test('the Computer Use chip follows support, the switch and the host permissions
   expect(computerSummary({ ...base, computerEnabled: true, computer: host })).toEqual({ label: 'agentDesktop.statusOn', tone: 'success' });
   const missing = { ...host, permissions: { screen: true, accessibility: false } };
   expect(computerSummary({ ...base, computerEnabled: true, computer: missing })).toEqual({ label: 'agentDesktop.statusNeedsPermission', tone: 'warning' });
+});
+
+const camera: AgentCameraStatus = {
+  supported: true,
+  host: 'studio',
+  platform: 'macos',
+  permission: 'granted',
+  permissionRequest: false,
+  devices: [{ id: 'cam-1', name: 'FaceTime HD', connected: true, allowed: true, inUse: false }],
+  capture: { mode: 'dynamic', fps: 1, sensitivity: 50 },
+  maxSeconds: 600,
+  maxFrames: 600,
+  limits: { fps: { min: 0.2, max: 5 }, sensitivity: { min: 1, max: 100 }, maxSeconds: { min: 10, max: 3600 }, maxFrames: { min: 10, max: 2000 } },
+};
+
+test('the camera chip follows support, the switch, the host permission and the allowed cameras', () => {
+  expect(cameraSummary(base).label).toBe('agentDesktop.statusUpdateBackend');
+  expect(cameraSummary({ ...base, camera: { ...camera, supported: false } }).label).toBe('agentDesktop.statusUnavailable');
+  expect(cameraSummary({ ...base, camera }).label).toBe('agentDesktop.statusOff');
+  expect(cameraSummary({ ...base, cameraEnabled: true, camera })).toEqual({ label: 'agentDesktop.statusOn', tone: 'success' });
+  expect(cameraSummary({ ...base, cameraEnabled: true, camera: { ...camera, permission: 'notDetermined' } }).label).toBe('agentDesktop.statusNeedsPermission');
+  const unplugged = { ...camera, devices: [{ ...camera.devices[0], connected: false }] };
+  expect(cameraSummary({ ...base, cameraEnabled: true, camera: unplugged })).toEqual({ label: 'cameraSettings.statusNoCamera', tone: 'warning' });
+  expect(settingsPollInterval({ ...base, camera: { ...camera, permissionRequest: true } })).toBe(SETTINGS_FAST_POLL_MS);
 });
 
 test('the pages poll faster while a permission is being granted or a download runs', () => {

@@ -13,10 +13,12 @@ import {
   MAX_SIDE_CHATS,
   USER_TAB_TYPES,
   createAgentBrowserTabWatch,
+  createAgentCameraWatch,
   createAgentComputerWatch,
   createRunWatch,
   systemTabsFor,
   takeNewAgentBrowserTab,
+  takeNewAgentCameraSession,
   takeNewAgentComputerSession,
   takeNewRuns,
   workbenchScopeFor,
@@ -27,6 +29,7 @@ import {
   type WorkbenchItem,
 } from '../../session/workbenchTabs';
 import { AgentBrowserLiveView } from '../agent-desktop/agent-browser-live-view';
+import { CameraLiveView } from '../agent-desktop/camera-live-view';
 import { ComputerLiveView } from '../agent-desktop/computer-live-view';
 import { Dialog } from '../dialog';
 import { useNotify } from '../notify';
@@ -59,6 +62,7 @@ const TAB_META: Record<UserTabType | SystemTabType, { title: MessageKey; icon: I
   'ssh-exec': { title: 'workbench.tabSshExec', icon: 'server-outline' },
   'agent-browser': { title: 'agentBrowser.title', icon: 'globe-outline' },
   'agent-computer': { title: 'computerSettings.title', icon: 'desktop-outline' },
+  'agent-camera': { title: 'cameraSettings.title', icon: 'camera-outline' },
 };
 
 type TerminalDot = 'attention' | 'printing' | '';
@@ -100,7 +104,7 @@ export type WorkbenchTarget = {
 /**
  * Brings a system tab forward when its first new run arrives in the viewed
  * conversation (the desktop opens the Subagents tab the same way), and the
- * agent browser's or Computer Use's tab when the agent starts using it while
+ * agent browser's, Computer Use's or the camera's tab when the agent starts using it while
  * this device shows that live view in the workbench (the desktop's
  * `App.tsx` placement check); replayed history only marks runs as known.
  * `onReveal` opens a collapsed workbench.
@@ -112,6 +116,7 @@ export function useRevealNewRuns(target: WorkbenchTarget | null, runtime: Conver
     ssh: createRunWatch(),
     browser: createAgentBrowserTabWatch(),
     computer: createAgentComputerWatch(),
+    camera: createAgentCameraWatch(),
   });
   const placements = useLiveViewPlacements();
   const reveal = useEffectEvent(onReveal);
@@ -128,10 +133,12 @@ export function useRevealNewRuns(target: WorkbenchTarget | null, runtime: Conver
     const ssh = takeNewRuns(watches.current.ssh, conversationId, runtime.sshExecs, sequence).length > 0;
     const browser = takeNewAgentBrowserTab(watches.current.browser, conversationId, runtime) && placements.browser === 'workbench';
     const computer = takeNewAgentComputerSession(watches.current.computer, conversationId, runtime) && placements.computer === 'workbench';
+    const camera = takeNewAgentCameraSession(watches.current.camera, conversationId, runtime) && placements.camera === 'workbench';
     const fresh: SystemTabType | null = subagents ? 'subagents'
       : calls ? 'agent-calls'
         : ssh ? 'ssh-exec'
           : computer ? 'agent-computer'
+            : camera ? 'agent-camera'
             : browser ? 'agent-browser'
               : null;
     if (!fresh) return;
@@ -161,7 +168,7 @@ function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onC
 /**
  * The workbench beside (or, on a phone, over) a conversation: the user's
  * terminal, files, Git diff and browser tabs plus the system tabs (subagents, agent
- * calls, agent SSH, the agent's browser and Computer Use) the conversation has runs for. Ported from the desktop's
+ * calls, agent SSH, the agent's browser, Computer Use and camera) the conversation has runs for. Ported from the desktop's
  * `WorkbenchPanel`; panes stay mounted while hidden so terminals keep their view.
  */
 export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 'chevron-forward', shown = true }: {
@@ -366,6 +373,7 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
       {/* Mounted only while shown: the live view streams frames only then. */}
       {active === 'agent-browser' ? <AgentBrowserLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopBrowser} /> : null}
       {active === 'agent-computer' ? <ComputerLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopComputer} /> : null}
+      {active === 'agent-camera' ? <CameraLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopCamera} /> : null}
 
       <CloseTerminalDialog
         open={confirmClose !== null}

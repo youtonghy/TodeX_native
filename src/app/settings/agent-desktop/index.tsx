@@ -11,13 +11,13 @@ import {
 import { BackendGate, BackendScopeRow, usePanelBackend, type PanelBackend } from '../../../components/settings/backend-scope';
 import { SettingsSection } from '../../../components/settings/section';
 import { useT } from '../../../i18n';
-import { browserSummary, computerSummary } from '../../../session/agentDesktopSettings';
+import { browserSummary, cameraSummary, computerSummary } from '../../../session/agentDesktopSettings';
 import { Switch } from '@todex/beui/beui/components/switch';
 
 /**
  * Agent desktop tools on the picked backend (the desktop's
  * `AgentDesktopSettings` overview): the master switch and one entry per tool.
- * The agent browser and Computer Use both run on the backend's computer, so
+ * The agent browser, Computer Use and the camera all run on the backend's computer, so
  * everything here is backend state; the tool pages belong to this backend.
  */
 export default function AgentDesktopScreen() {
@@ -32,6 +32,7 @@ function AgentDesktopOverview({ backend }: { backend: PanelBackend }) {
   const enabled = settings?.enabled === true;
   const browser = settings && enabled ? browserSummary(settings) : null;
   const computer = settings && enabled ? computerSummary(settings) : null;
+  const camera = settings && enabled ? cameraSummary(settings) : null;
   const chevron = <Icon name="chevron-forward" size={16} className="text-muted" />;
 
   return (
@@ -69,6 +70,14 @@ function AgentDesktopOverview({ backend }: { backend: PanelBackend }) {
                     suffix={<>{computer ? <SummaryTag summary={computer} /> : null}{chevron}</>}
                     disabled={!enabled}
                     onPress={() => router.push('/settings/agent-desktop/computer')}
+                  />
+                  <ListGroupItem
+                    prefix={<Icon name="camera-outline" size={20} className="text-muted" />}
+                    title={t('cameraSettings.title')}
+                    description={t('agentDesktop.cameraEntry')}
+                    suffix={<>{camera ? <SummaryTag summary={camera} /> : null}{chevron}</>}
+                    disabled={!enabled}
+                    onPress={() => router.push('/settings/agent-desktop/camera')}
                   />
                 </ListGroup>
               </SettingsSection>

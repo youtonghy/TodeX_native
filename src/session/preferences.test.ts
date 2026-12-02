@@ -36,7 +36,7 @@ test('"system" follows the system language', async () => {
 test('junk reads as the defaults, sizes are clamped, and an early change wins', async () => {
   const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big', terminalCursorStyle: 'beam', terminalShellIntegration: 'no' } });
   await junk.prefs.hydrate();
-  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, terminalCursorStyle: 'block', terminalShellIntegration: true, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer', features: { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' }, featuresMoreOpen: false, workbenchSharing: 'conversation' });
+  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, terminalCursorStyle: 'block', terminalShellIntegration: true, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer', cameraLiveView: 'composer', features: { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' }, featuresMoreOpen: false, workbenchSharing: 'conversation' });
   junk.prefs.setTerminalFontSize(99);
   expect(junk.prefs.state.get().terminalFontSize).toBe(TERMINAL_FONT_SIZE_MAX);
 
@@ -77,16 +77,17 @@ test('notifications stay off until turned on; background delivery defaults on an
   expect(second.prefs.state.get()).toMatchObject({ notifications: true, backgroundDelivery: false });
 });
 
-test('live view placements default to the workbench (browser) and the composer (Computer Use), and survive a restart', async () => {
-  const first = store({ 'preferences.v1': { browserLiveView: 'side', computerLiveView: 42 } });
+test('live view placements default to the workbench (browser) and the composer (Computer Use, camera), and survive a restart', async () => {
+  const first = store({ 'preferences.v1': { browserLiveView: 'side', computerLiveView: 42, cameraLiveView: 'pip' } });
   await first.prefs.hydrate();
-  expect(first.prefs.state.get()).toMatchObject({ browserLiveView: 'workbench', computerLiveView: 'composer' });
+  expect(first.prefs.state.get()).toMatchObject({ browserLiveView: 'workbench', computerLiveView: 'composer', cameraLiveView: 'composer' });
   first.prefs.setLiveView('browser', 'composer');
   first.prefs.setLiveView('computer', 'workbench');
+  first.prefs.setLiveView('camera', 'workbench');
 
   const second = store(Object.fromEntries(first.saved));
   await second.prefs.hydrate();
-  expect(second.prefs.state.get()).toMatchObject({ browserLiveView: 'composer', computerLiveView: 'workbench' });
+  expect(second.prefs.state.get()).toMatchObject({ browserLiveView: 'composer', computerLiveView: 'workbench', cameraLiveView: 'workbench' });
 });
 
 test('the appearance follows the system until picked, survives a restart, and junk reads as the system', async () => {

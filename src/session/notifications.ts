@@ -1,5 +1,5 @@
 import { AGENT_SSH_HOST_GRANT_KIND } from '@todex/protocol/ssh';
-import { DESKTOP_BROWSER_ACTION_KIND, DESKTOP_BROWSER_GRANT_KIND, DESKTOP_BROWSER_HOST_KIND } from '@todex/protocol/agentDesktop';
+import { DESKTOP_BROWSER_ACTION_KIND, DESKTOP_BROWSER_GRANT_KIND, DESKTOP_BROWSER_HOST_KIND, DESKTOP_CAMERA_KIND } from '@todex/protocol/agentDesktop';
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import { permissionRequestSummary, type PendingRequest } from '@todex/protocol/todex';
 import { AppState } from 'react-native';
@@ -45,7 +45,7 @@ export function requestNotificationKind(request: PendingRequest): RequestNotific
   return typeof request.data.kind === 'string' && QUESTION_REQUEST_KINDS.has(request.data.kind) ? 'question' : 'approval';
 }
 
-/** The backend titles its agent tool approvals (SSH host, desktop browser) in English: build them from the details (the desktop's `agentToolRequestTitle`). */
+/** The backend titles its agent tool approvals (SSH host, desktop browser, camera) in English: build them from the details (the desktop's `agentToolRequestTitle`). */
 export function agentToolRequestTitle(request: PendingRequest, translate: Translate = t): string | undefined {
   const details = record(request.data.details);
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -55,6 +55,7 @@ export function agentToolRequestTitle(request: PendingRequest, translate: Transl
     if (text(details.host)) return translate('agentSsh.hostGrantTitle', { host: text(details.host) });
   }
   if (kind === DESKTOP_BROWSER_GRANT_KIND && text(details.host)) return translate('agentBrowser.grantTitle', { host: text(details.host) });
+  if (kind === DESKTOP_CAMERA_KIND && text(details.host)) return translate('camera.grantTitle', { host: text(details.host) });
   if (kind === DESKTOP_BROWSER_ACTION_KIND && text(details.action)) return translate('agentBrowser.actionTitle', { action: text(details.action) });
   // A site beyond the backend's computer, on first open (`desktop_browser_host`).
   if (kind === DESKTOP_BROWSER_HOST_KIND && text(details.host)) {

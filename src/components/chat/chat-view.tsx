@@ -16,6 +16,7 @@ import { Notice } from '../notice';
 import { Dialog } from '../dialog';
 import { iconSource } from '../icon';
 import { AgentBrowserLiveView } from '../agent-desktop/agent-browser-live-view';
+import { CameraLiveView } from '../agent-desktop/camera-live-view';
 import { ComputerLiveView } from '../agent-desktop/computer-live-view';
 import { PermissionCard } from './permission-card';
 import { ScheduleBar } from '../schedule/schedule-bar';
@@ -504,12 +505,16 @@ export const ChatView = memo(function ChatView({
           {state.conversationId && livePlacements.computer === 'composer' ? (
             <ComputerLiveView variant="card" backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopComputer} />
           ) : null}
+          {state.conversationId && livePlacements.camera === 'composer' ? (
+            <CameraLiveView variant="card" backendId={backendId} conversationId={state.conversationId} state={runtime?.desktopCamera} />
+          ) : null}
           {runtime?.pendingPermissions.length || loginWaiting ? (
             <>
               <SshLoginCards backendId={backendId} conversationId={state.conversationId} conversationTitle={listTitle || title} />
               {runtime?.pendingPermissions.map((permission) => (
                 <PermissionCard
                   key={permission.id}
+                  backendId={backendId}
                   conversationId={state.conversationId}
                   permission={permission}
                   deviceId={deviceId}

@@ -5,8 +5,10 @@ import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { pendingRequestOf } from '../../session/chat';
+import { cameraRequestDetails, cardMinutes } from '../../session/agentCamera';
 import { agentToolRequestTitle } from '../../session/notifications';
 import { Icon } from '../icon';
+import { CameraRequestAnswer } from './camera-request';
 import { PermissionButtons, PermissionFormView, QuestionDeck } from './permission-answer';
 import { Card } from '../card';
 import { Text } from '../text';
@@ -27,7 +29,9 @@ function Mono({ children }: { children: string }) {
  * while the user scrolls up through the plan (`folded`); the answer stays
  * mounted, so feedback being written survives the fold.
  */
-export function PermissionCard({ conversationId, permission, deviceId, planHint, folded = false, onUnfold, onRespond }: {
+export function PermissionCard({ backendId, conversationId, permission, deviceId, planHint, folded = false, onUnfold, onRespond }: {
+  /** The backend the conversation is on: a camera card previews its cameras. */
+  backendId: string;
   conversationId: string;
   permission: RuntimePermission;
   deviceId: string | undefined;
@@ -43,6 +47,7 @@ export function PermissionCard({ conversationId, permission, deviceId, planHint,
   const [busy, setBusy] = useState(false);
   const request = useMemo(() => pendingRequestOf(conversationId, permission), [conversationId, permission]);
   const form = useMemo(() => (request ? permissionForm(request) : null), [request]);
+  const camera = useMemo(() => (request ? cameraRequestDetails(request) : undefined), [request]);
   if (!request) return null;
   const summary = permissionRequestSummary(request);
   const gate = permissionDeviceGate(request, deviceId);
@@ -72,6 +77,8 @@ export function PermissionCard({ conversationId, permission, deviceId, planHint,
     );
   } else if (unreadable) {
     answer = <Text size="sm" className="text-muted">{t('chat.permissionElsewhere')}</Text>;
+  } else if (camera) {
+    answer = <CameraRequestAnswer key={request.requestId} backendId={backendId} conversationId={conversationId} request={request} details={camera} onSelect={select} busy={busy} />;
   } else if (form?.mode === 'user_input' && !form.unsupported) {
     answer = <QuestionDeck key={request.requestId} request={request} form={form} onSelect={select} busy={busy} />;
   } else if (form) {
@@ -99,10 +106,12 @@ export function PermissionCard({ conversationId, permission, deviceId, planHint,
       <View className={fold ? 'hidden' : 'gap-2'}>
         <View className="flex-row items-start gap-2">
           {planReview ? <Icon name="document-text-outline" size={16} className="mt-0.5 text-muted" />
+            : camera ? <Icon name="camera-outline" size={16} className="mt-0.5 text-muted" />
             : summary.command ? <Icon name="terminal-outline" size={16} className="mt-0.5 text-muted" /> : null}
           <View className="min-w-0 flex-1">
             <Text className="font-semibold">{heading}</Text>
             {planReview ? <Text size="sm" className="text-muted">{planHint ?? t('runStatus.planReviewHint')}</Text>
+              : camera ? <Text size="sm" className="text-muted">{t('camera.cardHint', { minutes: cardMinutes(camera.maxSeconds), frames: camera.maxFrames })}</Text>
               : summary.description ? <Text size="sm" className="text-muted">{summary.description}</Text> : null}
           </View>
           {summary.tool && summary.command ? <Text size="xs" className="rounded bg-surface px-1.5 py-0.5 font-mono text-muted">{summary.tool}</Text> : null}

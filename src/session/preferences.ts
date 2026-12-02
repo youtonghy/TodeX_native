@@ -24,7 +24,7 @@ export const TERMINAL_CURSOR_STYLES: readonly TerminalCursorStyle[] = ['block', 
  * (the desktop's `LiveViewPlacement`, `session/agentDesktopPreferences.ts`).
  */
 export type LiveViewPlacement = 'workbench' | 'composer';
-export type LiveViewTool = 'browser' | 'computer';
+export type LiveViewTool = 'browser' | 'computer' | 'camera';
 
 /**
  * Whether each conversation has its own workbench tabs or every conversation
@@ -66,6 +66,8 @@ export type AppPreferences = {
   browserLiveView: LiveViewPlacement;
   /** Computer Use's live view; above the composer, since the phone's workbench covers the chat. */
   computerLiveView: LiveViewPlacement;
+  /** The agent camera's live view; above the composer, as on the desktop and like Computer Use's. */
+  cameraLiveView: LiveViewPlacement;
   /** Where each optional feature shows; all shown by default. */
   features: FeatureModes;
   /** Whether the list's "More" row shows its folded features. */
@@ -85,13 +87,14 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   liveActivity: true,
   browserLiveView: 'workbench',
   computerLiveView: 'composer',
+  cameraLiveView: 'composer',
   features: DEFAULT_FEATURES,
   featuresMoreOpen: false,
   workbenchSharing: 'conversation',
 };
 
 const PREFERENCES_KEY = 'preferences.v1';
-const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'terminalCursorStyle', 'terminalShellIntegration', 'notifications', 'backgroundDelivery', 'liveActivity', 'browserLiveView', 'computerLiveView', 'features', 'featuresMoreOpen', 'workbenchSharing'];
+const PREFERENCE_KEYS: readonly (keyof AppPreferences)[] = ['language', 'appearance', 'terminalFontSize', 'terminalCursorStyle', 'terminalShellIntegration', 'notifications', 'backgroundDelivery', 'liveActivity', 'browserLiveView', 'computerLiveView', 'cameraLiveView', 'features', 'featuresMoreOpen', 'workbenchSharing'];
 
 function readPlacement(value: unknown, fallback: LiveViewPlacement): LiveViewPlacement {
   return value === 'workbench' || value === 'composer' ? value : fallback;
@@ -159,6 +162,7 @@ export class PreferenceStore {
         liveActivity: saved.liveActivity !== false,
         browserLiveView: readPlacement(saved.browserLiveView, DEFAULT_PREFERENCES.browserLiveView),
         computerLiveView: readPlacement(saved.computerLiveView, DEFAULT_PREFERENCES.computerLiveView),
+        cameraLiveView: readPlacement(saved.cameraLiveView, DEFAULT_PREFERENCES.cameraLiveView),
         features: readFeatures(saved.features),
         featuresMoreOpen: saved.featuresMoreOpen === true,
         workbenchSharing: saved.workbenchSharing === 'workspace' ? 'workspace' : 'conversation',
@@ -174,6 +178,7 @@ export class PreferenceStore {
         liveActivity: this.changed.has('liveActivity') ? current.liveActivity : loaded.liveActivity,
         browserLiveView: this.changed.has('browserLiveView') ? current.browserLiveView : loaded.browserLiveView,
         computerLiveView: this.changed.has('computerLiveView') ? current.computerLiveView : loaded.computerLiveView,
+        cameraLiveView: this.changed.has('cameraLiveView') ? current.cameraLiveView : loaded.cameraLiveView,
         features: this.changed.has('features') ? current.features : loaded.features,
         featuresMoreOpen: this.changed.has('featuresMoreOpen') ? current.featuresMoreOpen : loaded.featuresMoreOpen,
         workbenchSharing: this.changed.has('workbenchSharing') ? current.workbenchSharing : loaded.workbenchSharing,
@@ -218,7 +223,9 @@ export class PreferenceStore {
   }
 
   setLiveView(tool: LiveViewTool, placement: LiveViewPlacement): void {
-    this.update(tool === 'browser' ? { browserLiveView: placement } : { computerLiveView: placement });
+    this.update(tool === 'browser' ? { browserLiveView: placement }
+      : tool === 'computer' ? { computerLiveView: placement }
+        : { cameraLiveView: placement });
   }
 
   setFeatureMode(id: FeatureId, mode: FeatureMode): void {
@@ -290,11 +297,12 @@ export function useLiveActivityPreference(): boolean {
   return useStore(preferences.state, (state) => state.liveActivity);
 }
 
-/** Where the agent browser's and Computer Use's live views show on this device. */
-export function useLiveViewPlacements(): { browser: LiveViewPlacement; computer: LiveViewPlacement } {
+/** Where the agent browser's, Computer Use's and the agent camera's live views show on this device. */
+export function useLiveViewPlacements(): Record<LiveViewTool, LiveViewPlacement> {
   const browser = useStore(preferences.state, (state) => state.browserLiveView);
   const computer = useStore(preferences.state, (state) => state.computerLiveView);
-  return useMemo(() => ({ browser, computer }), [browser, computer]);
+  const camera = useStore(preferences.state, (state) => state.cameraLiveView);
+  return useMemo(() => ({ browser, computer, camera }), [browser, computer, camera]);
 }
 
 /** Per-device feature modes (Settings → Features); never synced to the backend. */

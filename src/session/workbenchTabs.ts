@@ -15,7 +15,7 @@ export type UserTabType = (typeof USER_TAB_TYPES)[number];
  * Tabs that are always there while the conversation has runs of their kind:
  * they cannot be closed and are never stored (the desktop's system tabs).
  */
-export const SYSTEM_TAB_TYPES = ['subagents', 'agent-calls', 'ssh-exec', 'agent-browser', 'agent-computer'] as const;
+export const SYSTEM_TAB_TYPES = ['subagents', 'agent-calls', 'ssh-exec', 'agent-browser', 'agent-computer', 'agent-camera'] as const;
 export type SystemTabType = (typeof SYSTEM_TAB_TYPES)[number];
 
 /**
@@ -103,24 +103,28 @@ export type LiveViewPlacements = Record<LiveViewTool, LiveViewPlacement>;
  * The system tabs a runtime has something to show in, in tab order. The agent
  * browser's ("Browser use") is there while the agent has a tab open or has
  * used the browser in this conversation, Computer Use's while the agent
- * controls the screen, waits for the host or has acted in this conversation;
+ * controls the screen, waits for the host or has acted in this conversation,
+ * the agent camera's while it records or after a recording ended;
  * each only where the device shows that live view in the workbench (else it
  * is a card above the composer). The desktop opens them as closable session
  * tabs, the phone keeps them with the other system tabs.
  */
 export function systemTabsFor(
-  runtime: Pick<ConversationRuntime, 'subagents' | 'agentCalls' | 'sshExecs' | 'desktopBrowser' | 'desktopComputer'> | null | undefined,
+  runtime: Pick<ConversationRuntime, 'subagents' | 'agentCalls' | 'sshExecs' | 'desktopBrowser' | 'desktopComputer' | 'desktopCamera'> | null | undefined,
   placements: LiveViewPlacements,
 ): SystemTabType[] {
   if (!runtime) return [];
   const computer = runtime.desktopComputer;
+  const camera = runtime.desktopCamera;
   return SYSTEM_TAB_TYPES.filter((type) => (
     type === 'subagents' ? runtime.subagents.length > 0
       : type === 'agent-calls' ? runtime.agentCalls.length > 0
         : type === 'ssh-exec' ? runtime.sshExecs.length > 0
           : type === 'agent-browser'
             ? placements.browser === 'workbench' && (runtime.desktopBrowser.tabOpen === true || runtime.desktopBrowser.actions.length > 0)
-            : placements.computer === 'workbench' && (computer.active || computer.awaitingHost === true || computer.actions.length > 0)
+            : type === 'agent-computer'
+              ? placements.computer === 'workbench' && (computer.active || computer.awaitingHost === true || computer.actions.length > 0)
+              : placements.camera === 'workbench' && (camera.active || camera.lastEnded !== undefined)
   ));
 }
 
@@ -387,5 +391,40 @@ export function takeNewAgentComputerSession(
   watch.seeded = true;
   watch.sequence = Math.max(watch.sequence, runtime.appliedSequence);
   watch.engaged = engaged;
+  return started && !seeding;
+}
+
+/** The recording the viewed conversation's agent camera was last seen on (`''` when none). */
+export type AgentCameraWatch = { conversationId: string; seeded: boolean; sequence: number; sessionId: string };
+
+export function createAgentCameraWatch(): AgentCameraWatch {
+  return { conversationId: '', seeded: false, sequence: 0, sessionId: '' };
+}
+
+/**
+ * Whether the viewed conversation's agent started recording a camera (a new
+ * `desktop.camera.session`) after it became the viewed one. Like
+ * `takeNewAgentComputerSession`, the first runtime seen and updates that did
+ * not advance the applied sequence only record it. The desktop shows the
+ * camera above the composer only, so this follows its Computer Use rule.
+ */
+export function takeNewAgentCameraSession(
+  watch: AgentCameraWatch,
+  conversationId: string,
+  runtime: Pick<ConversationRuntime, 'desktopCamera' | 'appliedSequence'> | undefined,
+): boolean {
+  if (watch.conversationId !== conversationId) {
+    watch.conversationId = conversationId;
+    watch.seeded = false;
+    watch.sequence = 0;
+    watch.sessionId = '';
+  }
+  if (!conversationId || !runtime) return false;
+  const seeding = !watch.seeded || runtime.appliedSequence <= watch.sequence;
+  const sessionId = runtime.desktopCamera.active ? runtime.desktopCamera.sessionId ?? '' : '';
+  const started = sessionId !== '' && sessionId !== watch.sessionId;
+  watch.seeded = true;
+  watch.sequence = Math.max(watch.sequence, runtime.appliedSequence);
+  watch.sessionId = sessionId;
   return started && !seeding;
 }

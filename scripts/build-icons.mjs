@@ -31,6 +31,7 @@ const ICONS = {
   'browsers-outline': 'panel-left',
   'bug-outline': 'bug',
   calendar: 'calendar',
+  'camera-outline': 'camera',
   'calendar-outline': 'calendar',
   'chatbox-ellipses-outline': 'message-square-more',
   'chatbubble-outline': 'message-circle',

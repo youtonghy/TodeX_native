@@ -2,7 +2,8 @@ import type { AgentBrowserProfiles, AgentDesktopSettings } from '@todex/protocol
 
 /**
  * The agent desktop tools' settings pages (the desktop's
- * `AgentDesktopSettings`, `AgentBrowserSettings` and `ComputerUseSettings`):
+ * `AgentDesktopSettings`, `AgentBrowserSettings`, `ComputerUseSettings` and
+ * `CameraSettings`):
  * what they derive from the backend's `GET /v2/agent-desktop` and
  * `GET /v2/agent-browser/profiles`, kept here so Jest can check it.
  */
@@ -19,7 +20,8 @@ export type ToolSummary =
       | 'agentDesktop.statusUpdateBackend'
       | 'agentDesktop.statusOn'
       | 'agentDesktop.statusOff'
-      | 'agentDesktop.statusNeedsPermission';
+      | 'agentDesktop.statusNeedsPermission'
+      | 'cameraSettings.statusNoCamera';
     tone: SummaryTone;
   };
 
@@ -52,6 +54,18 @@ export function computerSummary(settings: AgentDesktopSettings): ToolSummary {
     : { label: 'agentDesktop.statusNeedsPermission', tone: 'warning' };
 }
 
+/** The agent camera's chip on the overview (the desktop's `cameraSummaryStatus` and `cameraSummary`). */
+export function cameraSummary(settings: AgentDesktopSettings): ToolSummary {
+  const camera = settings.camera;
+  if (!camera) return { label: 'agentDesktop.statusUpdateBackend', tone: 'warning' };
+  if (!camera.supported) return { label: 'agentDesktop.statusUnavailable', tone: 'default' };
+  if (!settings.cameraEnabled) return { label: 'agentDesktop.statusOff', tone: 'default' };
+  if (camera.permission !== 'granted') return { label: 'agentDesktop.statusNeedsPermission', tone: 'warning' };
+  return camera.devices.some((device) => device.allowed && device.connected)
+    ? { label: 'agentDesktop.statusOn', tone: 'success' }
+    : { label: 'cameraSettings.statusNoCamera', tone: 'warning' };
+}
+
 /** How often the pages read the settings again while shown: Chromium downloads and host permissions change elsewhere. */
 export const SETTINGS_POLL_MS = 5000;
 /** While the person at the host grants a permission, or a download runs, the pages follow it closely. */
@@ -60,6 +74,7 @@ export const SETTINGS_FAST_POLL_MS = 1500;
 export function settingsPollInterval(settings: AgentDesktopSettings | null | undefined): number {
   if (!settings) return SETTINGS_POLL_MS;
   const busy = settings.computer?.permissionRequest !== undefined
+    || settings.camera?.permissionRequest === true
     || settings.browser?.chromium.downloading === true
     || settings.browser?.engines?.kitesurf.downloading === true
     || settings.computerEngines?.agentDesktop.downloading === true;
