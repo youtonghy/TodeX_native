@@ -66,7 +66,11 @@ function PresetList({ backendId, backend }: { backendId: string; backend: PanelB
   return (
     <>
       {calling && !calling.mcp.enabled ? (
-        <Notice status="warning" title={t('agentPresets.mcpDisabled')} description={t('agentPresets.mcpDisabledHint')} />
+        <Notice status="warning" title={t('agentPresets.mcpDisabled')} description={t('agentPresets.mcpDisabledHint')}>
+          <View className="flex-row">
+            <Button size="sm" variant="secondary" onPress={() => router.push('/settings/agent-calling')}>{t('agentPresets.openAgentCalling')}</Button>
+          </View>
+        </Notice>
       ) : null}
       <SettingsSection title={t('agentPresets.listTitle')} hint={full ? t('agentPresets.limitReached', { max: AGENT_PRESET_LIMITS.maxPresets }) : undefined}>
         {loadError !== null ? (
