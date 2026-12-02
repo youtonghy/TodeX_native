@@ -27,10 +27,14 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
   const createBodies: unknown[] = [];
   const patches: { path: string; body: unknown }[] = [];
   const json = (value: unknown) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: new TextEncoder().encode(JSON.stringify(value)) });
+  /** Answers for other GET paths (checkpoints, turns), by path without its query. */
+  const routes: Record<string, (query: URLSearchParams) => unknown> = {};
   const transport: SecureTransport = {
     mode: 'v2',
     fetch: async (request: SecureRequest) => {
       const query = new URLSearchParams(typeof request.query === 'string' ? request.query : request.path.split('?')[1] ?? '');
+      const route = routes[request.path.split('?')[0]];
+      if (route) return json(route(query));
       if (request.method === 'POST' && request.path === '/v2/conversations') {
         createBodies.push(JSON.parse(typeof request.body === 'string' ? request.body : new TextDecoder().decode(request.body)));
         const manifest: ConversationManifest = { schemaVersion: 3, id: 'new1', provider: 'codex', ownerId: 'o', workspace: '/w', status: 'idle', lastSequence: 0, createdAt: '', updatedAt: '' };
@@ -106,7 +110,7 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
       capabilities: { nativeResume: true, cancel: true, permissions: true, toolEvents: true, nativeSkills: false, nativeMcp: false, managedMcp: false, modelSelection: true, ...caps },
     } satisfies ProviderDescriptor],
   }));
-  return { deps, commands, live, serverError, reconnect, flush, created, titles, events, createBodies, patches, replays, answers, capabilities };
+  return { deps, commands, live, serverError, reconnect, flush, created, titles, events, createBodies, patches, replays, answers, capabilities, routes, status };
 }
 
 test('opens from the journal tail, subscribes after it, and pages earlier history below the floor', async () => {
@@ -1073,4 +1077,161 @@ test('a Claude Code region block is explained once instead of shown as an error'
   await flush();
   expect(chat.state.get().regionBlock).toBeNull();
   chat.close();
+});
+
+describe('workspace checkpoints', () => {
+  const turn = (id: string, at: number) => [
+    event(at, 'turn.started', { turnId: id }),
+    event(at + 1, 'message.created', { role: 'user', text: `task ${id}`, turnId: id }),
+    event(at + 2, 'turn.completed', { turnId: id }),
+  ];
+  const checkpoints = { conversationId: 'c1', checkpoints: [
+    { checkpointId: 'base', kind: 'base', createdAt: '', skippedCount: 0 },
+    { checkpointId: 't1', kind: 'turn', turnId: 't1', createdAt: '', skippedCount: 0 },
+  ] };
+  const versioned = (setupResult: ReturnType<typeof setup>, checkpointsFlag?: number) => setupResult.status.set((current) => ({
+    ...current,
+    version: { name: 'todex-agentd', version: '1', deployment: 'host', pathMappings: [], ...(checkpointsFlag ? { checkpoints: checkpointsFlag } : {}) },
+  }));
+  const open = (deps: ChatDeps) => new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 3, running: false, readOnly: false }, deps);
+
+  test('lists the turns with a checkpoint once subscribed, and again after a checkpoint event', async () => {
+    const setupResult = setup(turn('t1', 1));
+    const { deps, routes, live, flush } = setupResult;
+    versioned(setupResult, 1);
+    let reads = 0;
+    routes['/v2/conversations/c1/checkpoints'] = () => {
+      reads += 1;
+      return reads === 1 ? checkpoints : { ...checkpoints, checkpoints: [...checkpoints.checkpoints, { checkpointId: 't2', kind: 'turn', turnId: 't2', createdAt: '', skippedCount: 0 }] };
+    };
+    const chat = open(deps);
+    chat.open();
+    await flush();
+    expect(chat.checkpointTurns.get()).toEqual(['t1']);
+    live(event(4, 'checkpoint.created', { turnId: 't2', checkpointId: 't2', skippedCount: 0 }));
+    await flush();
+    expect(chat.checkpointTurns.get()).toEqual(['t1', 't2']);
+    chat.close();
+  });
+
+  test('asks nothing of a backend without checkpoints or for a private conversation', async () => {
+    for (const [flag, isPrivate] of [[undefined, false], [1, true]] as const) {
+      const setupResult = setup(turn('t1', 1));
+      versioned(setupResult, flag);
+      let reads = 0;
+      setupResult.routes['/v2/conversations/c1/checkpoints'] = () => { reads += 1; return checkpoints; };
+      const chat = open({ ...setupResult.deps, isPrivate: () => isPrivate });
+      chat.open();
+      await setupResult.flush();
+      expect(reads).toBe(0);
+      expect(chat.checkpointsAvailable()).toBe(false);
+      chat.close();
+    }
+  });
+
+  test('rolls back with the chosen mode, refreshes in place, and reports a lost answer as unknown', async () => {
+    const setupResult = setup(turn('t1', 1));
+    const { deps, routes, answers, commands, flush } = setupResult;
+    versioned(setupResult, 1);
+    let reads = 0;
+    routes['/v2/conversations/c1/checkpoints'] = () => { reads += 1; return checkpoints; };
+    routes['/v2/conversations/c1/checkpoints/t1/preview'] = () => ({ checkpointId: 't1', changes: [{ path: 'a.ts', change: 'modify' }], totalChanges: 1, skipped: [], skippedCount: 0 });
+    const chat = open(deps);
+    chat.open();
+    await flush();
+    expect((await chat.previewCheckpoint('t1')).changes).toEqual([{ path: 'a.ts', change: 'modify' }]);
+
+    answers['conversation.rollback'] = (payload) => ({ conversationId: 'c1', mode: payload.mode, checkpointId: payload.checkpointId, undoCheckpointId: 'u1', changedFiles: 2 });
+    const before = reads;
+    expect(await chat.rollback('t1', 'filesOnly')).toEqual({ conversationId: 'c1', mode: 'filesOnly', checkpointId: 't1', undoCheckpointId: 'u1', changedFiles: 2 });
+    expect(commands.find((command) => command.type === 'conversation.rollback')?.payload).toEqual({ conversationId: 'c1', checkpointId: 't1', mode: 'filesOnly' });
+    await flush();
+    expect(reads).toBe(before + 1);
+
+    // A fork continues elsewhere: this conversation's checkpoints stay as they are.
+    answers['conversation.rollback'] = () => ({ conversationId: 'c2', forkedFrom: 'c1', mode: 'fork', checkpointId: 't1', undoCheckpointId: 'u2', changedFiles: 1 });
+    expect((await chat.rollback('t1', 'fork'))?.forkedFrom).toBe('c1');
+    await flush();
+    expect(reads).toBe(before + 1);
+
+    answers['conversation.rollback'] = () => { throw new ProtocolCommandError('timed out', 'unknown', 'r1'); };
+    expect(await chat.rollback('t1', 'filesOnly')).toBeNull();
+    expect(chat.state.get().error).toBe(t('chat.rollbackUnknown'));
+    chat.close();
+  });
+
+  test('refuses to roll back while the conversation runs', async () => {
+    const setupResult = setup(journal(5));
+    versioned(setupResult, 1);
+    setupResult.routes['/v2/conversations/c1/checkpoints'] = () => checkpoints;
+    const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 5, running: true, readOnly: false }, setupResult.deps);
+    chat.open();
+    await setupResult.flush();
+    expect(await chat.rollback('t1', 'filesOnly')).toBeNull();
+    expect(chat.state.get().error).toBe(t('chat.rollbackBlockedRunning'));
+    expect(setupResult.commands.some((command) => command.type === 'conversation.rollback')).toBe(false);
+    chat.close();
+  });
+});
+
+describe('turn navigator', () => {
+  const prompt = (sequence: number, text: string) => event(sequence, 'message.created', { role: 'user', text, turnId: `t${sequence}` });
+  /** Prompts at 100, 400, 700 and 950 in a 1,000-event journal of deltas. */
+  const journalWithPrompts = () => {
+    const events = journal(1000);
+    for (const [sequence, text] of [[100, 'one'], [400, 'two'], [700, 'three'], [950, 'four']] as const) events[sequence - 1] = prompt(sequence, text);
+    return events;
+  };
+
+  test('reads the outline: the listed prompts, then labels for older ones page by page', async () => {
+    const setupResult = setup(journalWithPrompts());
+    const { deps, routes, flush, events } = setupResult;
+    const asked: string[] = [];
+    const sequences = [100, 400, 700, 950];
+    routes['/v2/conversations/c1/turns'] = (query) => {
+      asked.push(query.toString());
+      const before = Number(query.get('beforeSequence') ?? Number.MAX_SAFE_INTEGER);
+      const after = Number(query.get('afterSequence') ?? 0);
+      const limit = Number(query.get('limit'));
+      // Two prompts per page, newest first.
+      const inRange = sequences.filter((sequence) => sequence > after && sequence <= before).slice(-Math.min(limit, 2));
+      const hasMore = sequences.some((sequence) => sequence > after && sequence < (inRange[0] ?? 0));
+      return { conversationId: 'c1', sequences, events: inRange.map((sequence) => events[sequence - 1]), hasMore, beforeSequence: (inRange[0] ?? 1) - 1 };
+    };
+    const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 1000, running: false, readOnly: false }, deps);
+    chat.open();
+    await flush();
+    await chat.loadTurnOutline();
+    expect(chat.turnOutline.get()).toEqual({ sequences, previews: { 100: 'one', 400: 'two', 700: 'three', 950: 'four' } });
+    expect(asked).toEqual(['limit=100&historyEncryption=1', 'beforeSequence=400&limit=100&historyEncryption=1']);
+    chat.close();
+  });
+
+  test('reveals a turn below the window by paging back to it in one update, on whole turns', async () => {
+    const { deps, flush, replays } = setup(journalWithPrompts());
+    const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 1000, running: false, readOnly: false }, deps);
+    chat.open();
+    await flush();
+    const outgoing = () => chat.state.get().runtime?.timeline.filter((entry) => entry.kind === 'outgoing').map((entry) => entry.subtitle) ?? [];
+    expect(outgoing()).toEqual(['four']);
+    const opened = replays.length;
+    let updates = 0;
+    let last = chat.state.get().runtime;
+    const stop = chat.state.subscribe(() => {
+      const runtime = chat.state.get().runtime;
+      if (runtime !== last) updates += 1;
+      last = runtime;
+    });
+    expect(await chat.revealTurn(400)).toBe(true);
+    stop();
+    expect(updates).toBe(1);
+    expect(outgoing()).toEqual(['four', 'three', 'two']);
+    // One page reaching a little past the prompt, at summary detail.
+    expect(replays.slice(opened)).toEqual([{ before: 949, detail: 'summary' }]);
+    expect(chat.state.get().runtime?.timeline.some((entry) => (entry.sequence ?? 0) < 400)).toBe(false);
+    // Already loaded: nothing more is fetched.
+    expect(await chat.revealTurn(700)).toBe(true);
+    expect(replays.length).toBe(opened + 1);
+    chat.close();
+  });
 });

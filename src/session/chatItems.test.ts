@@ -374,3 +374,14 @@ describe('turn usage', () => {
     expect(grown.find((item) => item.id === prompt?.id)).toBe(prompt);
   });
 });
+
+test('a rollback shows as its own row', () => {
+  const rolledBack = project(
+    event(1, 'turn.started', { turnId: 't' }),
+    event(2, 'message.delta', { text: 'Done.', turnId: 't' }),
+    event(3, 'turn.completed', { turnId: 't' }),
+    event(4, 'checkpoint.restored', { checkpointId: 't', turnId: 't', mode: 'filesOnly', undoCheckpointId: 'u', changedFiles: 3 }),
+  );
+  const notice = buildChatItems(rolledBack, { hasEarlier: false }).find((item) => item.type === 'entry' && item.entry.checkpointRestore);
+  expect(notice?.type === 'entry' && notice.entry.checkpointRestore).toEqual({ mode: 'filesOnly', changedFiles: 3, inFork: false });
+});

@@ -64,6 +64,9 @@ export type ForkScope = 'all' | 'latest' | 'none';
 /** Forks the conversation, through `throughTurnId` when given. */
 export type ForkHandler = (throughTurnId?: string) => void;
 
+/** Opens the rollback dialog for a reply's turn checkpoint; `latest`: the conversation's newest reply. */
+export type RollbackHandler = (turnId: string, latest: boolean) => void;
+
 /**
  * A turn's usage under its reply (the desktop's `TurnUsageSummary`, shown
  * there in the reply stats button's tooltip): models, tokens in and out,
@@ -88,7 +91,7 @@ function TurnUsageSummary({ usage }: { usage?: TurnUsage }) {
   );
 }
 
-function Reply({ entry, part, usage, lastOfTurn, newestReply, forkScope, onFork }: {
+function Reply({ entry, part, usage, lastOfTurn, newestReply, forkScope, onFork, checkpointed, onRollback }: {
   entry: TimelineEntry;
   part?: ReplyPart;
   usage?: TurnUsage;
@@ -96,6 +99,8 @@ function Reply({ entry, part, usage, lastOfTurn, newestReply, forkScope, onFork 
   newestReply: boolean;
   forkScope: ForkScope;
   onFork?: ForkHandler;
+  checkpointed: boolean;
+  onRollback?: RollbackHandler;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -125,6 +130,10 @@ function Reply({ entry, part, usage, lastOfTurn, newestReply, forkScope, onFork 
               onPress={fork}
               icon={iconSource('git-branch-outline')}
             />
+          ) : null}
+          {checkpointed && entry.turnId && onRollback ? (
+            // The turn has a workspace checkpoint (the desktop's "Roll back to here").
+            <Button size="icon" variant="ghost" accessibilityLabel={t('chat.rollbackHere')} onPress={() => onRollback(entry.turnId ?? '', newestReply)} icon={iconSource('return-up-back-outline')} />
           ) : null}
           {entry.turnId ? (
             // The turn's tokens at a glance; tapping opens the whole summary (the desktop's reply stats).
@@ -199,6 +208,15 @@ function SystemLine({ entry, backendId, provider, onRetry }: { entry: TimelineEn
   }
   if (entry.providerTrigger || entry.providerNotice) {
     return <ProviderSystemLine entry={entry} backendId={backendId} provider={provider} />;
+  }
+  if (entry.checkpointRestore) {
+    // The quiet "rolled back" line (the desktop's `checkpointRestore` row).
+    const { mode, changedFiles, inFork } = entry.checkpointRestore;
+    return (
+      <Text size="sm" className="px-1 text-center text-muted">
+        {t(inFork ? 'chat.rollbackNotice.inFork' : mode === 'fork' ? 'chat.rollbackNotice.fork' : 'chat.rollbackNotice.filesOnly', { count: changedFiles })}
+      </Text>
+    );
   }
   const error = entry.category === 'error';
   return (
@@ -447,10 +465,13 @@ function ExecutionGroup({ entries, active, awaitingApproval, background, onHydra
   );
 }
 
-export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground, forkScope = 'none', onFork }: {
+export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground, forkScope = 'none', onFork, checkpointed = false, onRollback }: {
   item: ChatItem;
   forkScope?: ForkScope;
   onFork?: ForkHandler;
+  /** The reply's turn has a workspace checkpoint it can be rolled back to. */
+  checkpointed?: boolean;
+  onRollback?: RollbackHandler;
   /** Stops the background tasks once the turn ended; absent where the agent cannot. */
   onStopBackground?: () => Promise<boolean>;
   /** Sends the latest message again; absent where the agent cannot. */
@@ -482,7 +503,7 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   const { entry } = item;
   if (entry.kind === 'outgoing') return <Bubble entry={entry} />;
   if (entry.kind === 'incoming' && !entry.detailLocked) {
-    return <Reply entry={entry} part={item.part} usage={item.usage} lastOfTurn={item.lastOfTurn} newestReply={item.newestReply === true} forkScope={forkScope} onFork={onFork} />;
+    return <Reply entry={entry} part={item.part} usage={item.usage} lastOfTurn={item.lastOfTurn} newestReply={item.newestReply === true} forkScope={forkScope} onFork={onFork} checkpointed={checkpointed} onRollback={onRollback} />;
   }
   if (entry.plan !== undefined && !entry.detailLocked) return <PlanCard plan={entry.plan} />;
   // The agent's narration between step runs reads like its reply (the desktop keeps it out of the folded trace).

@@ -1,6 +1,6 @@
 import { cachedDeviceIdentity } from '../../session/deviceIdentity';
 import { isSshLoginPending } from '@todex/protocol/ssh';
-import type { PromptContentRef, ProviderKind } from '@todex/protocol/v2';
+import type { PromptContentRef, ProviderKind, RollbackMode } from '@todex/protocol/v2';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type ScrollViewInstance, type NativeSyntheticEvent } from 'react-native';
 import { Button } from '@todex/beui/beui/components/button';
@@ -19,7 +19,10 @@ import { ComputerLiveView } from '../agent-desktop/computer-live-view';
 import { PermissionCard } from './permission-card';
 import { ScheduleBar } from '../schedule/schedule-bar';
 import { SshLoginCards } from './ssh-login-card';
-import { TimelineItem, type ChatItem, type ForkHandler, type ForkScope, type HydrateRanges } from './timeline-item';
+import { TimelineItem, type ChatItem, type ForkHandler, type ForkScope, type HydrateRanges, type RollbackHandler } from './timeline-item';
+import { RollbackDialog } from './rollback-dialog';
+import { TurnNavigatorSheet, chatTurns, turnRowIndex, type ChatTurn } from './turn-navigator';
+import { toast } from '@todex/beui/beui/components/toast';
 import { useNotify } from '../notify';
 import { useT } from '../../i18n';
 import { conversationActions, conversationList, conversationWarmer, historyCache, historyKeys, kanbanTasks, modelCatalog, privateStorage, sshLogins, usageLog } from '../../session';
@@ -84,6 +87,7 @@ export function useChatSession(backendId: string, target: ChatTarget, options: C
     },
     ...(options.promptExtras ? { promptExtras: options.promptExtras } : {}),
     ...(options.onPromptAccepted ? { onPromptAccepted: options.onPromptAccepted } : {}),
+    isPrivate: (id, conversationId) => conversationList.find(id, conversationId)?.ephemeral === true,
   }));
   useEffect(() => {
     session.open();
@@ -125,7 +129,13 @@ export type ChatViewProps = {
   onLeave?: () => void;
   /** Narrow (a side chat in the workbench): smaller gutters. */
   dense?: boolean;
+  /** The turn list is open (the screen's header opens it); without `onTurnsClose` there is none. */
+  turnsOpen?: boolean;
+  onTurnsClose?: () => void;
 };
+
+/** How far a jump to a turn's row retries while the list has not measured that far yet. */
+const TURN_SCROLL_RETRIES = 6;
 
 /**
  * A conversation's messages, the cards above the composer and the composer,
@@ -135,7 +145,7 @@ export type ChatViewProps = {
  */
 export const ChatView = memo(function ChatView({
   session, backendId, target, provider, onProviderChange, workspacePath, title, draftKey,
-  visible = true, onFork, onPrivateSent, onLeave, dense = false,
+  visible = true, onFork, onPrivateSent, onLeave, dense = false, turnsOpen = false, onTurnsClose,
 }: ChatViewProps) {
   const t = useT();
   const profile = useBackend(backendId);
@@ -297,6 +307,95 @@ export const ChatView = memo(function ChatView({
       (error: unknown) => notify({ status: 'danger', title: error instanceof Error ? error.message : t('sess.forkFailed') }),
     );
   }, [backendId, session, onFork, notify, t]);
+  // Replies whose turn has a workspace checkpoint can roll back to it (the desktop's `AgentMessageActions`).
+  const checkpointTurnIds = useStore(session.checkpointTurns);
+  const checkpointed = useMemo(() => (state.readOnly || privateConversation ? new Set<string>() : new Set(checkpointTurnIds)), [checkpointTurnIds, state.readOnly, privateConversation]);
+  const [rollbackTarget, setRollbackTarget] = useState<{ turnId: string; latest: boolean } | null>(null);
+  const openRollback = useCallback<RollbackHandler>((turnId, latest) => setRollbackTarget({ turnId, latest }), []);
+  const closeRollback = useCallback(() => setRollbackTarget(null), []);
+  // An earlier reply forks where the agent can (`forkAt`); the newest one, or an agent without it, rolls back the files only.
+  const rollbackMode: RollbackMode = rollbackTarget && !rollbackTarget.latest && capabilities?.controlActions?.includes('forkAt') === true ? 'fork' : 'filesOnly';
+  const loadPreview = useCallback(() => session.previewCheckpoint(rollbackTarget?.turnId ?? ''), [session, rollbackTarget]);
+  const confirmRollback = useCallback(async () => {
+    if (!rollbackTarget) return;
+    const result = await session.rollback(rollbackTarget.turnId, rollbackMode);
+    if (!result) return;
+    // The desktop's toasts: done, with an undo that restores the files as they were before.
+    toast(t('chat.rollbackDone', { count: result.changedFiles }), {
+      status: 'success',
+      duration: 10_000,
+      action: {
+        label: t('chat.rollbackUndo'),
+        onPress: () => {
+          void session.rollback(result.undoCheckpointId, 'filesOnly').then((undone) => {
+            if (undone) toast(t('chat.rollbackUndone', { count: undone.changedFiles }), { status: 'info' });
+          });
+        },
+      },
+    });
+    if (result.forkedFrom) {
+      // Continues in the fork, as the desktop's `adoptForkedConversation`.
+      await conversationList.refresh(backendId);
+      onFork?.(result.conversationId);
+    }
+  }, [session, rollbackTarget, rollbackMode, backendId, onFork, t]);
+
+  // The turn list (the desktop's `TurnNavigator`): read when it opens; a pick
+  // jumps to the turn's row, paging its history in first (`revealTurn`).
+  const turnOutline = useStore(session.turnOutline);
+  const [outlineLoading, setOutlineLoading] = useState(false);
+  const [turnsShown, setTurnsShown] = useState(turnsOpen);
+  if (turnsOpen !== turnsShown) {
+    setTurnsShown(turnsOpen);
+    if (turnsOpen) setOutlineLoading(true);
+  }
+  useEffect(() => {
+    if (!turnsOpen) return;
+    let current = true;
+    void session.loadTurnOutline().finally(() => { if (current) setOutlineLoading(false); });
+    return () => { current = false; };
+  }, [session, turnsOpen]);
+  const turns = useMemo(() => (turnsOpen ? chatTurns(items, turnOutline) : []), [turnsOpen, items, turnOutline]);
+  // The prompt sequence of a picked turn whose history is paging in.
+  const revealing = useRef<number | null>(null);
+  const scrollRetries = useRef(0);
+  const scrollToRow = useCallback((index: number) => {
+    scrollRetries.current = 0;
+    // Inverted: the far end of the viewport is the top of the screen, where the prompt lands.
+    listRef.current?.scrollToIndex({ index, viewPosition: 1, animated: true });
+  }, []);
+  const retryScroll = useCallback((info: { index: number; averageItemLength: number }) => {
+    if (scrollRetries.current >= TURN_SCROLL_RETRIES) return;
+    scrollRetries.current += 1;
+    // Rows that far up are not measured yet: get near them, then aim again once they rendered.
+    listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+    setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, viewPosition: 1, animated: false }), 60);
+  }, []);
+  const selectTurn = useCallback((turn: ChatTurn) => {
+    onTurnsClose?.();
+    const index = turn.id ? items.findIndex((item) => item.id === turn.id) : -1;
+    if (index >= 0) {
+      scrollToRow(index);
+      return;
+    }
+    const sequence = turn.sequence;
+    if (sequence === undefined) return;
+    revealing.current = sequence;
+    void session.revealTurn(sequence).then((revealed) => {
+      if (revealed) return;
+      if (revealing.current === sequence) revealing.current = null;
+      notify({ status: 'warning', title: t('chat.turnNavRevealFailed') });
+    });
+  }, [items, onTurnsClose, scrollToRow, session, notify, t]);
+  // Once the picked turn's row is in, scroll to it.
+  useEffect(() => {
+    if (revealing.current === null) return;
+    const index = turnRowIndex(items, revealing.current);
+    if (index < 0) return;
+    revealing.current = null;
+    scrollToRow(index);
+  }, [items, scrollToRow]);
+
   // The backend compacts a private conversation only for Pi (the desktop's `/compact` rules).
   const canCompact = capabilities?.controlActions?.includes('compact') === true && !(privateConversation && provider !== 'pi');
 
@@ -321,7 +420,7 @@ export const ChatView = memo(function ChatView({
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} />
+                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} checkpointed={item.type === 'entry' && item.lastOfTurn && checkpointed.has(item.entry.turnId ?? '')} onRollback={openRollback} />
               )}
               // A long history mounts a screenful at a time and keeps two screens either side.
               initialNumToRender={initialRows || 10}
@@ -339,6 +438,7 @@ export const ChatView = memo(function ChatView({
               onEndReachedThreshold={0.2}
               onScroll={trackScroll}
               scrollEventThrottle={100}
+              onScrollToIndexFailed={retryScroll}
             />
             {showJump ? (
               <View pointerEvents="box-none" className="absolute inset-x-0 bottom-3 items-center">
@@ -401,6 +501,15 @@ export const ChatView = memo(function ChatView({
           ) : null}
         </ScrollView>
         <ClaudeRegionDialog block={state.regionBlock} onClose={dismissRegionBlock} />
+        <RollbackDialog
+          isOpen={rollbackTarget !== null}
+          onClose={closeRollback}
+          mode={rollbackMode}
+          latest={rollbackTarget?.latest ?? false}
+          load={loadPreview}
+          onConfirm={confirmRollback}
+        />
+        {onTurnsClose ? <TurnNavigatorSheet isOpen={turnsOpen} onClose={onTurnsClose} turns={turns} loading={outlineLoading} onSelect={selectTurn} /> : null}
         {!state.readOnly ? (
           <ChatComposer
             session={session}

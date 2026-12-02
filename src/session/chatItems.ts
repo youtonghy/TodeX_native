@@ -132,7 +132,7 @@ export function providerNoticeText(
 export function isChatTimelineEntry(entry: TimelineEntry): boolean {
   return entry.kind !== 'system' || isStepProgressEntry(entry) || entry.category === 'error' || entry.category === 'extension'
     || entry.detailLocked === true || entry.providerTrigger !== undefined || entry.providerNotice !== undefined
-    || entry.plan !== undefined || entry.title === 'turn.failed';
+    || entry.checkpointRestore !== undefined || entry.plan !== undefined || entry.title === 'turn.failed';
 }
 
 /** A failed turn's row (`turn.failed`, or the agent's error). */

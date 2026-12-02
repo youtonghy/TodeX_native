@@ -63,6 +63,9 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   const [sheetOpen, setSheetOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // The turn list (the desktop's `TurnNavigator`), drawn by the chat, which scrolls to the pick.
+  const [turnsOpen, setTurnsOpen] = useState(false);
+  const closeTurns = useCallback(() => setTurnsOpen(false), []);
   const workbenchOpen = useWorkbenchOpen(rowWidth);
   // Beside the chat only when both fit (an iPad in portrait with the sidebar open does not): else over it.
   const besideChat = wide && fitWorkbenchWidth(WORKBENCH_MIN_WIDTH, rowWidth) > 0;
@@ -104,6 +107,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     ) : undefined,
     headerRight: listed ? () => (
       <View className="flex-row items-center">
+        <Button size="icon" variant="ghost" accessibilityLabel={t('chat.turnNav')} onPress={() => setTurnsOpen(true)} icon={iconSource('list-outline')} />
         {hasWorkbench ? (
           <Button size="icon" variant="ghost" accessibilityLabel={besideChat && workbenchOpen ? t('app.closeAside') : t('app.openAside')} onPress={() => (besideChat ? workbenchLayout.setCollapsed(workbenchOpen) : setSheetOpen(true))} icon={iconSource('albums-outline')} />
         ) : null}
@@ -134,6 +138,8 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
           draftKey={draftKey}
           onFork={openConversation}
           onPrivateSent={openPrivate}
+          turnsOpen={turnsOpen}
+          onTurnsClose={closeTurns}
         />
         <ConversationActionsSheet item={menuItem} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} onRetry={canRetry && !running && runtime?.timeline.some((entry) => entry.kind === 'outgoing') ? retry : undefined} />
       </SafeAreaView>

@@ -23,14 +23,18 @@ import {
   type PromptAfterPlan,
   type PromptContentRef,
   CONVERSATION_BACKGROUND_TASKS_STOP,
+  type CheckpointPreview,
   type PromptSkillRef,
   type ProviderCapabilities,
   type ProviderKind,
+  type RollbackMode,
+  type RollbackResult,
   type WorkMode,
 } from '@todex/protocol/v2';
 import { ConversationEventBatcher, scheduleAnimationFrame, type FrameScheduler } from '@todex/protocol/frameBatch';
 import { historyEventsNeedDecryption, historyRetryPrompt, historyRetryRequest, historyRetrySequence, parseFrames, type HistoryDecryptor, type HistoryFrames, type HistoryWireEvent } from '@todex/protocol/historyEncryption';
-import { followUpQueueFrame } from '@todex/protocol/conversationCommands';
+import { conversationRollbackFrame, followUpQueueFrame } from '@todex/protocol/conversationCommands';
+import { mergeTurnOutline, newestLabeledTurn, newestUnlabeledTurn, type TurnOutline } from '@todex/protocol/turnOutline';
 import { classifyPendingRequest, permissionDecision, type PendingRequest, type PermissionOption } from '@todex/protocol/todex';
 import { t } from '../i18n';
 import { ProtocolCommandError } from './commands';
@@ -83,6 +87,19 @@ const TURN_PAGES = 7;
  * boundary pages).
  */
 const TURN_SEARCH_PAGE = 1000;
+/**
+ * Jumping to a turn below the window (the desktop's `revealTurn`): pages of
+ * at most `TURN_REVEAL_PAGE` events reaching `TURN_REVEAL_CONTEXT` events
+ * past the prompt, at most `TURN_REVEAL_PAGES` of them, landed in one update.
+ */
+const TURN_REVEAL_PAGE = 1000;
+const TURN_REVEAL_PAGES = 50;
+const TURN_REVEAL_CONTEXT = 20;
+/** The turn outline's pages (`GET …/turns`): the desktop's `TURN_OUTLINE_PAGE_LIMIT` / `TURN_OUTLINE_MAX_PAGES`. */
+const TURN_OUTLINE_PAGE = 100;
+const TURN_OUTLINE_PAGES = 20;
+/** A rollback rewrites workspace files: the desktop waits up to 2 minutes for its answer. */
+const ROLLBACK_TIMEOUT_MS = 120_000;
 /**
  * A page's events are decrypted in slices of this many, and the JS thread is
  * given back once a slice ran past `DECRYPT_SLICE_MS`: a 300-event page of
@@ -157,7 +174,26 @@ export type ChatDeps = {
   promptExtras?: (backendId: string, conversationId: string) => Promise<PromptContentRef[]>;
   /** The backend accepted a prompt that carried `extras`. */
   onPromptAccepted?: (backendId: string, conversationId: string, extras: readonly PromptContentRef[]) => void;
+  /** A private (`ephemeral`) conversation: no checkpoints, no rollback. */
+  isPrivate?: (backendId: string, conversationId: string) => boolean;
 };
+
+/** How a rollback ended: `result` once the backend answered, else null (the reason is the session's error). */
+export type RollbackOutcome = RollbackResult | null;
+
+/** The backend's `conversation.rollback` answer, checked field by field. */
+export function parseRollbackResult(value: Record<string, unknown>): RollbackResult | null {
+  const { conversationId, forkedFrom, mode, checkpointId, undoCheckpointId, changedFiles } = value;
+  if (typeof conversationId !== 'string' || typeof checkpointId !== 'string' || typeof undoCheckpointId !== 'string') return null;
+  return {
+    conversationId,
+    ...(typeof forkedFrom === 'string' && forkedFrom ? { forkedFrom } : {}),
+    mode: mode === 'fork' ? 'fork' : 'filesOnly',
+    checkpointId,
+    undoCheckpointId,
+    changedFiles: typeof changedFiles === 'number' && Number.isFinite(changedFiles) ? Math.max(0, Math.floor(changedFiles)) : 0,
+  };
+}
 
 /** Characters of the first message a new conversation takes as its title (the desktop's). */
 const TITLE_LENGTH = 18;
@@ -232,6 +268,19 @@ export const openChatSessions: Store<readonly ChatSession[]> = createStore<reado
  */
 export class ChatSession {
   readonly state: Store<ChatState>;
+  /**
+   * Turns with a workspace checkpoint, which their reply can roll back to
+   * (the desktop's `checkpointTurns`). Its own store: a change renders only
+   * the rows whose flag it flips.
+   */
+  readonly checkpointTurns: Store<readonly string[]> = createStore<readonly string[]>([]);
+  /** Where every prompt sits in the journal (the desktop's `turnOutlines`), once the turn list asked for it. */
+  readonly turnOutline: Store<TurnOutline | null> = createStore<TurnOutline | null>(null);
+  private outlineLoad: Promise<void> | null = null;
+  private checkpointLoad: Promise<void> | null = null;
+  private checkpointAgain = false;
+  /** The "load earlier" or turn reveal paging in now: one at a time, as they move the same floor. */
+  private earlierLoad: Promise<void> | null = null;
   private floor = 0;
   private queue: Promise<void> = Promise.resolve();
   private buffered: { event: ConversationEvent; live: boolean }[] = [];
@@ -385,37 +434,74 @@ export class ChatSession {
    */
   async loadEarlier(): Promise<void> {
     const { runtime, loadingEarlier } = this.state.get();
-    const api = this.link?.api();
-    if (!runtime || loadingEarlier || this.floor <= 0 || !api) return;
-    this.patch({ loadingEarlier: true });
+    if (!runtime || loadingEarlier || this.earlierLoad || this.floor <= 0 || !this.link?.api()) return;
+    await this.pageEarlier(() => this.pageBack(this.floor, []));
+  }
+
+  /**
+   * Pages history in until the prompt at `sequence` is loaded (the desktop's
+   * `revealTurn`, for the turn list): the same whole-turn paging as "load
+   * earlier", in pages sized to reach a little past the prompt, landed in one
+   * update. Resolves whether the prompt is in the window now.
+   */
+  async revealTurn(sequence: number): Promise<boolean> {
+    if (this.earlierLoad) await this.earlierLoad;
+    if (this.floor < sequence) return true;
+    const { runtime, loadingEarlier } = this.state.get();
+    // The cached tail's older part is joining (`prependCachedOlder`): the next pick goes on from there.
+    if (!runtime || loadingEarlier || this.earlierLoad || !this.link?.api()) return false;
+    await this.pageEarlier(() => this.pageBack(this.floor, [], {
+      reached: (_events, floor) => floor < sequence,
+      pageSize: (floor) => Math.min(TURN_REVEAL_PAGE, floor - sequence + 1 + TURN_REVEAL_CONTEXT),
+      maxPages: TURN_REVEAL_PAGES,
+    }));
+    return this.floor < sequence;
+  }
+
+  /** Runs one paging-in below the floor and prepends what it brought in one update, so a whole turn appears at once. */
+  private pageEarlier(page: () => Promise<{ events: ConversationEvent[]; floor: number }>): Promise<void> {
     const epoch = this.epoch;
-    try {
-      const { events, floor } = await this.pageBack(this.floor, []);
-      if (this.stale(epoch)) return;
-      // One update for the whole turn, so it appears at once rather than page by page.
-      const current = this.state.get().runtime;
-      this.floor = floor;
-      this.patch({ ...(current && events.length ? { runtime: prependConversationRuntimeEvents(current, events) } : {}), hasEarlier: floor > 0 });
-    } catch (error) {
-      this.patch({ error: commandMessage(error) });
-    } finally {
-      this.patch({ loadingEarlier: false });
-    }
+    const work = (async () => {
+      this.patch({ loadingEarlier: true });
+      try {
+        const { events, floor } = await page();
+        if (this.stale(epoch)) return;
+        const current = this.state.get().runtime;
+        this.floor = floor;
+        this.patch({ ...(current && events.length ? { runtime: prependConversationRuntimeEvents(current, events) } : {}), hasEarlier: floor > 0 });
+      } catch (error) {
+        this.patch({ error: commandMessage(error) });
+      } finally {
+        this.patch({ loadingEarlier: false });
+      }
+    })().finally(() => {
+      if (this.earlierLoad === work) this.earlierLoad = null;
+    });
+    this.earlierLoad = work;
+    return work;
   }
 
   /**
    * Pages history below `floor` (folded process events, as the desktop's
-   * history pages) onto `events` until they hold a user message, then starts
-   * them at that message's turn so the screen shows whole exchanges. Stops at
-   * the journal's start, or after `TURN_PAGES` pages for a very long turn.
+   * history pages) onto `events` until they hold a user message (or, for a
+   * turn reveal, until `reached`), then starts them at the oldest message's
+   * turn so the screen shows whole exchanges. Stops at the journal's start, or
+   * after `TURN_PAGES` pages for a very long turn.
    */
-  private async pageBack(floor: number, loaded: readonly ConversationEvent[]): Promise<{ events: ConversationEvent[]; floor: number }> {
+  private async pageBack(floor: number, loaded: readonly ConversationEvent[], options: {
+    reached?: (events: readonly ConversationEvent[], floor: number) => boolean;
+    pageSize?: (floor: number) => number;
+    maxPages?: number;
+  } = {}): Promise<{ events: ConversationEvent[]; floor: number }> {
     const api = this.link?.api();
+    const reached = options.reached ?? ((events: readonly ConversationEvent[]) => hasUserMessage(events));
+    const maxPages = options.maxPages ?? TURN_PAGES;
     let events = [...loaded];
     const epoch = this.epoch;
-    for (let pages = 0; api && floor > 0 && pages < TURN_PAGES && !this.stale(epoch) && !hasUserMessage(events); pages += 1) {
+    for (let pages = 0; api && floor > 0 && pages < maxPages && !this.stale(epoch) && !reached(events, floor); pages += 1) {
       const below = floor;
-      const page = await this.decryptedPage(api.replayEventsBefore(this.conversationId, below, HISTORY_PAGE, 'summary'), 'summary', { start: true });
+      const size = options.pageSize?.(below) ?? HISTORY_PAGE;
+      const page = await this.decryptedPage(api.replayEventsBefore(this.conversationId, below, size, 'summary'), 'summary', { start: true });
       // Only events below the floor are history; the window above is already loaded.
       const older = page.events.filter((event) => event.sequence <= below);
       const first = older[0]?.sequence ?? 0;
@@ -424,6 +510,140 @@ export class ChatSession {
     }
     const start = turnStartFloor(events, floor);
     return { events: events.filter((event) => event.sequence > start), floor: start };
+  }
+
+  /**
+   * Whether replies here can be rolled back to: the backend takes workspace
+   * checkpoints (`/v2/version` `checkpoints`), and the conversation is
+   * neither private nor read-only (the desktop's `loadCheckpoints` and
+   * `AgentMessageActions` gates).
+   */
+  checkpointsAvailable(): boolean {
+    const id = this.conversationId;
+    return Boolean(id) && !this.state.get().readOnly && this.link?.status.get().version?.checkpoints === 1
+      && this.deps.isPrivate?.(this.backendId, id) !== true;
+  }
+
+  /**
+   * Reads which turns have a checkpoint (the desktop's `loadCheckpoints`):
+   * when the conversation subscribes, after each `checkpoint.created` /
+   * `checkpoint.restored` and after a rollback in place. Single-flight; a
+   * request asked for meanwhile runs once more after it. A failure leaves the
+   * list as it was; the next event retries.
+   */
+  loadCheckpoints(): Promise<void> {
+    if (this.checkpointLoad) {
+      this.checkpointAgain = true;
+      return this.checkpointLoad;
+    }
+    const api = this.link?.api();
+    const id = this.conversationId;
+    if (!api || !this.checkpointsAvailable()) return Promise.resolve();
+    const work = (async () => {
+      try {
+        const listed = await api.conversationCheckpoints(id);
+        if (this.closed || id !== this.conversationId) return;
+        const turns = listed.flatMap((checkpoint) => (checkpoint.kind === 'turn' && checkpoint.turnId ? [checkpoint.turnId] : []));
+        const previous = this.checkpointTurns.get();
+        if (previous.length !== turns.length || previous.some((turnId, index) => turnId !== turns[index])) this.checkpointTurns.set(turns);
+      } catch (error) {
+        console.warn('[chat] checkpoint list failed', commandMessage(error));
+      }
+    })().finally(() => {
+      this.checkpointLoad = null;
+      if (this.checkpointAgain) {
+        this.checkpointAgain = false;
+        void this.loadCheckpoints();
+      }
+    });
+    this.checkpointLoad = work;
+    return work;
+  }
+
+  /** What rolling the workspace back to `checkpointId` would change now (the desktop's `previewCheckpoint`). */
+  async previewCheckpoint(checkpointId: string): Promise<CheckpointPreview> {
+    const api = this.link?.api();
+    if (!api || !this.conversationId) throw new Error(t('history.notConnected'));
+    return api.checkpointPreview(this.conversationId, checkpointId);
+  }
+
+  /**
+   * Rolls the workspace files back to a checkpoint (`conversation.rollback`,
+   * the desktop's `rollbackConversation`); `fork` continues in a fork through
+   * the checkpoint's turn. Resolves with the backend's result, or null once
+   * the reason is the session's error. Never resent: a lost answer is
+   * reported as unknown, since the files may have changed.
+   */
+  async rollback(checkpointId: string, mode: RollbackMode): Promise<RollbackOutcome> {
+    const link = this.link;
+    const id = this.conversationId;
+    if (!link || !id || this.state.get().readOnly || this.deps.isPrivate?.(this.backendId, id)) return null;
+    const status = this.state.get().runtime?.status;
+    if (status === 'running' || status === 'waitingPermission') {
+      this.patch({ error: t('chat.rollbackBlockedRunning') });
+      return null;
+    }
+    try {
+      const frame = conversationRollbackFrame(id, checkpointId, mode);
+      const result = parseRollbackResult(await link.request(frame.type, frame.payload, ROLLBACK_TIMEOUT_MS));
+      if (!result) throw new Error(t('chat.rollbackUnknown'));
+      // A rollback in place moves which replies can roll back; a fork is another conversation.
+      if (!result.forkedFrom) void this.loadCheckpoints();
+      return result;
+    } catch (error) {
+      this.patch({
+        error: error instanceof ProtocolCommandError && error.state === 'unknown'
+          ? t('chat.rollbackUnknown')
+          : `${t('chat.rollbackFailed')}: ${commandMessage(error)}`,
+      });
+      return null;
+    }
+  }
+
+  /**
+   * Reads the conversation's turn outline (the desktop's `loadTurnOutline`,
+   * without its device cache): the prompts the backend lists after the newest
+   * labelled one, then labels for older prompts page by page, decrypted like
+   * history. Single-flight; a failure leaves the outline as it was (the turn
+   * list then shows the loaded turns).
+   */
+  loadTurnOutline(): Promise<void> {
+    if (this.outlineLoad) return this.outlineLoad;
+    const api = this.link?.api();
+    const id = this.conversationId;
+    if (!api || !id) return Promise.resolve();
+    const epoch = this.epoch;
+    const work = (async () => {
+      let outline = this.turnOutline.get() ?? undefined;
+      const fetchPage = async (options: { afterSequence?: number; beforeSequence?: number }) => {
+        const page = await api.conversationTurns(id, { ...options, limit: TURN_OUTLINE_PAGE });
+        const events = await this.openSliced(page.events, parseFrames(page.frames), 'summary', epoch);
+        if (!events || id !== this.conversationId) return null;
+        const merged = mergeTurnOutline(outline, { sequences: page.sequences, events });
+        outline = merged;
+        this.turnOutline.set(merged);
+        return { page, outline: merged };
+      };
+      const first = await fetchPage({ afterSequence: newestLabeledTurn(outline) });
+      if (!first) return;
+      // Pages only move down: a prompt the backend could not read stays unlabelled instead of being asked for again.
+      let below = Number.MAX_SAFE_INTEGER;
+      let current = first.outline;
+      for (let pages = 0; pages < TURN_OUTLINE_PAGES; pages += 1) {
+        const before = newestUnlabeledTurn(current, below);
+        if (!before) break;
+        const next = await fetchPage({ beforeSequence: before });
+        if (!next || !next.page.hasMore) break;
+        current = next.outline;
+        below = next.page.beforeSequence + 1;
+      }
+    })().catch((error: unknown) => {
+      console.warn('[chat] turn outline failed', commandMessage(error));
+    }).finally(() => {
+      this.outlineLoad = null;
+    });
+    this.outlineLoad = work;
+    return work;
   }
 
   /**
@@ -1006,6 +1226,8 @@ export class ChatSession {
       // The backfill stopped short of the journal's end: page the rest over HTTP.
       if (result.hasMore === true) this.enqueue(() => this.fillForward());
       this.enqueue(() => this.refreshQueue());
+      // Off the queue, like the desktop's load when a conversation becomes active.
+      void this.loadCheckpoints();
       const control = parseSubscribeControlState(result);
       // Off the queue: live events must not wait for the reads.
       if (control) {
@@ -1105,11 +1327,15 @@ export class ChatSession {
 
   /** Applies events in sequence order; a gap is filled forward over HTTP. */
   private ingest(events: readonly ConversationEvent[], live = false): void {
+    let checkpointsMoved = false;
     for (const event of events) {
       const type = canonicalConversationEventType(event);
       if (type === 'permission.resolved') this.resolvedPermissions.add(permissionIdOf(event));
       else if (type === 'goal.updated') this.sawGoalUpdate = true;
+      else if (isCheckpointEvent(event.type) || isCheckpointEvent(type)) checkpointsMoved = true;
     }
+    // A new checkpoint (or a rollback) changes which replies can roll back (the desktop's event check).
+    if (live && checkpointsMoved) void this.loadCheckpoints();
     const runtime = this.state.get().runtime;
     if (!runtime) {
       for (const event of events) this.buffered.push({ event, live });
@@ -1279,6 +1505,10 @@ export class ChatSession {
   private patch(patch: Partial<ChatState>): void {
     this.state.set((state) => ({ ...state, ...patch }));
   }
+}
+
+function isCheckpointEvent(type: string): boolean {
+  return type === 'checkpoint.created' || type === 'checkpoint.restored';
 }
 
 /** The dialog an approval event is about (`permissionId`, or an older `requestId`). */
