@@ -263,3 +263,28 @@ test('cancelling a schedule keeps it as cancelled', () => {
   store.cancelSchedule('b1', 't');
   expect(store.tasks('b1')[0].schedule).toEqual({ ...schedule, status: 'cancelled' });
 });
+
+test('date ranges: a start is kept only before the due date, and pushes carry it', async () => {
+  const { store, open, settle, clock, puts, tick } = setup(() => json({ tasks: [] }));
+  open();
+  await settle();
+  const task = store.add('b1', 'ws', 'Range', { startDate: '2026-12-01', dueDate: '2026-12-05' });
+  expect(task).toMatchObject({ startDate: '2026-12-01', dueDate: '2026-12-05' });
+  // A start without a due date, or not before it, is dropped.
+  expect(store.add('b1', 'ws', 'No due', { startDate: '2026-12-01' })).not.toHaveProperty('startDate');
+  expect(store.add('b1', 'ws', 'One day', { startDate: '2026-12-05', dueDate: '2026-12-05' })).not.toHaveProperty('startDate');
+  clock.advance(KANBAN_PUSH_DEBOUNCE_MS);
+  await settle();
+  expect(puts()[0].tasks.find((item) => item.title === 'Range')).toMatchObject({ startDate: '2026-12-01', dueDate: '2026-12-05' });
+  const id = task?.id ?? '';
+  tick();
+  // A due date alone makes a one-day task; clearing both clears the range.
+  store.updateDetails('b1', id, { dueDate: '2026-12-09' });
+  expect(store.tasks('b1').find((item) => item.id === id)).toMatchObject({ dueDate: '2026-12-09' });
+  expect(store.tasks('b1').find((item) => item.id === id)).not.toHaveProperty('startDate');
+  store.updateDetails('b1', id, { startDate: '2026-12-02', dueDate: '2026-12-09' });
+  expect(store.tasks('b1').find((item) => item.id === id)).toMatchObject({ startDate: '2026-12-02', dueDate: '2026-12-09' });
+  store.updateDetails('b1', id, { startDate: '', dueDate: '' });
+  expect(store.tasks('b1').find((item) => item.id === id)).not.toHaveProperty('dueDate');
+  expect(store.tasks('b1').find((item) => item.id === id)).not.toHaveProperty('startDate');
+});

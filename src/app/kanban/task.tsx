@@ -7,6 +7,9 @@ import { Icon, iconSource } from '../../components/icon';
 import { ChoiceChips } from '../../components/kanban/choice-chips';
 import { PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, keptConversationIds, linkedConversations, localDate, scheduleText, scheduleTone } from '../../components/kanban/kanban-data';
 import { DeleteTaskDialog, TaskActionsMenu, useDraftToTaskConversation, useOpenTaskConversation, useStartTaskConversation } from '../../components/kanban/task-actions';
+import { TaskActivity } from '../../components/kanban/task-activity';
+import { MenuButton } from '../../components/menu-button';
+import { Menu, MenuContent, MenuItem, MenuSeparator } from '@todex/beui/beui/components/menu';
 import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { Tag } from '../../components/tag';
 import { useThemeColors } from '../../components/use-theme-colors';
@@ -24,6 +27,7 @@ import {
 } from '../../session/kanbanTasks';
 import { useBackendConversations, useWantTitles } from '../../session/useConversations';
 import { useKanbanTasks, useWatchKanban } from '../../session/useKanban';
+import { formatTaskDates, planningRanges, rangeDayCount } from '../../session/planCalendar';
 import { Button } from '@todex/beui/beui/components/button';
 import { Heading, Text } from '../../components/text';
 import { Input } from '@todex/beui/beui/components/input';
@@ -179,6 +183,41 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
   );
 }
 
+/**
+ * The task's date range (the desktop ticket sheet's `DateRangeProperty`): the
+ * range, a menu of the desktop's quick ranges, and clear. Typed dates are
+ * edited in the task form.
+ */
+function DateRange({ backendId, task }: { backendId: string; task: KanbanTask }) {
+  const t = useT();
+  const overdue = isKanbanTaskOverdue(task);
+  const days = rangeDayCount(task);
+  return (
+    <Section title={t('kanban.dateRange')} status={task.startDate ? t('kanban.rangeDays', { count: days }) : undefined}>
+      <View className="flex-row items-center gap-1.5">
+        <Icon name="calendar-outline" size={16} className={overdue ? 'text-destructive' : 'text-muted'} />
+        <Text size="sm" className={`flex-1 ${overdue ? 'text-destructive' : task.dueDate ? 'text-foreground' : 'text-muted'}`}>
+          {task.dueDate ? `${formatTaskDates(task)}${overdue ? t('kanban.overdue') : ''}` : t('kanban.noDateRange')}
+        </Text>
+        <Menu>
+          <MenuButton size="sm" variant="outline" accessibilityLabel={t('kanban.dateRange')} startIcon={iconSource('calendar-outline')} endIcon={iconSource('chevron-down')}>{t('kanban.dateRange')}</MenuButton>
+          <MenuContent align="end" width={224}>
+            {planningRanges(new Date()).map((range) => (
+              <MenuItem key={range.id} onSelect={() => kanbanTasks.updateDetails(backendId, task.id, { startDate: range.startDate, dueDate: range.dueDate })}>
+                {t(range.label)}
+              </MenuItem>
+            ))}
+            {task.dueDate ? <MenuSeparator /> : null}
+            {task.dueDate ? (
+              <MenuItem icon={iconSource('close')} onSelect={() => kanbanTasks.updateDetails(backendId, task.id, { startDate: '', dueDate: '' })}>{t('kanban.clearDateRange')}</MenuItem>
+            ) : null}
+          </MenuContent>
+        </Menu>
+      </View>
+    </Section>
+  );
+}
+
 /** A task's details (the desktop's ticket sheet): properties, schedule, subtasks and conversations. */
 export default function TaskScreen() {
   useWatchKanban();
@@ -190,11 +229,16 @@ export default function TaskScreen() {
   const [leaving, setLeaving] = useState(false);
   const task = all.find((item) => item.id === taskId && !item.deletedAt);
   const subtasks = useMemo(() => kanbanSubtasks(all, taskId), [all, taskId]);
+  const current = all.find((item) => item.id === taskId && !item.deletedAt);
+  // Activity across the task's own conversations and its subtasks' (the desktop's `activityIds`).
+  const activityIds = useMemo(
+    () => (current ? [current, ...subtasks].flatMap((item) => kanbanTaskConversationIds(item)) : []),
+    [current, subtasks],
+  );
   // Deleted here or on another device: back to the board.
   if (!task) return leaving ? null : <Redirect href="/kanban" />;
   const parent = task.parentId ? all.find((item) => item.id === task.parentId && !item.deletedAt) : undefined;
   const workspace = data.workspaces.find((item) => item.id === task.workspaceId);
-  const overdue = isKanbanTaskOverdue(task);
   const schedule = scheduleText(task.schedule);
 
   return (
@@ -237,14 +281,7 @@ export default function TaskScreen() {
           </Text>
         </Section>
 
-        <Section title={t('kanban.dueDate')}>
-          <View className="flex-row items-center gap-1.5">
-            <Icon name="calendar-outline" size={16} className={overdue ? 'text-destructive' : 'text-muted'} />
-            <Text size="sm" className={overdue ? 'text-destructive' : task.dueDate ? 'text-foreground' : 'text-muted'}>
-              {task.dueDate ? `${task.dueDate}${overdue ? t('kanban.overdue') : ''}` : t('kanban.noDueDate')}
-            </Text>
-          </View>
-        </Section>
+        <DateRange backendId={backendId} task={task} />
 
         {task.schedule && schedule ? (
           <View className="flex-row items-center gap-2">
@@ -258,6 +295,7 @@ export default function TaskScreen() {
 
         {!parent ? <Subtasks backendId={backendId} task={task} subtasks={subtasks} /> : null}
         <Conversations backendId={backendId} task={task} all={all} />
+        <TaskActivity backendId={backendId} conversationIds={activityIds} />
       </KeyboardAwareScrollView>
       <DeleteTaskDialog backendId={backendId} task={deleting} onClose={() => setDeleting(null)} onDeleted={() => {
         setLeaving(true);

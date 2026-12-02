@@ -8,6 +8,7 @@ import {
   type KanbanTaskSchedule,
   type KanbanTaskStatus,
 } from '../../session/kanbanTasks';
+import type { PlanTask } from '../../session/planCalendar';
 import type { TagTone } from '../tag';
 
 /**
@@ -17,8 +18,27 @@ import type { TagTone } from '../tag';
  */
 
 export type BoardSort = 'manual' | 'priority' | 'title' | 'due';
-export type BoardColumn = { id: KanbanTaskStatus; tasks: KanbanTask[] };
+/** A column's tasks carry their backend: the plan can show every backend's. */
+export type BoardColumn = { id: KanbanTaskStatus; tasks: PlanTask[] };
 export type WorkspaceTasks = { workspace: WorkspaceItem; tasks: KanbanTask[] };
+
+/** A workspace across backends (ids are only unique per backend). */
+export function workspaceKey(backendId: string, workspaceId: string): string {
+  return `${backendId}\n${workspaceId}`;
+}
+
+/**
+ * Same-named workspaces on different backends carry the backend's name, as
+ * in the desktop's sidebar and KanbanPanel.
+ */
+export function labelWorkspaces(workspaces: readonly WorkspaceItem[], backendName: (backendId: string) => string | undefined): WorkspaceItem[] {
+  const seen = new Map<string, number>();
+  for (const workspace of workspaces) seen.set(workspace.name, (seen.get(workspace.name) ?? 0) + 1);
+  return workspaces.map((workspace) => {
+    const backend = backendName(workspace.backendId);
+    return (seen.get(workspace.name) ?? 0) > 1 && backend ? { ...workspace, name: `${workspace.name} · ${backend}` } : workspace;
+  });
+}
 
 export const BOARD_SORTS: readonly { id: BoardSort; label: MessageKey }[] = [
   { id: 'manual', label: 'kanban.sortManual' },
@@ -58,10 +78,12 @@ export function boardWorkspaces(data: BackendConversations | undefined): Workspa
 /** Columns in status order, each holding the matching tasks of every workspace in sidebar order. */
 export function buildBoardColumns(groups: readonly WorkspaceTasks[], sort: BoardSort): BoardColumn[] {
   return kanbanTaskStatuses.map((status) => {
-    const tasks = groups.flatMap((group) => group.tasks.filter((task) => task.status === status));
-    if (sort === 'title') tasks.sort((a, b) => a.title.localeCompare(b.title));
-    else if (sort === 'priority') tasks.sort((a, b) => (a.priority ? PRIORITY_RANK[a.priority] : 4) - (b.priority ? PRIORITY_RANK[b.priority] : 4));
-    else if (sort === 'due') tasks.sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
+    const tasks = groups.flatMap((group) => group.tasks
+      .filter((task) => task.status === status)
+      .map((task): PlanTask => ({ backendId: group.workspace.backendId, task })));
+    if (sort === 'title') tasks.sort((a, b) => a.task.title.localeCompare(b.task.title));
+    else if (sort === 'priority') tasks.sort((a, b) => (a.task.priority ? PRIORITY_RANK[a.task.priority] : 4) - (b.task.priority ? PRIORITY_RANK[b.task.priority] : 4));
+    else if (sort === 'due') tasks.sort((a, b) => (a.task.dueDate ?? '9999').localeCompare(b.task.dueDate ?? '9999'));
     return { id: status, tasks };
   });
 }

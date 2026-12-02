@@ -63,8 +63,12 @@ export function useDraftToTaskConversation(backendId: string): (task: KanbanTask
   }, [backendId, open]);
 }
 
-/** Opens the create form (with the workspace and status to start from) or the edit form of a task. */
-export function openTaskForm(params: { backendId: string; taskId?: string; workspaceId?: string; status?: string; dueDate?: string }): void {
+/**
+ * Opens the create form (with the workspace and status to start from) or the
+ * edit form of a task. A new task without `backendId` goes to a workspace of
+ * any backend the plan shows.
+ */
+export function openTaskForm(params: { backendId?: string; taskId?: string; workspaceId?: string; status?: string; dueDate?: string }): void {
   router.push({ pathname: '/kanban/edit', params });
 }
 

@@ -1,10 +1,11 @@
 import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { View, type TextInputInstance } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Field } from '../../components/field';
 import { ChoiceChips } from '../../components/kanban/choice-chips';
-import { PRIORITY_LABEL, STATUS_LABEL, boardWorkspaces, validDueDate } from '../../components/kanban/kanban-data';
+import { PRIORITY_LABEL, STATUS_LABEL, validDueDate, workspaceKey } from '../../components/kanban/kanban-data';
+import { usePlanBackends, usePlanWorkspaces } from '../../components/kanban/use-plan-data';
 import { Notice } from '../../components/notice';
 import { useT } from '../../i18n';
 import { kanbanTasks } from '../../session';
@@ -18,20 +19,27 @@ import {
   type KanbanTaskPriority,
   type KanbanTaskStatus,
 } from '../../session/kanbanTasks';
-import { useBackendConversations } from '../../session/useConversations';
+import { planningRanges, rangeDayCount } from '../../session/planCalendar';
 import { Button } from '@todex/beui/beui/components/button';
 import { Input } from '@todex/beui/beui/components/input';
 import { TextArea } from '../../components/text-area';
 import { Switch } from '@todex/beui/beui/components/switch';
 import { Text } from '../../components/text';
+import { iconSource } from '../../components/icon';
 
 const NO_PRIORITY = 'none';
 type PriorityChoice = KanbanTaskPriority | typeof NO_PRIORITY;
 
 const isStatus = (value: string | undefined): value is KanbanTaskStatus => kanbanTaskStatuses.some((status) => status === value);
 
-/** The task form: title, description (a subtask's prompt), due date, priority, workspace, and on creation the status. */
+/**
+ * The task form: title, description (a subtask's prompt), date range (the
+ * desktop's quick ranges or typed dates), priority, workspace, and on
+ * creation the status. Without `backendId` a new task can go to a workspace
+ * of any backend (the plan showing every backend's), which picks its backend.
+ */
 function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialDueDate }: {
+  /** '' for a new task on any backend. */
   backendId: string;
   /** The task edited; a new one is created without. */
   task: KanbanTask | null;
@@ -41,45 +49,56 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
   initialDueDate: string;
 }) {
   const t = useT();
-  const data = useBackendConversations(backendId);
-  const workspaces = boardWorkspaces(data);
+  const profiles = usePlanBackends();
+  const backendIds = useMemo(() => (backendId ? [backendId] : profiles.map((profile) => profile.id)), [backendId, profiles]);
+  const workspaces = usePlanWorkspaces(backendIds, profiles);
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
+  const [startDate, setStartDate] = useState(task?.startDate ?? '');
   const [dueDate, setDueDate] = useState(task?.dueDate ?? initialDueDate);
   const [priority, setPriority] = useState<PriorityChoice>(task?.priority ?? NO_PRIORITY);
   const [status, setStatus] = useState<KanbanTaskStatus>(initialStatus);
-  const [pickedWorkspace, setWorkspaceId] = useState(task?.workspaceId ?? initialWorkspaceId);
+  // Workspaces are picked by `workspaceKey`: ids are unique per backend only.
+  const [pickedWorkspace, setWorkspaceKey] = useState(task ? workspaceKey(backendId, task.workspaceId) : initialWorkspaceId ? workspaceKey(backendId, initialWorkspaceId) : '');
   // The list may load after the form opened: fall back to its first workspace.
-  const workspaceId = task?.parentId || workspaces.some((workspace) => workspace.id === pickedWorkspace) ? pickedWorkspace : workspaces[0]?.id ?? '';
+  const workspace = workspaces.find((item) => workspaceKey(item.backendId, item.id) === pickedWorkspace) ?? (task?.parentId ? undefined : workspaces[0]);
+  const workspaceId = task?.parentId ? task.workspaceId : workspace?.id ?? '';
+  const targetBackend = backendId || workspace?.backendId || '';
   const [error, setError] = useState('');
   // The desktop create form's "Keep creating": the form stays for the next task.
   const [keepCreating, setKeepCreating] = useState(false);
   const titleRef = useRef<TextInputInstance>(null);
   const subtask = Boolean(task?.parentId);
   const dueValid = validDueDate(dueDate.trim());
+  const start = startDate.trim();
+  // A start needs a due date on or after it (one on the due date is a one-day task).
+  const startValid = !start || (validDueDate(start) && Boolean(dueDate.trim()) && start <= dueDate.trim());
+  const valid = Boolean(title.trim()) && dueValid && startValid && Boolean(workspaceId) && Boolean(targetBackend);
+  const days = dueValid && startValid ? rangeDayCount({ startDate: start, dueDate: dueDate.trim() }) : 0;
 
   const save = () => {
     const due = dueDate.trim();
     const chosenPriority = priority === NO_PRIORITY ? null : priority;
-    if (!title.trim() || !dueValid || !workspaceId) return;
+    if (!valid) return;
     if (task) {
       kanbanTasks.rename(backendId, task.id, title);
-      kanbanTasks.updateDetails(backendId, task.id, { description, dueDate: due });
+      kanbanTasks.updateDetails(backendId, task.id, { description, startDate: start, dueDate: due });
       kanbanTasks.setPriority(backendId, task.id, chosenPriority);
       // A subtask stays with its parent; a task moves with its subtasks, to the end of its status group.
       if (!subtask && workspaceId !== task.workspaceId) {
         kanbanTasks.move(backendId, [task.id], { workspaceId, status: task.status, index: Number.MAX_SAFE_INTEGER });
       }
     } else {
-      const created = kanbanTasks.add(backendId, workspaceId, title, { description, dueDate: due, ...(chosenPriority ? { priority: chosenPriority } : {}) });
+      const created = kanbanTasks.add(targetBackend, workspaceId, title, { description, startDate: start, dueDate: due, ...(chosenPriority ? { priority: chosenPriority } : {}) });
       if (!created) {
         setError(t('kanban.taskLimit', { limit: KANBAN_TASK_LIMIT }));
         return;
       }
-      if (status !== 'planned') kanbanTasks.setStatus(backendId, created.id, status);
+      if (status !== 'planned') kanbanTasks.setStatus(targetBackend, created.id, status);
       if (keepCreating) {
         setTitle('');
         setDescription('');
+        setStartDate('');
         setDueDate(initialDueDate);
         setError('');
         titleRef.current?.focus();
@@ -96,7 +115,7 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
         options={{
           title: task ? t('kanban.edit') : t('kanban.newTask'),
           headerRight: () => (
-            <Button className="self-center" size="sm" variant="ghost" disabled={!title.trim() || !dueValid || !workspaceId} onPress={save}>{task ? t('common.save') : t('kanban.add')}</Button>
+            <Button className="self-center" size="sm" variant="ghost" disabled={!valid} onPress={save}>{task ? t('common.save') : t('kanban.add')}</Button>
           ),
         }}
       />
@@ -116,8 +135,43 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
         <Field label={descriptionLabel}>
           <TextArea value={description} onChangeText={setDescription} placeholder={subtask ? t('kanban.promptPlaceholder') : t('kanban.descPlaceholder')} accessibilityLabel={descriptionLabel} maxLength={KANBAN_TASK_DESCRIPTION_LIMIT} />
         </Field>
-        <Field label={t('kanban.dueDateAria')} error={dueValid ? '' : t('kanban.dueDateInvalid')}>
-          <Input value={dueDate} onChangeText={setDueDate} placeholder={t('kanban.dueDatePlaceholder')} accessibilityLabel={t('kanban.dueDate')} keyboardType="numbers-and-punctuation" autoCapitalize="none" autoCorrect={false} maxLength={10} />
+        <Field label={t('kanban.dateRange')}>
+          <View className="gap-3">
+            <View className="flex-row flex-wrap gap-2">
+              {planningRanges(new Date()).map((range) => {
+                const picked = range.startDate === start && range.dueDate === dueDate.trim();
+                return (
+                  <Button
+                    key={range.id}
+                    size="sm"
+                    variant={picked ? 'primary' : 'outline'}
+                    accessibilityState={{ selected: picked }}
+                    onPress={() => {
+                      setStartDate(range.startDate);
+                      setDueDate(range.dueDate);
+                    }}
+                  >
+                    {t(range.label)}
+                  </Button>
+                );
+              })}
+              {start || dueDate ? (
+                <Button size="sm" variant="ghost" onPress={() => {
+                  setStartDate('');
+                  setDueDate('');
+                }} startIcon={iconSource('close')}>{t('kanban.clearDateRange')}</Button>
+              ) : null}
+            </View>
+            <View className="flex-row gap-3">
+              <Field label={t('kanban.startDate')} className="flex-1" error={startValid ? '' : t('kanban.startDateInvalid')}>
+                <Input value={startDate} onChangeText={setStartDate} placeholder={t('kanban.dueDatePlaceholder')} accessibilityLabel={t('kanban.startDate')} keyboardType="numbers-and-punctuation" autoCapitalize="none" autoCorrect={false} maxLength={10} />
+              </Field>
+              <Field label={t('kanban.dueDate')} className="flex-1" error={dueValid ? '' : t('kanban.dueDateInvalid')}>
+                <Input value={dueDate} onChangeText={setDueDate} placeholder={t('kanban.dueDatePlaceholder')} accessibilityLabel={t('kanban.dueDate')} keyboardType="numbers-and-punctuation" autoCapitalize="none" autoCorrect={false} maxLength={10} />
+              </Field>
+            </View>
+            {days > 1 ? <Text size="xs" className="text-muted">{t('kanban.rangeDays', { count: days })}</Text> : null}
+          </View>
         </Field>
         <Field label={t('kanban.priority')}>
           <ChoiceChips
@@ -135,7 +189,13 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
         {!subtask ? (
           <Field label={t('kanban.workspace')} isRequired>
             {workspaces.length ? (
-              <ChoiceChips label={t('kanban.workspace')} value={workspaceId} onChange={setWorkspaceId} options={workspaces.map((workspace) => ({ id: workspace.id, label: workspace.name }))} />
+              <ChoiceChips
+                label={t('kanban.workspace')}
+                value={workspace ? workspaceKey(workspace.backendId, workspace.id) : ''}
+                onChange={setWorkspaceKey}
+                // A task stays on its backend: editing offers that backend's workspaces only.
+                options={workspaces.map((item) => ({ id: workspaceKey(item.backendId, item.id), label: item.name }))}
+              />
             ) : (
               <Notice description={t('kanban.noWorkspacesHint')} />
             )}
@@ -154,13 +214,14 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
 
 /** Creates a task (`workspaceId`, `status` and `dueDate` preset it) or edits one (`taskId`). */
 export default function TaskFormScreen() {
-  const params = useLocalSearchParams<{ backendId: string; taskId?: string; workspaceId?: string; status?: string; dueDate?: string }>();
+  const params = useLocalSearchParams<{ backendId?: string; taskId?: string; workspaceId?: string; status?: string; dueDate?: string }>();
   // The form starts from the task as it was when the screen opened.
-  const [task] = useState(() => (params.taskId ? kanbanTasks.tasks(params.backendId).find((item) => item.id === params.taskId && !item.deletedAt) ?? null : null));
+  const backendId = params.backendId ?? '';
+  const [task] = useState(() => (params.taskId && backendId ? kanbanTasks.tasks(backendId).find((item) => item.id === params.taskId && !item.deletedAt) ?? null : null));
   if (params.taskId && !task) return <Redirect href="/kanban" />;
   return (
     <TaskForm
-      backendId={params.backendId}
+      backendId={backendId}
       task={task}
       initialWorkspaceId={params.workspaceId ?? ''}
       initialStatus={isStatus(params.status) ? params.status : 'planned'}

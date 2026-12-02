@@ -91,7 +91,17 @@ type SyncLink = {
   pulledAt: number;
 };
 
-export type NewKanbanTask = { description?: string; dueDate?: string; priority?: KanbanTaskPriority; parentId?: string };
+export type NewKanbanTask = { description?: string; startDate?: string; dueDate?: string; priority?: KanbanTaskPriority; parentId?: string };
+
+/**
+ * A task's date range (the desktop's `kanbanTaskDates`): a valid due date
+ * ends it, and a start is kept only before it (a one-day range is just the
+ * due date).
+ */
+export function kanbanTaskDates(startDate: string | undefined, dueDate: string | undefined): { startDate?: string; dueDate?: string } {
+  if (!dueDate || !DUE_DATE.test(dueDate)) return {};
+  return startDate && DUE_DATE.test(startDate) && startDate < dueDate ? { startDate, dueDate } : { dueDate };
+}
 
 /** Manual order, then creation (the desktop's `compareKanbanTasks`). */
 export function compareKanbanTasks(a: KanbanTask, b: KanbanTask): number {
@@ -137,6 +147,7 @@ export function kanbanTaskDraftText(task: KanbanTask): string {
   if (task.parentId && task.description) return task.description;
   const lines = [t('kanban.draftTask', { title: task.title })];
   if (task.description) lines.push(t('kanban.draftDesc', { description: task.description }));
+  if (task.startDate) lines.push(t('kanban.draftStart', { startDate: task.startDate }));
   if (task.dueDate) lines.push(t('kanban.draftDue', { dueDate: task.dueDate }));
   return lines.join('\n');
 }
@@ -452,7 +463,7 @@ export class KanbanTasks {
     const workspace = parent ? parent.workspaceId : workspaceId;
     if (!workspace || !name || activeCount >= KANBAN_TASK_LIMIT) return null;
     const description = details.description?.trim().slice(0, KANBAN_TASK_DESCRIPTION_LIMIT) || undefined;
-    const dueDate = details.dueDate && DUE_DATE.test(details.dueDate) ? details.dueDate : undefined;
+    const { startDate, dueDate } = kanbanTaskDates(details.startDate, details.dueDate);
     const now = this.now();
     // Append after manually ordered siblings; untouched groups stay unordered so they keep their creation order.
     const groupOrders = (parent
@@ -465,6 +476,7 @@ export class KanbanTasks {
       workspaceId: workspace,
       title: name,
       ...(description ? { description } : {}),
+      ...(startDate ? { startDate } : {}),
       ...(dueDate ? { dueDate } : {}),
       status: 'planned',
       ...(parent ? { parentId: parent.id } : {}),
@@ -495,8 +507,12 @@ export class KanbanTasks {
     });
   }
 
-  /** Edits the description and due date; an empty value clears the field. */
-  updateDetails(backendId: string, id: string, details: { description?: string; dueDate?: string }): void {
+  /**
+   * Edits the description and date range; an empty value clears the field.
+   * Setting `dueDate` without `startDate` makes a one-day task (the
+   * desktop's `updateKanbanTaskDetails`).
+   */
+  updateDetails(backendId: string, id: string, details: { description?: string; startDate?: string; dueDate?: string }): void {
     this.update(backendId, (task) => {
       if (task.id !== id || task.deletedAt) return task;
       const next: KanbanTask = { ...task };
@@ -505,11 +521,13 @@ export class KanbanTasks {
         if (description) next.description = description;
         else delete next.description;
       }
-      if (details.dueDate !== undefined) {
-        if (DUE_DATE.test(details.dueDate)) next.dueDate = details.dueDate;
-        else delete next.dueDate;
+      if (details.dueDate !== undefined || details.startDate !== undefined) {
+        const dates = kanbanTaskDates(details.startDate, details.dueDate ?? task.dueDate);
+        delete next.startDate;
+        delete next.dueDate;
+        Object.assign(next, dates);
       }
-      if (next.description === task.description && next.dueDate === task.dueDate) return task;
+      if (next.description === task.description && next.startDate === task.startDate && next.dueDate === task.dueDate) return task;
       return { ...next, updatedAt: this.now() };
     });
   }

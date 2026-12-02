@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import { isKanbanTaskOverdue, kanbanTaskConversationIds, type KanbanTask } from '../../session/kanbanTasks';
+import { formatTaskDates, shortDay } from '../../session/planCalendar';
 import { Icon } from '../icon';
 import { ProgressRing } from '../progress-ring';
 import { Tag } from '../tag';
@@ -11,7 +12,7 @@ import { Text } from '../text';
 
 /**
  * A board card, laid out like the desktop's: priority and workspace, the
- * title, then since/completed with the subtask progress, due date, linked
+ * title, then since/completed with the subtask progress, date range, linked
  * conversations and the schedule line. Memoized: it renders again only when
  * its task, subtasks or workspace name change.
  */
@@ -21,8 +22,8 @@ export const TaskCard = memo(function TaskCard({ backendId, task, subtasks, work
   subtasks: readonly KanbanTask[];
   workspaceName: string;
   canShift: boolean;
-  onOpen: (task: KanbanTask) => void;
-  onDelete: (task: KanbanTask) => void;
+  onOpen: (backendId: string, task: KanbanTask) => void;
+  onDelete: (backendId: string, task: KanbanTask) => void;
 }) {
   const t = useT();
   const overdue = isKanbanTaskOverdue(task);
@@ -31,7 +32,7 @@ export const TaskCard = memo(function TaskCard({ backendId, task, subtasks, work
   const schedule = scheduleText(task.schedule);
   return (
     <Pressable
-      onPress={() => onOpen(task)}
+      onPress={() => onOpen(backendId, task)}
       accessibilityRole="button"
       accessibilityLabel={t('kanban.openTask', { title: task.title })}
       className="gap-2 rounded-xl border border-border bg-surface p-3 active:bg-surface web:hover:bg-surface/60"
@@ -42,7 +43,7 @@ export const TaskCard = memo(function TaskCard({ backendId, task, subtasks, work
           <Icon name="folder-outline" size={13} className="text-muted" />
           <Text size="xs" numberOfLines={1} className="shrink text-muted">{workspaceName}</Text>
         </View>
-        <TaskActionsMenu backendId={backendId} task={task} canShift={canShift} onDelete={onDelete} />
+        <TaskActionsMenu backendId={backendId} task={task} canShift={canShift} onDelete={(item) => onDelete(backendId, item)} />
       </View>
       <Text size="sm" className={`font-medium ${task.status === 'done' ? 'text-muted' : 'text-foreground'}`}>{task.title}</Text>
       <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
@@ -56,9 +57,9 @@ export const TaskCard = memo(function TaskCard({ backendId, task, subtasks, work
           </View>
         ) : null}
         {task.dueDate ? (
-          <View className="flex-row items-center gap-1">
+          <View className="flex-row items-center gap-1" accessibilityLabel={`${t('kanban.dateRange')}: ${formatTaskDates(task)}`}>
             <Icon name="calendar-outline" size={13} className={overdue ? 'text-destructive' : 'text-muted'} />
-            <Text size="xs" className={overdue ? 'text-destructive' : 'text-muted'}>{task.dueDate}{overdue ? t('kanban.overdue') : ''}</Text>
+            <Text size="xs" className={overdue ? 'text-destructive' : 'text-muted'}>{task.startDate ? formatTaskDates(task, shortDay) : task.dueDate}{overdue ? t('kanban.overdue') : ''}</Text>
           </View>
         ) : null}
         {conversations ? (
