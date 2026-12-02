@@ -55,6 +55,10 @@ test('skips an identical unread entry within a minute, marks read, forgets gone 
   feed.add({ kind: 'conversation', status: 'success', title: 'Other', description: '', backendId: 'b2', conversationId: 'c1' });
   feed.forgetMissing('b1', new Set(['c9']));
   expect(feed.items.get().map((item) => item.backendId)).toEqual(['b2']);
+  // A deleted conversation's entries go at once; another backend's same id stays.
+  feed.add({ kind: 'conversation', status: 'success', title: 'Gone', description: '', backendId: 'b3', conversationId: 'c1' });
+  feed.forgetConversation('b3', 'c1');
+  expect(feed.items.get().map((item) => item.backendId)).toEqual(['b2']);
 
   for (let index = 0; index < FEED_LIMIT + 5; index += 1) {
     now += 1;

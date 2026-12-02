@@ -39,7 +39,7 @@ import { SshHosts, SshTerminalList } from './sshHosts';
 import { SshLogins } from './sshLogin';
 import { Terminals } from './terminals';
 import { UsageLog } from './usageLog';
-import { SentAttachmentReceipts } from './sentAttachments';
+import { SentAttachmentReceipts, receiptScope } from './sentAttachments';
 import { ConversationWarmer } from './conversationWarm';
 import { PrivateStorageReader } from './privateStorage';
 import { perfMark, perfTime } from '../dev/jsBlockProbe';
@@ -118,6 +118,8 @@ export const conversationActions = new ConversationActions(links, conversationLi
     composerMemory.drop(backendId, conversationId);
     liveTranscripts.forget(backendId, conversationId);
     conversationTextIndex.forget(backendId, conversationId);
+    sentAttachments.forget(new Set([receiptScope(backendId, conversationId)]));
+    notificationFeed.forgetConversation(backendId, conversationId);
   },
   onFork: (backendId, sourceId, forkedId, lastSequence) => smartWorkMode.forkConversation(backendId, sourceId, forkedId, lastSequence),
 });

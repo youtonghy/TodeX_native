@@ -29,6 +29,9 @@ export type ConversationActionHooks = {
 
 /** Rename, delete and fork through the backend, keeping the list in step (the desktop's sidebar menu). */
 export class ConversationActions {
+  /** Conversations deleted through this device's menu (`delete`), so an open chat leaves without a "deleted" notice. */
+  private readonly deletedHere = new Set<string>();
+
   constructor(
     private readonly links: ActionLinks,
     private readonly list: Pick<ConversationList, 'upsert' | 'remove' | 'rememberTitle' | 'refresh' | 'togglePin'>
@@ -59,8 +62,40 @@ export class ConversationActions {
     } catch (error) {
       throw new Error(error instanceof Error && /CONFLICT/.test(error.message) ? t('sidebar.deleteRunning') : t('sidebar.deleteFailed'));
     }
-    this.list.remove(item.backendId, item.id);
-    this.hooks?.onRemove?.(item.backendId, item.id);
+    this.deletedHere.add(`${item.backendId}:${item.id}`);
+    this.forgetConversations(item.backendId, [item.id]);
+  }
+
+  wasDeletedHere(backendId: string, conversationId: string): boolean {
+    return this.deletedHere.has(`${backendId}:${conversationId}`);
+  }
+
+  /**
+   * Drops everything this device holds of conversations the backend deleted
+   * (by the menu's delete or a history cleanup) and of the Agent Calling
+   * children they called, then reads the list again: the desktop's
+   * `forgetDeletedConversations`, with `deleteConversation`'s children.
+   */
+  forgetConversations(backendId: string, conversationIds: readonly string[]): void {
+    if (!conversationIds.length) return;
+    const gone = new Set(conversationIds);
+    // Children kept in the list (`addChild`), and theirs in turn.
+    const conversations = this.list.data?.(backendId).conversations ?? [];
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const entry of conversations) {
+        const parent = entry.manifest.parentConversationId;
+        if (parent && gone.has(parent) && !gone.has(entry.id)) {
+          gone.add(entry.id);
+          grew = true;
+        }
+      }
+    }
+    for (const id of gone) {
+      this.list.remove(backendId, id);
+      this.hooks?.onRemove?.(backendId, id);
+    }
+    void this.list.refresh(backendId);
   }
 
   /**

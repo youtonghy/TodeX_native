@@ -124,6 +124,14 @@ export class NotificationFeed {
     this.commit(items.filter((item) => !gone(item)));
   }
 
+  /** Drops a deleted conversation's entries at once, without waiting for the next full list. */
+  forgetConversation(backendId: string, conversationId: string): void {
+    const items = this.items.get();
+    const gone = (item: FeedItem) => item.backendId === backendId && item.conversationId === conversationId;
+    if (!items.some(gone)) return;
+    this.commit(items.filter((item) => !gone(item)));
+  }
+
   private commit(next: readonly FeedItem[]): void {
     const items = next.slice(0, FEED_LIMIT);
     this.items.set(items);

@@ -90,3 +90,25 @@ test('a fork from an earlier reply keeps the history through its turn; a private
   await expect(actions.fork(item({ ephemeral: true }))).rejects.toThrow();
   expect(calls).toEqual(['conversation.fork']);
 });
+
+test('forgetting drops the conversations and the Agent Calling children they called, then reads the list again', () => {
+  const { actions, list, hooks } = setup();
+  const child = item({ id: 'child', manifest: { ...manifest, id: 'child', parentConversationId: 'c1' } });
+  const grandchild = item({ id: 'grandchild', manifest: { ...manifest, id: 'grandchild', parentConversationId: 'child' } });
+  list.data.mockReturnValue({ workspaces: [], conversations: [grandchild, child, item({ id: 'other' })], loading: false, error: '', loadedAt: 1 });
+  actions.forgetConversations('b1', ['c1']);
+  expect(list.remove.mock.calls.map((call) => call[1]).sort()).toEqual(['c1', 'child', 'grandchild']);
+  expect(hooks.onRemove.mock.calls.map((call) => call[1]).sort()).toEqual(['c1', 'child', 'grandchild']);
+  expect(list.refresh).toHaveBeenCalledWith('b1');
+  actions.forgetConversations('b1', []);
+  expect(list.refresh).toHaveBeenCalledTimes(1);
+});
+
+test('a delete from the menu forgets through the same path and is marked as deleted here', async () => {
+  const { actions, list } = setup();
+  expect(actions.wasDeletedHere('b1', 'c1')).toBe(false);
+  await actions.delete(item());
+  expect(list.refresh).toHaveBeenCalledWith('b1');
+  expect(actions.wasDeletedHere('b1', 'c1')).toBe(true);
+  expect(actions.wasDeletedHere('b2', 'c1')).toBe(false);
+});
