@@ -5,7 +5,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type ScrollViewInstance, type NativeSyntheticEvent } from 'react-native';
 import { Button } from '@todex/beui/beui/components/button';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { ChatComposer, type QuoteTarget } from './chat-composer';
+import { ChatComposer, type DraftReplaceTarget, type QuoteTarget } from './chat-composer';
+import { PiExtensionPanel, toastExtensionNotice } from './pi-extension-panel';
 import { ChatQuoteContext, type ChatQuoteActions } from './quote-sheet';
 import { PlanBar } from './plan-bar';
 import { QueueCard } from './queue-card';
@@ -31,6 +32,7 @@ import { conversationActions, conversationList, conversationWarmer, historyCache
 import { claudeRegionCapability, type ClaudeRegionBlock } from '../../session/claudeRegion';
 import type { PrivateConversationStorage } from '../../session/privateStorage';
 import { ChatSession, type ChatTarget, type QueueEdit } from '../../session/chat';
+import type { ExtensionEditorRequest } from '@todex/protocol/conversationRuntime';
 import { createChatItemsBuilder, firstFrameRows } from '../../session/chatItems';
 import { perfMark, perfTime } from '../../dev/jsBlockProbe';
 import { conversationKey, type BackendConversations } from '../../session/conversations';
@@ -91,6 +93,7 @@ export function useChatSession(backendId: string, target: ChatTarget, options: C
     ...(options.promptExtras ? { promptExtras: options.promptExtras } : {}),
     ...(options.onPromptAccepted ? { onPromptAccepted: options.onPromptAccepted } : {}),
     isPrivate: (id, conversationId) => conversationList.find(id, conversationId)?.ephemeral === true,
+    onExtensionNotice: (id, conversationId, notice) => toastExtensionNotice(conversationList.find(id, conversationId)?.title ?? undefined, notice),
   }));
   useEffect(() => {
     session.open();
@@ -418,6 +421,16 @@ export const ChatView = memo(function ChatView({
     scrollToRow(index);
   }, [items, scrollToRow]);
 
+  // Pi extensions' panels around the composer (the desktop's `PiExtensionPanel` in ChatPanel).
+  const draftReplaceRef: DraftReplaceTarget = useRef(null);
+  const replaceDraft = useCallback((request: ExtensionEditorRequest) => {
+    const next = session.settleEditorRequest(request, true);
+    if (next !== null) draftReplaceRef.current?.(next);
+  }, [session]);
+  const dismissDraft = useCallback((request: ExtensionEditorRequest) => { session.settleEditorRequest(request, false); }, [session]);
+  const stopRuntime = useCallback(() => { void session.stopRuntime(); }, [session]);
+  const piRuntime = provider === 'pi' ? runtime : null;
+
   // The backend compacts a private conversation only for Pi (the desktop's `/compact` rules).
   const canCompact = capabilities?.controlActions?.includes('compact') === true && !(privateConversation && provider !== 'pi');
 
@@ -526,6 +539,19 @@ export const ChatView = memo(function ChatView({
               ))}
             </>
           ) : null}
+          {piRuntime ? (
+            <PiExtensionPanel
+              placement="aboveEditor"
+              extensionUi={piRuntime.extensionUi}
+              providerRuntime={piRuntime.providerRuntime}
+              editorRequest={state.readOnly ? null : state.editorRequest}
+              onReplaceEditor={replaceDraft}
+              onDismissEditor={dismissDraft}
+              onStopRuntime={capabilities?.runtimeStop === true && !state.readOnly ? stopRuntime : undefined}
+              stopping={state.stoppingRuntime}
+              connected={linkOpen}
+            />
+          ) : null}
         </ScrollView>
         <ClaudeRegionDialog block={state.regionBlock} onClose={dismissRegionBlock} />
         <RollbackDialog
@@ -552,7 +578,11 @@ export const ChatView = memo(function ChatView({
             running={running}
             disabled={state.opening}
             quoteTargetRef={quoteTargetRef}
+            draftReplaceRef={draftReplaceRef}
           />
+        ) : null}
+        {piRuntime ? (
+          <PiExtensionPanel placement="belowEditor" extensionUi={piRuntime.extensionUi} className="mx-3 mb-2" />
         ) : null}
       </View>
     </KeyboardAvoidingView>

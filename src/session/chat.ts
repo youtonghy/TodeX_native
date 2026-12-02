@@ -8,6 +8,8 @@ import {
   parseSubscribeControlState,
   prependConversationRuntimeEvents,
   type ConversationRuntime,
+  type ExtensionEditorRequest,
+  type ExtensionNotice,
   type RuntimePermission,
   type SubscribeControlState,
 } from '@todex/protocol/conversationRuntime';
@@ -23,6 +25,7 @@ import {
   type PromptAfterPlan,
   type PromptContentRef,
   CONVERSATION_BACKGROUND_TASKS_STOP,
+  CONVERSATION_RUNTIME_STOP,
   type CheckpointPreview,
   type PromptSkillRef,
   type ProviderCapabilities,
@@ -50,6 +53,7 @@ import { claudeRegionError, type ClaudeRegionBlock } from './claudeRegion';
 import { createStore, type Store } from './store';
 import { receiptScope, type SentAttachmentReceipts } from './sentAttachments';
 import { perfMark } from '../dev/jsBlockProbe';
+import { editorRequestCurrent, PiExtensionEffects } from './piExtension';
 
 /**
  * Events per history page (a page also caps at ~8 MiB server-side): the
@@ -139,6 +143,14 @@ export type ChatState = {
    * desktop's `claudeRegionBlock`): explained in a dialog, not as an error.
    */
   regionBlock: ClaudeRegionBlock | null;
+  /**
+   * Text a Pi extension offered for the composer (a live `setEditorText`,
+   * the desktop's `pendingPluginDrafts`), until the composer applied or
+   * dismissed it, or the runtime withdrew it.
+   */
+  editorRequest: ExtensionEditorRequest | null;
+  /** The Pi background run is being stopped (the desktop's `stoppingProviderRuntimes`). */
+  stoppingRuntime: boolean;
 };
 
 /** Edits of the backend's follow-up queue the queue card offers. */
@@ -157,6 +169,8 @@ export type ChatDeps = {
   newItemId?: () => string;
   /** New history keys arrived for a backend (rows that were locked may open). */
   onUnlocked?: (listener: (backendId: string, conversationIds?: readonly string[]) => void) => () => void;
+  /** A Pi extension's notice arrived live (the desktop toasts it); replays only fill the panel's log. */
+  onExtensionNotice?: (backendId: string, conversationId: string, notice: ExtensionNotice) => void;
   /** Smart work mode: Claude Code's plan was approved and execution started (`live` separates stream from replay). */
   onPlanHandoff?: (backendId: string, conversationId: string, sequence: number, live: boolean) => void;
   /** When buffered live events are applied (the next frame; tests run it sooner). */
@@ -315,6 +329,8 @@ export class ChatSession {
   private sawGoalUpdate = false;
   /** Failed turns whose region block was shown, so a replay of the same event does not show it again. */
   private readonly regionBlockedTurns = new Set<string>();
+  /** One-shot effects of live Pi extension events (notices, editor fills). */
+  private readonly extensionEffects = new PiExtensionEffects();
   /** The cached tail shown before the journal answered: its newest event, checked against the journal. */
   private fromCache: { sequence: number; eventId: string; wholeTurn: boolean } | null = null;
   /**
@@ -348,6 +364,8 @@ export class ChatSession {
       schedule: null,
       notice: null,
       regionBlock: null,
+      editorRequest: null,
+      stoppingRuntime: false,
     });
   }
 
@@ -391,6 +409,7 @@ export class ChatSession {
         if (message.type !== 'conversation.event') return;
         const event = normalizeConversationEvent(payload);
         if (!event || event.conversationId !== this.conversationId) return;
+        if (raw.delivery === 'live') this.extensionEffects.markLive(event);
         this.live.push(event.conversationId, '', { payload, frames: raw.frames });
       },
     });
@@ -882,6 +901,40 @@ export class ChatSession {
     } catch (error) {
       this.patch({ error: `${t('sess.backgroundStopFailed')}: ${commandMessage(error)}` });
       return false;
+    }
+  }
+
+  /**
+   * Settles an editor request the composer was offered (the desktop's
+   * `handlePluginDraft`): returns the text to put in the composer when
+   * `replace` and the request is still the runtime's current one, else null.
+   */
+  settleEditorRequest(request: ExtensionEditorRequest, replace: boolean): string | null {
+    const offered = this.state.get().editorRequest;
+    if (offered?.eventId !== request.eventId || offered.runtimeId !== request.runtimeId) return null;
+    this.patch({ editorRequest: null });
+    return replace && editorRequestCurrent(offered, this.state.get().runtime) ? offered.text : null;
+  }
+
+  /**
+   * Stops the Pi background run and keeps the history
+   * (`conversation.runtime.stop`, the desktop's `stopProviderRuntime`, for
+   * backends whose agent reports `runtimeStop`), then catches up with the
+   * journal, which reports the stop.
+   */
+  async stopRuntime(): Promise<boolean> {
+    const link = this.link;
+    if (!link || !this.conversationId || this.state.get().stoppingRuntime) return false;
+    this.patch({ stoppingRuntime: true });
+    try {
+      await link.request(CONVERSATION_RUNTIME_STOP, { conversationId: this.conversationId });
+      return true;
+    } catch (error) {
+      this.patch({ error: `${t('sess.piStopFailed')}: ${commandMessage(error)}` });
+      return false;
+    } finally {
+      this.patch({ stoppingRuntime: false });
+      this.enqueue(() => this.fillForward());
     }
   }
 
@@ -1378,10 +1431,27 @@ export class ChatSession {
     }
     const update = applyConversationRuntimeEvents(runtime, events);
     if (update.state !== runtime) this.patch({ runtime: update.state });
+    this.applyExtensionEffects(update.state, update.appliedEvents);
     this.notifyPlanHandoffs(events, live);
     if (live) this.notifyRegionBlocks(events);
     if (update.missingSequences.length && !this.filling && update.state.appliedSequence !== this.stalledAt) {
       this.enqueue(() => this.fillForward());
+    }
+  }
+
+  /**
+   * Withdraws an offered editor request the runtime replaced or stopped, then
+   * runs the effects of the applied live `extension.ui` events (the desktop's
+   * `runtimeUpdateRef`): notices go to `onExtensionNotice`, an editor request
+   * is offered to the composer.
+   */
+  private applyExtensionEffects(state: ConversationRuntime, applied: readonly ConversationEvent[]): void {
+    const offered = this.state.get().editorRequest;
+    if (offered && !editorRequestCurrent(offered, state)) this.patch({ editorRequest: null });
+    for (const event of applied) {
+      const effect = this.extensionEffects.consume(event, state);
+      if (effect?.kind === 'notice') this.deps.onExtensionNotice?.(this.backendId, this.conversationId, effect.notice);
+      else if (effect?.kind === 'editor') this.patch({ editorRequest: effect.request });
     }
   }
 
@@ -1429,6 +1499,8 @@ export class ChatSession {
         if (!current || this.stale(epoch)) break;
         const update = applyConversationRuntimeEvents(current, page.events);
         if (update.state !== current) this.patch({ runtime: update.state });
+        // Live events a gap held back are applied here: their effects still run once.
+        this.applyExtensionEffects(update.state, update.appliedEvents);
         this.notifyPlanHandoffs(page.events, false);
         if (update.state.appliedSequence <= runtime.appliedSequence && update.missingSequences.length) {
           // The journal did not move us past the hole (desktop: rec.gapError);

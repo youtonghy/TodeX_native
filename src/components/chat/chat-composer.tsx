@@ -43,9 +43,12 @@ import { usePromptOptions } from './use-prompt-options';
 import { Text } from '../text';
 import { AttachmentPreviewSheet, type PreviewAttachment } from './attachment-preview';
 import { ChatQuoteContext } from './quote-sheet';
+import { canApplyPluginDraft } from '../../session/piExtension';
 
 /** Where the chat's quote action hands a quote to its composer; `false` when it was refused. */
 export type QuoteTarget = MutableRefObject<((text: string, messageId: string) => boolean) | null>;
+/** Where the Pi extension panel puts the draft an extension offered (its "Replace draft"). */
+export type DraftReplaceTarget = MutableRefObject<((text: string) => void) | null>;
 
 const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
   ask: 'chat.permissionAsk',
@@ -64,7 +67,7 @@ const WORK_MODE_LABELS: Record<WorkMode, MessageKey> = { implement: 'chat.modeIm
  * open the desktop's suggestion menus (`useComposerSuggestions`); skills
  * picked there go with the next prompt as chips.
  */
-export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, onFork, onShowWorkbench, running, disabled, quoteTargetRef }: {
+export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, onFork, onShowWorkbench, running, disabled, quoteTargetRef, draftReplaceRef }: {
   session: ChatSession;
   backendId: string;
   provider: ProviderKind;
@@ -84,6 +87,8 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   disabled: boolean;
   /** Takes quotes from the chat's replies (the desktop's "Add to conversation"). */
   quoteTargetRef?: QuoteTarget;
+  /** Takes a Pi extension's draft once the user chose to replace the text with it. */
+  draftReplaceRef?: DraftReplaceTarget;
 }) {
   const t = useT();
   const notify = useNotify();
@@ -161,6 +166,26 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const [caret, setCaret] = useState({ start: 0, end: 0 });
   const [moveCaret, setMoveCaret] = useState<{ start: number; end: number }>();
   const [skills, setSkills] = useState<SelectedSkill[]>(() => [...(remembered?.skills ?? [])]);
+
+  // A Pi extension's editor text (the desktop's `runtimeUpdateRef` and
+  // `handlePluginDraft`): it fills an empty composer by itself; otherwise the
+  // panel above offers it, and "Replace draft" comes here.
+  const editorRequest = useStore(session.state, (state) => state.editorRequest);
+  const textRef = useRef(text);
+  useEffect(() => { textRef.current = text; }, [text]);
+  useEffect(() => {
+    const putDraft = (next: string) => {
+      setText(next);
+      setCaret({ start: next.length, end: next.length });
+      setMoveCaret({ start: next.length, end: next.length });
+    };
+    if (draftReplaceRef) draftReplaceRef.current = putDraft;
+    if (editorRequest && canApplyPluginDraft(textRef.current)) {
+      const next = session.settleEditorRequest(editorRequest, true);
+      if (next !== null) putDraft(next);
+    }
+    return () => { if (draftReplaceRef) draftReplaceRef.current = null; };
+  }, [session, editorRequest, draftReplaceRef]);
 
   const replaceText = (next: string, cursor: number) => {
     setText(next);

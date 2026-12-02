@@ -94,6 +94,8 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
     schedule: (task: () => void) => { const timer = setTimeout(task, 0); return () => clearTimeout(timer); },
   };
   const live = (item: ConversationEvent) => events_.onMessage?.(link, { type: 'conversation.event', payload: item }, { type: 'conversation.event', delivery: 'live', payload: item });
+  /** A subscribe's backfill or a gap fill on the socket: state only, no one-shot effects. */
+  const replayed = (item: ConversationEvent) => events_.onMessage?.(link, { type: 'conversation.event', payload: item }, { type: 'conversation.event', delivery: 'replay', payload: item });
   const serverError = (payload: Record<string, unknown>) => events_.onMessage?.(link, { type: 'server.error', payload }, { type: 'server.error', payload });
   /** The socket opened again after a drop. */
   const reconnect = () => events_.onOpen?.(link);
@@ -111,7 +113,7 @@ function setup(events: ConversationEvent[], summary: (item: ConversationEvent) =
       capabilities: { nativeResume: true, cancel: true, permissions: true, toolEvents: true, nativeSkills: false, nativeMcp: false, managedMcp: false, modelSelection: true, ...caps },
     } satisfies ProviderDescriptor],
   }));
-  return { deps, commands, live, serverError, reconnect, flush, created, titles, events, createBodies, patches, replays, answers, capabilities, routes, status };
+  return { deps, commands, live, replayed, serverError, reconnect, flush, created, titles, events, createBodies, patches, replays, answers, capabilities, routes, status };
 }
 
 test('opens from the journal tail, subscribes after it, and pages earlier history below the floor', async () => {
@@ -826,6 +828,75 @@ test('stopping background tasks catches up with the journal when nothing was lef
   answers['conversation.backgroundTasks.stop'] = () => { throw new ProtocolCommandError('busy', 'rejected', 'r2', 'CONFLICT'); };
   expect(await chat.stopBackgroundTasks()).toBe(false);
   expect(chat.state.get().error).toBe(`${t('sess.backgroundStopFailed')}: busy`);
+});
+
+describe('Pi extension effects', () => {
+  const ready = event(4, 'provider.runtime', { provider: 'pi', runtimeId: 'r1', status: 'ready' });
+  const notify = (sequence: number) => event(sequence, 'extension.ui', { runtimeId: 'r1', method: 'notify', message: 'indexed', notifyType: 'warning' });
+  const editor = (sequence: number, text: string) => event(sequence, 'extension.ui', { runtimeId: 'r1', method: 'setEditorText', text });
+
+  test('live notices and editor text take effect once; replayed ones only fill the panel', async () => {
+    const { deps, live, replayed, flush } = setup([...done, ready, notify(5), editor(6, 'old')]);
+    const notices: string[] = [];
+    const chat = open({ ...deps, onExtensionNotice: (_backendId, conversationId, notice) => notices.push(`${conversationId}:${notice.message}`) }, 6);
+    await flush();
+    // Replayed from the journal: in the log, but no toast and no draft offer.
+    expect(chat.state.get().runtime?.extensionUi.notices).toHaveLength(1);
+    expect(notices).toEqual([]);
+    expect(chat.state.get().editorRequest).toBeNull();
+    replayed(notify(7));
+    await flush();
+    expect(chat.state.get().runtime?.extensionUi.notices).toHaveLength(2);
+    expect(notices).toEqual([]);
+    live(notify(8));
+    live(editor(9, 'next'));
+    await flush();
+    expect(notices).toEqual(['c1:indexed']);
+    expect(chat.state.get().editorRequest).toMatchObject({ eventId: 'e9', runtimeId: 'r1', text: 'next' });
+    // The same event again does nothing more.
+    live(notify(8));
+    await flush();
+    expect(notices).toHaveLength(1);
+    const request = chat.state.get().editorRequest;
+    if (!request) throw new Error('no request');
+    expect(chat.settleEditorRequest(request, true)).toBe('next');
+    expect(chat.state.get().editorRequest).toBeNull();
+    // Settled already: nothing to apply.
+    expect(chat.settleEditorRequest(request, true)).toBeNull();
+  });
+
+  test('a newer request or a stopped run withdraws the offered draft', async () => {
+    const { deps, live, flush } = setup([...done, ready]);
+    const chat = open(deps, 4);
+    await flush();
+    live(editor(5, 'first'));
+    await flush();
+    const first = chat.state.get().editorRequest;
+    if (!first) throw new Error('no request');
+    live(editor(6, 'second'));
+    await flush();
+    expect(chat.state.get().editorRequest?.text).toBe('second');
+    expect(chat.settleEditorRequest(first, true)).toBeNull();
+    live(event(7, 'provider.runtime', { provider: 'pi', runtimeId: 'r1', status: 'stopped', reason: 'user_closed' }));
+    await flush();
+    expect(chat.state.get().editorRequest).toBeNull();
+    expect(chat.state.get().runtime?.providerRuntime).toMatchObject({ status: 'stopped', reason: 'user_closed' });
+  });
+
+  test('stopping the background run sends conversation.runtime.stop and catches up', async () => {
+    const { deps, commands, flush, answers, replays } = setup([...done, ready]);
+    const chat = open(deps, 4);
+    await flush();
+    const before = replays.length;
+    expect(await chat.stopRuntime()).toBe(true);
+    await flush();
+    expect(commands.at(-1)).toEqual({ type: 'conversation.runtime.stop', payload: { conversationId: 'c1' } });
+    expect(replays.length).toBeGreaterThan(before);
+    expect(chat.state.get().stoppingRuntime).toBe(false);
+    answers['conversation.runtime.stop'] = () => { throw new ProtocolCommandError('gone', 'rejected', 'r3', 'NOT_FOUND'); };
+    expect(await chat.stopRuntime()).toBe(false);
+    expect(chat.state.get().error).toBe(`${t('sess.piStopFailed')}: gone`);
+  });
 });
 
 test('goal actions go to the agent that has goals, the objective only with set', async () => {
