@@ -479,6 +479,7 @@ export const ja: Messages = {
   'chat.referenceTypeFile': 'ワークスペースのファイル',
   'chat.referenceTypeFolder': 'ワークスペースのフォルダー',
   'chat.noFolderSuggestions': '一致するフォルダーがありません',
+  'chat.noReferenceTypes': '先に種類を選んでください（例: @file:、@folder:）',
   'chat.referenceTypeChat': 'このワークスペースの別の会話（Markdown として添付）',
   'chat.referenceTypeSkill': 'エージェントカタログの Skill',
   'chat.referenceTypeMcp': 'エージェントカタログの MCP サーバー',

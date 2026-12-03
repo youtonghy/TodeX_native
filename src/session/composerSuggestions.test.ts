@@ -11,9 +11,11 @@ test('an @ opens a mention only at a word start, up to the caret', () => {
   expect(trigger && insertMention('open @ap now', trigger, '@app.ts ')).toBe('open @app.ts  now');
 });
 
-test('workspace search backs the untyped @query and the file and folder lists', () => {
+test('workspace search backs only the file and folder lists', () => {
   expect(entrySearch(referenceMenuState(''))).toBeNull();
-  expect(entrySearch(referenceMenuState('src'))).toEqual({ query: 'src' });
+  // A type must be chosen before anything is searched.
+  expect(entrySearch(referenceMenuState('src'))).toBeNull();
+  expect(entrySearch(referenceMenuState('file:src'))).toEqual({ query: 'src', mode: 'file', limit: 100 });
   expect(entrySearch(referenceMenuState('folder:src'))).toEqual({ query: 'src', mode: 'folder', limit: 100 });
   expect(entrySearch(referenceMenuState('ssh:prod'))).toBeNull();
 });
@@ -25,9 +27,9 @@ test('workspace entries become the desktop mention text', async () => {
       { name: 'app.ts', path: 'src/app.ts', kind: 'file' as const },
     ] })),
   };
-  const found = await searchMentionEntries(api, '/repo', { query: 'src' });
-  expect(api.listWorkspaceEntries).toHaveBeenCalledWith('/repo', 'src', undefined);
-  expect(found.rows.map((row) => row.action)).toEqual([{ kind: 'insert', text: '@src' }, { kind: 'insert', text: '@src/app.ts ' }]);
+  const found = await searchMentionEntries(api, '/repo', { query: 'src', mode: 'file', limit: 100 });
+  expect(api.listWorkspaceEntries).toHaveBeenCalledWith('/repo', 'src', 100);
+  expect(found.rows.map((row) => row.action)).toEqual([{ kind: 'insert', text: '@file:src/' }, { kind: 'insert', text: '@src/app.ts ' }]);
   expect(found.truncated).toBe(false);
   const folders = await searchMentionEntries(api, '/repo', { query: 'src', mode: 'folder', limit: 2 });
   expect(folders.rows.map((row) => row.action)).toEqual([{ kind: 'insert', text: '@src/ ' }]);

@@ -488,6 +488,7 @@ export const en = {
   'chat.referenceTypeFile': 'Workspace file',
   'chat.referenceTypeFolder': 'Workspace folder',
   'chat.noFolderSuggestions': 'No matching folders',
+  'chat.noReferenceTypes': 'Choose a type first, like @file: or @folder:',
   'chat.referenceTypeChat': 'Another conversation in this workspace (attached as Markdown)',
   'chat.referenceTypeSkill': 'Skill from the agent catalog',
   'chat.referenceTypeMcp': 'MCP server from the agent catalog',

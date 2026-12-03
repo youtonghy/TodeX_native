@@ -486,6 +486,7 @@ export const zhCN: Messages = {
   'chat.referenceTypeFile': '工作区文件',
   'chat.referenceTypeFolder': '工作区文件夹',
   'chat.noFolderSuggestions': '没有匹配的文件夹',
+  'chat.noReferenceTypes': '请先选择类型，例如 @file: 或 @folder:',
   'chat.referenceTypeChat': '当前工作区的其他对话（以 Markdown 附加）',
   'chat.referenceTypeSkill': 'Agent 目录中的 Skill',
   'chat.referenceTypeMcp': 'Agent 目录中的 MCP 服务',

@@ -33,22 +33,22 @@ export function insertMention(text: string, trigger: MentionTrigger, insertText:
 }
 
 /** A workspace entry search behind the `@` menu. */
-export type EntrySearch = { query: string; mode?: 'file' | 'folder'; limit?: number };
+export type EntrySearch = { query: string; mode: 'file' | 'folder'; limit: number };
 
 /**
- * Workspace entries back an untyped `@query` (all kinds) and the `@file:` /
- * `@folder:` lists (the desktop's `entryMode`); `@` alone and other types
- * search nothing.
+ * Workspace entries back only the `@file:` / `@folder:` lists (the desktop's
+ * `entryMode`): until a type is chosen, `@text` searches nothing.
  */
 export function entrySearch(state: ReferenceMenuState): EntrySearch | null {
-  if (state.stage === 'type') return state.prefix ? { query: state.prefix } : null;
-  if (state.type === 'file' || state.type === 'folder') return { query: state.query, mode: state.type, limit: TYPED_ENTRY_FETCH_LIMIT };
+  if (state.stage === 'item' && (state.type === 'file' || state.type === 'folder')) {
+    return { query: state.query, mode: state.type, limit: TYPED_ENTRY_FETCH_LIMIT };
+  }
   return null;
 }
 
 /**
  * Workspace entries for a search, as `@` rows. The backend has no kind
- * filter, so a typed list fetches more and filters here; `truncated` says a
+ * filter, so the list fetches more and filters here; `truncated` says a
  * full page came back, so folders past it may be missing.
  */
 export async function searchMentionEntries(
@@ -58,7 +58,7 @@ export async function searchMentionEntries(
 ): Promise<{ rows: ReferenceSuggestion[]; truncated: boolean }> {
   const { entries } = await api.listWorkspaceEntries(workspacePath, search.query, search.limit);
   const found: WorkspaceEntryLike[] = entries;
-  return { rows: buildEntryReferenceSuggestions(found, search.mode), truncated: search.limit !== undefined && entries.length >= search.limit };
+  return { rows: buildEntryReferenceSuggestions(found, search.mode), truncated: entries.length >= search.limit };
 }
 
 /** A catalog skill attached to the next prompt (the desktop's `SelectedSkillAttachment`). */

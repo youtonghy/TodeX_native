@@ -101,11 +101,11 @@ export function useComposerSuggestions({
   const capability = hash && !mentionActive ? hash : null;
   const reference = mention && mentionActive ? referenceMenuState(mention.query) : null;
   const referenceType = reference?.stage === 'item' ? reference.type : null;
-  const referenceQuery = reference?.stage === 'item' ? reference.query : reference?.prefix ?? '';
+  const referenceQuery = reference?.stage === 'item' ? reference.query : '';
 
-  // Workspace entries: the untyped `@query` and `@file:` / `@folder:`.
+  // Workspace entries back `@file:` / `@folder:`; nothing is searched before a type is chosen.
   const search = reference && workspacePath ? entrySearch(reference) : null;
-  const searchKey = search ? JSON.stringify([backendId, workspacePath, search.query, search.mode ?? '']) : '';
+  const searchKey = search ? JSON.stringify([backendId, workspacePath, search.query, search.mode]) : '';
   const [entries, setEntries] = useState<{ key: string; rows: ReferenceSuggestion[]; truncated: boolean }>({ key: '', rows: [], truncated: false });
   useEffect(() => {
     if (!search) return;
@@ -210,7 +210,7 @@ export function useComposerSuggestions({
 
   if (!mention || !reference) return null;
   const references: ReferenceSuggestion[] = reference.stage === 'type'
-    ? [...buildReferenceTypeSuggestions(reference.prefix, (type) => t(REFERENCE_TYPE_KEYS[type])), ...entryRows]
+    ? buildReferenceTypeSuggestions(reference.prefix, (type) => t(REFERENCE_TYPE_KEYS[type]))
     : referenceType === 'chat'
       ? buildChatReferenceSuggestions(
         referenceQuery,
@@ -232,7 +232,8 @@ export function useComposerSuggestions({
       : referenceType === 'app' ? hostApps === undefined
         : referenceType === 'agent' ? agentPresets === undefined
           : searching;
-  const empty = referenceType === 'chat' ? t('chat.noChatSuggestions')
+  const empty = reference.stage === 'type' ? t('chat.noReferenceTypes')
+    : referenceType === 'chat' ? t('chat.noChatSuggestions')
     : referenceType === 'skill' || referenceType === 'mcp' ? (catalogsPending ? t('chat.loadingCapabilities') : t('chat.noCapabilities'))
       : referenceType === 'ssh' ? (sshHosts === undefined ? t('chat.loadingSshHosts') : t('chat.noSshSuggestions'))
         : referenceType === 'app'

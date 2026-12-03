@@ -479,6 +479,7 @@ export const ko: Messages = {
   'chat.referenceTypeFile': '워크스페이스 파일',
   'chat.referenceTypeFolder': '워크스페이스 폴더',
   'chat.noFolderSuggestions': '일치하는 폴더가 없습니다',
+  'chat.noReferenceTypes': '먼저 유형을 선택하세요 (예: @file:, @folder:)',
   'chat.referenceTypeChat': '이 워크스페이스의 다른 대화 (Markdown으로 첨부)',
   'chat.referenceTypeSkill': '에이전트 카탈로그의 Skill',
   'chat.referenceTypeMcp': '에이전트 카탈로그의 MCP 서버',
