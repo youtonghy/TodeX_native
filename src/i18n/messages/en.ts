@@ -544,6 +544,7 @@ export const en = {
   'chat.providerTurn.wakeup': 'Scheduled wakeup — {agent} continued',
   'chat.providerTurn.cron': 'Scheduled task fired — {agent} continued',
   'chat.providerTurn.goal': '{agent} continued working on its goal',
+  'chat.agentCallNoticeUnknown': 'Background agent call ended — result handed back',
   'chat.providerNotice.autoModeUnavailable': 'Auto mode isn\'t available for this model or account; this turn ran with per-request approvals',
   'chat.providerNotice.backgroundTasksEnded': 'Background tasks stopped; {agent} won\'t report back ({reason})',
   'chat.providerNotice.autoModeDisabledBySettings': '{agent} settings ({layer}) turned off auto mode; this turn ran with {ask}',

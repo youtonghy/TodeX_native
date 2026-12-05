@@ -535,6 +535,7 @@ export const ko: Messages = {
   'chat.providerTurn.wakeup': '예약된 깨우기로 {agent}가 작업을 이어갔습니다',
   'chat.providerTurn.cron': '예약 작업이 실행되어 {agent}가 작업을 이어갔습니다',
   'chat.providerTurn.goal': '{agent}가 목표를 향해 작업을 이어갔습니다',
+  'chat.agentCallNoticeUnknown': '백그라운드 에이전트 호출이 끝나 결과를 전달했습니다',
   'chat.providerNotice.autoModeUnavailable': '이 모델 또는 계정에서는 자동 모드를 사용할 수 없어 이번 턴은 요청별 승인으로 실행되었습니다',
   'chat.providerNotice.backgroundTasksEnded': '백그라운드 작업이 중지되어 {agent}가 더 이상 보고하지 않습니다 ({reason})',
   'chat.providerNotice.autoModeDisabledBySettings': '{agent} 설정({layer})에서 자동 모드가 꺼져 있어 이번 턴은 \'{ask}\'(으)로 실행되었습니다',

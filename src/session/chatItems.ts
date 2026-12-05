@@ -71,6 +71,9 @@ const SETTINGS_SOURCES: Record<string, MessageKey> = {
 
 /** Localized line for a turn the agent started on its own (`TimelineEntry.providerTrigger`). */
 export function providerTriggerText(entry: TimelineEntry, translate: Translator, agentName = 'Claude Code'): string | null {
+  // TodeX's notice that a background agent call ended woke the agent: the
+  // notice itself is for the agent, so one quiet line stands in for it.
+  if (entry.agentCallNotice) return translate('chat.agentCallNoticeUnknown');
   if (!entry.providerTrigger) return null;
   return translate(PROVIDER_TURN_NOTICES[entry.providerTrigger], { agent: agentName });
 }
@@ -131,7 +134,7 @@ export function providerNoticeText(
  */
 export function isChatTimelineEntry(entry: TimelineEntry): boolean {
   return entry.kind !== 'system' || isStepProgressEntry(entry) || entry.category === 'error' || entry.category === 'extension'
-    || entry.detailLocked === true || entry.providerTrigger !== undefined || entry.providerNotice !== undefined
+    || entry.detailLocked === true || entry.providerTrigger !== undefined || entry.agentCallNotice !== undefined || entry.providerNotice !== undefined
     || entry.checkpointRestore !== undefined || entry.plan !== undefined || entry.title === 'turn.failed';
 }
 

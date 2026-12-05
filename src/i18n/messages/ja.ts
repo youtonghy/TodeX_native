@@ -535,6 +535,7 @@ export const ja: Messages = {
   'chat.providerTurn.wakeup': 'スケジュールされた起動で {agent} が作業を続けました',
   'chat.providerTurn.cron': '定期タスクが実行され、{agent} が作業を続けました',
   'chat.providerTurn.goal': '{agent} が目標に向けて作業を続けました',
+  'chat.agentCallNoticeUnknown': 'バックグラウンドのエージェント呼び出しが終了し、結果を返しました',
   'chat.providerNotice.autoModeUnavailable': 'このモデルまたはアカウントでは自動モードを使えないため、このターンはリクエストごとの承認で実行されました',
   'chat.providerNotice.backgroundTasksEnded': 'バックグラウンドタスクが停止したため、{agent} からの報告はありません（{reason}）',
   'chat.providerNotice.autoModeDisabledBySettings': '{agent} の設定（{layer}）で自動モードが無効になっているため、このターンは「{ask}」で実行されました',

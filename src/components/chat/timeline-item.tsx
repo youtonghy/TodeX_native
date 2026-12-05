@@ -212,7 +212,7 @@ function SystemLine({ entry, backendId, provider, onRetry }: { entry: TimelineEn
       </View>
     );
   }
-  if (entry.providerTrigger || entry.providerNotice) {
+  if (entry.providerTrigger || entry.agentCallNotice || entry.providerNotice) {
     return <ProviderSystemLine entry={entry} backendId={backendId} provider={provider} />;
   }
   if (entry.checkpointRestore) {

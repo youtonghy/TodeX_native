@@ -542,6 +542,7 @@ export const zhCN: Messages = {
   'chat.providerTurn.wakeup': '定时唤醒，{agent} 继续工作',
   'chat.providerTurn.cron': '定时任务触发，{agent} 继续工作',
   'chat.providerTurn.goal': '{agent} 继续推进目标',
+  'chat.agentCallNoticeUnknown': '后台 Agent 调用已结束，结果已交回',
   'chat.providerNotice.autoModeUnavailable': '当前模型或账户不支持自动模式，本轮已按请求审批执行',
   'chat.providerNotice.backgroundTasksEnded': '后台任务已停止，{agent} 不会再继续汇报（{reason}）',
   'chat.providerNotice.autoModeDisabledBySettings': '{agent} 设置（{layer}）禁用了自动模式，本轮按「{ask}」运行',
