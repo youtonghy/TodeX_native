@@ -1,5 +1,6 @@
-import { createContext, useContext, useState } from 'react';
-import { TextInput, View, useWindowDimensions } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Keyboard, Platform, Pressable, TextInput, View, useWindowDimensions } from 'react-native';
 import { withUniwind } from 'uniwind';
 import { Button } from '@todex/beui/beui/components/button';
 import { useT } from '../../i18n';
@@ -36,17 +37,42 @@ export function QuoteButton({ text, messageId }: { text: string; messageId: stri
   return (
     <>
       <Button size="icon" variant="ghost" accessibilityLabel={t('chat.quoteReply')} onPress={() => setOpen(true)} icon={iconSource('quote-outline')} />
-      {open ? <QuoteSheet text={text} onClose={() => setOpen(false)} onQuote={(selected) => actions.addQuote(selected, messageId)} /> : null}
+      {open ? <SelectionSheet text={text} messageId={messageId} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
-function QuoteSheet({ text, onClose, onQuote }: { text: string; onClose: () => void; onQuote: (selected: string) => boolean }) {
+/**
+ * A message's content: a long press opens its text in the selection sheet.
+ * Text in the list itself is not `selectable`, which on iOS only copies a
+ * whole paragraph and on Android stops at each block's end and would take the
+ * long press. The browser selects across blocks by itself.
+ */
+export function SelectableMessage({ text, messageId, className, children }: { text: string; messageId: string; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (Platform.OS === 'web' || !text.trim()) return <View className={className}>{children}</View>;
+  return (
+    <>
+      {/* Not one accessibility element: a screen reader keeps reading the blocks, links and buttons inside. */}
+      <Pressable accessible={false} onLongPress={() => setOpen(true)} className={className}>{children}</Pressable>
+      {open ? <SelectionSheet text={text} messageId={messageId} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+/** Selects in a message's text, to copy it or (unless the conversation is read-only) quote it; the whole text while nothing is selected. */
+function SelectionSheet({ text: latest, messageId, onClose }: { text: string; messageId: string; onClose: () => void }) {
   const t = useT();
+  const actions = useContext(ChatQuoteContext);
   const { height } = useWindowDimensions();
   const [isOpen, setIsOpen] = useState(true);
+  // As it was when opened: a reply still being written would move the selection.
+  const [text] = useState(latest);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const selected = text.slice(Math.min(selection.start, selection.end), Math.max(selection.start, selection.end));
+  const chosen = selected.trim() ? selected : text;
+  // The composer's keyboard would cover the sheet's buttons.
+  useEffect(() => { Keyboard.dismiss(); }, []);
   return (
     <BottomSheet
       isOpen={isOpen}
@@ -54,11 +80,13 @@ function QuoteSheet({ text, onClose, onQuote }: { text: string; onClose: () => v
       // The field scrolls and selects; the handle drags the sheet.
       enableContentPanningGesture={false}
     >
-      <BottomSheetTitle>{t('chat.quoteReply')}</BottomSheetTitle>
-      <Text size="sm" className="text-muted">{t('chat.quoteHint')}</Text>
-      {/* Editable only so it can take a selection: no keyboard opens, and edits are not kept. */}
+      <BottomSheetTitle>{t('chat.selectText')}</BottomSheetTitle>
+      <Text size="sm" className="text-muted">{t(actions ? 'chat.quoteHint' : 'chat.selectHint')}</Text>
+      {/* iOS selects in a read-only field, whose menu has no Cut or Paste. Android's must be editable to
+          take a selection: no keyboard opens, and edits are not kept. */}
       <StyledTextInput
         value={text}
+        editable={Platform.OS !== 'ios'}
         onChangeText={() => undefined}
         onSelectionChange={(event) => setSelection(event.nativeEvent.selection)}
         multiline
@@ -68,19 +96,27 @@ function QuoteSheet({ text, onClose, onQuote }: { text: string; onClose: () => v
         autoCorrect={false}
         spellCheck={false}
         textAlignVertical="top"
-        accessibilityLabel={t('chat.quoteHint')}
+        accessibilityLabel={t('chat.selectText')}
         style={{ maxHeight: height * 0.5 }}
         className="rounded-2xl bg-surface px-3.5 py-2.5 text-base text-foreground"
       />
       <View className="flex-row justify-end gap-2 pt-2">
-        <Button size="sm" variant="secondary" onPress={() => setIsOpen(false)}>{t('common.cancel')}</Button>
         <Button
           size="sm"
-          disabled={!selected.trim()}
+          variant="secondary"
           onPress={() => {
-            if (onQuote(selected)) setIsOpen(false);
+            void Clipboard.setStringAsync(chosen);
+            setIsOpen(false);
           }}
-        >{t('chat.quoteAdd')}</Button>
+        >{t('common.copy')}</Button>
+        {actions ? (
+          <Button
+            size="sm"
+            onPress={() => {
+              if (actions.addQuote(chosen, messageId)) setIsOpen(false);
+            }}
+          >{t('chat.quoteAdd')}</Button>
+        ) : null}
       </View>
     </BottomSheet>
   );

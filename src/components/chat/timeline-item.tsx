@@ -14,7 +14,7 @@ import { formatElapsed, groupLabel, isToolEntry, thinkingStepTitle, toolStep, ty
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon, iconSource } from '../icon';
 import { Markdown, MarkdownBlocks } from './markdown';
-import { QuoteButton } from './quote-sheet';
+import { QuoteButton, SelectableMessage } from './quote-sheet';
 import { SentAttachmentList } from './sent-attachments';
 import { Dialog } from '../dialog';
 import { Button } from '@todex/beui/beui/components/button';
@@ -49,11 +49,12 @@ export type ChatItem =
   | { type: 'replying'; id: string };
 
 function Bubble({ entry, backendId }: { entry: TimelineEntry; backendId?: string }) {
+  const text = entry.subtitle || entry.title;
   return (
     <View className="gap-2">
-      <View className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-surface px-4 py-2.5">
-        <Text className="text-foreground" selectable>{entry.subtitle || entry.title}</Text>
-      </View>
+      <SelectableMessage text={text} messageId={entry.id} className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-surface px-4 py-2.5">
+        <Text className="text-foreground">{text}</Text>
+      </SelectableMessage>
       {backendId && entry.conversationId ? <SentAttachmentList backendId={backendId} conversationId={entry.conversationId} entryId={entry.id} /> : null}
     </View>
   );
@@ -121,7 +122,9 @@ function Reply({ entry, part, usage, lastOfTurn, newestReply, forkScope, onFork,
   return (
     // The list's rows are further apart than a reply's blocks: a continued run takes that back.
     <View className={part?.continued ? '-mt-2 gap-1' : 'gap-1'}>
-      {part ? <MarkdownBlocks blocks={part.blocks} open={part.open} /> : <Markdown text={text} />}
+      <SelectableMessage text={text} messageId={entry.id}>
+        {part ? <MarkdownBlocks blocks={part.blocks} open={part.open} /> : <Markdown text={text} />}
+      </SelectableMessage>
       {lastOfTurn ? (
         <View className="flex-row items-center">
           <Button size="icon" variant="ghost" accessibilityLabel={t('chat.copyReply')} onPress={() => { void Clipboard.setStringAsync(text); }} icon={iconSource('copy-outline')} />
@@ -238,7 +241,7 @@ function SystemLine({ entry, backendId, provider, onRetry }: { entry: TimelineEn
 /** A plan the agent handed in for approval (Claude `ExitPlanMode`, a plan
  * review): its own row, readable above the approval card and after it is
  * answered (the desktop's `PlanReviewCard`). */
-function PlanCard({ plan }: { plan: string }) {
+function PlanCard({ plan, messageId }: { plan: string; messageId: string }) {
   const t = useT();
   return (
     <View className="gap-2 rounded-xl border border-border px-3 py-2.5" accessibilityLabel={t('chat.planReview')}>
@@ -246,7 +249,7 @@ function PlanCard({ plan }: { plan: string }) {
         <Icon name="document-text-outline" size={14} className="text-muted" />
         <Text size="sm" className="font-medium text-muted">{t('chat.planReview')}</Text>
       </View>
-      <Markdown text={plan} />
+      <SelectableMessage text={plan} messageId={messageId}><Markdown text={plan} /></SelectableMessage>
     </View>
   );
 }
@@ -511,8 +514,10 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   if (entry.kind === 'incoming' && !entry.detailLocked) {
     return <Reply entry={entry} part={item.part} usage={item.usage} lastOfTurn={item.lastOfTurn} newestReply={item.newestReply === true} forkScope={forkScope} onFork={onFork} checkpointed={checkpointed} onRollback={onRollback} />;
   }
-  if (entry.plan !== undefined && !entry.detailLocked) return <PlanCard plan={entry.plan} />;
+  if (entry.plan !== undefined && !entry.detailLocked) return <PlanCard plan={entry.plan} messageId={entry.id} />;
   // The agent's narration between step runs reads like its reply (the desktop keeps it out of the folded trace).
-  if (entry.category === 'assistant_progress' && !entry.detailLocked) return entry.subtitle.trim() ? <Markdown text={entry.subtitle} /> : null;
+  if (entry.category === 'assistant_progress' && !entry.detailLocked) {
+    return entry.subtitle.trim() ? <SelectableMessage text={entry.subtitle} messageId={entry.id}><Markdown text={entry.subtitle} /></SelectableMessage> : null;
+  }
   return <SystemLine entry={entry} backendId={backendId} provider={provider} onRetry={item.retry ? onRetry : undefined} />;
 });

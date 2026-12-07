@@ -3291,7 +3291,9 @@ export const zhCN: Messages = {
   'session.kindImage': '图片',
   'session.kindReference': '引用',
   'chat.quoteReply': '引用',
-  'chat.quoteHint': '选中要引用的文字，然后添加到对话。',
+  'chat.quoteHint': '选中要复制或引用的文字；未选中时使用整条消息。',
+  'chat.selectText': '选择文字',
+  'chat.selectHint': '选中要复制的文字；未选中时复制整条消息。',
   'chat.openAttachment': '预览 {name}',
   // agent presets (desktop)
   'agentPresets.title': 'Agent 预设',

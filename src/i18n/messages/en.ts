@@ -3294,7 +3294,9 @@ export const en = {
   'session.kindImage': 'Image',
   'session.kindReference': 'Reference',
   'chat.quoteReply': 'Quote',
-  'chat.quoteHint': 'Select the text to quote, then add it to the conversation.',
+  'chat.quoteHint': 'Select the text to copy or quote. With nothing selected, the whole message is used.',
+  'chat.selectText': 'Select text',
+  'chat.selectHint': 'Select the text to copy. With nothing selected, the whole message is copied.',
   'chat.openAttachment': 'Preview {name}',
   // agent presets (desktop)
   'agentPresets.title': 'Agent presets',
