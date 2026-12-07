@@ -129,6 +129,13 @@ export function PermissionCard({ backendId, conversationId, permission, deviceId
         {summary.host ? <Text size="xs" className="font-mono text-muted">{`${t('runStatus.host')}: ${summary.host}`}</Text> : null}
         {summary.command ? <Mono>{summary.command}</Mono> : null}
         {summary.cwd ? <Text size="xs" className="font-mono text-muted">{`${t('runStatus.cwd')}: ${summary.cwd}`}</Text> : null}
+        {summary.paths ? <Mono>{summary.paths.join('\n')}</Mono> : null}
+        {summary.input ? (
+          <>
+            <Text size="xs" className="text-muted">{t(summary.inputTruncated ? 'runStatus.inputTruncated' : 'runStatus.input')}</Text>
+            <Mono>{summary.input}</Mono>
+          </>
+        ) : null}
         {summary.stdin ? (
           <>
             <Text size="xs" className="text-muted">{t('runStatus.stdin')}</Text>
