@@ -1,0 +1,358 @@
+import { Redirect, Stack } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import { Button } from '@todex/beui/beui/components/button';
+import { ArrangeList } from '../components/arrange/arrange-list';
+import { ArrangeWeek, type ArrangeBoardItem } from '../components/arrange/arrange-week';
+import { Icon } from '../components/icon';
+import { useOpenDetail } from '../components/layout/use-open-detail';
+import { Notice } from '../components/notice';
+import { ScheduleTimeDialog } from '../components/schedule/schedule-bar';
+import { BackendGate, BackendScopeRow, usePanelBackend } from '../components/settings/backend-scope';
+import { Text } from '../components/text';
+import { useNotify } from '../components/notify';
+import { useLocale, useT } from '../i18n';
+import { arrangeDurations, arrangeScheduler, conversationList, kanbanTasks } from '../session';
+import {
+  ARRANGE_DEFAULT_DURATION,
+  arrangeAuto,
+  arrangeDurationKey,
+  arrangeEntries,
+  arrangeInstant,
+  arrangeMinutesOf,
+  arrangeWeek,
+  localTimeZone,
+  useArrangeDurations,
+  type ArrangeEntry,
+} from '../session/arrange';
+import { NONE_WORKSPACE_ID, type ConversationItem } from '../session/conversations';
+import { kanbanTimeZoneLabel } from '../session/kanbanTasks';
+import { useFeatureEnabled } from '../session/preferences';
+import { defaultScheduleTime, formatScheduleTime, supportsScheduledConversations } from '../session/schedules';
+import { useStore } from '../session/store';
+import { useBackendConversations } from '../session/useConversations';
+import { useKanbanTasks, useWatchKanban } from '../session/useKanban';
+import { workspaceDisplayName } from '../session/workspaces';
+
+const MINUTE = 60_000;
+
+/**
+ * The Schedule page (`ArrangePanel` on the desktop): Plan tasks placed onto
+ * the next seven days as scheduled conversations, plus a list of every
+ * active/interrupted scheduled conversation and pending legacy schedule.
+ */
+export default function ArrangeScreen() {
+  useWatchKanban();
+  const enabled = useFeatureEnabled('arrange');
+  const t = useT();
+  const locale = useLocale();
+  const notify = useNotify();
+  const openDetail = useOpenDetail();
+  const backend = usePanelBackend();
+  const backendId = backend.profile?.id ?? '';
+  const data = useBackendConversations(backendId);
+  const allTasks = useKanbanTasks(backendId);
+  const backendZone = useStore(kanbanTasks.sync, (all) => (backendId ? all[backendId]?.timeZone ?? null : null));
+  const durations = useArrangeDurations();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), MINUTE);
+    return () => clearInterval(timer);
+  }, []);
+
+  const zone = useMemo(() => backendZone ?? localTimeZone(), [backendZone]);
+  const week = useMemo(() => arrangeWeek(zone, locale, now), [zone, locale, now]);
+
+  const realWorkspaces = useMemo(
+    () => data.workspaces.filter((workspace) => workspace.id !== NONE_WORKSPACE_ID),
+    [data.workspaces],
+  );
+  const hasWorkspaces = realWorkspaces.length > 0;
+  const workspaceIds = useMemo(() => new Set(realWorkspaces.map((workspace) => workspace.id)), [realWorkspaces]);
+  const workspaceById = useMemo(() => new Map(data.workspaces.map((workspace) => [workspace.id, workspace])), [data.workspaces]);
+
+  const workspaceName = useCallback((workspaceId: string) => {
+    const workspace = workspaceById.get(workspaceId);
+    if (!workspace) return '';
+    return workspace.record ? workspaceDisplayName(workspace.record) : workspace.name;
+  }, [workspaceById]);
+
+  const agentName = useCallback((provider: string | undefined) => (
+    provider ? backend.status.providers.find((item) => item.id === provider)?.displayName || provider : undefined
+  ), [backend.status.providers]);
+
+  // Providers list once connected; until then nothing is refused.
+  const supported = backend.status.providers.length === 0
+    || backend.status.providers.some((provider) => supportsScheduledConversations([provider], provider.id));
+
+  const conversationTitle = useCallback((item: ConversationItem) => (
+    item.title === null ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation')
+  ), [t]);
+
+  const entries = useMemo(() => arrangeEntries({
+    tasks: allTasks,
+    conversations: data.conversations,
+    workspaceIds,
+    zone,
+    conversationTitle,
+  }), [allTasks, data.conversations, workspaceIds, zone, conversationTitle]);
+
+  // Decrypt titles of scheduled conversations without an overriding Plan task title.
+  useEffect(() => {
+    if (!backendId) return;
+    const missingIds = entries.scheduled
+      .filter((entry) => entry.kind === 'conversation' && !entry.task && entry.conversation?.title === null)
+      .map((entry) => entry.conversation?.id)
+      .filter((id): id is string => Boolean(id));
+    if (missingIds.length) conversationList.wantTitles(backendId, missingIds);
+  }, [backendId, entries.scheduled]);
+
+  const entryById = useMemo(() => new Map([...entries.waiting, ...entries.scheduled].map((entry) => [entry.id, entry])), [entries]);
+  const durationOf = useCallback((entry: ArrangeEntry) => durations[arrangeDurationKey(entry)] ?? ARRANGE_DEFAULT_DURATION, [durations]);
+
+  // Where Auto would place each waiting task (entry id -> ISO instant); null in Manual mode.
+  const [draftState, setDraftState] = useState<{ backendId: string; values: Record<string, string> } | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [pending, setPending] = useState<Record<string, { entry: ArrangeEntry; at: string }>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedState, setSelectedState] = useState<{ backendId: string; id: string } | null>(null);
+  const [exactTarget, setExactTarget] = useState<{ backendId: string; entry: ArrangeEntry; initial: Date } | null>(null);
+
+  const draft = draftState?.backendId === backendId ? draftState.values : null;
+  const selectedId = selectedState?.backendId === backendId ? selectedState.id : null;
+  const exactDialog = exactTarget?.backendId === backendId ? exactTarget : null;
+  const setDraft = useCallback((values: Record<string, string> | null) => {
+    setDraftState(values ? { backendId, values } : null);
+  }, [backendId]);
+  const setSelectedId = useCallback((id: string | null) => {
+    setSelectedState(id ? { backendId, id } : null);
+  }, [backendId]);
+  const openExactPicker = useCallback((entry: ArrangeEntry) => {
+    const parsed = entry.at ? Date.parse(entry.at) : NaN;
+    const initial = Number.isFinite(parsed) && parsed > Date.now() ? new Date(parsed) : defaultScheduleTime();
+    setExactTarget({ backendId, entry, initial });
+  }, [backendId]);
+  const drafted = entries.waiting.filter((entry) => draft?.[entry.id] && !pending[entry.id]);
+
+  const items = useMemo<ArrangeBoardItem[]>(() => {
+    const itemOf = (entry: ArrangeEntry, atIso: string | undefined, extra?: { locked?: boolean; draft?: boolean }): ArrangeBoardItem => {
+      const minutes = atIso === undefined ? undefined : arrangeMinutesOf(week, atIso);
+      return {
+        id: entry.id,
+        entry,
+        title: entry.title,
+        agent: agentName(entry.provider),
+        detail: workspaceName(entry.workspaceId) || undefined,
+        duration: durationOf(entry),
+        ...(minutes !== null && minutes !== undefined ? { at: minutes } : {}),
+        ...(extra?.locked ? { locked: true } : {}),
+        ...(extra?.draft ? { draft: true } : {}),
+      };
+    };
+    const list: ArrangeBoardItem[] = [];
+    for (const entry of entries.scheduled) {
+      const moving = pending[entry.id];
+      // Interrupted conversations hold no active slot unless moving right now.
+      if (entry.interrupted && !moving) continue;
+      list.push(itemOf(entry, moving?.at ?? entry.at, { locked: Boolean(moving || entry.kind === 'legacy') }));
+    }
+    const scheduledTaskIds = new Set(entries.scheduled.map((entry) => entry.task?.id).filter((id): id is string => Boolean(id)));
+    for (const { entry, at } of Object.values(pending)) {
+      if (entry.kind !== 'task' || (entry.task && scheduledTaskIds.has(entry.task.id))) continue;
+      list.push(itemOf(entry, at, { locked: true }));
+    }
+    for (const entry of entries.waiting) {
+      if (pending[entry.id]) continue;
+      const at = draft?.[entry.id];
+      list.push(itemOf(entry, at, { draft: Boolean(at) }));
+    }
+    return list;
+  }, [entries, pending, draft, week, durationOf, agentName, workspaceName]);
+
+  const scheduleEntry = async (entry: ArrangeEntry, atIso: string): Promise<boolean> => {
+    if (!backendId) return false;
+    setPending((current) => ({ ...current, [entry.id]: { entry, at: atIso } }));
+    try {
+      if (entry.kind === 'task' && entry.task) {
+        const result = await arrangeScheduler.scheduleTaskAt(backendId, entry.task, atIso);
+        if (!result.ok) {
+          if (result.error) notify({ status: 'danger', title: result.error });
+          return false;
+        }
+        return true;
+      }
+      if (entry.kind === 'conversation' && entry.conversation) {
+        const result = await arrangeScheduler.scheduleConversation(backendId, entry.conversation.id, new Date(atIso));
+        if (!result.ok) {
+          notify({ status: 'danger', title: result.error });
+          return false;
+        }
+        return true;
+      }
+      return false;
+    } finally {
+      setPending(({ [entry.id]: _done, ...rest }) => rest);
+    }
+  };
+
+  const place = async (id: string, minutes: number) => {
+    const entry = entryById.get(id);
+    if (!entry || applying) return;
+    const atIso = arrangeInstant(week, minutes);
+    if (draft && entry.kind === 'task') {
+      setDraft({ ...draft, [id]: atIso });
+      return;
+    }
+    if (await scheduleEntry(entry, atIso)) {
+      notify({ status: 'success', title: t('arrange.scheduled', { title: entry.title, at: formatScheduleTime(new Date(atIso)) }) });
+    }
+  };
+
+  const changeMode = (mode: 'manual' | 'auto') => {
+    if (applying) return;
+    setSelectedId(null);
+    if (mode === 'manual') {
+      setDraft(null);
+      return;
+    }
+    const booked = items.flatMap((item) => (item.at === undefined ? [] : [{ at: item.at, duration: item.duration }]));
+    const waiting = entries.waiting.filter((entry) => !pending[entry.id]).map((entry) => ({ id: entry.id, duration: durationOf(entry) }));
+    const placed = arrangeAuto(waiting, booked, week.earliest);
+    setDraft(Object.fromEntries([...placed].map(([id, minutes]) => [id, arrangeInstant(week, minutes)])));
+    if (placed.size < waiting.length) notify({ title: t('arrange.noRoom', { count: waiting.length - placed.size }) });
+  };
+
+  const applyDraft = async () => {
+    if (!draft || applying) return;
+    setApplying(true);
+    let done = 0;
+    let failed = 0;
+    for (const entry of drafted) {
+      const current = arrangeWeek(zone, locale);
+      const earliestIso = arrangeInstant(current, current.earliest);
+      const targetAt = Date.parse(draft[entry.id]) < Date.parse(earliestIso) ? earliestIso : draft[entry.id];
+      if (await scheduleEntry(entry, targetAt)) done += 1;
+      else failed += 1;
+    }
+    setApplying(false);
+    setDraft(null);
+    if (done) notify({ status: 'success', title: t('arrange.applied', { count: done }) });
+    if (failed) notify({ status: 'danger', title: t('arrange.applyFailed', { count: failed }) });
+  };
+
+  const cancelEntry = async (entry: ArrangeEntry) => {
+    if (!backendId) return;
+    if (entry.kind === 'legacy' && entry.task) {
+      kanbanTasks.cancelSchedule(backendId, entry.task.id);
+      return;
+    }
+    if (!entry.conversation) return;
+    setBusyId(entry.id);
+    const result = await arrangeScheduler.scheduleConversation(backendId, entry.conversation.id, null);
+    setBusyId(null);
+    if (!result.ok) {
+      notify({ status: 'danger', title: result.error });
+      return;
+    }
+    if (!entry.interrupted) notify({ title: t('arrange.cancelled') });
+  };
+
+  const sendNowEntry = async (entry: ArrangeEntry) => {
+    if (!backendId || !entry.conversation) return;
+    setBusyId(entry.id);
+    const result = await arrangeScheduler.sendNow(backendId, entry.conversation.id);
+    setBusyId(null);
+    if (!result.ok) notify({ status: 'danger', title: result.error });
+  };
+
+  const openConversation = (entry: ArrangeEntry) => {
+    if (!backendId || !entry.conversation) return;
+    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: entry.conversation.id } });
+  };
+
+  if (!enabled) return <Redirect href="/" />;
+
+  return (
+    <>
+      <Stack.Screen options={{ title: t('sidebar.arrange') }} />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-4 p-4 pb-12">
+        <BackendScopeRow backend={backend} />
+        <BackendGate backend={backend}>
+          {!hasWorkspaces && data.loadedAt > 0 ? (
+            <View className="items-center gap-3 py-12">
+              <Icon name="folder-open-outline" size={32} className="text-muted" />
+              <Text size="md" className="font-semibold text-foreground">{t('kanban.noWorkspaces')}</Text>
+              <Text size="sm" className="text-center text-muted">{t('kanban.noWorkspacesHint')}</Text>
+            </View>
+          ) : (
+            <>
+              <View className="gap-1">
+                <Text size="sm" className="text-muted">{t('arrange.hintTouch')}</Text>
+                <Text size="xs" className="text-muted">
+                  {t('arrange.summary', { waiting: entries.waiting.length, scheduled: entries.scheduled.length })}
+                </Text>
+              </View>
+
+              {!supported ? <Notice status="warning" title={t('sess.scheduleNeedsUpgrade')} /> : null}
+
+              {drafted.length ? (
+                <Notice status="accent" title={t('arrange.draft', { count: drafted.length })}>
+                  <View className="flex-row flex-wrap gap-2">
+                    <Button size="sm" variant="ghost" disabled={applying} onPress={() => setDraft(null)}>{t('arrange.discard')}</Button>
+                    <Button size="sm" loading={applying} onPress={() => { void applyDraft(); }}>{t('arrange.apply')}</Button>
+                  </View>
+                </Notice>
+              ) : null}
+
+              {supported ? (
+                <ArrangeWeek
+                  key={backendId}
+                  items={items}
+                  week={week}
+                  mode={draft ? 'auto' : 'manual'}
+                  applying={applying}
+                  note={backendZone ? t('arrange.zone', { zone: kanbanTimeZoneLabel(backendZone) }) : t('arrange.zoneLocal')}
+                  selectedId={selectedId}
+                  onSelectId={setSelectedId}
+                  onModeChange={changeMode}
+                  onPlace={(id, minutes) => { void place(id, minutes); }}
+                  onPickExactTime={openExactPicker}
+                  onDurationChange={(entry, minutes) => arrangeDurations.set(arrangeDurationKey(entry), minutes)}
+                  onSendNow={(entry) => { void sendNowEntry(entry); }}
+                  onCancel={(entry) => { void cancelEntry(entry); }}
+                  onOpen={openConversation}
+                />
+              ) : null}
+
+              <ArrangeList
+                entries={entries.scheduled}
+                workspaceName={workspaceName}
+                agentName={agentName}
+                busyId={busyId}
+                onSendNow={(entry) => { void sendNowEntry(entry); }}
+                onCancel={(entry) => { void cancelEntry(entry); }}
+                onOpen={openConversation}
+              />
+            </>
+          )}
+        </BackendGate>
+      </ScrollView>
+
+      {exactDialog ? (
+        <ScheduleTimeDialog
+          open
+          mode={exactDialog.entry.kind === 'conversation' ? 'reschedule' : 'create'}
+          initial={exactDialog.initial}
+          timeZoneName={backendZone?.name}
+          onClose={() => setExactTarget(null)}
+          onConfirm={async (at) => {
+            const target = exactDialog.entry;
+            const ok = await scheduleEntry(target, at.toISOString());
+            if (ok) notify({ status: 'success', title: t('arrange.scheduled', { title: target.title, at: formatScheduleTime(at) }) });
+            return ok;
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

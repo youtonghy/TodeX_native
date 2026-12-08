@@ -125,7 +125,7 @@ export default function SettingsScreen() {
         { id: 'listLayout', kind: 'value', icon: 'globe', glyph: glyph('list-outline'), title: t('settingsPage.conversationListLayout'), value: t(LIST_LAYOUT_LABELS[listLayout]), keywords: words('settingsPage.conversationListLayoutHint') },
         // The desktop's "Right panel" group: the phone's workbench.
         { id: 'workbenchSharing', kind: 'value', icon: 'globe', glyph: glyph('browsers-outline'), title: t('settings.asideSharing'), value: t(SHARING_LABELS[workbenchSharing]), keywords: [...words('settings.aside'), ...words('settings.shareWorkspaceHint'), ...words('settings.shareConversationHint')] },
-        { id: 'features', kind: 'link', icon: 'globe', glyph: glyph('apps-outline'), title: t('settings.features'), keywords: [...words('settings.featuresNote'), ...words('sidebar.terminal'), ...words('sidebar.kanban'), ...words('schedule.feature')] },
+        { id: 'features', kind: 'link', icon: 'globe', glyph: glyph('apps-outline'), title: t('settings.features'), keywords: [...words('settings.featuresNote'), ...words('sidebar.terminal'), ...words('sidebar.kanban'), ...words('sidebar.arrange'), ...words('schedule.feature')] },
         { id: 'fontSize', kind: 'value', icon: 'globe', glyph: glyph('text-outline'), title: t('settingsPage.terminalFontSize'), value: String(fontSize) },
         { id: 'cursorStyle', kind: 'value', icon: 'globe', glyph: glyph('code-working-outline'), title: t('settingsPage.terminalCursor'), value: t(CURSOR_LABELS[cursorStyle]) },
         { id: 'shellIntegration', kind: 'switch', icon: 'globe', glyph: glyph('terminal-outline'), title: t('settings.terminalShellIntegration'), on: shellIntegration, keywords: words('settings.terminalShellIntegrationHint') },

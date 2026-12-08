@@ -6,7 +6,7 @@ import { ProviderIcon } from '../../components/conversations/sidebar-icons';
 import { Icon, iconSource } from '../../components/icon';
 import { ChoiceChips } from '../../components/kanban/choice-chips';
 import { PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, keptConversationIds, linkedConversations, localDate, scheduleText, scheduleTone } from '../../components/kanban/kanban-data';
-import { DeleteTaskDialog, TaskActionsMenu, useDraftToTaskConversation, useOpenTaskConversation, useStartTaskConversation } from '../../components/kanban/task-actions';
+import { DeleteTaskDialog, TaskActionsMenu, useCanScheduleTask, useDraftToTaskConversation, useOpenTaskConversation, useScheduleTaskConversation, useStartTaskConversation } from '../../components/kanban/task-actions';
 import { TaskActivity } from '../../components/kanban/task-activity';
 import { MenuButton } from '../../components/menu-button';
 import { Menu, MenuContent, MenuItem, MenuSeparator } from '@todex/beui/beui/components/menu';
@@ -108,6 +108,8 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
   useWantTitles(backendId);
   const openConversation = useOpenTaskConversation(backendId);
   const startConversation = useStartTaskConversation(backendId);
+  const scheduleConversation = useScheduleTaskConversation(backendId);
+  const canSchedule = useCanScheduleTask(backendId, task);
   const draftToConversation = useDraftToTaskConversation(backendId);
   const [linking, setLinking] = useState(false);
   const { linked, stale } = linkedConversations(task, data);
@@ -155,6 +157,9 @@ function Conversations({ backendId, task, all }: { backendId: string; task: Kanb
       <View className="flex-row flex-wrap gap-2">
         {canStart ? (
           <Button onPress={() => startConversation(task)} startIcon={iconSource('chatbubble-outline')}>{t('kanban.startConversation')}</Button>
+        ) : null}
+        {canSchedule ? (
+          <Button variant="secondary" onPress={() => scheduleConversation(task)} startIcon={iconSource('timer-outline')}>{t('kanban.schedule')}</Button>
         ) : null}
         <Button variant={linking ? 'secondary' : 'outline'} accessibilityState={{ expanded: linking }} onPress={() => setLinking((value) => !value)} startIcon={iconSource('link-outline')}>{t('kanban.attach')}</Button>
       </View>

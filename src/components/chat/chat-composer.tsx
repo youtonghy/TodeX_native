@@ -114,6 +114,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const draftTarget = draftKey ?? newDraftTarget(workspaceId);
   const [remembered] = useState(() => composerMemory.get(backendId, conversationId || draftTarget));
   const [handed] = useState(() => composerDrafts.take(backendId, conversationId || draftTarget));
+  const requestedSchedule = useRef(Boolean(handed?.schedule));
   const [text, setText] = useState(() => appendDraftText(remembered?.text ?? '', handed?.text ?? '', handed?.line));
   const createdId = conversationId;
   useEffect(() => {
@@ -215,6 +216,12 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
 
   // The conversation's privacy and the agent's capabilities gate the app's own slash commands.
   const ephemeral = useStore(conversationList.byBackend, (all) => (conversationId ? all[backendId]?.conversations.find((entry) => entry.id === conversationId)?.ephemeral === true : false));
+  const canScheduleDraft = !ephemeral && scheduleFeature && supportsScheduledConversations(link.providers, provider) && !activeSchedule(schedule);
+  useEffect(() => {
+    if (!requestedSchedule.current || !canScheduleDraft) return;
+    requestedSchedule.current = false;
+    setSchedulingSend(true);
+  }, [canScheduleDraft]);
   const capabilities = link.providers.find((item) => item.id === provider)?.capabilities;
   const controlActions = capabilities?.controlActions ?? [];
   const canCompact = conversationId ? clientSlashCommands(capabilities, provider, ephemeral).some((command) => command.name === 'compact') : false;

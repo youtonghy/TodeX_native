@@ -38,11 +38,23 @@ export type WorkbenchSharing = 'conversation' | 'workspace';
  * desktop's `session/featureToggles.ts`). `scheduledConversations` is the
  * composer's scheduled send, only on or off.
  */
-export const FEATURE_IDS = ['scheduledConversations', 'terminal', 'kanban'] as const;
+export const FEATURE_IDS = ['scheduledConversations', 'terminal', 'kanban', 'arrange'] as const;
 export type FeatureId = (typeof FEATURE_IDS)[number];
 export type FeatureMode = 'shown' | 'folded' | 'off';
 export type FeatureModes = Record<FeatureId, FeatureMode>;
-const DEFAULT_FEATURES: FeatureModes = { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' };
+const DEFAULT_FEATURES: FeatureModes = { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown', arrange: 'shown' };
+
+/**
+ * Features built on another one: they act as off while it is (the desktop's
+ * `FEATURE_REQUIRES`). The Schedule page is made of scheduled sends.
+ */
+export const FEATURE_REQUIRES: Partial<Record<FeatureId, FeatureId>> = { arrange: 'scheduledConversations' };
+
+/** The mode a feature acts in, counting the feature it needs (the desktop's `featureModeOf`). */
+export function featureModeOf(modes: FeatureModes, id: FeatureId): FeatureMode {
+  const needs = FEATURE_REQUIRES[id];
+  return needs && modes[needs] === 'off' ? 'off' : modes[id];
+}
 
 export type AppPreferences = {
   language: LanguagePreference;
@@ -108,7 +120,12 @@ function readFeatures(value: unknown): FeatureModes {
     const item = saved[id];
     return isFeatureMode(item) ? item : DEFAULT_FEATURES[id];
   };
-  return { scheduledConversations: mode('scheduledConversations'), terminal: mode('terminal'), kanban: mode('kanban') };
+  return {
+    scheduledConversations: mode('scheduledConversations'),
+    terminal: mode('terminal'),
+    kanban: mode('kanban'),
+    arrange: mode('arrange'),
+  };
 }
 
 function readCursorStyle(value: unknown): TerminalCursorStyle {
@@ -310,9 +327,9 @@ export function useFeatureModes(): FeatureModes {
   return useStore(preferences.state, (state) => state.features);
 }
 
-/** Whether the optional feature shows anywhere (shown or folded). */
+/** Whether the optional feature shows anywhere (shown or folded), counting the feature it needs. */
 export function useFeatureEnabled(id: FeatureId): boolean {
-  return useStore(preferences.state, (state) => state.features[id] !== 'off');
+  return useStore(preferences.state, (state) => featureModeOf(state.features, id) !== 'off');
 }
 
 export function useFeaturesMoreOpen(): boolean {

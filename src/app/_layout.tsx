@@ -20,7 +20,7 @@ import { useT } from '../i18n';
 import { backends } from '../session/backends';
 import { preferences } from '../session/preferences';
 import { smartWorkMode } from '../session/smartWorkMode';
-import { startSession, usageLog } from '../session';
+import { arrangeDurations, startSession, usageLog } from '../session';
 import { sidebar, sidebarTree } from '../session/sidebar';
 import { workbenchLayout } from '../session/workbenchLayout';
 import { homeLayout } from '../session/homeLayout';
@@ -105,6 +105,7 @@ export default function RootLayout() {
     void notificationFeed.hydrate().then(hydrated('notification feed'));
     void preferences.hydrate().then(hydrated('preferences'));
     void smartWorkMode.hydrate().then(hydrated('smart work mode'));
+    void arrangeDurations.hydrate().then(hydrated('arrange durations'));
   }, []);
   usePerfCommits('root');
   // The probe's mark for the first frame with content (everything before it is start-up).

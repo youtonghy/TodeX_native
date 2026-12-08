@@ -1,5 +1,5 @@
 import type { Locale } from '../i18n';
-import { PreferenceStore, TERMINAL_FONT_SIZE_DEFAULT, TERMINAL_FONT_SIZE_MAX } from './preferences';
+import { featureModeOf, PreferenceStore, TERMINAL_FONT_SIZE_DEFAULT, TERMINAL_FONT_SIZE_MAX } from './preferences';
 
 function memoryKv(initial: Record<string, unknown> = {}) {
   const saved = new Map<string, unknown>(Object.entries(initial));
@@ -36,7 +36,7 @@ test('"system" follows the system language', async () => {
 test('junk reads as the defaults, sizes are clamped, and an early change wins', async () => {
   const junk = store({ 'preferences.v1': { language: 'fr', terminalFontSize: 'big', terminalCursorStyle: 'beam', terminalShellIntegration: 'no' } });
   await junk.prefs.hydrate();
-  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, terminalCursorStyle: 'block', terminalShellIntegration: true, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer', cameraLiveView: 'composer', features: { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown' }, featuresMoreOpen: false, workbenchSharing: 'conversation' });
+  expect(junk.prefs.state.get()).toEqual({ language: 'system', appearance: 'system', terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT, terminalCursorStyle: 'block', terminalShellIntegration: true, notifications: false, backgroundDelivery: true, liveActivity: true, browserLiveView: 'workbench', computerLiveView: 'composer', cameraLiveView: 'composer', features: { scheduledConversations: 'shown', terminal: 'shown', kanban: 'shown', arrange: 'shown' }, featuresMoreOpen: false, workbenchSharing: 'conversation' });
   junk.prefs.setTerminalFontSize(99);
   expect(junk.prefs.state.get().terminalFontSize).toBe(TERMINAL_FONT_SIZE_MAX);
 
@@ -104,15 +104,18 @@ test('the appearance follows the system until picked, survives a restart, and ju
 });
 
 test('feature modes default to shown, read junk as shown, and survive a restart', async () => {
-  const first = store({ 'preferences.v1': { features: { terminal: 'hidden', kanban: 'folded' } } });
+  const first = store({ 'preferences.v1': { features: { terminal: 'hidden', kanban: 'folded', arrange: 'folded' } } });
   await first.prefs.hydrate();
-  expect(first.prefs.state.get().features).toEqual({ scheduledConversations: 'shown', terminal: 'shown', kanban: 'folded' });
+  expect(first.prefs.state.get().features).toEqual({ scheduledConversations: 'shown', terminal: 'shown', kanban: 'folded', arrange: 'folded' });
   first.prefs.setFeatureMode('scheduledConversations', 'off');
   first.prefs.setFeaturesMoreOpen(true);
 
   const second = store(Object.fromEntries(first.saved));
   await second.prefs.hydrate();
-  expect(second.prefs.state.get()).toMatchObject({ features: { scheduledConversations: 'off', terminal: 'shown', kanban: 'folded' }, featuresMoreOpen: true });
+  expect(second.prefs.state.get()).toMatchObject({ features: { scheduledConversations: 'off', terminal: 'shown', kanban: 'folded', arrange: 'folded' }, featuresMoreOpen: true });
+  expect(featureModeOf(second.prefs.state.get().features, 'arrange')).toBe('off');
+  second.prefs.setFeatureMode('scheduledConversations', 'shown');
+  expect(featureModeOf(second.prefs.state.get().features, 'arrange')).toBe('folded');
 });
 
 test('workbench sharing defaults to per conversation, reads junk as that, and survives a restart', async () => {

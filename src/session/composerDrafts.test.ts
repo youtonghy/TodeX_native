@@ -72,3 +72,10 @@ test('a line draft goes on its own line after what the composer holds', () => {
   stop();
   expect(heard).toEqual([['Third', true]]);
 });
+
+test('a scheduled task draft hands off schedule: true once', () => {
+  const drafts = new ComposerDrafts();
+  drafts.put('b1', newDraftTarget('ws'), { text: 'Task: Run', schedule: true });
+  expect(drafts.take('b1', newDraftTarget('ws'))).toEqual({ text: 'Task: Run', schedule: true });
+  expect(drafts.take('b1', newDraftTarget('ws'))).toBeNull();
+});

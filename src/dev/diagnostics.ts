@@ -21,6 +21,8 @@ import { clientHandshake, deriveDevicePairingV3Material, deriveTransportKeys } f
 import { highlightLines, type HighlightLanguage } from '../components/code/highlight';
 import { maskedSshOutput } from '../components/workbench/format';
 import { decodeOsc52, parseOscProgress } from '../session/terminalActivity';
+import { arrangeInstant, arrangeMinutesOf, arrangeWeek } from '../session/arrange';
+import { backendWallClockToIso } from '@todex/protocol/todex';
 import historyVectors from '@todex/protocol-fixtures/history-crypto-v1.json';
 import transportVectors from '@todex/protocol-fixtures/transport-v2.json';
 import meshVectors from '@todex/protocol-fixtures/mesh-v1.json';
@@ -103,6 +105,19 @@ const checks: Check[] = [
       expectEqual(decodeOsc52('c;?'), null, 'OSC 52 query');
       expectEqual(decodeOsc52('c;/w=='), null, 'OSC 52 invalid UTF-8');
       expectEqual(JSON.stringify(parseOscProgress('4;1;42')), '{"state":1,"value":42}', 'OSC 9;4 progress');
+    },
+  },
+  {
+    name: 'arrange week and wall-clock schedule math',
+    run: () => {
+      const zone = { offsetMinutes: 480 };
+      const now = Date.parse('2026-12-08T10:15:00.000Z'); // 18:15 UTC+8
+      const week = arrangeWeek(zone, 'zh-CN', now);
+      expectEqual(week.days[0]?.name, '周二', 'weekday');
+      expectEqual(week.days[0]?.date, 8, 'date');
+      const iso = arrangeInstant(week, 19 * 60);
+      expectEqual(arrangeMinutesOf(week, iso), 19 * 60, 'round trip minutes');
+      expectEqual(backendWallClockToIso('2026-12-08T19:00', zone), '2026-12-08T11:00:00.000Z', 'wall clock iso');
     },
   },
   {

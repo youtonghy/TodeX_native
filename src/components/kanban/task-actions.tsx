@@ -2,10 +2,14 @@ import { router } from 'expo-router';
 import { useCallback } from 'react';
 import { useT } from '../../i18n';
 import { conversationList, kanbanTasks } from '../../session';
+import { pickSchedulableAgent } from '../../session/arrange';
 import { composerDrafts, newDraftTarget } from '../../session/composerDrafts';
-import { kanbanTaskDraftText, kanbanTaskStatuses, type KanbanTask } from '../../session/kanbanTasks';
+import { kanbanTaskCanStartConversation, kanbanTaskDraftText, kanbanTaskStatuses, type KanbanTask } from '../../session/kanbanTasks';
 import { links } from '../../session/links';
 import { newConversationAgent } from '../../session/models';
+import { useFeatureEnabled } from '../../session/preferences';
+import { supportsScheduledConversations } from '../../session/schedules';
+import { useStore } from '../../session/store';
 import { Dialog } from '../dialog';
 import { iconSource } from '../icon';
 import { useOpenDetail } from '../layout/use-open-detail';
@@ -50,6 +54,40 @@ export function useStartTaskConversation(backendId: string): (task: KanbanTask) 
   }, [backendId, notify, openDetail, t]);
 }
 
+/** Whether a task can offer "Schedule send…" from the Plan board or task details (matches the desktop's `canSchedule`). */
+export function useCanScheduleTask(backendId: string, task: KanbanTask): boolean {
+  const scheduledFeature = useFeatureEnabled('scheduledConversations');
+  const canStart = useStore(kanbanTasks.byBackend, (all) => kanbanTaskCanStartConversation(task, all[backendId] ?? []));
+  const hasSchedulable = useStore(links.statuses, (all) => (all[backendId]?.providers ?? []).some((provider) => supportsScheduledConversations([provider], provider.id)));
+  return scheduledFeature && canStart && task.schedule?.status !== 'pending' && hasSchedulable;
+}
+
+/**
+ * Starts a task's conversation with its draft text prefilled and the composer's
+ * schedule time picker opened right away (the desktop's `startTaskConversation` +
+ * `requestComposerSchedule`).
+ */
+export function useScheduleTaskConversation(backendId: string): (task: KanbanTask) => void {
+  const t = useT();
+  const notify = useNotify();
+  const openDetail = useOpenDetail();
+  return useCallback((task: KanbanTask) => {
+    const { conversations } = conversationList.data(backendId);
+    const providers = links.statuses.get()[backendId]?.providers ?? [];
+    const provider = pickSchedulableAgent(providers, conversations, task.workspaceId);
+    if (!provider) {
+      notify({ status: 'warning', title: t('sess.scheduleNeedsUpgrade') });
+      return;
+    }
+    composerDrafts.put(backendId, newDraftTarget(task.workspaceId), {
+      text: kanbanTaskDraftText(task),
+      schedule: true,
+      onCreated: (conversationId) => kanbanTasks.attachConversation(backendId, task.id, conversationId),
+    });
+    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: 'new', workspaceId: task.workspaceId, provider } });
+  }, [backendId, notify, openDetail, t]);
+}
+
 /**
  * Writes a task's draft text into a linked conversation's composer, on a
  * line of its own after what is there, and opens it (the desktop card
@@ -74,7 +112,7 @@ export function openTaskForm(params: { backendId?: string; taskId?: string; work
 
 /**
  * A task's menu (the desktop's card menu without drag and drop): move to
- * another status, one place up or down in the manual order, edit, delete.
+ * another status, one place up or down in the manual order, schedule send, edit, delete.
  */
 export function TaskActionsMenu({ backendId, task, canShift, onDelete }: {
   backendId: string;
@@ -84,6 +122,9 @@ export function TaskActionsMenu({ backendId, task, canShift, onDelete }: {
   onDelete: (task: KanbanTask) => void;
 }) {
   const t = useT();
+  const canSchedule = useCanScheduleTask(backendId, task);
+  const scheduleTask = useScheduleTaskConversation(backendId);
+  const pendingLegacy = task.schedule?.status === 'pending';
   return (
     <Menu>
       <MenuButton size="icon" variant="ghost" className="-my-1.5 -mr-1.5" accessibilityLabel={t('kanban.taskActions')} icon={iconSource('ellipsis-horizontal')} />
@@ -96,6 +137,9 @@ export function TaskActionsMenu({ backendId, task, canShift, onDelete }: {
         {canShift ? <MenuSeparator /> : null}
         {canShift ? <MenuItem icon={iconSource('arrow-up')} onSelect={() => kanbanTasks.shift(backendId, task.id, -1)}>{t('kanban.moveUp')}</MenuItem> : null}
         {canShift ? <MenuItem icon={iconSource('arrow-down')} onSelect={() => kanbanTasks.shift(backendId, task.id, 1)}>{t('kanban.moveDown')}</MenuItem> : null}
+        {canSchedule || pendingLegacy ? <MenuSeparator /> : null}
+        {canSchedule ? <MenuItem icon={iconSource('timer-outline')} onSelect={() => scheduleTask(task)}>{t('kanban.schedule')}</MenuItem> : null}
+        {pendingLegacy ? <MenuItem icon={iconSource('close')} onSelect={() => kanbanTasks.cancelSchedule(backendId, task.id)}>{t('kanban.scheduleCancel')}</MenuItem> : null}
         <MenuSeparator />
         <MenuItem icon={iconSource('create-outline')} onSelect={() => openTaskForm({ backendId, taskId: task.id })}>{t('kanban.edit')}</MenuItem>
         <MenuItem icon={iconSource('trash-outline')} destructive onSelect={() => onDelete(task)}>{t('kanban.delete')}</MenuItem>

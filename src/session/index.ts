@@ -42,6 +42,7 @@ import { UsageLog } from './usageLog';
 import { SentAttachmentReceipts, receiptScope } from './sentAttachments';
 import { ConversationWarmer } from './conversationWarm';
 import { PrivateStorageReader } from './privateStorage';
+import { arrangeDurations, ArrangeScheduler } from './arrange';
 import { perfMark, perfTime } from '../dev/jsBlockProbe';
 
 /** The app's history keys, following the app's links. */
@@ -189,6 +190,16 @@ export const conversationWarmer = new ConversationWarmer({ send: (backendId, typ
 
 /** Whether a backend keeps private conversations' files on disk (`/v2/version`), for the private conversation notice. */
 export const privateStorage = new PrivateStorageReader((backendId) => links.link(backendId));
+
+/** Plans and manages scheduled tasks and conversations from the Schedule (`/arrange`) screen. */
+export const arrangeScheduler = new ArrangeScheduler({
+  links,
+  conversations: conversationList,
+  kanban: kanbanTasks,
+  models: modelCatalog,
+  openSessions: openChatSessions,
+});
+export { arrangeDurations };
 
 const pairedBackends = () => backends.state.get().profiles.filter(isPaired);
 

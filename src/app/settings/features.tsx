@@ -6,13 +6,14 @@ import { ListGroup, ListGroupItem } from '../../components/list-group';
 import { SelectMenu } from '../../components/settings/select-menu';
 import { Text } from '../../components/text';
 import { useT, type MessageKey } from '../../i18n';
-import { preferences, useFeatureModes, type FeatureId, type FeatureMode } from '../../session/preferences';
+import { FEATURE_REQUIRES, preferences, useFeatureModes, type FeatureId, type FeatureMode } from '../../session/preferences';
 
 /** `toggle` features live in the composer, not the list: they are only on or off. */
-const FEATURES: { id: FeatureId; label: MessageKey; hint: MessageKey; icon: 'timer-outline' | 'terminal-outline' | 'list-outline'; toggle?: boolean }[] = [
+const FEATURES: { id: FeatureId; label: MessageKey; hint: MessageKey; icon: 'timer-outline' | 'terminal-outline' | 'list-outline' | 'time-outline'; toggle?: boolean }[] = [
   { id: 'scheduledConversations', label: 'schedule.feature', hint: 'settings.featureScheduleHint', icon: 'timer-outline', toggle: true },
   { id: 'terminal', label: 'sidebar.terminal', hint: 'settings.featureTerminalHint', icon: 'terminal-outline' },
   { id: 'kanban', label: 'sidebar.kanban', hint: 'settings.featureKanbanHint', icon: 'list-outline' },
+  { id: 'arrange', label: 'sidebar.arrange', hint: 'settings.featureArrangeHint', icon: 'time-outline' },
 ];
 
 /**
@@ -23,6 +24,10 @@ const FEATURES: { id: FeatureId; label: MessageKey; hint: MessageKey; icon: 'tim
 export default function FeaturesScreen() {
   const t = useT();
   const modes = useFeatureModes();
+  const needsOff = (id: FeatureId) => {
+    const needs = FEATURE_REQUIRES[id];
+    return Boolean(needs && modes[needs] === 'off');
+  };
   const options: { id: FeatureMode; label: string }[] = [
     { id: 'shown', label: t('settings.featureShown') },
     { id: 'folded', label: t('settings.featureFolded') },
@@ -33,7 +38,7 @@ export default function FeaturesScreen() {
       <Stack.Screen options={{ title: t('settings.features') }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-3 p-4">
         <ListGroup>
-          {FEATURES.map(({ id, label, hint, icon, toggle }) => (
+          {FEATURES.map(({ id, label, hint, icon, toggle }) => (needsOff(id) ? null : (
             <ListGroupItem
               key={id}
               prefix={<Icon name={icon} size={18} className="text-muted" />}
@@ -44,7 +49,7 @@ export default function FeaturesScreen() {
                 ? <Switch accessibilityLabel={t(label)} checked={modes[id] !== 'off'} onCheckedChange={() => preferences.setFeatureMode(id, modes[id] === 'off' ? 'shown' : 'off')} />
                 : <SelectMenu label={t(label)} value={modes[id]} options={options} onChange={(mode) => preferences.setFeatureMode(id, mode)} />}
             />
-          ))}
+          )))}
         </ListGroup>
         <Text size="sm" className="px-1 text-muted">{t('settings.featuresNote')}</Text>
       </ScrollView>

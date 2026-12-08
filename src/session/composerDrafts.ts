@@ -13,6 +13,8 @@ export type ComposerDraft = {
   text: string;
   /** Goes on a line of its own after text already in the composer (a plan task's draft), not after a space. */
   line?: boolean;
+  /** Opens the schedule picker once this draft's composer mounts (the plan board's "Schedule send…"). */
+  schedule?: boolean;
   /** Called once, when the draft's first message created its conversation. */
   onCreated?: (conversationId: string) => void;
 };
@@ -76,6 +78,7 @@ export class ComposerDrafts {
     return {
       text: draft.text,
       ...(draft.line ? { line: true } : {}),
+      ...(draft.schedule ? { schedule: true } : {}),
       ...(onCreated ? {
         onCreated: (conversationId: string) => {
           if (fired) return;
