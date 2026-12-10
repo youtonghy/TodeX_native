@@ -1458,4 +1458,44 @@ describe('a send whose acknowledgement was lost', () => {
     expect(chat.state.get().error).toBe(t('sess.queueNeedsUpgrade'));
     expect(commands.some((command) => command.type === 'conversation.queue.add' || command.type === 'conversation.prompt')).toBe(false);
   });
+
+  test('forwards replan fields and emits smart one-shot handoff, replan, and completion callbacks', async () => {
+    const { deps, commands, live, flush } = setup(finished());
+    const eventsLog: string[] = [];
+    const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 2, running: false, readOnly: false }, {
+      ...deps,
+      onPlanHandoff: (_b, _c, seq, isLive) => eventsLog.push(`handoff:${seq}:${isLive}`),
+      onPlanReentered: (_b, _c, seq, isLive) => eventsLog.push(`reentered:${seq}:${isLive}`),
+      onTurnCompleted: (_b, _c, seq, deferred) => eventsLog.push(`completed:${seq}:${deferred}`),
+    });
+    chat.open();
+    await flush();
+
+    await chat.send('execute step', {
+      model: 'claude-sonnet',
+      permissionMode: 'auto',
+      workMode: 'implement',
+      replan: { model: 'claude-opus', reasoningEffort: 'high' },
+    });
+    const promptCmd = commands.find((command) => command.type === 'conversation.prompt');
+    expect(promptCmd?.payload.replan).toEqual({ model: 'claude-opus', reasoningEffort: 'high' });
+
+    // 1. Plan-approval turn with next_turn deferral does not mark turn.completed as execution end.
+    live(event(3, 'turn.started', { turnId: 't-plan' }));
+    live(event(4, 'provider.event', { providerMethod: 'plan_handoff', turnId: 't-plan', metadata: { applied: 'next_turn' } }));
+    live(event(5, 'turn.completed', { turnId: 't-plan' }));
+    // 2. Execution turn self-reenters plan mode, then another turn completes normally.
+    live(event(6, 'turn.started', { turnId: 't-exec' }));
+    live(event(7, 'provider.event', { providerMethod: 'plan_reentered', turnId: 't-exec' }));
+    live(event(8, 'turn.completed', { turnId: 't-exec' }));
+    await flush();
+
+    expect(eventsLog).toEqual([
+      'completed:2:false',
+      'handoff:4:true',
+      'completed:5:true',
+      'reentered:7:true',
+      'completed:8:false',
+    ]);
+  });
 });

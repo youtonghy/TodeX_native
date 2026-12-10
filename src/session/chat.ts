@@ -24,6 +24,7 @@ import {
   type PermissionMode,
   type PromptAfterPlan,
   type PromptContentRef,
+  type PromptReplan,
   CONVERSATION_BACKGROUND_TASKS_STOP,
   CONVERSATION_RUNTIME_STOP,
   type CheckpointPreview,
@@ -221,6 +222,10 @@ export type ChatDeps = {
   onExtensionNotice?: (backendId: string, conversationId: string, notice: ExtensionNotice) => void;
   /** Smart work mode: Claude Code's plan was approved and execution started (`live` separates stream from replay). */
   onPlanHandoff?: (backendId: string, conversationId: string, sequence: number, live: boolean) => void;
+  /** Smart work mode: Claude Code entered Plan mode again on its own (`plan_reentered`). */
+  onPlanReentered?: (backendId: string, conversationId: string, sequence: number, live: boolean) => void;
+  /** Turn finished cleanly: one-shot Smart work mode exits unless `deferredHandoff` held execution until next turn. */
+  onTurnCompleted?: (backendId: string, conversationId: string, sequence: number, deferredHandoff: boolean) => void;
   /** When buffered live events are applied (the next frame; tests run it sooner). */
   schedule?: FrameScheduler;
   /** The local ciphertext cache: a conversation opens from it before the journal answers. */
@@ -283,6 +288,7 @@ export type SendOptions = {
   permissionMode?: PermissionMode;
   workMode?: WorkMode;
   afterPlan?: PromptAfterPlan;
+  replan?: PromptReplan;
   content?: PromptContentRef[];
   /** Catalog skills attached with `@skill:` or `#`. */
   skills?: PromptSkillRef[];
@@ -306,6 +312,7 @@ export function promptFields(text: string, options: Omit<SendOptions, 'scheduleA
     ...(options.permissionMode ? { permissionMode: options.permissionMode } : {}),
     ...(options.workMode ? { workMode: options.workMode } : {}),
     ...(options.afterPlan ? { afterPlan: options.afterPlan } : {}),
+    ...(options.replan ? { replan: options.replan } : {}),
     ...(skills.length ? { skills } : {}),
     ...(content.length ? { content } : {}),
   };
@@ -379,6 +386,8 @@ export class ChatSession {
   private sawGoalUpdate = false;
   /** Failed turns whose region block was shown, so a replay of the same event does not show it again. */
   private readonly regionBlockedTurns = new Set<string>();
+  /** Turns whose `plan_handoff` had `applied: 'next_turn'`, so their `turn.completed` does not end one-shot Smart mode. */
+  private readonly deferredSmartHandoffs = new Set<string>();
   /** One-shot effects of live Pi extension events (notices, editor fills). */
   private readonly extensionEffects = new PiExtensionEffects();
   /** The cached tail shown before the journal answered: its newest event, checked against the journal. */
@@ -1642,7 +1651,7 @@ export class ChatSession {
     const update = applyConversationRuntimeEvents(runtime, events);
     if (update.state !== runtime) this.patch({ runtime: update.state });
     this.applyExtensionEffects(update.state, update.appliedEvents);
-    this.notifyPlanHandoffs(events, live);
+    this.notifyPlanHandoffs(update.appliedEvents, live);
     if (live) this.notifyRegionBlocks(events);
     if (update.missingSequences.length && !this.filling && update.state.appliedSequence !== this.stalledAt) {
       this.enqueue(() => this.fillForward());
@@ -1684,14 +1693,35 @@ export class ChatSession {
   }
 
   private notifyPlanHandoffs(events: readonly ConversationEvent[], live: boolean): void {
-    const onPlanHandoff = this.deps.onPlanHandoff;
-    if (!onPlanHandoff) return;
+    const { onPlanHandoff, onPlanReentered, onTurnCompleted } = this.deps;
+    if (!onPlanHandoff && !onPlanReentered && !onTurnCompleted) return;
     for (const event of events) {
-      if (event.type !== 'provider.event') continue;
-      const payload = event.payload;
-      if (!payload || typeof payload !== 'object' || !('providerMethod' in payload)) continue;
-      if (payload.providerMethod !== 'plan_handoff') continue;
-      onPlanHandoff(this.backendId, this.conversationId, event.sequence, live);
+      const data = event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)
+        ? event.payload as Record<string, unknown>
+        : null;
+      if (!data) continue;
+      const type = canonicalConversationEventType(event);
+      const turnId = typeof data.turnId === 'string' ? data.turnId : '';
+      if (type === 'provider.event') {
+        if (data.providerMethod === 'plan_handoff') {
+          const metadata = data.metadata && typeof data.metadata === 'object' && !Array.isArray(data.metadata)
+            ? data.metadata as Record<string, unknown>
+            : null;
+          if (turnId && metadata?.applied === 'next_turn') {
+            this.deferredSmartHandoffs.add(turnId);
+            if (this.deferredSmartHandoffs.size > 256) {
+              const oldest = this.deferredSmartHandoffs.values().next().value;
+              if (oldest !== undefined) this.deferredSmartHandoffs.delete(oldest);
+            }
+          }
+          onPlanHandoff?.(this.backendId, this.conversationId, event.sequence, live);
+        } else if (data.providerMethod === 'plan_reentered') {
+          onPlanReentered?.(this.backendId, this.conversationId, event.sequence, live);
+        }
+      } else if (type === 'turn.completed') {
+        const deferred = Boolean(turnId && this.deferredSmartHandoffs.has(turnId));
+        onTurnCompleted?.(this.backendId, this.conversationId, event.sequence, deferred);
+      }
     }
   }
 
@@ -1713,7 +1743,7 @@ export class ChatSession {
         if (update.state !== current) this.patch({ runtime: update.state });
         // Live events a gap held back are applied here: their effects still run once.
         this.applyExtensionEffects(update.state, update.appliedEvents);
-        this.notifyPlanHandoffs(page.events, false);
+        this.notifyPlanHandoffs(update.appliedEvents, false);
         if (update.state.appliedSequence <= runtime.appliedSequence && update.missingSequences.length) {
           // The journal did not move us past the hole (desktop: rec.gapError);
           // stop here instead of refetching it for every new event.

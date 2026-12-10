@@ -69,7 +69,7 @@ export type SuggestionMenu = {
  * prompt instead of inserting text.
  */
 export function useComposerSuggestions({
-  text, caret, backendId, provider, workspacePath, workspaceId, conversationId, skills, onSkillsChange, replaceText, attachConversation, clientCommands,
+  text, caret, backendId, provider, workspacePath, workspaceId, conversationId, skills, onSkillsChange, replaceText, attachConversation, onCustomAgent, clientCommands,
   fallbackCommands, trailingCommands,
 }: {
   text: string;
@@ -84,6 +84,7 @@ export function useComposerSuggestions({
   onSkillsChange: (skills: SelectedSkill[]) => void;
   replaceText: (next: string, cursor: number) => void;
   attachConversation: (item: ConversationItem) => void;
+  onCustomAgent?: (insert: (mentionText: string) => void) => void;
   /** Slash commands the app runs itself (`clientSlashCommands`), listed first. */
   clientCommands: readonly ProviderCommandDescriptor[];
   /** TodeX's own commands (`todexSlashCommands`), listed when the agent has no catalog. */
@@ -248,30 +249,50 @@ export function useComposerSuggestions({
                   : agentPresets.presets.length ? t('chat.noAgentSuggestions') : t('chat.noAgentPresets'))
           : searching ? t('chat.searchingFiles')
             : referenceType === 'folder' ? t('chat.noFolderSuggestions') : t('chat.noFileSuggestions');
+  const customQuery = referenceQuery.trim().toLowerCase();
+  const customTitle = t('chat.customAgent');
+  const showCustomAgent = referenceType === 'agent'
+    && Boolean(onCustomAgent)
+    && (!customQuery || 'custom'.includes(customQuery) || customTitle.toLowerCase().includes(customQuery));
+  const customAgentRow: SuggestionRow[] = showCustomAgent && onCustomAgent
+    ? [{
+      id: 'agent:custom',
+      title: customTitle,
+      description: t('chat.customAgentHint'),
+      onPress: () => onCustomAgent((mentionText) => {
+        const added = `${mentionText} `;
+        replaceText(insertMention(text, mention, added), mention.start + added.length);
+      }),
+    }]
+    : [];
+
   return {
     label: t('chat.referenceSuggestions'),
     empty,
     loading,
     ...(referenceType === 'folder' && entryRows.length && entries.truncated ? { hint: t('chat.folderSearchHint') } : {}),
-    rows: references.map((row) => ({
-      id: row.id,
-      title: row.label,
-      description: row.description,
-      onPress: () => {
-        const { action } = row;
-        if (action.kind === 'capability') {
-          applyCapability(action.item, mention);
-          return;
-        }
-        if (action.kind === 'conversation') {
-          // The trigger goes; the conversation arrives as a Markdown attachment.
-          replaceText(insertMention(text, mention, ''), mention.start);
-          const item = conversations.find((entry) => entry.id === action.conversationId);
-          if (item) attachConversation(item);
-          return;
-        }
-        replaceText(insertMention(text, mention, action.text), mention.start + action.text.length);
-      },
-    })),
+    rows: [
+      ...customAgentRow,
+      ...references.map((row) => ({
+        id: row.id,
+        title: row.label,
+        description: row.description,
+        onPress: () => {
+          const { action } = row;
+          if (action.kind === 'capability') {
+            applyCapability(action.item, mention);
+            return;
+          }
+          if (action.kind === 'conversation') {
+            // The trigger goes; the conversation arrives as a Markdown attachment.
+            replaceText(insertMention(text, mention, ''), mention.start);
+            const item = conversations.find((entry) => entry.id === action.conversationId);
+            if (item) attachConversation(item);
+            return;
+          }
+          replaceText(insertMention(text, mention, action.text), mention.start + action.text.length);
+        },
+      })),
+    ],
   };
 }

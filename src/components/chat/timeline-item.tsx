@@ -3,12 +3,13 @@ import type { MarkdownBlock } from '@todex/protocol/markdown';
 import { isThinkingProgressEntry, type TimelineEntry } from '@todex/protocol/mobileParity';
 import type { ProviderKind } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
-import { memo, useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, Text as NativeText, View } from 'react-native';
 import { useLocale, useT } from '../../i18n';
 import { formatUsageTokens } from '../format';
 import { modelCatalog } from '../../session';
 import { providerNoticeText, providerTriggerText } from '../../session/chatItems';
+import { customAgentLabel, parseComposerText } from '../../session/composerTokens';
 import { useStore } from '../../session/store';
 import { formatElapsed, groupLabel, isToolEntry, thinkingStepTitle, toolStep, type ToolStepState } from '../../session/toolSteps';
 import { useLinkStatus } from '../../session/useLinks';
@@ -50,10 +51,42 @@ export type ChatItem =
 
 function Bubble({ entry, backendId }: { entry: TimelineEntry; backendId?: string }) {
   const text = entry.subtitle || entry.title;
+  const segments = useMemo(() => parseComposerText(text), [text]);
+  const hasTokens = segments.some((segment) => typeof segment !== 'string');
+  const resolveModelName = useCallback(
+    (agent: string, model: string) => (
+      backendId
+        ? modelCatalog.models(backendId, agent).find((item) => item.id === model)?.displayName || model
+        : model
+    ),
+    [backendId],
+  );
   return (
     <View className="gap-2">
       <SelectableMessage text={text} messageId={entry.id} className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-surface px-4 py-2.5">
-        <Text className="text-foreground">{text}</Text>
+        {hasTokens ? (
+          <Text className="text-foreground">
+            {segments.map((segment, index) => {
+              if (typeof segment === 'string') return segment;
+              const label = segment.type === 'reference' && segment.data.referenceType === 'agent'
+                ? (customAgentLabel(segment.value, resolveModelName) ?? segment.label)
+                : segment.label;
+              const accent = segment.data.tone === 'accent';
+              return (
+                <NativeText
+                  key={`${index}-${segment.value}`}
+                  className={accent
+                    ? 'rounded bg-primary/15 font-medium text-primary'
+                    : 'rounded bg-background/80 font-medium text-foreground'}
+                >
+                  {` ${label} `}
+                </NativeText>
+              );
+            })}
+          </Text>
+        ) : (
+          <Text className="text-foreground">{text}</Text>
+        )}
       </SelectableMessage>
       {backendId && entry.conversationId ? <SentAttachmentList backendId={backendId} conversationId={entry.conversationId} entryId={entry.id} /> : null}
     </View>

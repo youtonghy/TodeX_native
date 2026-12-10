@@ -6,6 +6,7 @@ import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent
 import { Button } from '@todex/beui/beui/components/button';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { ChatComposer, type DraftReplaceTarget, type QuoteTarget } from './chat-composer';
+import { MarkdownLinkContext } from './markdown';
 import { PiExtensionPanel, toastExtensionNotice } from './pi-extension-panel';
 import { ChatQuoteContext, type ChatQuoteActions } from './quote-sheet';
 import { PlanBar } from './plan-bar';
@@ -37,11 +38,14 @@ import { createChatItemsBuilder, firstFrameRows } from '../../session/chatItems'
 import { perfMark, perfTime } from '../../dev/jsBlockProbe';
 import { conversationKey, type BackendConversations } from '../../session/conversations';
 import { links } from '../../session/links';
-import { useLiveViewPlacements } from '../../session/preferences';
+import { preferences, useLiveViewPlacements } from '../../session/preferences';
 import { resolveSmartStage, SMART_WORK_MODE_PROVIDER, smartWorkMode } from '../../session/smartWorkMode';
 import { useStore } from '../../session/store';
 import { useBackend } from '../../session/useBackends';
 import { useLinkStatus } from '../../session/useLinks';
+import { workbenchScopeFor, workbenchTabs } from '../../session/workbenchTabs';
+import { type WorkspaceLinkTarget } from '../../session/workspaceLink';
+import { browserTabAvailable } from '../workbench/browser-pane';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
 
@@ -88,6 +92,22 @@ export function useChatSession(backendId: string, target: ChatTarget, options: C
     onPlanHandoff: (id, conversationId, sequence, live) => {
       const ephemeral = conversationList.find(id, conversationId)?.ephemeral ?? false;
       smartWorkMode.applyPlanHandoff(id, conversationId, sequence, live, ephemeral);
+    },
+    onPlanReentered: (id, conversationId, sequence, live) => {
+      const ephemeral = conversationList.find(id, conversationId)?.ephemeral ?? false;
+      smartWorkMode.applyPlanReentered(id, conversationId, sequence, live, ephemeral);
+    },
+    onTurnCompleted: (id, conversationId, sequence, deferredHandoff) => {
+      const finishedSmart = smartWorkMode.completeExecution(id, conversationId, sequence, deferredHandoff);
+      if (finishedSmart) {
+        const item = conversationList.find(id, conversationId);
+        if (item) {
+          const currentModes = modelCatalog.rememberedRunModes(id, item.provider);
+          if (currentModes && currentModes.workMode !== 'implement') {
+            modelCatalog.rememberRunModes(id, item.provider, { ...currentModes, workMode: 'implement' });
+          }
+        }
+      }
     },
     receipts: { store: sentAttachments, ephemeral: (id, conversationId) => conversationList.find(id, conversationId)?.ephemeral === true },
     ...(options.promptExtras ? { promptExtras: options.promptExtras } : {}),
@@ -436,9 +456,33 @@ export const ChatView = memo(function ChatView({
   // The backend compacts a private conversation only for Pi (the desktop's `/compact` rules).
   const canCompact = capabilities?.controlActions?.includes('compact') === true && !(privateConversation && provider !== 'pi');
 
+  const markdownLinkHandler = useMemo(() => ({
+    workspacePath,
+    previewSupported: browserTabAvailable,
+    onOpenTarget: (linkTarget: NonNullable<WorkspaceLinkTarget>) => {
+      const sharing = preferences.state.get().workbenchSharing;
+      if (!state.conversationId && !(sharing === 'workspace' && target.workspaceId)) return;
+      const scope = workbenchScopeFor({
+        backendId,
+        conversationId: state.conversationId,
+        workspaceId: target.workspaceId,
+      }, sharing);
+      if (linkTarget.kind === 'file') {
+        workbenchTabs.openFile(scope, linkTarget.filePath);
+      } else if (linkTarget.kind === 'browser-file') {
+        if (browserTabAvailable) workbenchTabs.openWebFile(scope, linkTarget.filePath);
+        else workbenchTabs.openFile(scope, linkTarget.filePath);
+      } else {
+        workbenchTabs.openBrowserUrl(scope, linkTarget.url);
+      }
+      onShowWorkbench?.();
+    },
+  }), [backendId, onShowWorkbench, state.conversationId, target.workspaceId, workspacePath]);
+
   return (
     // automaticOffset measures the column in its window: the header's height differs by device (Android's status bar most of all), and a fixed offset left the composer partly under the keyboard. In a workbench page sheet it measures the sheet.
     <ChatQuoteContext.Provider value={quoteActions}>
+    <MarkdownLinkContext.Provider value={markdownLinkHandler}>
     <KeyboardAvoidingView behavior="padding" className="flex-1" automaticOffset>
       {/* The avoiding view pads itself above the keyboard: this child's height is what is left. */}
       <View className="flex-1" onLayout={(event) => setChatHeight(event.nativeEvent.layout.height)}>
@@ -589,6 +633,7 @@ export const ChatView = memo(function ChatView({
         ) : null}
       </View>
     </KeyboardAvoidingView>
+    </MarkdownLinkContext.Provider>
     </ChatQuoteContext.Provider>
   );
 });

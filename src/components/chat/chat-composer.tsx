@@ -1,3 +1,4 @@
+import { formatCustomAgentMention } from '@todex/protocol/referenceMenu';
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
 import { useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
@@ -42,6 +43,7 @@ import { useComposerSuggestions } from './use-composer-suggestions';
 import { usePromptOptions } from './use-prompt-options';
 import { Text } from '../text';
 import { AttachmentPreviewSheet, type PreviewAttachment } from './attachment-preview';
+import { CustomAgentSheet } from './custom-agent-sheet';
 import { ChatQuoteContext } from './quote-sheet';
 import { canApplyPluginDraft } from '../../session/piExtension';
 
@@ -168,7 +170,6 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   // The caret as the input reports it; `moveCaret` sets it once after an insertion.
   const [caret, setCaret] = useState({ start: 0, end: 0 });
   const [moveCaret, setMoveCaret] = useState<{ start: number; end: number }>();
-  const [skills, setSkills] = useState<SelectedSkill[]>(() => [...(remembered?.skills ?? [])]);
 
   // A Pi extension's editor text (the desktop's `runtimeUpdateRef` and
   // `handlePluginDraft`): it fills an empty composer by itself; otherwise the
@@ -236,6 +237,9 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const trailingCommands = provider === 'pi' ? piTodexCommands() : [];
   const openDetail = useOpenDetail();
   const [pickingPermission, setPickingPermission] = useState(false);
+  const [customAgentOpen, setCustomAgentOpen] = useState(false);
+  const customAgentInsertRef = useRef<((mentionText: string) => void) | null>(null);
+  const [skills, setSkills] = useState<SelectedSkill[]>(() => [...(remembered?.skills ?? [])]);
 
   const menu = useComposerSuggestions({
     clientCommands,
@@ -252,6 +256,10 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     onSkillsChange: setSkills,
     replaceText,
     attachConversation,
+    onCustomAgent: (insert) => {
+      customAgentInsertRef.current = insert;
+      setCustomAgentOpen(true);
+    },
   });
 
   const targetId = conversationId || draftTarget;
@@ -276,7 +284,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     smartPhase,
     smartSkill,
     smartMissingSkill,
-  } = usePromptOptions(backendId, provider, targetId, workspacePath);
+  } = usePromptOptions(backendId, provider, targetId, workspacePath, skills);
   const selectedModel = models.find((model) => model.id === choice.model);
   const modelLabel = selectedModel ? selectedModel.displayName || selectedModel.id : t('chat.modelDefault');
   const effort = displayedEffort(selectedModel, choice);
@@ -297,9 +305,9 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     : link.providers.filter((item) => item.id === provider);
   const agentName = link.providers.find((item) => item.id === provider)?.displayName || provider;
 
-  const addSources = (sources: readonly AttachmentSource[]) => {
+  const addSources = (sources: readonly AttachmentSource[], options?: { pasted?: boolean }) => {
     for (const source of sources) {
-      const refused = attachments.add(source);
+      const refused = attachments.add(source, options);
       if (refused) {
         notify({ status: 'warning', title: refused });
         return;
@@ -310,7 +318,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   const addClipboard = (clipboard: ClipboardContent) => {
     if (clipboard.kind === 'image') addSources([clipboard.source]);
     else if (clipboard.kind === 'empty') notify(t('chat.clipboardEmpty'));
-    else if (pastedTextDisposition(clipboard.text) === 'file') addSources([textSource(`${t('chat.pastedTextName')}.md`, clipboard.text)]);
+    else if (pastedTextDisposition(clipboard.text) === 'file') addSources([textSource(`${t('chat.pastedTextName')}.md`, clipboard.text)], { pasted: true });
     else setText((current) => current + clipboard.text);
   };
 
@@ -333,7 +341,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     const pasted = insertion(text, next);
     if (pasted && pastedTextDisposition(pasted.inserted) === 'file') {
       setText(pasted.before + pasted.after);
-      addSources([textSource(`${t('chat.pastedTextName')}.md`, pasted.inserted)]);
+      addSources([textSource(`${t('chat.pastedTextName')}.md`, pasted.inserted)], { pasted: true });
       return;
     }
     setText(next);
@@ -770,10 +778,33 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
           if (previewId) attachments.saveText(previewId, edited);
           setPreviewId(null);
         }}
+        onExpandText={previewItem?.pasted ? (expanded) => {
+          const next = appendDraftText(text, expanded, false);
+          setText(next);
+          setCaret({ start: next.length, end: next.length });
+          setMoveCaret({ start: next.length, end: next.length });
+          attachments.remove(previewItem.id);
+          setPreviewId(null);
+        } : undefined}
         onJump={previewMessage && chatActions ? () => {
           setPreviewId(null);
           chatActions.jumpTo(previewMessage);
         } : undefined}
+      />
+      <CustomAgentSheet
+        isOpen={customAgentOpen}
+        backendId={backendId}
+        providers={link.providers}
+        initialAgent={provider}
+        onInsert={(chosen) => {
+          setCustomAgentOpen(false);
+          customAgentInsertRef.current?.(formatCustomAgentMention(chosen));
+          customAgentInsertRef.current = null;
+        }}
+        onClose={() => {
+          setCustomAgentOpen(false);
+          customAgentInsertRef.current = null;
+        }}
       />
       <ModelSheet
         isOpen={pickingModel}

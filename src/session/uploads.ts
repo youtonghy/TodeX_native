@@ -44,6 +44,8 @@ export type ComposerAttachment = {
   textContent?: string;
   /** The reply a reference was quoted from (its timeline entry id), for "Jump to message". */
   messageId?: string;
+  /** True when created by pasting long text directly into the composer (offers "Expand into message"). */
+  pasted?: boolean;
 };
 
 /** Text files the preview reads and edits, at most this large (the desktop's `MAX_COMPOSER_TEXT_BYTES`). */
@@ -113,7 +115,7 @@ export class ComposerAttachments {
   constructor(private readonly api: () => UploadApi | null, private readonly privateConversation: () => string | undefined = () => undefined) {}
 
   /** Adds and starts uploading; returns why it was refused, if it was. */
-  add(source: AttachmentSource): string | null {
+  add(source: AttachmentSource, options?: { pasted?: boolean }): string | null {
     const items = this.items.get();
     if (items.length >= MAX_COMPOSER_ATTACHMENTS) return t('chat.maxAttachments', { max: MAX_COMPOSER_ATTACHMENTS });
     if (source.size > PROMPT_UPLOAD_MAX_BYTES) return t('chat.uploadTooLarge', { name: source.name });
@@ -125,6 +127,7 @@ export class ComposerAttachments {
     this.items.set([...items, {
       id, kind: isImage(source.mimeType) ? 'image' : 'file', name, mimeType: source.mimeType,
       sizeBytes: source.size, previewUri: source.previewUri, state: 'uploading',
+      ...(options?.pasted ? { pasted: true } : {}),
     }]);
     void this.upload(id, named);
     return null;

@@ -40,10 +40,11 @@ type Loaded = { attachment: PreviewAttachment; content: PreviewContent | null };
  * editable and saved; `onJump` adds the desktop's "Jump to message" for a
  * quote. Read-only, the text is selectable.
  */
-export function AttachmentPreviewSheet({ attachment, onClose, onSaveText, onJump }: {
+export function AttachmentPreviewSheet({ attachment, onClose, onSaveText, onExpandText, onJump }: {
   attachment: PreviewAttachment | null;
   onClose: () => void;
   onSaveText?: (text: string) => void;
+  onExpandText?: (text: string) => void;
   onJump?: () => void;
 }) {
   const t = useT();
@@ -121,6 +122,18 @@ export function AttachmentPreviewSheet({ attachment, onClose, onSaveText, onJump
       )}
       <View className="flex-row flex-wrap justify-end gap-2 pt-2">
         {onJump ? <Button size="sm" variant="secondary" onPress={onJump}>{t('chat.jumpToMessage')}</Button> : null}
+        {onExpandText && shown.kind !== 'image' && text !== null ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => {
+              onExpandText(draftText);
+              setDraft(null);
+            }}
+          >
+            {t('chat.expandIntoComposer')}
+          </Button>
+        ) : null}
         <Button size="sm" variant={editable ? 'secondary' : 'primary'} onPress={onClose}>{t('common.close')}</Button>
         {editable && onSaveText ? (
           <Button size="sm" onPress={() => {
