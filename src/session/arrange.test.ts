@@ -20,6 +20,8 @@ import {
 import { ProtocolCommandError } from './commands';
 import { NONE_WORKSPACE_ID, type ConversationItem } from './conversations';
 import type { KanbanTask } from './kanbanTasks';
+import { TaskScheduleDraftStore } from './scheduleConfig';
+import { SmartWorkModeStore } from './smartWorkMode';
 import { createStore } from './store';
 
 function memoryKv(initial: Record<string, unknown> = {}) {
@@ -384,4 +386,365 @@ test('ArrangeScheduler creates, schedules, queues, rolls back on refusal, and sy
   const failedSchedule = await scheduler.scheduleTaskAt('b1', task, futureIso);
   expect(failedSchedule).toEqual({ ok: false, error: 'too many scheduled' });
   expect(deletedRemote).toEqual(['conv-created']);
+});
+
+test('arrangeEntries marks saved local drafts and falls back to defaultProvider', () => {
+  const { waiting } = arrangeEntries({
+    tasks: [
+      makeTask({ id: 't1', title: 'Drafted' }),
+      makeTask({ id: 't2', title: 'Plain', createdAt: 2000 }),
+    ],
+    conversations: [],
+    workspaceIds: new Set(['ws-1']),
+    zone: { name: 'UTC', offsetMinutes: 0 },
+    conversationTitle: (c) => c.title ?? '',
+    defaultProvider: 'codex',
+    drafts: {
+      t1: {
+        updatedAt: 123,
+        prompt: 'Custom prompt',
+        config: { provider: 'claude-code', mode: 'smart' },
+      },
+    },
+  });
+  expect(waiting).toHaveLength(2);
+  expect(waiting[0]).toMatchObject({ id: 'task:t1', isDraft: true, provider: 'claude-code' });
+  expect(waiting[1]).toMatchObject({ id: 'task:t2', provider: 'codex' });
+  expect(waiting[1].isDraft).toBeUndefined();
+});
+
+test('scheduleTaskAt consumes saved draft and configures smart work mode', async () => {
+  const now = Date.parse('2026-12-08T10:00:00.000Z');
+  const futureIso = '2026-12-08T12:00:00.000Z';
+  const task = makeTask({ id: 't-smart', title: 'Smart Task' });
+  const drafts = new TaskScheduleDraftStore();
+  drafts.set('b1', 't-smart', {
+    prompt: 'Analyze and execute with care',
+    config: { provider: 'claude-code', mode: 'smart' },
+  });
+  const smartKv = memoryKv();
+  const smart = new SmartWorkModeStore(smartKv.kv);
+  smart.setConfig({
+    plan: { model: 'claude-opus', reasoningEffort: 'high', skill: 'plan-review' },
+    execute: { model: 'claude-sonnet', reasoningEffort: 'medium' },
+  });
+  const requests: { type: string; payload: Record<string, unknown> }[] = [];
+
+  const claudeProvider: ProviderDescriptor = {
+    id: 'claude-code',
+    displayName: 'Claude Code',
+    available: true,
+    profiles: [],
+    models: [
+      { id: 'claude-opus', displayName: 'Opus', description: '', isDefault: true, supportedReasoningEfforts: ['high'], defaultReasoningEffort: 'high' },
+      { id: 'claude-sonnet', displayName: 'Sonnet', description: '', isDefault: false, supportedReasoningEfforts: ['medium'], defaultReasoningEffort: 'medium' },
+    ],
+    capabilities: {
+      nativeResume: true,
+      cancel: true,
+      permissions: true,
+      toolEvents: true,
+      nativeSkills: true,
+      nativeMcp: false,
+      managedMcp: false,
+      modelSelection: true,
+      backendQueue: true,
+      scheduledConversations: true,
+      permissionConfig: { modes: ['ask', 'auto'], defaultMode: 'ask', supportsPlan: true },
+    },
+  };
+
+  const scheduler = new ArrangeScheduler({
+    links: {
+      link: () => ({
+        status: createStore({ phase: 'open' as const, providers: [claudeProvider] }),
+        request: async (type, payload) => {
+          requests.push({ type, payload });
+          if (type === 'conversation.schedule') return { schedule: { at: futureIso } };
+          return {};
+        },
+        api: () => ({
+          createConversation: async () => makeManifest('conv-smart', undefined, { provider: 'claude-code', lastSequence: 0 }),
+          deleteConversation: async () => undefined,
+        }),
+      }),
+    },
+    conversations: {
+      data: () => ({
+        workspaces: [{ backendId: 'b1', id: 'ws-1', name: 'Repo', path: '/repo', sortOrder: 0, createdAt: 1, record: null }],
+        conversations: [],
+      }),
+      upsert: () => undefined,
+      rememberTitle: () => undefined,
+      remove: () => undefined,
+      refresh: async () => undefined,
+    },
+    kanban: {
+      tasks: () => [task],
+      attachConversation: () => undefined,
+      detachConversation: () => undefined,
+    },
+    models: {
+      models: (_b, provider) => (provider === 'claude-code' ? claudeProvider.models : []),
+      remembered: () => undefined,
+      rememberedRunModes: () => undefined,
+    },
+    openSessions: createStore<readonly ArrangeOpenSession[]>([]),
+    smartWorkMode: smart,
+    drafts,
+    skills: () => [{ resourceId: 'skill-plan-1', name: 'plan-review', description: 'Review plan', scope: 'user', source: 'user', active: true, valid: true }],
+    newItemId: () => 'item-smart',
+    now: () => now,
+  });
+
+  const result = await scheduler.scheduleTaskAt('b1', task, futureIso);
+  expect(result).toEqual({ ok: true, conversationId: 'conv-smart' });
+  expect(drafts.get('b1', 't-smart')).toBeUndefined();
+  expect(smart.phase('b1', 'conv-smart')).toBe('plan');
+  expect(requests[1]?.payload).toMatchObject({
+    conversationId: 'conv-smart',
+    text: 'Analyze and execute with care',
+    model: 'claude-opus',
+    permissionMode: 'ask',
+    workMode: 'plan',
+    afterPlan: { model: 'claude-sonnet', reasoningEffort: 'medium', permissionMode: 'auto' },
+    skills: [{ resourceId: 'skill-plan-1', name: 'plan-review' }],
+  });
+});
+
+test('loadScheduledQueue and updateScheduledConversation support editing, smart skills, rollback, and agent switch rules', async () => {
+  const now = Date.parse('2026-12-08T10:00:00.000Z');
+  const currentAt = '2026-12-08T11:00:00.000Z';
+  const nextAt = '2026-12-08T15:00:00.000Z';
+  const requests: { type: string; payload: Record<string, unknown> }[] = [];
+  const replaced: [string, string][] = [];
+  const removedLocal: string[] = [];
+  const deletedRemote: string[] = [];
+  let turnSequences: number[] = [];
+  let addError: Error | null = null;
+
+  const claudeProvider: ProviderDescriptor = {
+    id: 'claude-code',
+    displayName: 'Claude Code',
+    available: true,
+    profiles: [],
+    models: [{ id: 'claude-opus', displayName: 'Opus', description: '', isDefault: true, supportedReasoningEfforts: ['high'], defaultReasoningEffort: 'high' }],
+    capabilities: {
+      nativeResume: true,
+      cancel: true,
+      permissions: true,
+      toolEvents: true,
+      nativeSkills: true,
+      nativeMcp: false,
+      managedMcp: false,
+      modelSelection: true,
+      backendQueue: true,
+      scheduledConversations: true,
+      permissionConfig: { modes: ['ask', 'auto'], defaultMode: 'ask', supportsPlan: true },
+    },
+  };
+  const codexProvider: ProviderDescriptor = {
+    id: 'codex',
+    displayName: 'Codex',
+    available: true,
+    profiles: [],
+    models: [{ id: 'gpt-5', displayName: 'GPT-5', description: '', isDefault: true, supportedReasoningEfforts: ['medium'], defaultReasoningEffort: 'medium' }],
+    capabilities: {
+      nativeResume: true,
+      cancel: true,
+      permissions: true,
+      toolEvents: true,
+      nativeSkills: true,
+      nativeMcp: false,
+      managedMcp: false,
+      modelSelection: true,
+      backendQueue: true,
+      scheduledConversations: true,
+      permissionConfig: { modes: ['ask', 'auto'], defaultMode: 'ask', supportsPlan: true },
+    },
+  };
+
+  let conversations: ConversationItem[] = [{
+    backendId: 'b1',
+    id: 'conv-1',
+    workspaceId: 'ws-1',
+    title: 'Scheduled One',
+    provider: 'claude-code',
+    status: 'idle',
+    lastSequence: 2,
+    createdAt: 1000,
+    updatedAt: 1000,
+    legacyPlaintext: false,
+    ephemeral: false,
+    manifest: makeManifest('conv-1', { at: currentAt }, { provider: 'claude-code', lastSequence: 2 }),
+  }];
+
+  const smart = new SmartWorkModeStore(memoryKv().kv);
+  smart.setConfig({
+    plan: { model: 'claude-opus', reasoningEffort: 'high', skill: 'plan-skill' },
+    execute: { model: 'claude-opus', reasoningEffort: 'high' },
+  });
+
+  const adopted: unknown[] = [];
+  const openSessions = createStore<readonly ArrangeOpenSession[]>([{
+    backendId: 'b1',
+    state: createStore({ conversationId: 'conv-1', runtime: null }),
+    syncSchedule: () => undefined,
+    adoptFollowUps: (snap) => adopted.push(snap),
+  }]);
+
+  const scheduler = new ArrangeScheduler({
+    links: {
+      link: () => ({
+        status: createStore({ phase: 'open' as const, providers: [claudeProvider, codexProvider] }),
+        request: async (type, payload) => {
+          requests.push({ type, payload });
+          if (type === 'conversation.queue.list') {
+            return {
+              queue: {
+                items: [
+                  { id: 'q1', text: 'Old prompt', status: 'queued', queuedAt: '2026-12-08T09:00:00Z', contentCount: 1, skills: ['existing-skill'] },
+                  { id: 'q2', text: 'Second item', status: 'queued', queuedAt: '2026-12-08T09:01:00Z', contentCount: 0, skills: [] },
+                ],
+                paused: false,
+              },
+            };
+          }
+          if (type === 'conversation.queue.take') {
+            return {
+              item: {
+                id: 'q1',
+                text: 'Old prompt',
+                content: [{ type: 'file', uploadId: 'u1' }],
+                skills: [{ resourceId: 's-existing', name: 'existing-skill' }],
+              },
+              queue: { items: [{ id: 'q2', text: 'Second item', status: 'queued', queuedAt: '2026-12-08T09:01:00Z', contentCount: 0, skills: [] }], paused: false },
+            };
+          }
+          if (type === 'conversation.queue.add') {
+            if (addError) throw addError;
+            return { queue: { items: [{ id: 'q-new', text: payload.text }], paused: false } };
+          }
+          if (type === 'conversation.schedule') return { schedule: { at: payload.at } };
+          return {};
+        },
+        api: () => ({
+          createConversation: async ({ provider }) => makeManifest('conv-2', undefined, { provider, lastSequence: 0 }),
+          deleteConversation: async (id) => { deletedRemote.push(id); },
+          conversationTurns: async (conversationId) => ({ conversationId, events: [], sequences: turnSequences, hasMore: false, beforeSequence: 0 }),
+        }),
+      }),
+    },
+    conversations: {
+      data: () => ({
+        workspaces: [{ backendId: 'b1', id: 'ws-1', name: 'Repo', path: '/repo', sortOrder: 0, createdAt: 1, record: null }],
+        conversations,
+      }),
+      upsert: (_b, manifest) => {
+        conversations = [...conversations, {
+          backendId: 'b1',
+          id: manifest.id,
+          workspaceId: 'ws-1',
+          title: manifest.title ?? null,
+          provider: manifest.provider,
+          status: 'idle',
+          lastSequence: manifest.lastSequence,
+          createdAt: 2000,
+          updatedAt: 2000,
+          legacyPlaintext: false,
+          ephemeral: false,
+          manifest,
+        }];
+      },
+      rememberTitle: () => undefined,
+      remove: (_b, id) => { removedLocal.push(id); },
+      refresh: async () => undefined,
+    },
+    kanban: {
+      tasks: () => [makeTask({ id: 'task-1', conversationId: 'conv-1', conversationIds: ['conv-1'] })],
+      attachConversation: () => undefined,
+      detachConversation: () => undefined,
+      replaceConversation: (_b, fromId, toId) => { replaced.push([fromId, toId]); },
+    },
+    models: {
+      models: (_b, provider) => (provider === 'claude-code' ? claudeProvider.models : codexProvider.models),
+      remembered: () => undefined,
+      rememberedRunModes: () => undefined,
+    },
+    openSessions,
+    smartWorkMode: smart,
+    skills: () => [{ resourceId: 's-plan', name: 'plan-skill', description: '', scope: 'user', source: 'user', active: true, valid: true }],
+    newItemId: () => 'q-new',
+    now: () => now,
+  });
+
+  // 1. Load queue & check hasHistory
+  const loaded = await scheduler.loadScheduledQueue('b1', 'conv-1');
+  expect(loaded.ok).toBe(true);
+  if (loaded.ok) {
+    expect(loaded.hasHistory).toBe(false);
+    expect(loaded.queue.items).toHaveLength(2);
+  }
+  expect(adopted.length).toBeGreaterThan(0);
+
+  // 2. Same-agent update merges taken skills + smart plan skill and keeps front ordering
+  const sameAgent = await scheduler.updateScheduledConversation('b1', 'conv-1', {
+    provider: 'claude-code',
+    mode: 'smart',
+    prompt: 'Updated smart prompt',
+    at: nextAt,
+  });
+  expect(sameAgent).toEqual({ ok: true, conversationId: 'conv-1' });
+  const addCall = requests.find((entry) => entry.type === 'conversation.queue.add');
+  expect(addCall?.payload).toMatchObject({
+    text: 'Updated smart prompt',
+    front: true,
+    content: [{ type: 'file', uploadId: 'u1' }],
+    skills: [
+      { resourceId: 's-existing', name: 'existing-skill' },
+      { resourceId: 's-plan', name: 'plan-skill' },
+    ],
+  });
+  expect(smart.phase('b1', 'conv-1')).toBe('plan');
+
+  // 3. Failed queue.add rolls back taken prompt
+  requests.length = 0;
+  addError = new Error('temporary failure');
+  const failedAdd = await scheduler.updateScheduledConversation('b1', 'conv-1', {
+    provider: 'claude-code',
+    mode: 'implement',
+    prompt: 'Will fail',
+    at: nextAt,
+  });
+  expect(failedAdd).toEqual({ ok: false, error: 'temporary failure' });
+  const rollbackAdd = requests.filter((entry) => entry.type === 'conversation.queue.add')[1];
+  expect(rollbackAdd?.payload).toMatchObject({ itemId: 'q1', text: 'Old prompt', front: true });
+
+  // 4. Switching agent succeeds when empty, replaces task link, deletes old conversation
+  addError = null;
+  requests.length = 0;
+  const switched = await scheduler.updateScheduledConversation('b1', 'conv-1', {
+    provider: 'codex',
+    model: 'gpt-5',
+    permissionMode: 'auto',
+    mode: 'implement',
+    prompt: 'Switched to codex',
+    at: nextAt,
+  });
+  expect(switched).toEqual({ ok: true, conversationId: 'conv-2' });
+  expect(replaced).toEqual([['conv-1', 'conv-2']]);
+  expect(deletedRemote).toEqual(['conv-1']);
+  expect(removedLocal).toEqual(['conv-1']);
+  expect(smart.phase('b1', 'conv-1')).toBeNull();
+
+  // 5. Switching agent refused once turns exist
+  turnSequences = [1, 2];
+  conversations = conversations.map((c) => (c.id === 'conv-2' ? { ...c, lastSequence: 2 } : c));
+  const blocked = await scheduler.updateScheduledConversation('b1', 'conv-2', {
+    provider: 'claude-code',
+    mode: 'implement',
+    prompt: 'Blocked switch',
+    at: nextAt,
+  });
+  expect(blocked.ok).toBe(false);
 });

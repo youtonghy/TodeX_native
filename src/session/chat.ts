@@ -1596,7 +1596,7 @@ export class ChatSession {
   }
 
   /** A queue snapshot a command returned replaces the runtime's (the desktop's `adoptFollowUpQueue`). */
-  private adoptFollowUps(snapshot: unknown): void {
+  adoptFollowUps(snapshot: unknown): void {
     const runtime = this.state.get().runtime;
     if (runtime) this.patch({ runtime: { ...runtime, followUps: parseFollowUpQueue(snapshot) } });
   }

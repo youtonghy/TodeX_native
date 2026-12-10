@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Button } from '@todex/beui/beui/components/button';
 import { useT } from '../../i18n';
 import type { ArrangeEntry } from '../../session/arrange';
@@ -16,7 +16,7 @@ const MINUTE = 60_000;
  * (the desktop's `ArrangeList`): interrupted ones can only be cancelled or opened;
  * legacy task schedules can only be cancelled.
  */
-export function ArrangeList({ entries, workspaceName, agentName, busyId, onSendNow, onCancel, onOpen }: {
+export function ArrangeList({ entries, workspaceName, agentName, busyId, onSendNow, onCancel, onOpen, onSelect }: {
   entries: readonly ArrangeEntry[];
   workspaceName: (workspaceId: string) => string;
   agentName: (provider: string | undefined) => string | undefined;
@@ -24,6 +24,7 @@ export function ArrangeList({ entries, workspaceName, agentName, busyId, onSendN
   onSendNow: (entry: ArrangeEntry) => void;
   onCancel: (entry: ArrangeEntry) => void;
   onOpen: (entry: ArrangeEntry) => void;
+  onSelect?: (entry: ArrangeEntry) => void;
 }) {
   const t = useT();
   const [now, setNow] = useState(() => Date.now());
@@ -60,7 +61,12 @@ export function ArrangeList({ entries, workspaceName, agentName, busyId, onSendN
             return (
               <View key={entry.id} className="gap-2.5">
                 {index > 0 ? <Divider /> : null}
-                <View className="flex-row items-start justify-between gap-3">
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!onSelect}
+                  onPress={() => onSelect?.(entry)}
+                  className="flex-row items-start justify-between gap-3 active:opacity-70"
+                >
                   <View className="min-w-0 flex-1 gap-0.5">
                     <Text size="sm" numberOfLines={2} className="font-medium text-foreground">{entry.title}</Text>
                     {meta ? <Text size="xs" numberOfLines={1} className="text-muted">{meta}</Text> : null}
@@ -73,7 +79,7 @@ export function ArrangeList({ entries, workspaceName, agentName, busyId, onSendN
                       {entry.interrupted ? t('schedule.tooltipInterrupted') : left ? t(left.key, left.params) : ''}
                     </Text>
                   </View>
-                </View>
+                </Pressable>
                 <View className="flex-row flex-wrap items-center justify-end gap-1.5">
                   {entry.kind === 'conversation' && !entry.interrupted ? (
                     <Button size="sm" variant="secondary" disabled={busy} onPress={() => onSendNow(entry)}>

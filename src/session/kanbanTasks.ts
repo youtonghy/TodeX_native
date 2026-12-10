@@ -658,6 +658,17 @@ export class KanbanTasks {
     });
   }
 
+  /** Replaces `fromId` with `toId` across all tasks on `backendId` (used when switching agent on an empty scheduled conversation). */
+  replaceConversation(backendId: string, fromId: string, toId: string): void {
+    if (!fromId || !toId || fromId === toId) return;
+    this.update(backendId, (task) => {
+      if (task.deletedAt) return task;
+      const ids = kanbanTaskConversationIds(task);
+      if (!ids.includes(fromId)) return task;
+      return this.withConversations(task, [...new Set(ids.map((item) => (item === fromId ? toId : item)))]);
+    });
+  }
+
   detachConversation(backendId: string, id: string, conversationId: string): void {
     this.update(backendId, (task) => {
       if (task.id !== id || task.deletedAt) return task;

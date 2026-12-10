@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
 import { useCallback } from 'react';
+import type { ProviderDescriptor } from '@todex/protocol/v2';
 import { useT } from '../../i18n';
-import { conversationList, kanbanTasks } from '../../session';
+import { conversationList, kanbanTasks, modelCatalog, taskScheduleDrafts } from '../../session';
 import { pickSchedulableAgent } from '../../session/arrange';
 import { composerDrafts, newDraftTarget } from '../../session/composerDrafts';
 import { kanbanTaskCanStartConversation, kanbanTaskDraftText, kanbanTaskStatuses, type KanbanTask } from '../../session/kanbanTasks';
 import { links } from '../../session/links';
-import { newConversationAgent } from '../../session/models';
+import { newConversationAgent, resolveRunModes } from '../../session/models';
 import { useFeatureEnabled } from '../../session/preferences';
+import type { ScheduleAgentConfig } from '../../session/scheduleConfig';
 import { supportsScheduledConversations } from '../../session/schedules';
+import { smartWorkMode, smartWorkModeAvailable } from '../../session/smartWorkMode';
 import { useStore } from '../../session/store';
 import { Dialog } from '../dialog';
 import { iconSource } from '../icon';
@@ -27,6 +30,73 @@ export function useOpenTaskConversation(backendId: string): (conversationId: str
   }, [backendId, openDetail]);
 }
 
+function applyTaskDraftConfig(
+  backendId: string,
+  task: KanbanTask,
+  config: ScheduleAgentConfig,
+  providers: readonly ProviderDescriptor[],
+): void {
+  const provider = config.provider;
+  const descriptor = providers.find((item) => item.id === provider);
+  if (config.model !== undefined) {
+    modelCatalog.remember(backendId, provider, {
+      model: config.model,
+      reasoningEffort: config.reasoningEffort ?? '',
+    });
+  }
+  const fallbackModes = resolveRunModes(
+    descriptor?.capabilities.permissionConfig,
+    modelCatalog.rememberedRunModes(backendId, provider),
+  );
+  modelCatalog.rememberRunModes(backendId, provider, {
+    permissionMode: config.permissionMode ?? fallbackModes.permissionMode,
+    workMode: config.mode === 'plan' ? 'plan' : 'implement',
+  });
+  const target = newDraftTarget(task.workspaceId);
+  if (config.mode === 'smart' && smartWorkModeAvailable(provider, descriptor?.capabilities.permissionConfig)) {
+    smartWorkMode.startPlan(backendId, target, 0, false);
+  } else {
+    smartWorkMode.clearConversation(backendId, target);
+  }
+}
+
+/** Opens a waiting task in the composer, reusing saved schedule draft agent/prompt when present. */
+export function useOpenTaskDraft(backendId: string): (
+  task: KanbanTask,
+  options?: { config?: ScheduleAgentConfig; prompt?: string; schedule?: boolean },
+) => void {
+  const t = useT();
+  const notify = useNotify();
+  const openDetail = useOpenDetail();
+  return useCallback((task: KanbanTask, options?: { config?: ScheduleAgentConfig; prompt?: string; schedule?: boolean }) => {
+    const savedDraft = taskScheduleDrafts.get(backendId, task.id);
+    const config = options?.config ?? savedDraft?.config;
+    const { conversations } = conversationList.data(backendId);
+    const providers = links.statuses.get()[backendId]?.providers ?? [];
+    const provider = config?.provider
+      ?? (options?.schedule
+        ? pickSchedulableAgent(providers, conversations, task.workspaceId)
+        : newConversationAgent({ providers, conversations, activeConversationId: null, workspaceId: task.workspaceId }));
+    if (!provider) {
+      notify(options?.schedule
+        ? { status: 'warning', title: t('sess.scheduleNeedsUpgrade') }
+        : { status: 'warning', title: t('alert.noAgent'), description: t('alert.noAgentHint') });
+      return;
+    }
+    if (config) applyTaskDraftConfig(backendId, task, config, providers);
+    const text = options?.prompt?.trim() || savedDraft?.prompt.trim() || kanbanTaskDraftText(task);
+    composerDrafts.put(backendId, newDraftTarget(task.workspaceId), {
+      text,
+      ...(options?.schedule ? { schedule: true } : {}),
+      onCreated: (conversationId) => {
+        kanbanTasks.attachConversation(backendId, task.id, conversationId);
+        taskScheduleDrafts.clear(backendId, task.id);
+      },
+    });
+    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: 'new', workspaceId: task.workspaceId, provider } });
+  }, [backendId, notify, openDetail, t]);
+}
+
 /**
  * Starts a task's conversation as the desktop's KanbanPanel does: a new
  * draft in the task's workspace with the agent a workspace row's `+` would
@@ -35,23 +105,10 @@ export function useOpenTaskConversation(backendId: string): (conversationId: str
  * the task.
  */
 export function useStartTaskConversation(backendId: string): (task: KanbanTask) => void {
-  const t = useT();
-  const notify = useNotify();
-  const openDetail = useOpenDetail();
+  const openDraft = useOpenTaskDraft(backendId);
   return useCallback((task: KanbanTask) => {
-    const { conversations } = conversationList.data(backendId);
-    const providers = links.statuses.get()[backendId]?.providers ?? [];
-    const provider = newConversationAgent({ providers, conversations, activeConversationId: null, workspaceId: task.workspaceId });
-    if (!provider) {
-      notify({ status: 'warning', title: t('alert.noAgent'), description: t('alert.noAgentHint') });
-      return;
-    }
-    composerDrafts.put(backendId, newDraftTarget(task.workspaceId), {
-      text: kanbanTaskDraftText(task),
-      onCreated: (conversationId) => kanbanTasks.attachConversation(backendId, task.id, conversationId),
-    });
-    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: 'new', workspaceId: task.workspaceId, provider } });
-  }, [backendId, notify, openDetail, t]);
+    openDraft(task);
+  }, [openDraft]);
 }
 
 /** Whether a task can offer "Schedule send…" from the Plan board or task details (matches the desktop's `canSchedule`). */
@@ -68,24 +125,10 @@ export function useCanScheduleTask(backendId: string, task: KanbanTask): boolean
  * `requestComposerSchedule`).
  */
 export function useScheduleTaskConversation(backendId: string): (task: KanbanTask) => void {
-  const t = useT();
-  const notify = useNotify();
-  const openDetail = useOpenDetail();
+  const openDraft = useOpenTaskDraft(backendId);
   return useCallback((task: KanbanTask) => {
-    const { conversations } = conversationList.data(backendId);
-    const providers = links.statuses.get()[backendId]?.providers ?? [];
-    const provider = pickSchedulableAgent(providers, conversations, task.workspaceId);
-    if (!provider) {
-      notify({ status: 'warning', title: t('sess.scheduleNeedsUpgrade') });
-      return;
-    }
-    composerDrafts.put(backendId, newDraftTarget(task.workspaceId), {
-      text: kanbanTaskDraftText(task),
-      schedule: true,
-      onCreated: (conversationId) => kanbanTasks.attachConversation(backendId, task.id, conversationId),
-    });
-    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: 'new', workspaceId: task.workspaceId, provider } });
-  }, [backendId, notify, openDetail, t]);
+    openDraft(task, { schedule: true });
+  }, [openDraft]);
 }
 
 /**

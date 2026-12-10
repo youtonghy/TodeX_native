@@ -69,6 +69,7 @@ export function ArrangeWeek({
   onSendNow,
   onCancel,
   onOpen,
+  onOpenDetail,
 }: {
   items: readonly ArrangeBoardItem[];
   week: ArrangeWeekWindow;
@@ -84,6 +85,7 @@ export function ArrangeWeek({
   onSendNow: (entry: ArrangeEntry) => void;
   onCancel: (entry: ArrangeEntry) => void;
   onOpen: (entry: ArrangeEntry) => void;
+  onOpenDetail?: (entry: ArrangeEntry) => void;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -192,7 +194,10 @@ export function ArrangeWeek({
                     onPress={() => onSelectId(selected ? null : item.id)}
                     className="min-w-0 flex-1 gap-0.5 active:opacity-70"
                   >
-                    <Text size="sm" numberOfLines={1} className="font-medium text-foreground">{item.title}</Text>
+                    <View className="flex-row items-center gap-1.5">
+                      <Text size="sm" numberOfLines={1} className="shrink font-medium text-foreground">{item.title}</Text>
+                      {item.entry.isDraft ? <Tag tone="accent">{t('arrange.detail.statusDraft')}</Tag> : null}
+                    </View>
                     <Text size="xs" numberOfLines={1} className="text-muted">{subtitle}</Text>
                   </Pressable>
                   <Button
@@ -289,7 +294,7 @@ export function ArrangeWeek({
                             key={item.id}
                             accessibilityRole="button"
                             accessibilityLabel={`${item.title} · ${dayClock(start)}`}
-                            onPress={() => setInspectItem(item)}
+                            onPress={() => (onOpenDetail && !item.draft ? onOpenDetail(item.entry) : setInspectItem(item))}
                             style={{ top, height, left: `${leftPct}%`, width: `${colWidth}%` }}
                             className="absolute z-20 px-0.5"
                           >
@@ -363,6 +368,20 @@ export function ArrangeWeek({
               />
             </View>
             <View className="gap-2">
+              {onOpenDetail && !inspectItem.draft ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  startIcon={iconSource('create-outline')}
+                  onPress={() => {
+                    const target = inspectItem.entry;
+                    setInspectItem(null);
+                    onOpenDetail(target);
+                  }}
+                >
+                  {t('arrange.detail.edit')}
+                </Button>
+              ) : null}
               {!inspectItem.locked ? (
                 <Button
                   size="sm"

@@ -7,6 +7,7 @@ import { ChoiceChips } from '../../components/kanban/choice-chips';
 import { PRIORITY_LABEL, STATUS_LABEL, validDueDate, workspaceKey } from '../../components/kanban/kanban-data';
 import { usePlanBackends, usePlanWorkspaces } from '../../components/kanban/use-plan-data';
 import { Notice } from '../../components/notice';
+import { SearchInput } from '../../components/search-input';
 import { useT } from '../../i18n';
 import { kanbanTasks } from '../../session';
 import {
@@ -67,7 +68,13 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
   const [error, setError] = useState('');
   // The desktop create form's "Keep creating": the form stays for the next task.
   const [keepCreating, setKeepCreating] = useState(false);
+  const [workspaceQuery, setWorkspaceQuery] = useState('');
   const titleRef = useRef<TextInputInstance>(null);
+  const filteredWorkspaces = useMemo(() => {
+    const needle = workspaceQuery.trim().toLowerCase();
+    if (!needle) return workspaces;
+    return workspaces.filter((item) => item.name.toLowerCase().includes(needle));
+  }, [workspaceQuery, workspaces]);
   const subtask = Boolean(task?.parentId);
   const dueValid = validDueDate(dueDate.trim());
   const start = startDate.trim();
@@ -189,13 +196,24 @@ function TaskForm({ backendId, task, initialWorkspaceId, initialStatus, initialD
         {!subtask ? (
           <Field label={t('kanban.workspace')} isRequired>
             {workspaces.length ? (
-              <ChoiceChips
-                label={t('kanban.workspace')}
-                value={workspace ? workspaceKey(workspace.backendId, workspace.id) : ''}
-                onChange={setWorkspaceKey}
-                // A task stays on its backend: editing offers that backend's workspaces only.
-                options={workspaces.map((item) => ({ id: workspaceKey(item.backendId, item.id), label: item.name }))}
-              />
+              <View className="gap-2">
+                <SearchInput
+                  value={workspaceQuery}
+                  onChangeText={setWorkspaceQuery}
+                  placeholder={t('kanban.searchWorkspace')}
+                />
+                {filteredWorkspaces.length ? (
+                  <ChoiceChips
+                    label={t('kanban.workspace')}
+                    value={workspace ? workspaceKey(workspace.backendId, workspace.id) : ''}
+                    onChange={setWorkspaceKey}
+                    // A task stays on its backend: editing offers that backend's workspaces only.
+                    options={filteredWorkspaces.map((item) => ({ id: workspaceKey(item.backendId, item.id), label: item.name }))}
+                  />
+                ) : (
+                  <Notice description={t('kanban.noMatchingWorkspace')} />
+                )}
+              </View>
             ) : (
               <Notice description={t('kanban.noWorkspacesHint')} />
             )}
