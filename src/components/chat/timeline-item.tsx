@@ -1,3 +1,4 @@
+import { agentCallForTool, isActiveAgentCallStatus, type AgentCallSession } from '@todex/protocol/agentCalling';
 import type { BackgroundTask } from '@todex/protocol/conversationRuntime';
 import type { MarkdownBlock } from '@todex/protocol/markdown';
 import { isThinkingProgressEntry, type TimelineEntry } from '@todex/protocol/mobileParity';
@@ -326,30 +327,60 @@ function Elapsed({ entry, running }: { entry: TimelineEntry; running: boolean })
 }
 
 /** A tool call as an action ("Read [page.tsx]", "Run pnpm test") that opens to its arguments, output and error (the desktop's ToolCallCard). */
-const ToolStepRow = memo(function ToolStepRow({ entry, active, background = false }: { entry: TimelineEntry; active: boolean; background?: boolean }) {
+const ToolStepRow = memo(function ToolStepRow({ entry, active, background = false, agentCalls, onStopAgentCall }: {
+  entry: TimelineEntry;
+  active: boolean;
+  background?: boolean;
+  agentCalls?: readonly AgentCallSession[];
+  onStopAgentCall?: (childConversationId: string, childTurnId: string) => Promise<void>;
+}) {
+  const t = useT();
   useLocale();
   const [open, setOpen] = useState(false);
+  const [stoppingTurn, setStoppingTurn] = useState('');
   const step = toolStep(entry, active, background);
   const details = [step.argsText, step.output].filter((text): text is string => Boolean(text));
   const expandable = details.length > 0 || Boolean(step.errorText);
+  const callMatch = useMemo(
+    () => (agentCalls?.length ? agentCallForTool(step.name, step.argsText, agentCalls) : null),
+    [agentCalls, step.argsText, step.name],
+  );
+  const stoppableTurn = callMatch && isActiveAgentCallStatus(callMatch.turn.status) && onStopAgentCall ? callMatch.turn.childTurnId : '';
+  const stoppedByUser = callMatch?.turn.status === 'cancelled' && callMatch.turn.stoppedBy === 'user';
   return (
     <View className="gap-1.5">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={expandable ? { expanded: open } : undefined}
-        disabled={!expandable}
-        onPress={() => setOpen((value) => !value)}
-        className="flex-row items-center gap-2"
-      >
-        <StepMark state={step.state} />
-        <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
-          <Text size="xs" className={`font-medium ${step.chips.length ? '' : 'min-w-0 flex-1'}`} numberOfLines={1}>{step.title}</Text>
-          {step.chips.map((name, index) => <FileChip key={`${index}:${name}`} name={name} />)}
-          {step.moreChips ? <Text size="xs" className="text-muted">{`+${step.moreChips}`}</Text> : null}
-        </View>
-        <Elapsed entry={entry} running={step.state === 'running'} />
-        {expandable ? <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} className="text-muted" /> : null}
-      </Pressable>
+      <View className="flex-row items-center gap-1">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={expandable ? { expanded: open } : undefined}
+          disabled={!expandable}
+          onPress={() => setOpen((value) => !value)}
+          className="min-w-0 flex-1 flex-row items-center gap-2"
+        >
+          <StepMark state={step.state} />
+          <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
+            <Text size="xs" className={`font-medium ${step.chips.length ? '' : 'min-w-0 flex-1'}`} numberOfLines={1}>{step.title}</Text>
+            {step.chips.map((name, index) => <FileChip key={`${index}:${name}`} name={name} />)}
+            {step.moreChips ? <Text size="xs" className="text-muted">{`+${step.moreChips}`}</Text> : null}
+          </View>
+          {stoppedByUser ? <Text size="xs" className="text-muted">{t('agentCalls.stoppedByUser')}</Text> : null}
+          <Elapsed entry={entry} running={step.state === 'running'} />
+          {expandable ? <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} className="text-muted" /> : null}
+        </Pressable>
+        {stoppableTurn && callMatch ? (
+          <Button
+            size="icon"
+            variant="ghost"
+            accessibilityLabel={t('agentCalls.stop')}
+            disabled={stoppingTurn === stoppableTurn}
+            icon={iconSource('stop-circle-outline')}
+            onPress={() => {
+              setStoppingTurn(stoppableTurn);
+              void onStopAgentCall?.(callMatch.call.childConversationId, stoppableTurn).catch(() => setStoppingTurn(''));
+            }}
+          />
+        ) : null}
+      </View>
       {open ? (
         <View className="gap-1.5 pl-6">
           {details.map((text, index) => <StepDetail key={index} text={text} />)}
@@ -441,12 +472,14 @@ function BackgroundTasks({ tasks, launchers, onStop }: {
 export type HydrateRanges = (ranges: readonly (readonly [number, number])[]) => Promise<boolean>;
 
 /** Folded steps of a turn: thinking, tool calls, approvals, titled by what they do. */
-function ExecutionGroup({ entries, active, awaitingApproval, background, onHydrate }: {
+function ExecutionGroup({ entries, active, awaitingApproval, background, onHydrate, agentCalls, onStopAgentCall }: {
   entries: TimelineEntry[];
   active: boolean;
   awaitingApproval: boolean;
   background: readonly string[];
   onHydrate: HydrateRanges;
+  agentCalls?: readonly AgentCallSession[];
+  onStopAgentCall?: (childConversationId: string, childTurnId: string) => Promise<void>;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -499,7 +532,7 @@ function ExecutionGroup({ entries, active, awaitingApproval, background, onHydra
             </Pressable>
           ) : null}
           {entries.map((entry, index) => (isToolEntry(entry)
-            ? <ToolStepRow key={entry.id} entry={entry} active={active} background={background.includes(entry.id)} />
+            ? <ToolStepRow key={entry.id} entry={entry} active={active} background={background.includes(entry.id)} agentCalls={agentCalls} onStopAgentCall={onStopAgentCall} />
             : <OtherStepRow key={entry.id} entry={entry} streaming={active && index === entries.length - 1} />))}
         </View>
       ) : null}
@@ -507,7 +540,7 @@ function ExecutionGroup({ entries, active, awaitingApproval, background, onHydra
   );
 }
 
-export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground, forkScope = 'none', onFork, checkpointed = false, onRollback }: {
+export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, agentCalls, onStopAgentCall, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground, forkScope = 'none', onFork, checkpointed = false, onRollback }: {
   item: ChatItem;
   forkScope?: ForkScope;
   onFork?: ForkHandler;
@@ -516,6 +549,9 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   onRollback?: RollbackHandler;
   /** Stops the background tasks once the turn ended; absent where the agent cannot. */
   onStopBackground?: () => Promise<boolean>;
+  /** Active/finished agent calls of this conversation so tool rows show stop / stopped-by-you. */
+  agentCalls?: readonly AgentCallSession[];
+  onStopAgentCall?: (childConversationId: string, childTurnId: string) => Promise<void>;
   /** Sends the latest message again; absent where the agent cannot. */
   onRetry?: () => void;
   backendId?: string;
@@ -539,7 +575,7 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
     );
   }
   if (item.type === 'executionGroup') {
-    return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} background={item.background} onHydrate={onHydrate} />;
+    return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} background={item.background} onHydrate={onHydrate} agentCalls={agentCalls} onStopAgentCall={onStopAgentCall} />;
   }
   if (item.type === 'backgroundTasks') return <BackgroundTasks tasks={item.tasks} launchers={item.launchers} onStop={item.running ? undefined : onStopBackground} />;
   const { entry } = item;

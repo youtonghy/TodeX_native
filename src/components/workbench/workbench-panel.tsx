@@ -39,6 +39,7 @@ import { Icon, iconSource } from '../icon';
 import type { IconProps } from '@todex/beui/beui/primitives/render-icon';
 import { Menu, MenuContent, MenuItem } from '@todex/beui/beui/components/menu';
 import { MenuButton } from '../menu-button';
+import { useOpenDetail } from '../layout/use-open-detail';
 import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { FilesPane } from './files-pane';
 import { GitDiffPane } from './git-diff-pane';
@@ -197,6 +198,12 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
   const system = useMemo(() => systemTabsFor(runtime, placements), [runtime, placements]);
   const [confirmClose, setConfirmClose] = useState<WorkbenchItem | null>(null);
   const notify = useNotify();
+  const openDetail = useOpenDetail();
+  const openAgentCallConversation = useCallback((childConversationId: string) => {
+    if (workbenchTabs.openChat(scope, childConversationId)) return;
+    onLeave?.();
+    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: childConversationId } });
+  }, [backendId, onLeave, openDetail, scope]);
 
   useEffect(() => {
     void workbenchTabs.hydrate(scope);
@@ -380,7 +387,9 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
         </View>
       ))}
       {active === 'subagents' ? <SubagentsPane runs={runtime?.subagents ?? []} /> : null}
-      {active === 'agent-calls' ? <AgentCallsPane backendId={backendId} conversationId={conversationId} calls={runtime?.agentCalls ?? []} onLeave={onLeave} /> : null}
+      {active === 'agent-calls' ? (
+        <AgentCallsPane backendId={backendId} conversationId={conversationId} calls={runtime?.agentCalls ?? []} onOpenConversation={openAgentCallConversation} />
+      ) : null}
       {active === 'ssh-exec' ? <SshExecPane conversationId={conversationId} runs={runtime?.sshExecs ?? []} /> : null}
       {/* Mounted only while shown: the live view streams frames only then. */}
       {active === 'agent-browser' ? <AgentBrowserLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopBrowser} /> : null}

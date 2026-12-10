@@ -33,11 +33,21 @@ import { Heading, Text } from '../text';
 import { Spinner } from '../spinner';
 import { perfNote, perfTime, usePerfCommits } from '../../dev/jsBlockProbe';
 
-/** Fold keys of the workspace that holds `selected` and of the group and tag sections around it. */
+/** Fold keys of the workspace that holds `selected` (or its parent for an Agent Calling child) and of the group and tag sections around it. */
+function resolveRevealTarget(selected: string): string {
+  const colon = selected.indexOf(':');
+  if (colon <= 0) return selected;
+  const backendId = selected.slice(0, colon);
+  const conversationId = selected.slice(colon + 1);
+  const parentId = conversationList.find(backendId, conversationId)?.manifest.parentConversationId;
+  return parentId ? conversationKey(backendId, parentId) : selected;
+}
+
 function revealPath(nodes: TreeNode[], selected: string): { workspace: string; folders: string[] } | null {
+  const target = resolveRevealTarget(selected);
   for (const node of nodes) {
     const workspaces = node.kind === 'workspace' ? [node] : nodeWorkspaces(node);
-    const hit = workspaces.find((entry) => entry.conversations.some((item) => conversationKey(item.backendId, item.id) === selected));
+    const hit = workspaces.find((entry) => entry.conversations.some((item) => conversationKey(item.backendId, item.id) === target));
     if (!hit) continue;
     const workspace = foldKey(hit.workspace.backendId, hit.workspace.id);
     if (node.kind === 'workspace') return { workspace, folders: [] };
