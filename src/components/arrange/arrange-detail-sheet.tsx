@@ -241,8 +241,6 @@ function ArrangeDetailBody({
   useEffect(() => {
     if (!isScheduledConv || !convId) return;
     let cancelled = false;
-    setLoadingQueue(true);
-    setQueueError('');
     void arrangeScheduler.loadScheduledQueue(backendId, convId).then((res) => {
       if (cancelled || !mounted.current) return;
       if (!res.ok) {

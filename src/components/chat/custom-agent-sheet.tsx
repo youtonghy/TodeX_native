@@ -42,6 +42,34 @@ export function CustomAgentSheet({
   onInsert: (agent: CustomAgentMention) => void;
   onClose: () => void;
 }) {
+  return (
+    <BottomSheet isOpen={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      {isOpen ? (
+        <CustomAgentSheetBody
+          backendId={backendId}
+          providers={providers}
+          initialAgent={initialAgent}
+          onInsert={onInsert}
+          onClose={onClose}
+        />
+      ) : null}
+    </BottomSheet>
+  );
+}
+
+function CustomAgentSheetBody({
+  backendId,
+  providers,
+  initialAgent,
+  onInsert,
+  onClose,
+}: {
+  backendId: string;
+  providers: readonly ProviderDescriptor[];
+  initialAgent?: string;
+  onInsert: (agent: CustomAgentMention) => void;
+  onClose: () => void;
+}) {
   const t = useT();
   const [muted] = useThemeColors(['muted']);
   const liveModels = useStore(modelCatalog.live);
@@ -52,22 +80,14 @@ export function CustomAgentSheet({
   const [pickingModel, setPickingModel] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
     let active = true;
-    setCalling(undefined);
-    setChosen(null);
-    setValue(UNSET);
-    setPickingModel(false);
     const api = links.link(backendId)?.api();
-    if (!api) {
-      setCalling(null);
-      return;
-    }
-    api.getAgentCalling()
-      .then((settings) => { if (active) setCalling(settings); })
-      .catch(() => { if (active) setCalling(null); });
+    const request = api ? api.getAgentCalling().catch(() => null) : Promise.resolve(null);
+    void request.then((settings) => {
+      if (active) setCalling(settings);
+    });
     return () => { active = false; };
-  }, [backendId, isOpen]);
+  }, [backendId]);
 
   const loading = calling === undefined;
   const off = calling?.mcp.enabled === false;
@@ -101,80 +121,78 @@ export function CustomAgentSheet({
 
   return (
     <>
-      <BottomSheet isOpen={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-        <View className="gap-1">
-          <BottomSheetTitle>{t('customAgent.title')}</BottomSheetTitle>
-          <Text size="sm" className="text-muted">{t('customAgent.description')}</Text>
-        </View>
+      <View className="gap-1">
+        <BottomSheetTitle>{t('customAgent.title')}</BottomSheetTitle>
+        <Text size="sm" className="text-muted">{t('customAgent.description')}</Text>
+      </View>
 
-        {off ? <Notice status="warning" title={t('agentPresets.mcpDisabled')} description={t('customAgent.callingOff')} /> : null}
+      {off ? <Notice status="warning" title={t('agentPresets.mcpDisabled')} description={t('customAgent.callingOff')} /> : null}
 
-        <Field label={t('agentPresets.agent')}>
-          {agentOptions.length > 0 && agent ? (
-            <SelectMenu
-              label={t('agentPresets.agent')}
-              value={agent}
-              options={agentOptions}
-              isDisabled={off}
-              onChange={(next) => {
-                if (next === agent) return;
-                setChosen(next as ProviderKind);
-                setValue(UNSET);
-              }}
-            />
-          ) : (
-            <View className="rounded-xl border border-border bg-surface/60 px-3 py-2.5">
-              <Text size="sm" className="text-muted">{t(loading ? 'customAgent.loading' : 'customAgent.noAgents')}</Text>
-            </View>
-          )}
-        </Field>
+      <Field label={t('agentPresets.agent')}>
+        {agentOptions.length > 0 && agent ? (
+          <SelectMenu
+            label={t('agentPresets.agent')}
+            value={agent}
+            options={agentOptions}
+            isDisabled={off}
+            onChange={(next) => {
+              if (next === agent) return;
+              setChosen(next as ProviderKind);
+              setValue(UNSET);
+            }}
+          />
+        ) : (
+          <View className="rounded-xl border border-border bg-surface/60 px-3 py-2.5">
+            <Text size="sm" className="text-muted">{t(loading ? 'customAgent.loading' : 'customAgent.noAgents')}</Text>
+          </View>
+        )}
+      </Field>
 
-        <Field label={t('agentPresets.modelEffort')}>
-          <View className="gap-2">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('agentPresets.modelEffort')}
-              disabled={!agent || off || models.length === 0}
-              onPress={() => setPickingModel(true)}
-              className="flex-row items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 active:opacity-80 disabled:opacity-50"
-            >
-              {agent ? <ProviderIcon provider={agent} color={muted} size={16} /> : null}
-              <Text size="sm" className="flex-1 text-foreground" numberOfLines={1}>{modelText}</Text>
-              <Icon name="chevron-down" size={16} color={muted} />
-            </Pressable>
-            {value.model ? (
-              <View className="flex-row flex-wrap gap-2">
-                {value.reasoningEffort ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={() => setValue({ model: value.model, reasoningEffort: null })}
-                  >
-                    {t('agentPresets.clearEffort')}
-                  </Button>
-                ) : null}
+      <Field label={t('agentPresets.modelEffort')}>
+        <View className="gap-2">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('agentPresets.modelEffort')}
+            disabled={!agent || off || models.length === 0}
+            onPress={() => setPickingModel(true)}
+            className="flex-row items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 active:opacity-80 disabled:opacity-50"
+          >
+            {agent ? <ProviderIcon provider={agent} color={muted} size={16} /> : null}
+            <Text size="sm" className="flex-1 text-foreground" numberOfLines={1}>{modelText}</Text>
+            <Icon name="chevron-down" size={16} color={muted} />
+          </Pressable>
+          {value.model ? (
+            <View className="flex-row flex-wrap gap-2">
+              {value.reasoningEffort ? (
                 <Button
                   size="sm"
-                  variant="ghost"
-                  onPress={() => setValue(UNSET)}
+                  variant="outline"
+                  onPress={() => setValue({ model: value.model, reasoningEffort: null })}
                 >
-                  {t('agentPresets.clearModel')}
+                  {t('agentPresets.clearEffort')}
                 </Button>
-              </View>
-            ) : null}
-          </View>
-        </Field>
-
-        <View className="mt-2 flex-row items-center justify-end gap-2">
-          <Button variant="secondary" onPress={onClose}>{t('common.cancel')}</Button>
-          <Button
-            disabled={!agent || off}
-            onPress={() => { if (agent) onInsert({ agent, ...value }); }}
-          >
-            {t('customAgent.insert')}
-          </Button>
+              ) : null}
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => setValue(UNSET)}
+              >
+                {t('agentPresets.clearModel')}
+              </Button>
+            </View>
+          ) : null}
         </View>
-      </BottomSheet>
+      </Field>
+
+      <View className="mt-2 flex-row items-center justify-end gap-2">
+        <Button variant="secondary" onPress={onClose}>{t('common.cancel')}</Button>
+        <Button
+          disabled={!agent || off}
+          onPress={() => { if (agent) onInsert({ agent, ...value }); }}
+        >
+          {t('customAgent.insert')}
+        </Button>
+      </View>
 
       {agent && models.length > 0 ? (
         <ModelSheet

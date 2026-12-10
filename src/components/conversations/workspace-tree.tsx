@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useMemo, useState, useSyncExternalStore } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import type { AgentCallSession, AgentCallStatus } from '@todex/protocol/agentCalling';
 import { providerDisplayName, type ConversationManifest } from '@todex/protocol/v2';
@@ -74,23 +74,17 @@ const CALL_DOT: Partial<Record<AgentCallStatus, string>> = {
   interrupted: STATUS_DOT_CLASS.issue,
 };
 
+const NOOP_SUBSCRIBE = () => () => {};
+const EMPTY_CALLS = (): readonly AgentCallSession[] | undefined => undefined;
+
 function useLiveAgentCalls(backendId: string, conversationId: string): readonly AgentCallSession[] | undefined {
   const session = useStore(openChatSessions, (sessions) =>
     sessions.find((entry) => entry.backendId === backendId && entry.state.get().conversationId === conversationId));
-  const [calls, setCalls] = useState<readonly AgentCallSession[] | undefined>(() => session?.state.get().runtime?.agentCalls);
-  useEffect(() => {
-    if (!session) {
-      setCalls(undefined);
-      return undefined;
-    }
-    const update = () => {
-      const next = session.state.get().runtime?.agentCalls;
-      setCalls((previous) => (previous === next ? previous : next));
-    };
-    update();
-    return session.state.subscribe(update);
-  }, [session]);
-  return calls;
+  return useSyncExternalStore(
+    session ? session.state.subscribe : NOOP_SUBSCRIBE,
+    session ? () => session.state.get().runtime?.agentCalls : EMPTY_CALLS,
+    session ? () => session.state.get().runtime?.agentCalls : EMPTY_CALLS,
+  );
 }
 
 const NestedAgentCallRow = memo(function NestedAgentCallRow({

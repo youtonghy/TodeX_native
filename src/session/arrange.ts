@@ -21,7 +21,7 @@ import {
   type TaskScheduleDraftStore,
 } from './scheduleConfig';
 import { scheduleTimeProblem, setConversationSchedule } from './schedules';
-import { DEFAULT_SMART_WORK_MODE, mergeSmartSkill, SMART_EXECUTE_PERMISSION, smartPromptFields, smartWorkModeAvailable, type SmartWorkModeConfig, type SmartWorkModeStore } from './smartWorkMode';
+import { DEFAULT_SMART_WORK_MODE, mergeSmartSkill, SMART_EXECUTE_PERMISSION, smartPromptFields, smartWorkModeAvailable, type SmartWorkModeStore } from './smartWorkMode';
 import { createStore, useStore, type Store } from './store';
 
 /**
