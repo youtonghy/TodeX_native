@@ -482,6 +482,8 @@ export const zhCN: Messages = {
   'rec.gapError': '对话记录存在缺口，恢复未完成。请重新连接后核对记录。',
   'chat.placeholder': '发送消息，或粘贴图片和文件',
   'chat.placeholderShort': '发送消息',
+  'chat.placeholderQueue': '运行中，输入内容将排队发送',
+  'chat.placeholderQueueShort': '输入内容以排队发送',
   'chat.commandSuggestions': '命令建议',
   'chat.searchingFiles': '正在搜索工作区文件…',
   'chat.noFileSuggestions': '没有匹配的文件',

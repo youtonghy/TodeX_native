@@ -1459,3 +1459,164 @@ describe('a send whose acknowledgement was lost', () => {
     expect(commands.some((command) => command.type === 'conversation.queue.add' || command.type === 'conversation.prompt')).toBe(false);
   });
 });
+
+describe('stop', () => {
+  test('tracks stopping state and ignores duplicate concurrent stop calls', async () => {
+    const { deps, commands, flush } = setup(journal(5));
+    let releaseCancel: () => void = () => undefined;
+    const baseLink = deps.links.link();
+    const gatedDeps: ChatDeps = {
+      ...deps,
+      links: {
+        ...deps.links,
+        link: () => (!baseLink ? undefined : {
+          ...baseLink,
+          request: async (type, payload, timeoutMs, id) => {
+            const result = await baseLink.request(type, payload, timeoutMs, id);
+            if (type === 'conversation.cancel') {
+              await new Promise<void>((resolve) => { releaseCancel = resolve; });
+            }
+            return result;
+          },
+        }),
+      },
+    };
+    const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 5, running: true, readOnly: false }, gatedDeps);
+    chat.open();
+    await flush();
+
+    const first = chat.stop();
+    const second = chat.stop();
+    await Promise.resolve();
+    expect(chat.state.get().stopping).toBe(true);
+    expect(commands.filter((command) => command.type === 'conversation.cancel')).toEqual([
+      { type: 'conversation.cancel', payload: { conversationId: 'c1', turnId: 't1' } },
+    ]);
+
+    releaseCancel();
+    await Promise.all([first, second]);
+    expect(chat.state.get().stopping).toBe(false);
+    chat.close();
+  });
+
+  test('awaits turn lookup before sending conversation.cancel when turn.started lies below the window', async () => {
+    const events = journal(250);
+    events[150] = event(151, 'message.created', { role: 'user', text: 'hi', turnId: 't1' });
+    let holdLookup = false;
+    let lookupHeld = false;
+    let releaseLookup: () => void = () => undefined;
+    const setupResult = setup(events, (item) => item, async () => {
+      if (holdLookup) {
+        lookupHeld = true;
+        await new Promise<void>((resolve) => { releaseLookup = resolve; });
+      }
+    });
+    const { deps, commands, flush, replays } = setupResult;
+    // Once openTail's subscribe returns and resolveTurn starts, pause the lookup replay.
+    const baseLink = deps.links.link();
+    const gatedDeps: ChatDeps = {
+      ...deps,
+      links: {
+        ...deps.links,
+        link: () => (!baseLink ? undefined : {
+          ...baseLink,
+          request: async (type, payload, timeoutMs, id) => {
+            const result = await baseLink.request(type, payload, timeoutMs, id);
+            if (type === 'conversation.subscribe') holdLookup = true;
+            return result;
+          },
+        }),
+      },
+    };
+    const tracked = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 250, running: true, readOnly: false }, gatedDeps);
+    tracked.open();
+    for (let i = 0; i < 30 && !lookupHeld; i += 1) {
+      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(lookupHeld).toBe(true);
+    expect(tracked.state.get().runtime?.activeTurnId).toBe('');
+    const stopPromise = tracked.stop();
+    await Promise.resolve();
+    expect(tracked.state.get().stopping).toBe(true);
+    expect(commands.some((command) => command.type === 'conversation.cancel')).toBe(false);
+
+    holdLookup = false;
+    releaseLookup();
+    await stopPromise;
+    await flush();
+    // Shares the in-flight turn lookup rather than firing a second beforeSequence=150 replay.
+    expect(replays.filter((entry) => entry.before === 150)).toHaveLength(1);
+    expect(commands.find((command) => command.type === 'conversation.cancel')?.payload).toEqual({ conversationId: 'c1', turnId: 't1' });
+    expect(tracked.state.get().stopping).toBe(false);
+    tracked.close();
+  });
+
+  test('cancels without turnId when sending a prompt is still in flight', async () => {
+    const { deps, commands, flush } = setup(finished());
+    let releasePrompt: () => void = () => undefined;
+    const baseLink = deps.links.link();
+    const gatedDeps: ChatDeps = {
+      ...deps,
+      links: {
+        ...deps.links,
+        link: () => (!baseLink ? undefined : {
+          ...baseLink,
+          request: async (type, payload, timeoutMs, id) => {
+            if (type === 'conversation.prompt') {
+              await new Promise<void>((resolve) => { releasePrompt = resolve; });
+            }
+            return baseLink.request(type, payload, timeoutMs, id);
+          },
+        }),
+      },
+    };
+    const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 2, running: false, readOnly: false }, gatedDeps);
+    chat.open();
+    await flush();
+
+    const sendPromise = chat.send('hello');
+    await Promise.resolve();
+    expect(chat.state.get().sending).toBe(true);
+
+    await chat.stop();
+    expect(commands.find((command) => command.type === 'conversation.cancel')?.payload).toEqual({ conversationId: 'c1' });
+
+    releasePrompt();
+    await sendPromise;
+    await flush();
+    chat.close();
+  });
+
+  test('cancels without turnId while conversation is still opening even if target.running is false', async () => {
+    const { deps, commands, flush } = setup([]);
+    let releaseSubscribe: () => void = () => undefined;
+    const baseLink = deps.links.link();
+    const gatedDeps: ChatDeps = {
+      ...deps,
+      links: {
+        ...deps.links,
+        link: () => (!baseLink ? undefined : {
+          ...baseLink,
+          request: async (type, payload, timeoutMs, id) => {
+            if (type === 'conversation.subscribe') {
+              await new Promise<void>((resolve) => { releaseSubscribe = resolve; });
+            }
+            return baseLink.request(type, payload, timeoutMs, id);
+          },
+        }),
+      },
+    };
+    const chat = new ChatSession('b1', { kind: 'conversation', conversationId: 'c1', workspaceId: 'w', lastSequence: 0, running: false, readOnly: false }, gatedDeps);
+    chat.open();
+    await Promise.resolve();
+    expect(chat.state.get().opening).toBe(true);
+
+    await chat.stop();
+    expect(commands.find((command) => command.type === 'conversation.cancel')?.payload).toEqual({ conversationId: 'c1' });
+
+    releaseSubscribe();
+    await flush();
+    chat.close();
+  });
+});

@@ -475,6 +475,8 @@ export const ko: Messages = {
   'rec.gapError': '대화 기록에 누락이 있어 복구가 완료되지 않았습니다. 다시 연결한 후 기록을 확인하세요.',
   'chat.placeholder': '메시지 보내기, 또는 이미지와 파일 붙여넣기',
   'chat.placeholderShort': '메시지 보내기',
+  'chat.placeholderQueue': '실행 중 — 입력하면 대기열에 추가됩니다',
+  'chat.placeholderQueueShort': '후속 메시지 예약',
   'chat.commandSuggestions': '명령 제안',
   'chat.searchingFiles': '워크스페이스 파일 검색 중…',
   'chat.noFileSuggestions': '일치하는 파일이 없습니다',

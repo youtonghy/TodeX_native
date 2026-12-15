@@ -475,6 +475,8 @@ export const ja: Messages = {
   'rec.gapError': '会話記録に欠落があり、復元が完了していません。再接続して記録を確認してください。',
   'chat.placeholder': 'メッセージを送信、または画像やファイルを貼り付け',
   'chat.placeholderShort': 'メッセージを送信',
+  'chat.placeholderQueue': '実行中 — 入力するとキューに追加されます',
+  'chat.placeholderQueueShort': '続けて送信を予約',
   'chat.commandSuggestions': 'コマンド候補',
   'chat.searchingFiles': 'ワークスペースのファイルを検索中…',
   'chat.noFileSuggestions': '一致するファイルがありません',

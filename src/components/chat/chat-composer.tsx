@@ -3,7 +3,6 @@ import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2'
 import { useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Pressable, View, type ViewInstance } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { Button } from '@todex/beui/beui/components/button';
 import { useT, type MessageKey } from '../../i18n';
 import { pastedImageFiles, pickFiles, pickPhotos, readClipboard, textSource, type ClipboardContent } from '../../platform/attachments';
 import { commandCatalog, conversationActions, conversationList, historyKeys, kanbanTasks, modelCatalog, sentAttachments } from '../../session';
@@ -25,7 +24,6 @@ import { preferences, useFeatureEnabled } from '../../session/preferences';
 import { activeSchedule, defaultScheduleTime, formatScheduleTime, supportsScheduledConversations } from '../../session/schedules';
 import { providerPrivateMode, sendPrivateMessage } from '../../session/privateConversations';
 import { ScheduleTimeDialog } from '../schedule/schedule-bar';
-import { Dialog } from '../dialog';
 import { useOpenDetail } from '../layout/use-open-detail';
 import { Icon } from '../icon';
 import { SendWheel, type SendWheelAnchor, type SendWheelItem } from './send-wheel';
@@ -34,7 +32,8 @@ import { useThemeColors } from '../use-theme-colors';
 import { Composer } from './composer';
 import { ContextMeter } from './context-meter';
 import { ProviderIcon } from '../conversations/sidebar-icons';
-import { ComposerControl, OptionMenu, type AttachKind } from './composer-controls';
+import { ComposerControl, type AttachKind } from './composer-controls';
+import { ComposerOptionSheet, type ComposerSheetOption } from './composer-option-sheet';
 import { ComposerSuggestions } from './composer-suggestions';
 import { effortColors } from './effort-slider';
 import { ModelSheet } from './model-sheet';
@@ -58,6 +57,25 @@ const PERMISSION_LABELS: Record<PermissionMode, MessageKey> = {
 };
 const WORK_MODE_LABELS: Record<WorkMode, MessageKey> = { implement: 'chat.modeImplement', plan: 'chat.modePlan' };
 
+function permissionIcon(mode: PermissionMode | null | undefined, forSheet = false): {
+  name: 'shield-outline' | 'shield-checkmark' | 'shield-checkmark-outline';
+  colorClass: string;
+} {
+  if (mode === 'full-access') return { name: 'shield-checkmark', colorClass: 'text-warning' };
+  if (mode === 'auto') return { name: 'shield-checkmark-outline', colorClass: 'text-primary' };
+  if (mode === 'accept-edits') return { name: 'shield-checkmark-outline', colorClass: 'text-foreground' };
+  return { name: 'shield-outline', colorClass: forSheet ? 'text-foreground' : 'text-muted' };
+}
+
+function workModeIcon(mode: WorkMode | 'smart', forSheet = false): {
+  name: 'code-slash-outline' | 'list-outline' | 'sparkles-outline';
+  colorClass: string;
+} {
+  if (mode === 'smart') return { name: 'sparkles-outline', colorClass: 'text-primary' };
+  if (mode === 'plan') return { name: 'list-outline', colorClass: forSheet ? 'text-foreground' : 'text-primary' };
+  return { name: 'code-slash-outline', colorClass: forSheet ? 'text-foreground' : 'text-muted' };
+}
+
 /** Remembered text, then text handed over since, as the Files tab appends it to an open composer. */
 /**
  * The conversation's composer: text, attachments, and the agent, model,
@@ -67,7 +85,7 @@ const WORK_MODE_LABELS: Record<WorkMode, MessageKey> = { implement: 'chat.modeIm
  * open the desktop's suggestion menus (`useComposerSuggestions`); skills
  * picked there go with the next prompt as chips.
  */
-export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, onFork, onShowWorkbench, running, disabled, quoteTargetRef, draftReplaceRef }: {
+export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, onFork, onShowWorkbench, running, stopping = false, canStopBackground = false, onStopBackground, stoppingBackground = false, disabled, quoteTargetRef, draftReplaceRef }: {
   session: ChatSession;
   backendId: string;
   provider: ProviderKind;
@@ -84,6 +102,10 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   /** Brings the workbench into view after `/diff` selects its Git diff tab. */
   onShowWorkbench?: () => void;
   running: boolean;
+  stopping?: boolean;
+  canStopBackground?: boolean;
+  onStopBackground?: () => void;
+  stoppingBackground?: boolean;
   disabled: boolean;
   /** Takes quotes from the chat's replies (the desktop's "Add to conversation"). */
   quoteTargetRef?: QuoteTarget;
@@ -92,7 +114,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
 }) {
   const t = useT();
   const notify = useNotify();
-  const [mutedColor] = useThemeColors(['muted']);
+  const [foregroundColor, mutedColor] = useThemeColors(['foreground', 'muted']);
   // Only what the composer shows: the runtime changes with every applied
   // event, and reading it here re-rendered the composer for each of them.
   const conversationId = useStore(session.state, (state) => state.conversationId);
@@ -126,6 +148,13 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     return composerDrafts.listen(backendId, createdId, (added, line) => setText((current) => appendDraftText(current, added, line)));
   }, [backendId, createdId]);
   const [pickingModel, setPickingModel] = useState(false);
+  const [sheetKind, setSheetKind] = useState<'agent' | 'permission' | 'workMode' | 'attach'>('agent');
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const openSheet = (kind: 'agent' | 'permission' | 'workMode' | 'attach') => {
+    setSheetKind(kind);
+    setSheetOpen(true);
+  };
+  const [contextOpen, setContextOpen] = useState(false);
   const [attachments] = useState(() => remembered?.attachments ?? new ComposerAttachments(
     () => links.link(backendId)?.api() ?? null,
     // A private conversation's attachments go to its private folder on the backend.
@@ -235,7 +264,6 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   });
   const trailingCommands = provider === 'pi' ? piTodexCommands() : [];
   const openDetail = useOpenDetail();
-  const [pickingPermission, setPickingPermission] = useState(false);
 
   const menu = useComposerSuggestions({
     clientCommands,
@@ -464,7 +492,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
           notify({ title: t('sess.permissionSettings'), description: t('sess.permissionApplyNext') });
         } else {
           // The desktop's permissions menu.
-          setPickingPermission(true);
+          openSheet('permission');
         }
         return true;
       case 'approve': {
@@ -576,6 +604,103 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
     : sendMode ? t('sendWheel.privateSet') : '';
 
 
+  const effectivePermission = smartPhase === 'execute' ? SMART_EXECUTE_PERMISSION : runModes.permissionMode;
+  const effectivePermissionIcon = permissionIcon(effectivePermission);
+  const effectiveWorkMode: WorkMode | 'smart' = smartPhase ? 'smart' : runModes.workMode;
+  const effectiveWorkModeIcon = workModeIcon(effectiveWorkMode);
+  const permissionLabel = smartPhase === 'execute'
+    ? `${t(PERMISSION_LABELS[SMART_EXECUTE_PERMISSION])} (${t('chat.smartPermissionHint')})`
+    : runModes.permissionMode ? t(PERMISSION_LABELS[runModes.permissionMode]) : t('chat.permissionUnavailable');
+
+  const showStopTurn = running || (sending && Boolean(conversationId));
+  const showStopBackground = !showStopTurn && Boolean(canStopBackground && onStopBackground);
+  const showStop = showStopTurn || showStopBackground;
+  const stopAction = showStopTurn ? () => { void session.stop(); } : () => { onStopBackground?.(); };
+  const isStopping = showStopTurn ? stopping : stoppingBackground;
+  const stopLabel = showStopTurn ? t('chat.stop') : t('chat.stopBackground');
+  const canQueue = Boolean(capabilities?.backendQueue);
+
+  const selectWorkMode = (workMode: (typeof workModeOptions)[number]['id']) => {
+    if (workMode === 'smart') {
+      const listed = conversationId ? conversationList.find(backendId, conversationId) : undefined;
+      const { runtime } = session.state.get();
+      const sequence = Math.max(
+        runtime?.appliedSequence ?? 0,
+        runtime?.highWaterSequence ?? 0,
+        listed?.lastSequence ?? 0,
+      );
+      smartWorkMode.startPlan(backendId, targetId, sequence, !(listed?.ephemeral ?? false));
+      return;
+    }
+    smartWorkMode.clearConversation(backendId, targetId);
+    setRunModes({ workMode });
+  };
+
+  const sheet: {
+    title: string;
+    options: readonly ComposerSheetOption[];
+    value?: string | null;
+    onSelect: (id: string) => void;
+  } = sheetKind === 'agent'
+    ? {
+      title: t('chat.selectAgent'),
+      value: provider,
+      options: agents.map((item) => ({
+        id: item.id,
+        label: item.displayName || item.id,
+        icon: <ProviderIcon provider={item.id} color={foregroundColor} size={18} />,
+      })),
+      onSelect: (id) => {
+        const picked = agents.find((item) => item.id === id);
+        if (picked) onProviderChange?.(picked.id);
+      },
+    }
+    : sheetKind === 'permission'
+      ? {
+        title: t('chat.selectPermission'),
+        value: effectivePermission,
+        options: modes.map((mode) => {
+          const icon = permissionIcon(mode, true);
+          return {
+            id: mode,
+            label: t(PERMISSION_LABELS[mode]),
+            icon: <Icon name={icon.name} size={18} className={icon.colorClass} />,
+          };
+        }),
+        onSelect: (id) => {
+          const picked = modes.find((mode) => mode === id);
+          if (picked) setRunModes({ permissionMode: picked });
+        },
+      }
+      : sheetKind === 'workMode'
+        ? {
+          title: t('chat.selectWorkMode'),
+          value: effectiveWorkMode,
+          options: workModeOptions.map((item) => {
+            const icon = workModeIcon(item.id, true);
+            return {
+              id: item.id,
+              label: item.label,
+              icon: <Icon name={icon.name} size={18} className={icon.colorClass} />,
+            };
+          }),
+          onSelect: (id) => {
+            const picked = workModeOptions.find((item) => item.id === id);
+            if (picked) selectWorkMode(picked.id);
+          },
+        }
+        : {
+          title: t('chat.addAttachment'),
+          options: [
+            { id: 'photos', label: t('chat.attachPhotos'), icon: <Icon name="images-outline" size={18} className="text-foreground" /> },
+            { id: 'files', label: t('chat.attachFiles'), icon: <Icon name="document-outline" size={18} className="text-foreground" /> },
+            { id: 'clipboard', label: t('chat.attachClipboard'), icon: <Icon name="clipboard-outline" size={18} className="text-foreground" /> },
+          ],
+          onSelect: (id) => {
+            if (id === 'photos' || id === 'files' || id === 'clipboard') void attach(id);
+          },
+        };
+
   return (
     <>
       <Composer
@@ -585,14 +710,18 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         onSendLongPress={wheelItems.length ? openWheel : undefined}
         sendHint={wheelItems.length ? t('sendWheel.holdHint') : undefined}
         sendRef={sendRef}
-        onStop={() => { void session.stop(); }}
-        running={running}
+        onStop={stopAction}
+        running={showStop}
+        stopping={isStopping}
+        stopLabel={stopLabel}
+        canQueue={showStopTurn && canQueue}
         sending={sending}
         disabled={disabled || unconfirmed}
         canSend={Boolean(text.trim()) || items.length > 0 || skills.length > 0}
         attachments={items}
         canAttach={items.length < MAX_COMPOSER_ATTACHMENTS && sendMode?.kind !== 'private'}
-        onAttach={(kind) => { void attach(kind); }}
+        onOpenAttach={() => openSheet('attach')}
+        keepOpen={pickingModel || sheetOpen || contextOpen || sendMode !== null}
         onPasteImages={(uris) => { if (sendMode?.kind !== 'private') void reading(async () => addSources(await pastedImageFiles(uris))); }}
         onRetryAttachment={(id) => attachments.retry(id)}
         onRemoveAttachment={(id) => attachments.remove(id)}
@@ -628,15 +757,13 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         ) : null}
         controls={(
           <>
-            <OptionMenu
-              icon={<ProviderIcon provider={provider} color={mutedColor} size={18} />}
-              title={t('chat.selectAgent')}
-              label={agentName}
-              options={agents.map((item) => ({ id: item.id, label: item.displayName || item.id }))}
-              value={provider}
-              onChange={(next) => onProviderChange?.(next)}
-              isDisabled={!onProviderChange || sending || unconfirmed}
-            />
+            <ComposerControl
+              label={`${t('chat.selectAgent')}: ${agentName}`}
+              isDisabled={!onProviderChange || sending || unconfirmed || agents.length < 2}
+              onPress={() => openSheet('agent')}
+            >
+              <ProviderIcon provider={provider} color={mutedColor} size={18} />
+            </ComposerControl>
             {/* The desktop's model control: a chip in the effort's colour; Smart work mode picks the model itself. */}
             <ComposerControl
               label={[t('chat.selectModel'), modelLabel, smartPhase ? t('chat.smartModelHint') : effort ? effortLabel(effort) : ''].filter(Boolean).join(': ')}
@@ -646,42 +773,22 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
               <Icon name="hardware-chip-outline" size={18} className={effort ? effortColors(effort).text : 'text-muted'} />
             </ComposerControl>
             {modes.length ? (
-              <OptionMenu
-                icon={<Icon name="shield-outline" size={18} className="text-muted" />}
-                title={t('chat.selectPermission')}
-                label={smartPhase === 'execute'
-                  ? `${t(PERMISSION_LABELS[SMART_EXECUTE_PERMISSION])} (${t('chat.smartPermissionHint')})`
-                  : runModes.permissionMode ? t(PERMISSION_LABELS[runModes.permissionMode]) : t('chat.permissionUnavailable')}
-                options={modes.map((mode) => ({ id: mode, label: t(PERMISSION_LABELS[mode]) }))}
-                value={smartPhase === 'execute' ? SMART_EXECUTE_PERMISSION : runModes.permissionMode}
-                onChange={(permissionMode) => setRunModes({ permissionMode })}
-                isDisabled={running || smartPhase === 'execute' || unconfirmed}
-              />
+              <ComposerControl
+                label={`${t('chat.selectPermission')}: ${permissionLabel}`}
+                isDisabled={running || smartPhase === 'execute' || unconfirmed || modes.length < 2}
+                onPress={() => openSheet('permission')}
+              >
+                <Icon name={effectivePermissionIcon.name} size={18} className={effectivePermissionIcon.colorClass} />
+              </ComposerControl>
             ) : null}
             {config?.supportsPlan ? (
-              <OptionMenu
-                icon={<Icon name="list-outline" size={18} className="text-muted" />}
-                title={t('chat.selectWorkMode')}
-                label={workModeLabel}
-                options={workModeOptions}
-                value={smartPhase ? 'smart' : runModes.workMode}
-                onChange={(workMode) => {
-                  if (workMode === 'smart') {
-                    const listed = conversationId ? conversationList.find(backendId, conversationId) : undefined;
-                    const { runtime } = session.state.get();
-                    const sequence = Math.max(
-                      runtime?.appliedSequence ?? 0,
-                      runtime?.highWaterSequence ?? 0,
-                      listed?.lastSequence ?? 0,
-                    );
-                    smartWorkMode.startPlan(backendId, targetId, sequence, !(listed?.ephemeral ?? false));
-                    return;
-                  }
-                  smartWorkMode.clearConversation(backendId, targetId);
-                  setRunModes({ workMode });
-                }}
-                isDisabled={running || unconfirmed}
-              />
+              <ComposerControl
+                label={`${t('chat.selectWorkMode')}: ${workModeLabel}`}
+                isDisabled={running || unconfirmed || workModeOptions.length < 2}
+                onPress={() => openSheet('workMode')}
+              >
+                <Icon name={effectiveWorkModeIcon.name} size={18} className={effectiveWorkModeIcon.colorClass} />
+              </ComposerControl>
             ) : null}
           </>
         )}
@@ -710,6 +817,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 models={models}
                 modelId={choice.model}
                 onCompact={canCompact && !running && !sending && !unconfirmed ? () => { void session.compact('', ephemeral); } : undefined}
+                onOpenChange={setContextOpen}
               />
             ) : null}
           </>
@@ -739,30 +847,6 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
           }}
         />
       ) : null}
-      {/* `/permissions` without a mode: the desktop's permissions menu. */}
-      <Dialog
-        isOpen={pickingPermission}
-        onClose={() => setPickingPermission(false)}
-        title={t('sess.permissionSettings')}
-        description={t('sess.permissionApplyNext')}
-        actions={<Button variant="ghost" size="sm" onPress={() => setPickingPermission(false)}>{t('common.cancel')}</Button>}
-      >
-        <View className="gap-2">
-          {modes.map((mode) => (
-            <Button
-              key={mode}
-              variant={runModes.permissionMode === mode ? 'primary' : 'secondary'}
-              size="sm"
-              onPress={() => {
-                setRunModes({ permissionMode: mode });
-                setPickingPermission(false);
-              }}
-            >
-              {t(PERMISSION_LABELS[mode])}
-            </Button>
-          ))}
-        </View>
-      </Dialog>
       <AttachmentPreviewSheet
         attachment={preview}
         onClose={() => setPreviewId(null)}
@@ -782,6 +866,14 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         choice={choice}
         onChange={(next) => modelCatalog.remember(backendId, provider, next)}
         provider={provider}
+      />
+      <ComposerOptionSheet
+        isOpen={sheetOpen}
+        onOpenChange={setSheetOpen}
+        title={sheet.title}
+        options={sheet.options}
+        value={sheet.value}
+        onSelect={sheet.onSelect}
       />
     </>
   );

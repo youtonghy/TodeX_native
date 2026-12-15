@@ -1,6 +1,6 @@
 import type { ProviderModelDescriptor } from '@todex/protocol/v2';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Keyboard, Pressable, View } from 'react-native';
 import { useT } from '../../i18n';
 import type { ChatSession } from '../../session/chat';
 import { contextSegments, contextShare, contextWindowOf } from '../../session/contextUsage';
@@ -21,7 +21,7 @@ const HIGH_SHARE = 0.8;
  * sheet with what fills the window and the agent's plan limits. It reads only
  * the runtime's context usage, so other events leave it alone.
  */
-export function ContextMeter({ session, backendId, provider, agentName, models, modelId, onCompact }: {
+export function ContextMeter({ session, backendId, provider, agentName, models, modelId, onCompact, onOpenChange }: {
   session: ChatSession;
   backendId: string;
   provider: string;
@@ -30,10 +30,17 @@ export function ContextMeter({ session, backendId, provider, agentName, models, 
   modelId: string | undefined;
   /** Compacts the context; absent where the agent cannot or not now. */
   onCompact?: () => void;
+  /** Reports when the context sheet opens or closes so the composer stays open. */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const t = useT();
   const usage = useStore(session.state, (state) => state.runtime?.contextUsage ?? null);
   const [open, setOpen] = useState(false);
+  const setSheetOpen = (next: boolean) => {
+    if (next) Keyboard.dismiss();
+    setOpen(next);
+    onOpenChange?.(next);
+  };
   const quota = useProviderQuota(backendId, provider, open);
   const contextWindow = contextWindowOf(usage, models, usage?.model ?? modelId);
   const used = usage?.usedTokens ?? 0;
@@ -45,13 +52,13 @@ export function ContextMeter({ session, backendId, provider, agentName, models, 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={percent === null ? t('chat.contextPending') : t('chat.contextUsed', { percent: percent.toFixed(1) })}
-        onPress={() => setOpen(true)}
-        hitSlop={8}
-        className="size-8 items-center justify-center rounded-full active:bg-surface"
+        onPress={() => setSheetOpen(true)}
+        hitSlop={6}
+        className="size-9 items-center justify-center rounded-full active:bg-surface"
       >
         <ProgressRing value={share ?? 0} size={18} tone={share !== null && share >= HIGH_SHARE ? 'warning' : 'primary'} />
       </Pressable>
-      <BottomSheet isOpen={open} onOpenChange={setOpen} className="gap-4">
+      <BottomSheet isOpen={open} onOpenChange={setSheetOpen} className="gap-4">
         <BottomSheetTitle>{agentName}</BottomSheetTitle>
         <View className="gap-2">
           <View className="flex-row items-center justify-between gap-2">
@@ -80,7 +87,7 @@ export function ContextMeter({ session, backendId, provider, agentName, models, 
             <Text size="sm" className="text-muted">{t('chat.contextWaiting')}</Text>
           )}
           {onCompact ? (
-            <Button size="sm" variant="secondary" className="self-start" onPress={() => { setOpen(false); onCompact(); }}>{t('chat.compactTitle')}</Button>
+            <Button size="sm" variant="secondary" className="self-start" onPress={() => { setSheetOpen(false); onCompact(); }}>{t('chat.compactTitle')}</Button>
           ) : null}
         </View>
         <View className="gap-2">

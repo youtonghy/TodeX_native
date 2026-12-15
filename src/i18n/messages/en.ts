@@ -484,6 +484,8 @@ export const en = {
   'rec.gapError': 'The conversation history has gaps and recovery is incomplete. Reconnect and check the records.',
   'chat.placeholder': 'Send a message, or paste images and files',
   'chat.placeholderShort': 'Send a message',
+  'chat.placeholderQueue': 'Running — type to queue a follow-up',
+  'chat.placeholderQueueShort': 'Queue a follow-up',
   'chat.commandSuggestions': 'Command suggestions',
   'chat.searchingFiles': 'Searching workspace files…',
   'chat.noFileSuggestions': 'No matching files',

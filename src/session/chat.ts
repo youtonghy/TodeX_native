@@ -17,6 +17,7 @@ import {
   canonicalConversationEventType,
   HISTORY_ENCRYPTION_CAPABILITY,
   normalizeConversationEvent,
+  toAgentEventEnvelope,
   type ConversationEvent,
   type ConversationManifest,
   type ConversationReplay,
@@ -133,6 +134,8 @@ export type ChatState = {
   hasEarlier: boolean;
   loadingEarlier: boolean;
   sending: boolean;
+  /** Cancel request in flight for the active turn. */
+  stopping: boolean;
   error: string;
   readOnly: boolean;
   /** The conversation's schedule (from its manifest): while active, messages are queued until its time. */
@@ -351,6 +354,7 @@ export class ChatSession {
   private checkpointAgain = false;
   /** The "load earlier" or turn reveal paging in now: one at a time, as they move the same floor. */
   private earlierLoad: Promise<void> | null = null;
+  private turnLookup: Promise<string> | null = null;
   private floor = 0;
   private queue: Promise<void> = Promise.resolve();
   private buffered: { event: ConversationEvent; live: boolean }[] = [];
@@ -410,6 +414,7 @@ export class ChatSession {
       hasEarlier: false,
       loadingEarlier: false,
       sending: false,
+      stopping: false,
       error: '',
       readOnly: target.kind === 'conversation' && target.readOnly,
       schedule: null,
@@ -506,7 +511,9 @@ export class ChatSession {
     // there is) and, once a link is up, opens from the journal.
     this.cacheChecked = false;
     this.opened = false;
+    this.turnLookup = null;
     this.live.discard();
+    if (this.state.get().stopping) this.patch({ stopping: false });
     openChatSessions.set((sessions) => sessions.filter((session) => session !== this));
     this.stopListening();
     const submission = this.state.get().submission;
@@ -1263,12 +1270,30 @@ export class ChatSession {
 
   /** Stops the running turn (first-party clients always name it). */
   async stop(): Promise<void> {
-    const runtime = this.state.get().runtime;
-    if (!runtime?.activeTurnId) return;
+    const link = this.link;
+    if (!link || !this.conversationId || this.state.get().stopping) return;
+    this.patch({ stopping: true });
     try {
-      await this.link?.request('conversation.cancel', { conversationId: this.conversationId, turnId: runtime.activeTurnId });
+      let turnId = this.state.get().runtime?.activeTurnId ?? '';
+      if (!turnId && this.target.kind === 'conversation') {
+        const resolved = await this.resolveTurn();
+        turnId = this.state.get().runtime?.activeTurnId || resolved;
+      }
+      if (turnId) {
+        await link.request('conversation.cancel', { conversationId: this.conversationId, turnId });
+        return;
+      }
+      const { sending, submission, runtime, opening } = this.state.get();
+      const active = sending
+        || submission?.phase === 'sending'
+        || runtime?.status === 'running'
+        || runtime?.status === 'waitingPermission'
+        || (this.target.kind === 'conversation' && (!runtime || opening));
+      if (active) await link.request('conversation.cancel', { conversationId: this.conversationId });
     } catch (error) {
       this.fail(error);
+    } finally {
+      if (!this.closed) this.patch({ stopping: false });
     }
   }
 
@@ -1735,25 +1760,41 @@ export class ChatSession {
   }
 
   /** A running turn whose `turn.started` lies below the window: page back to it so stop can name it. */
-  private async resolveTurn(): Promise<void> {
+  private resolveTurn(): Promise<string> {
+    const existing = this.state.get().runtime?.activeTurnId;
+    if (existing) return Promise.resolve(existing);
+    if (this.turnLookup) return this.turnLookup;
     const api = this.link?.api();
-    for (let cursor = this.floor; api && cursor > 0 && !this.closed;) {
-      if (this.state.get().runtime?.activeTurnId) return;
-      const page = await api.replayEventsBefore(this.conversationId, cursor, TURN_SEARCH_PAGE, 'summary');
-      // Lifecycle envelopes are readable without decrypting the payloads.
-      for (let index = page.events.length - 1; index >= 0; index -= 1) {
-        const event = page.events[index];
-        if (event.type === 'turn.completed' || event.type === 'turn.failed' || event.type === 'turn.cancelled' || event.type === 'turn.interrupted') return;
-        if (event.type === 'turn.started') {
-          const current = this.state.get().runtime;
-          if (current && !current.activeTurnId) this.patch({ runtime: adoptConversationRuntimeTurn(current, event) });
-          return;
+    const target = this.target;
+    const cursorStart = this.state.get().runtime
+      ? this.floor
+      : target.kind === 'conversation' ? target.lastSequence : 0;
+    const work = (async (): Promise<string> => {
+      for (let cursor = cursorStart; api && cursor > 0 && !this.closed;) {
+        const active = this.state.get().runtime?.activeTurnId;
+        if (active) return active;
+        const page = await api.replayEventsBefore(this.conversationId, cursor, TURN_SEARCH_PAGE, 'summary');
+        // Lifecycle envelopes are readable without decrypting the payloads.
+        for (let index = page.events.length - 1; index >= 0; index -= 1) {
+          const event = page.events[index];
+          const type = canonicalConversationEventType(event);
+          if (type === 'turn.completed' || type === 'turn.failed' || type === 'turn.cancelled' || type === 'turn.interrupted') return '';
+          if (type === 'turn.started') {
+            const current = this.state.get().runtime;
+            if (current && !current.activeTurnId) this.patch({ runtime: adoptConversationRuntimeTurn(current, event) });
+            return toAgentEventEnvelope(event).turnId ?? this.state.get().runtime?.activeTurnId ?? '';
+          }
         }
+        const oldest = page.events[0]?.sequence ?? 0;
+        if (!page.hasMore || oldest <= 1) return '';
+        cursor = oldest - 1;
       }
-      const oldest = page.events[0]?.sequence ?? 0;
-      if (!page.hasMore || oldest <= 1) return;
-      cursor = oldest - 1;
-    }
+      return '';
+    })().finally(() => {
+      if (this.turnLookup === work) this.turnLookup = null;
+    });
+    this.turnLookup = work;
+    return work;
   }
 
   /**

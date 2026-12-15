@@ -2,7 +2,7 @@ import { cachedDeviceIdentity } from '../../session/deviceIdentity';
 import { isSshLoginPending } from '@todex/protocol/ssh';
 import type { PromptContentRef, ProviderKind, RollbackMode } from '@todex/protocol/v2';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type ScrollViewInstance, type NativeSyntheticEvent } from 'react-native';
+import { FlatList, Platform, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type ScrollViewInstance, type NativeSyntheticEvent } from 'react-native';
 import { Button } from '@todex/beui/beui/components/button';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { ChatComposer, type DraftReplaceTarget, type QuoteTarget } from './chat-composer';
@@ -32,7 +32,7 @@ import { conversationActions, conversationList, conversationWarmer, historyCache
 import { claudeRegionCapability, type ClaudeRegionBlock } from '../../session/claudeRegion';
 import type { PrivateConversationStorage } from '../../session/privateStorage';
 import { ChatSession, type ChatTarget, type QueueEdit } from '../../session/chat';
-import type { ExtensionEditorRequest } from '@todex/protocol/conversationRuntime';
+import { awaitedBackgroundTasks, type ExtensionEditorRequest } from '@todex/protocol/conversationRuntime';
 import { createChatItemsBuilder, firstFrameRows } from '../../session/chatItems';
 import { perfMark, perfTime } from '../../dev/jsBlockProbe';
 import { conversationKey, type BackendConversations } from '../../session/conversations';
@@ -106,12 +106,13 @@ export function useChatSession(backendId: string, target: ChatTarget, options: C
 export function useChatControls(session: ChatSession, backendId: string, provider: ProviderKind) {
   const link = useLinkStatus(backendId);
   const status = useStore(session.state, (state) => state.runtime?.status);
+  const stopping = useStore(session.state, (state) => state.stopping);
   const readOnly = useStore(session.state, (state) => state.readOnly);
   const capabilities = link.providers.find((item) => item.id === provider)?.capabilities;
   const canRetry = capabilities?.controlActions?.includes('retry') === true && !readOnly;
   const retry = useCallback(() => { void session.retry(); }, [session]);
   const running = status === 'running' || status === 'waitingPermission';
-  return { capabilities, canRetry, retry, running };
+  return { capabilities, canRetry, retry, running, stopping };
 }
 
 export type ChatViewProps = {
@@ -162,6 +163,10 @@ export const ChatView = memo(function ChatView({
   const link = useLinkStatus(backendId);
   const listItem = (all: Record<string, BackendConversations>) => all[backendId]?.conversations.find((entry) => entry.id === state.conversationId);
   const listTitle = useStore(conversationList.byBackend, (all) => listItem(all)?.title);
+  const manifestRunning = useStore(conversationList.byBackend, (all) => {
+    const status = listItem(all)?.status;
+    return status === 'running' || status === 'waiting_permission';
+  });
   // The schedule as the list reports it; a change made here refreshes the list, since no event announces one.
   const scheduleKey = useStore(conversationList.byBackend, (all) => {
     const schedule = listItem(all)?.manifest.schedule;
@@ -317,10 +322,25 @@ export const ChatView = memo(function ChatView({
   const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
   const hydrate = useCallback<HydrateRanges>((ranges) => session.hydrate(ranges), [session]);
   const editQueue = useCallback((edit: QueueEdit, itemId?: string) => session.editQueue(edit, itemId), [session]);
-  const { capabilities, canRetry, retry, running } = useChatControls(session, backendId, provider);
+  const { capabilities, canRetry, retry, running, stopping } = useChatControls(session, backendId, provider);
+  const composerRunning = running || ((state.opening || !runtime) && (manifestRunning || (target.kind === 'conversation' && target.running)));
+  const hasBackgroundTasks = Boolean(runtime && awaitedBackgroundTasks(runtime.backgroundTasks).length > 0);
   const canPauseQueue = capabilities?.backendQueueControl === true;
   const canStopBackground = capabilities?.backgroundTaskStop === true && !state.readOnly;
-  const stopBackground = useCallback(() => session.stopBackgroundTasks(), [session]);
+  const stoppingBgRef = useRef(false);
+  const [stoppingBackground, setStoppingBackground] = useState(false);
+  const stopBackground = useCallback(async () => {
+    if (stoppingBgRef.current) return false;
+    stoppingBgRef.current = true;
+    setStoppingBackground(true);
+    try {
+      return await session.stopBackgroundTasks();
+    } finally {
+      stoppingBgRef.current = false;
+      setStoppingBackground(false);
+    }
+  }, [session]);
+  const stopBackgroundFromComposer = useCallback(() => { void stopBackground(); }, [stopBackground]);
   const changeGoal = useCallback((action: 'pause' | 'resume' | 'clear') => session.goal(action), [session]);
   // Forks from a reply (the desktop's `AgentMessageActions`); private and read-only conversations cannot fork.
   const forkScope: ForkScope = !onFork || state.readOnly || privateConversation || !capabilities?.controlActions?.includes('fork') ? 'none'
@@ -471,6 +491,7 @@ export const ChatView = memo(function ChatView({
                 </View>
               )}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
               // Inverted: the list's end is the top, so scrolling up to it loads the previous task (the button stays for taps).
               onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
               onEndReachedThreshold={0.2}
@@ -578,7 +599,11 @@ export const ChatView = memo(function ChatView({
             onPrivateSent={onPrivateSent}
             onFork={state.readOnly ? undefined : onFork}
             onShowWorkbench={onShowWorkbench}
-            running={running}
+            running={composerRunning}
+            stopping={stopping}
+            canStopBackground={canStopBackground && hasBackgroundTasks}
+            onStopBackground={stopBackgroundFromComposer}
+            stoppingBackground={stoppingBackground}
             disabled={state.opening}
             quoteTargetRef={quoteTargetRef}
             draftReplaceRef={draftReplaceRef}
