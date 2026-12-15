@@ -1,8 +1,8 @@
-/** iPhone Duo: folding switches between one column and two, in place. */
+/** iPhone Duo and Pixel Fold: folding switches between one column and two, in place. */
 export const fold = {
-  name: 'duo-fold',
+  name: 'fold',
   title: 'Unfold and fold with a conversation open',
-  devices: ['duo'],
+  devices: ['duo', 'fold'],
   async run(app) {
     const { ui, t } = app;
     const search = t('sidebar.searchPlaceholder');
@@ -21,7 +21,7 @@ export const fold = {
     await app.fold('closed');
     await ui.gone(search);
     await ui.see(reply);
-    await ui.tap({ label: t('common.back'), type: 'Button' });
+    await app.back();
     await ui.see(search);
   },
 };

@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { poll, run, sleep } from './shell.mjs';
 
 /** USB HID usages `axe` takes. */
-const KEY = { return: 40, escape: 41, backspace: 42 };
-const MODIFIER = { command: 227, shift: 225, option: 226, control: 224 };
-const letterKey = (letter) => letter.toLowerCase().charCodeAt(0) - 97 + 4;
+export const KEY = { return: 40, escape: 41, backspace: 42 };
+export const MODIFIER = { command: 227, shift: 225, option: 226, control: 224 };
+export const letterKey = (letter) => letter.toLowerCase().charCodeAt(0) - 97 + 4;
 
 /** What a text input is in the tree. */
 export const FIELD = /^Text(Field|Area|View)$/;
@@ -69,12 +69,12 @@ async function retried(read) {
 }
 
 /** A locator in words, for messages. */
-function describe(locator) {
+export function describe(locator) {
   const { label, value, type, id } = normalize(locator);
   return [type ?? 'element', label !== undefined && `labelled ${label}`, value !== undefined && `with value ${value}`, id !== undefined && `with id ${id}`].filter(Boolean).join(' ');
 }
 
-const normalize = (locator) => (typeof locator === 'string' || locator instanceof RegExp ? { label: locator } : locator);
+export const normalize = (locator) => (typeof locator === 'string' || locator instanceof RegExp ? { label: locator } : locator);
 
 /** Mean brightness of an uncompressed 24 or 32 bit BMP, from a grid of its pixels. */
 function bitmapBrightness(file) {
@@ -137,7 +137,7 @@ export class Ui {
   /** The elements that match, on screen unless the locator says `anywhere`, top to bottom; a match inside a matching parent counts once. */
   async all(locator) {
     const { label, value, type, id, where, anywhere = false } = normalize(locator);
-    const found = (await this.tree()).filter((node) => node.frame && (anywhere || this.onScreen(node.frame))
+    const found = (await this.tree()).filter((node) => node.frame && (anywhere || (node.visible !== false && this.onScreen(node.frame)))
       && (label === undefined || matches(label, node.label))
       && (value === undefined || matches(value, node.value))
       && (type === undefined || matchesType(type, node))
@@ -225,6 +225,11 @@ export class Ui {
 
   async keyboardShown() {
     return (await this.tree()).some(({ id, frame }) => id === 'inputView' && frame && this.onScreen(frame));
+  }
+
+  /** Puts the keyboard away from a one-line field: it covers a sheet opened while it is up. */
+  async hideKeyboard() {
+    await this.press('return');
   }
 
   /** Types into the focused field. */

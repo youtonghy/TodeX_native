@@ -40,6 +40,11 @@ export class AppContext {
     return this.ui.screen.width >= WIDE_MIN_WIDTH;
   }
 
+  /** A phone that unfolds: an iPhone Duo or a Pixel Fold. */
+  get foldable() {
+    return ['duo', 'fold'].includes(this.sim.kind);
+  }
+
   get sidebarWidth() {
     return this.ui.screen.width >= 1000 ? 320 : 280;
   }
@@ -91,7 +96,7 @@ export class AppContext {
   /** Every flow starts upright, and the iPhone Duo folded. */
   async restPosture() {
     await this.ui.measure();
-    if (this.sim.kind === 'duo') await this.fold('closed');
+    if (this.foldable) await this.fold('closed');
     if (this.ui.screen.width > this.ui.screen.height) await this.rotate('portrait');
   }
 
@@ -129,6 +134,11 @@ export class AppContext {
 
   conversationRow(title) {
     return { label: new RegExp(`^${title}(,|$)`), type: 'Button', where: this.inList };
+  }
+
+  /** Leaves the screen on top, by the header's button. */
+  async back() {
+    await this.ui.tap({ label: this.t('common.back'), type: 'Button' });
   }
 
   /** Unfolds `workspace` in the list if it is folded, and opens the conversation `title` in it. */

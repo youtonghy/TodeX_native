@@ -42,7 +42,7 @@ const language = {
     await ui.see(t('settingsPage.noMatch', { query: 'zzzz' }));
     await ui.tap({ label: t('sidebar.clearSearch'), type: 'Button', where: app.inDetail });
     // Put the keyboard away: it covers a sheet opened while it is up.
-    await ui.press('return');
+    await ui.hideKeyboard();
 
     app.step(`switch to ${other}`);
     await ui.tap(row(t, t('common.language.auto')));

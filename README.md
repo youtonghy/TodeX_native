@@ -107,6 +107,7 @@ pnpm test           # session logic and protocol vectors
 pnpm typecheck
 pnpm lint
 pnpm verify         # bundles iOS, Android and web
+pnpm e2e:android --build   # end to end on Android Studio's Pixel emulators (docs/e2e-testing.md)
 pnpm e2e:ios --build   # end to end on Device Hub's iPhone and iPad simulators (docs/e2e-testing.md)
 ```
 

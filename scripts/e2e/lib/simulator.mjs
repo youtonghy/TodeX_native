@@ -71,6 +71,11 @@ export class Simulator {
     return new Simulator(kind, udid, picked.label);
   }
 
+  /** What tells it apart from other devices, in the run's output. */
+  get name() {
+    return this.udid;
+  }
+
   devicectl(...args) {
     return run('xcrun', ['devicectl', '--quiet', 'device', ...args, '--device', this.udid]);
   }

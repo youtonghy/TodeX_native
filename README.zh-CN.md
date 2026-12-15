@@ -106,6 +106,7 @@ pnpm test           # 会话逻辑与协议向量
 pnpm typecheck
 pnpm lint
 pnpm verify         # 打包 iOS、Android 和 Web
+pnpm e2e:android --build   # 在 Android Studio 的 Pixel 模拟器上端到端验证（docs/e2e-testing.md）
 pnpm e2e:ios --build   # 在 Device Hub 的 iPhone、iPad 模拟器上端到端验证（docs/e2e-testing.md）
 ```
 

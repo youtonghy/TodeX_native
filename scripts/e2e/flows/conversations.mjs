@@ -14,7 +14,7 @@ export const conversations = {
 
     app.step('back to the list');
     if (app.wide) await ui.see({ label: t('sidebar.searchPlaceholder'), where: app.inList });
-    else await ui.tap({ label: t('common.back'), type: 'Button' });
+    else await app.back();
     await ui.scrollTo({ label: t('sidebar.searchPlaceholder'), where: app.inList }, { x: app.listCenter, direction: 'up' });
 
     app.step('search');

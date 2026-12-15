@@ -14,8 +14,8 @@ export const plan = {
     await ui.tap({ label: t('sidebar.kanban'), type: 'Button', where: app.inList });
     app.step('new task');
     await ui.tap({ label: t('kanban.newTask'), type: 'Button', where: app.inDetail, first: true });
-    // The title has no accessibility label of its own; every other field of the form does.
-    await app.fill({ label: '', type: FIELD, where: app.inDetail }, title);
+    // The title has no accessibility label of its own, unlike the form's other fields: iOS gives none, Android the placeholder.
+    await app.fill({ label: new RegExp(`^(${t('kanban.titlePlaceholder')})?$`), type: FIELD, where: app.inDetail }, title);
     await ui.tap({ label: t('kanban.add'), type: 'Button' });
     await ui.see(card);
     await app.screenshot('board');

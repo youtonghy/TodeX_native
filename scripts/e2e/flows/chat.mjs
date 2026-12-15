@@ -12,9 +12,9 @@ const reply = {
     await app.send('Say hello from the e2e run');
     app.step('the reply, to its last line');
     await ui.see({ label: /Next I would check the composer/, where: app.inDetail }, { timeout: 30_000 });
-    // It can push the prompt off a phone's screen.
-    await ui.see({ label: /^Say hello from the e2e run$/, where: app.inDetail, anywhere: true });
     await app.screenshot('reply');
+    // It can push the prompt off a phone's screen, where Android drops it from the tree.
+    await ui.scrollTo({ label: /^Say hello from the e2e run$/, where: app.inDetail }, { x: app.detailCenter, direction: 'up' });
   },
 };
 
@@ -27,11 +27,15 @@ const permission = {
     await app.newConversation('ml-notes');
     app.step('a prompt that asks for permission');
     await app.send('PERMISSION');
-    await ui.see({ label: /hello\.txt/, where: app.inDetail }, { timeout: 30_000 });
+    const file = { label: /hello\.txt/, where: app.inDetail, first: true };
+    await ui.see(file, { timeout: 30_000 });
     await app.screenshot('permission-card');
     app.step('allow');
     // The fixture agent names the option itself, so it is not translated.
     const allow = { label: 'Allow', type: 'Button', where: app.inDetail };
+    // A card taller than its share scrolls to its buttons by itself, but on Android not every time.
+    const { frame } = await ui.steady(file);
+    if (!(await ui.has(allow))) await ui.swipe({ x: app.detailCenter, y: frame.y + frame.height / 2 }, { x: app.detailCenter, y: frame.y - 200 });
     await ui.tap(allow);
     await ui.gone(allow);
     app.step('the turn ends');

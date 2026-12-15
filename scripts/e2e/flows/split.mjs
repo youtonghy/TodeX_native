@@ -1,11 +1,11 @@
 import { sleep } from '../lib/shell.mjs';
 
-/** iPadOS: two columns, rotation and the hardware keyboard. */
+/** iPad and Pixel Tablet: two columns, rotation and the hardware keyboard. */
 
 const layout = {
-  name: 'ipad-split',
+  name: 'split-rotation',
   title: 'Sidebar and detail stay side by side through rotation',
-  devices: ['ipad'],
+  devices: ['ipad', 'tablet'],
   async run(app) {
     const { ui, t } = app;
     const search = { label: t('sidebar.searchPlaceholder'), where: app.inList };
@@ -31,9 +31,9 @@ const layout = {
 };
 
 const keyboard = {
-  name: 'ipad-keyboard',
+  name: 'split-keyboard',
   title: 'Hardware keyboard shortcuts and Return to send',
-  devices: ['ipad'],
+  devices: ['ipad', 'tablet'],
   async run(app) {
     const { ui, t } = app;
     const search = { label: t('sidebar.searchPlaceholder'), where: app.inList };
