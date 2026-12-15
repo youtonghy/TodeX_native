@@ -11,6 +11,70 @@ export function withControl(data: string): string {
   return code >= 64 && code <= 95 ? String.fromCharCode(code & 31) : data;
 }
 
+const CSI_CURSOR_KEY = /^\x1b\[([ABCDHF])$/;
+
+/** With Alt/Meta held, a single key gets an ESC prefix and cursor/Home/End keys get the xterm `;3` modifier. */
+export function withAlt(data: string): string {
+  const csi = CSI_CURSOR_KEY.exec(data);
+  if (csi) return `\x1b[1;3${csi[1]}`;
+  if (data.length === 1 && data !== '\x1b') return `\x1b${data}`;
+  return data;
+}
+
+/** Applies held Ctrl / Alt sticky modifiers to terminal input or a keybar key. */
+export function applyTerminalModifiers(data: string, mods: { ctrl: boolean; alt: boolean }): string {
+  if (!mods.ctrl && !mods.alt) return data;
+  const csi = CSI_CURSOR_KEY.exec(data);
+  if (csi) {
+    const param = mods.ctrl && mods.alt ? 7 : mods.ctrl ? 5 : 3;
+    return `\x1b[1;${param}${csi[1]}`;
+  }
+  const controlled = mods.ctrl ? withControl(data) : data;
+  return mods.alt ? withAlt(controlled) : controlled;
+}
+
+const HEX_BYTE = /^[0-9a-fA-F]{2}$/;
+
+/** Parses `\r`, `\n`, `\t`, `\e`, `\\`, and `\xHH` escape sequences in a single pass; unknown escapes remain literal. */
+export function parseKeybarEscapes(raw: string): string {
+  let out = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch !== '\\' || i === raw.length - 1) {
+      out += ch;
+      continue;
+    }
+    const next = raw[i + 1];
+    if (next === 'r') {
+      out += '\r';
+      i += 1;
+    } else if (next === 'n') {
+      out += '\n';
+      i += 1;
+    } else if (next === 't') {
+      out += '\t';
+      i += 1;
+    } else if (next === 'e') {
+      out += '\x1b';
+      i += 1;
+    } else if (next === '\\') {
+      out += '\\';
+      i += 1;
+    } else if (next === 'x') {
+      const hex = raw.slice(i + 2, i + 4);
+      if (HEX_BYTE.test(hex)) {
+        out += String.fromCharCode(Number.parseInt(hex, 16));
+        i += 3;
+      } else {
+        out += ch;
+      }
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 export function formatMs(ms: number): string {
   if (ms < 1000) return `${ms}ms`;
   const seconds = Math.round(ms / 1000);

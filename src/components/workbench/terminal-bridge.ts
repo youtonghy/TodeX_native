@@ -29,6 +29,8 @@ export type TerminalViewProps = {
   onConfirmPaste?: (text: string, accept: () => void) => void;
   /** Text the app pastes (its paste action), checked like a keyboard paste; a new `nonce` pastes again. */
   paste?: TerminalPaste | null;
+  /** Increments when the host asks the terminal page to blur and dismiss the soft keyboard. */
+  blurNonce?: number;
   /** Output arrived from the stream (not the kept output written again). */
   onOutput?: () => void;
   /** An OSC 7, 9, 52, 133 or 777 sequence as the program sent it; `replay` when it came from kept output written again. */
@@ -92,7 +94,7 @@ function parsePageMessage(text: string): PageMessage | null {
  * message to the page (a WebView, or an iframe on web).
  */
 export function useTerminalBridge(
-  { stream, onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, find, fontSize, cursorStyle, paste, onOutput, onOsc, onBell }: TerminalViewProps,
+  { stream, onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, find, fontSize, cursorStyle, paste, blurNonce, onOutput, onOsc, onBell }: TerminalViewProps,
   post: (message: string) => void,
 ) {
   const [background, foreground, cursor, selection] = useThemeColors(['background', 'foreground', 'primary', 'border-strong']);
@@ -120,6 +122,9 @@ export function useTerminalBridge(
   useEffect(() => {
     if (ready.current && paste) handlers.current.post(JSON.stringify({ type: 'offerPaste', text: paste.text }));
   }, [paste]);
+  useEffect(() => {
+    if (ready.current && blurNonce) handlers.current.post(JSON.stringify({ type: 'blur' }));
+  }, [blurNonce]);
   useEffect(() => {
     if (ready.current && find) handlers.current.post(JSON.stringify({ type: 'find', query: find.query, direction: find.direction, incremental: find.incremental === true }));
   }, [find]);

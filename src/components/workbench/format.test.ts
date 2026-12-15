@@ -1,4 +1,4 @@
-import { appendPlainTerminal, cdCommand, countLines, resolveTerminalPath, isSshExecFailed, maskedSshOutput, sshExecClearOf, sshExecTranscript, sshExecTurns, usageStats, visibleSshExecs, withControl } from './format';
+import { appendPlainTerminal, applyTerminalModifiers, cdCommand, countLines, isSshExecFailed, maskedSshOutput, parseKeybarEscapes, resolveTerminalPath, sshExecClearOf, sshExecTranscript, sshExecTurns, usageStats, visibleSshExecs, withAlt, withControl } from './format';
 
 test('Ctrl turns a letter into its control character and leaves other input alone', () => {
   expect(withControl('c')).toBe('\x03');
@@ -6,6 +6,28 @@ test('Ctrl turns a letter into its control character and leaves other input alon
   expect(withControl('[')).toBe('\x1b');
   expect(withControl('1')).toBe('1');
   expect(withControl('ls')).toBe('ls');
+});
+
+test('Alt and combined terminal modifiers prefix characters and modify CSI cursor keys', () => {
+  expect(withAlt('b')).toBe('\x1bb');
+  expect(withAlt('\x1b')).toBe('\x1b');
+  expect(withAlt('\x1b[D')).toBe('\x1b[1;3D');
+  expect(withAlt('ls')).toBe('ls');
+
+  expect(applyTerminalModifiers('c', { ctrl: false, alt: false })).toBe('c');
+  expect(applyTerminalModifiers('c', { ctrl: true, alt: false })).toBe('\x03');
+  expect(applyTerminalModifiers('b', { ctrl: false, alt: true })).toBe('\x1bb');
+  expect(applyTerminalModifiers('c', { ctrl: true, alt: true })).toBe('\x1b\x03');
+  expect(applyTerminalModifiers('\x1b[C', { ctrl: true, alt: false })).toBe('\x1b[1;5C');
+  expect(applyTerminalModifiers('\x1b[H', { ctrl: false, alt: true })).toBe('\x1b[1;3H');
+  expect(applyTerminalModifiers('\x1b[F', { ctrl: true, alt: true })).toBe('\x1b[1;7F');
+});
+
+test('parseKeybarEscapes parses standard escapes and hex bytes while keeping unknown escapes literal', () => {
+  expect(parseKeybarEscapes('ls -la\\r')).toBe('ls -la\r');
+  expect(parseKeybarEscapes('a\\nb\\tc\\e[A')).toBe('a\nb\tc\x1b[A');
+  expect(parseKeybarEscapes('\\\\r\\x03\\x1b')).toBe('\\r\x03\x1b');
+  expect(parseKeybarEscapes('\\w\\xZZ\\')).toBe('\\w\\xZZ\\');
 });
 
 test('Agent SSH output hides the values the agent never saw and drops escape codes', () => {

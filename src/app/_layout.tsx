@@ -19,6 +19,7 @@ import { MeshNoticeBridge } from '../components/mesh/mesh-notice-bridge';
 import { useT } from '../i18n';
 import { backends } from '../session/backends';
 import { preferences } from '../session/preferences';
+import { terminalKeybar } from '../session/terminalKeybar';
 import { smartWorkMode } from '../session/smartWorkMode';
 import { arrangeDurations, startSession, usageLog } from '../session';
 import { sidebar, sidebarTree } from '../session/sidebar';
@@ -104,6 +105,7 @@ export default function RootLayout() {
     void usageLog.hydrate().then(hydrated('usage log'));
     void notificationFeed.hydrate().then(hydrated('notification feed'));
     void preferences.hydrate().then(hydrated('preferences'));
+    void terminalKeybar.hydrate().then(hydrated('terminal keybar'));
     void smartWorkMode.hydrate().then(hydrated('smart work mode'));
     void arrangeDurations.hydrate().then(hydrated('arrange durations'));
   }, []);

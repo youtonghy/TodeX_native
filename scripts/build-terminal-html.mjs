@@ -141,14 +141,41 @@ window.addEventListener('paste', (event) => {
   offerPaste(event.clipboardData ? event.clipboardData.getData('text/plain') : '');
 }, true);
 let size = { rows: 0, cols: 0 };
-const refit = () => {
-  try { fit.fit(); } catch (error) { return; }
-  if (term.rows !== size.rows || term.cols !== size.cols) {
+let resizeTimer = 0;
+let refitFrame = 0;
+const emitResize = (immediate) => {
+  if (term.rows === size.rows && term.cols === size.cols) return;
+  const sendNow = () => {
+    if (term.rows === size.rows && term.cols === size.cols) return;
     size = { rows: term.rows, cols: term.cols };
     send({ type: 'resize', rows: term.rows, cols: term.cols });
+  };
+  if (immediate) {
+    if (resizeTimer) { clearTimeout(resizeTimer); resizeTimer = 0; }
+    sendNow();
+    return;
   }
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    resizeTimer = 0;
+    sendNow();
+  }, 60);
 };
-new ResizeObserver(refit).observe(document.body);
+const refit = (immediate) => {
+  const buf = term.buffer.active;
+  const atBottom = buf.viewportY >= buf.baseY;
+  try { fit.fit(); } catch (error) { return; }
+  if (atBottom) term.scrollToBottom();
+  emitResize(immediate);
+};
+const scheduleRefit = () => {
+  if (refitFrame) return;
+  refitFrame = requestAnimationFrame(() => {
+    refitFrame = 0;
+    refit(false);
+  });
+};
+new ResizeObserver(scheduleRefit).observe(document.body);
 const handle = (raw) => {
   let message;
   try { message = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (error) { return; }
@@ -167,7 +194,7 @@ const handle = (raw) => {
     else if (message.direction === 'previous') search.findPrevious(message.query, options);
     else search.findNext(message.query, { ...options, incremental: message.incremental === true });
   }
-  else if (message.type === 'fontSize' && typeof message.size === 'number') { term.options.fontSize = message.size; refit(); }
+  else if (message.type === 'fontSize' && typeof message.size === 'number') { term.options.fontSize = message.size; refit(true); }
   else if (message.type === 'cursorStyle' && (message.style === 'block' || message.style === 'bar' || message.style === 'underline')) term.options.cursorStyle = message.style;
   // The app's paste action: checked like a keyboard paste.
   else if (message.type === 'offerPaste' && typeof message.text === 'string') offerPaste(message.text);
@@ -176,12 +203,12 @@ const handle = (raw) => {
   else if (message.type === 'theme') {
     term.options.theme = message.theme;
     document.body.style.background = message.theme.background;
-    refit();
+    refit(true);
   }
 };
 window.addEventListener('message', (event) => handle(event.data));
 document.addEventListener('message', (event) => handle(event.data));
-refit();
+refit(true);
 send({ type: 'ready', rows: term.rows, cols: term.cols });
 `;
 

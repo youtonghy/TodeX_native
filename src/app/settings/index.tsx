@@ -26,6 +26,7 @@ import {
   useWorkbenchSharing,
   type LanguagePreference,
 } from '../../session/preferences';
+import { useTerminalKeybar } from '../../session/terminalKeybar';
 import { sidebarTree } from '../../session/sidebar';
 import { useBackends } from '../../session/useBackends';
 import { links } from '../../session/links';
@@ -53,6 +54,7 @@ const LINKS: Record<string, Href> = {
   backends: '/backends',
   mesh: '/settings/mesh',
   appearance: '/settings/appearance',
+  terminalKeybar: '/settings/terminal-keybar',
   cli: '/settings/cli',
   accounts: '/settings/accounts',
   smart: '/settings/smart-work-mode',
@@ -79,6 +81,8 @@ export default function SettingsScreen() {
   const fontSize = useTerminalFontSize();
   const cursorStyle = useTerminalCursorStyle();
   const shellIntegration = useTerminalShellIntegration();
+  const keybar = useTerminalKeybar();
+  const keybarKeyCount = keybar.rows.reduce((sum, row) => sum + row.length, 0);
   const workbenchSharing = useWorkbenchSharing();
   const appearance = useAppearancePreference();
   const listLayout = useStore(sidebarTree.state, (state) => state.layout);
@@ -129,6 +133,7 @@ export default function SettingsScreen() {
         { id: 'fontSize', kind: 'value', icon: 'globe', glyph: glyph('text-outline'), title: t('settingsPage.terminalFontSize'), value: String(fontSize) },
         { id: 'cursorStyle', kind: 'value', icon: 'globe', glyph: glyph('code-working-outline'), title: t('settingsPage.terminalCursor'), value: t(CURSOR_LABELS[cursorStyle]) },
         { id: 'shellIntegration', kind: 'switch', icon: 'globe', glyph: glyph('terminal-outline'), title: t('settings.terminalShellIntegration'), on: shellIntegration, keywords: words('settings.terminalShellIntegrationHint') },
+        { id: 'terminalKeybar', kind: 'value', icon: 'globe', glyph: glyph('keyboard-outline'), title: t('settingsPage.terminalKeybar'), value: t('terminalKeybar.summary', { rows: keybar.rows.length, keys: keybarKeyCount }), keywords: words('settingsPage.terminalKeybarHint') },
         ...(historyCache ? [
           { id: 'historyCache', kind: 'switch' as const, icon: 'cloud' as const, glyph: glyph('layers-outline'), title: t('historyCache.title'), on: cache.enabled, keywords: words('historyCache.hint') },
           {

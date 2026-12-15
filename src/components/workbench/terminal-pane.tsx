@@ -2,7 +2,7 @@ import { isLocalTerminalHost } from '@todex/protocol/ssh';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { KeyboardAvoidingView, KeyboardController, useKeyboardState } from 'react-native-keyboard-controller';
+import Animated from 'react-native-reanimated';
 import { useT, type MessageKey } from '../../i18n';
 import { pickPhotos, readClipboard } from '../../platform/attachments';
 import { terminals } from '../../session';
@@ -11,17 +11,18 @@ import { terminalActivities, IDLE_ACTIVITY, type TerminalNotice } from '../../se
 import { terminalImagePaste, uploadTerminalImages } from '../../session/terminalImages';
 import type { AttachmentSource } from '../../session/uploads';
 import { useTerminalCursorStyle, useTerminalFontSize } from '../../session/preferences';
+import { useTerminalKeybar } from '../../session/terminalKeybar';
 import { useStore } from '../../session/store';
 import { IDLE_TERMINAL, terminalKey, type TerminalLaunch, type TerminalPhase } from '../../session/terminals';
 import { iconSource } from '../icon';
-import { Menu, MenuContent, MenuItem } from '@todex/beui/beui/components/menu';
-import { MenuButton } from '../menu-button';
 import { useNotify } from '../notify';
 import { Tag } from '../tag';
 import { Dialog } from '../dialog';
 import type { TerminalFind, TerminalPaste } from './terminal-bridge';
-import { cdCommand, withControl } from './format';
+import { applyTerminalModifiers, cdCommand } from './format';
+import { TerminalKeybar } from './terminal-keybar';
 import { TerminalView } from './terminal-view';
+import { useTerminalKeyboard } from './use-terminal-keyboard';
 import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
 import { Input } from '@todex/beui/beui/components/input';
@@ -34,16 +35,6 @@ const PHASES: Record<TerminalPhase, { key: MessageKey; color: 'default' | 'succe
   exited: { key: 'terminal.exited', color: 'default' },
   error: { key: 'terminal.error', color: 'danger' },
 };
-
-/** Keys a phone keyboard lacks, as the bytes a terminal expects (normal cursor mode). */
-const KEYS: { label: string; a11y: MessageKey; data: string }[] = [
-  { label: 'Esc', a11y: 'workbench.keyEsc', data: '\x1b' },
-  { label: 'Tab', a11y: 'workbench.keyTab', data: '\t' },
-  { label: '↑', a11y: 'workbench.keyUp', data: '\x1b[A' },
-  { label: '↓', a11y: 'workbench.keyDown', data: '\x1b[B' },
-  { label: '←', a11y: 'workbench.keyLeft', data: '\x1b[D' },
-  { label: '→', a11y: 'workbench.keyRight', data: '\x1b[C' },
-];
 
 type Bar = 'none' | 'find' | 'cd';
 
@@ -58,18 +49,18 @@ const PROGRESS_COLORS = { 1: 'bg-primary', 2: 'bg-destructive', 3: 'bg-muted', 4
 
 /**
  * One terminal tab: status and actions (find, change directory, stop,
- * restart, clear), the xterm view, and a row of keys a phone keyboard lacks
- * and a paste key. A multi-line paste the shell would run line by line asks
+ * restart, clear), the xterm view, and a customizable multi-row keybar.
+ * A multi-line paste the shell would run line by line asks
  * first, as the desktop's `XtermTerminal` does.
  * Paths tapped in the output open through `onOpenPath`. The image key uploads
  * a picked or copied image to the backend machine and pastes its path, as
  * the desktop's image paste does. The tab's activity (`session/terminalActivity.ts`)
  * follows the output and the OSC sequences programs send: the directory,
  * running commands, progress, notices, clipboard writes and finished commands
- * out of sight. The on-screen keyboard
- * shrinks the pane, wherever it sits (its own screen, the phone's page sheet,
- * the column beside the chat), so the key row rides on the keyboard and the
- * terminal refits to keep the prompt in view.
+ * out of sight. `useTerminalKeyboard` drives the keybar on the UI thread so it
+ * rides cleanly above the soft keyboard wherever the pane sits (its own screen,
+ * the phone's page sheet, or the column beside the chat) and refits xterm to
+ * keep the prompt in view.
  */
 export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSize, onReconnect, autoOpen = true, visible = true }: {
   backendId: string;
@@ -90,12 +81,15 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   const notify = useNotify();
   const preferredFontSize = useTerminalFontSize();
   const cursorStyle = useTerminalCursorStyle();
+  const keybarConfig = useTerminalKeybar();
   const key = terminalKey(backendId, terminalId);
   const state = useStore(terminals.states, (all) => all[key] ?? IDLE_TERMINAL);
   const cwdReported = useStore(terminalActivities.state, (all) => (all[key] ?? IDLE_ACTIVITY).cwd);
   const progress = useStore(terminalActivities.state, (all) => (all[key] ?? IDLE_ACTIVITY).progress);
   const [uploading, setUploading] = useState(false);
   const [ctrl, setCtrl] = useState(false);
+  const [alt, setAlt] = useState(false);
+  const [blurNonce, setBlurNonce] = useState(0);
   const [bar, setBar] = useState<Bar>('none');
   const [query, setQuery] = useState('');
   const [find, setFind] = useState<TerminalFind | null>(null);
@@ -105,7 +99,6 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   // A multi-line paste waiting for the user, and what pastes it.
   const [pendingPaste, setPendingPaste] = useState<string | null>(null);
   const acceptPaste = useRef<(() => void) | null>(null);
-  const keyboardShown = useKeyboardState((keyboard) => keyboard.isVisible);
   const stream = terminals.stream(backendId, terminalId);
   const { cwd, workspaceId, ssh } = launch;
   const sshHost = ssh?.host;
@@ -116,13 +109,34 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
 
   const send = useCallback((data: string) => terminals.input(backendId, terminalId, data), [backendId, terminalId]);
   const onInput = useCallback((data: string) => {
-    if (!ctrl) {
+    if (!ctrl && !alt) {
       send(data);
       return;
     }
     setCtrl(false);
-    send(withControl(data));
-  }, [ctrl, send]);
+    setAlt(false);
+    send(applyTerminalModifiers(data, { ctrl, alt }));
+  }, [ctrl, alt, send]);
+  const sendRaw = useCallback((data: string) => {
+    if (ctrl) setCtrl(false);
+    if (alt) setAlt(false);
+    send(data);
+  }, [ctrl, alt, send]);
+  const onBlurTerminal = useCallback(() => setBlurNonce((value) => value + 1), []);
+  const {
+    paneRef,
+    onPaneLayout,
+    onKeybarLayout,
+    terminalViewportStyle,
+    keybarContainerStyle,
+    keybarPointerEvents,
+    keyboardOpen,
+    dismissKeyboard,
+  } = useTerminalKeyboard({
+    visible,
+    autoHide: keybarConfig.autoHideWhenKeyboardClosed,
+    onBlurTerminal,
+  });
   const onResize = useCallback((rows: number, cols: number) => terminals.resize(backendId, terminalId, rows, cols), [backendId, terminalId]);
   const onClear = useCallback(() => terminals.clear(backendId, terminalId), [backendId, terminalId]);
   const onTitle = useCallback((title: string) => terminals.setTitle(backendId, terminalId, title), [backendId, terminalId]);
@@ -229,8 +243,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   };
 
   return (
-    // automaticOffset measures the pane in its window: under a header, in a page sheet or beside the chat.
-    <KeyboardAvoidingView behavior="padding" automaticOffset style={{ flex: 1 }}>
+    <View ref={paneRef} onLayout={onPaneLayout} className="flex-1 overflow-hidden bg-background">
       <View className="h-11 flex-row items-center gap-1 border-b border-border pl-3 pr-1">
         <Tag tone={phase.color}>{t(phase.key)}</Tag>
         <Text size="xs" numberOfLines={1} className="ml-1 flex-1 text-muted">
@@ -283,7 +296,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
         <Text size="xs" className="px-3 pt-2 text-muted">{t('workbench.terminalExited', { code: state.exitCode })}</Text>
       ) : null}
       {state.phase === 'error' && state.error ? <Text size="xs" className="px-3 pt-2 text-destructive">{state.error}</Text> : null}
-      <View className="flex-1 bg-background">
+      <Animated.View style={terminalViewportStyle} className="flex-1 bg-background">
         <TerminalView
           stream={stream}
           onInput={onInput}
@@ -297,31 +310,33 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
           cursorStyle={cursorStyle}
           onConfirmPaste={onConfirmPaste}
           paste={paste}
+          blurNonce={blurNonce}
           onOutput={onOutput}
           onOsc={onOsc}
           onBell={onBell}
         />
-      </View>
-      <ScrollView horizontal keyboardShouldPersistTaps="always" className="max-h-12 border-t border-border" contentContainerClassName="items-center gap-1.5 px-2 py-1.5">
-        <Button size="sm" variant={ctrl ? 'primary' : 'secondary'} accessibilityLabel={t('workbench.keyCtrl')} accessibilityState={{ selected: ctrl }} onPress={() => setCtrl((value) => !value)}>Ctrl</Button>
-        {KEYS.map((key) => (
-          <Button key={key.label} size="sm" variant="secondary" accessibilityLabel={t(key.a11y)} onPress={() => send(key.data)}>{key.label}</Button>
-        ))}
-        <Button size="sm" variant="secondary" disabled={state.phase !== 'running'} onPress={pasteClipboard}>{t('xterm.paste')}</Button>
-        {canPasteImages ? (
-          <Menu>
-            <MenuButton size="icon" variant="secondary" accessibilityLabel={t('xterm.attachImage')} disabled={state.phase !== 'running' || uploading} loading={uploading} icon={iconSource('image')} />
-            <MenuContent align="start" width={208}>
-              <MenuItem icon={iconSource('images-outline')} onSelect={() => { void pasteImages(() => pickPhotos(IMAGE_PICK_LIMIT)); }}>{t('chat.attachPhotos')}</MenuItem>
-              <MenuItem icon={iconSource('clipboard-outline')} onSelect={() => { void pasteImages(clipboardImage); }}>{t('chat.attachClipboard')}</MenuItem>
-            </MenuContent>
-          </Menu>
-        ) : null}
-        {/* Tapping the terminal keeps it focused, so the keyboard needs a way down. */}
-        {keyboardShown ? (
-          <Button size="icon" variant="ghost" accessibilityLabel={t('workbench.hideKeyboard')} onPress={() => void KeyboardController.dismiss()} icon={iconSource('keyboard-hide')} />
-        ) : null}
-      </ScrollView>
+      </Animated.View>
+      <Animated.View style={keybarContainerStyle} onLayout={onKeybarLayout} pointerEvents={keybarPointerEvents}>
+        <TerminalKeybar
+          config={keybarConfig}
+          ctrl={ctrl}
+          alt={alt}
+          onToggleCtrl={() => setCtrl((value) => !value)}
+          onToggleAlt={() => setAlt((value) => !value)}
+          onSendModified={onInput}
+          onSendRaw={sendRaw}
+          onPaste={pasteClipboard}
+          onPickPhotos={() => { void pasteImages(() => pickPhotos(IMAGE_PICK_LIMIT)); }}
+          onPickClipboardImage={() => { void pasteImages(clipboardImage); }}
+          onClear={onClear}
+          onToggleFind={() => toggle('find')}
+          onHideKeyboard={dismissKeyboard}
+          canPasteImages={canPasteImages}
+          running={state.phase === 'running'}
+          uploading={uploading}
+          keyboardOpen={keyboardOpen}
+        />
+      </Animated.View>
       <Dialog
         isOpen={pendingPaste !== null}
         onClose={closePaste}
@@ -344,6 +359,6 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
           </ScrollView>
         </View>
       </Dialog>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
