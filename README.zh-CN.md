@@ -106,6 +106,7 @@ pnpm test           # 会话逻辑与协议向量
 pnpm typecheck
 pnpm lint
 pnpm verify         # 打包 iOS、Android 和 Web
+pnpm e2e:ios --build   # 在 Device Hub 的 iPhone、iPad 模拟器上端到端验证（docs/e2e-testing.md）
 ```
 
 开发构建的首页有 **运行时诊断** 入口，会在设备上运行同样的协议检查。推送 `v*` 标签会在 GitHub 的运行器上构建 APK 和 IPA，并附到一个草稿发行版上（`.github/workflows/release.yml`）。
