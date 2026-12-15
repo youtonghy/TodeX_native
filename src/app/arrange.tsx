@@ -1,7 +1,9 @@
 import { Redirect, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@todex/beui/beui/components/button';
+import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { ArrangeList } from '../components/arrange/arrange-list';
 import { ArrangeWeek, type ArrangeBoardItem } from '../components/arrange/arrange-week';
 import { Icon } from '../components/icon';
@@ -36,16 +38,20 @@ import { workspaceDisplayName } from '../session/workspaces';
 
 const MINUTE = 60_000;
 
+type ArrangeTab = 'calendar' | 'list';
+
 /**
  * The Schedule page (`ArrangePanel` on the desktop): Plan tasks placed onto
- * the next seven days as scheduled conversations, plus a list of every
- * active/interrupted scheduled conversation and pending legacy schedule.
+ * the next seven days as scheduled conversations (via long-press drag-and-drop
+ * or tap-to-place), plus a dedicated tab listing every active/interrupted
+ * scheduled conversation and pending legacy schedule.
  */
 export default function ArrangeScreen() {
   useWatchKanban();
   const enabled = useFeatureEnabled('arrange');
   const t = useT();
   const locale = useLocale();
+  const insets = useSafeAreaInsets();
   const notify = useNotify();
   const openDetail = useOpenDetail();
   const backend = usePanelBackend();
@@ -97,6 +103,11 @@ export default function ArrangeScreen() {
     conversationTitle,
   }), [allTasks, data.conversations, workspaceIds, zone, conversationTitle]);
 
+  const interruptedCount = useMemo(
+    () => entries.scheduled.filter((entry) => entry.interrupted).length,
+    [entries.scheduled],
+  );
+
   // Decrypt titles of scheduled conversations without an overriding Plan task title.
   useEffect(() => {
     if (!backendId) return;
@@ -111,6 +122,7 @@ export default function ArrangeScreen() {
   const durationOf = useCallback((entry: ArrangeEntry) => durations[arrangeDurationKey(entry)] ?? ARRANGE_DEFAULT_DURATION, [durations]);
 
   // Where Auto would place each waiting task (entry id -> ISO instant); null in Manual mode.
+  const [tab, setTab] = useState<ArrangeTab>('calendar');
   const [draftState, setDraftState] = useState<{ backendId: string; values: Record<string, string> } | null>(null);
   const [applying, setApplying] = useState(false);
   const [pending, setPending] = useState<Record<string, { entry: ArrangeEntry; at: string }>>({});
@@ -196,6 +208,8 @@ export default function ArrangeScreen() {
   };
 
   const place = async (id: string, minutes: number) => {
+    const existing = items.find((item) => item.id === id);
+    if (existing?.at === minutes) return;
     const entry = entryById.get(id);
     if (!entry || applying) return;
     const atIso = arrangeInstant(week, minutes);
@@ -274,24 +288,47 @@ export default function ArrangeScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: t('sidebar.arrange') }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1 bg-background" contentContainerClassName="gap-4 p-4 pb-12">
-        <BackendScopeRow backend={backend} />
-        <BackendGate backend={backend}>
-          {!hasWorkspaces && data.loadedAt > 0 ? (
-            <View className="items-center gap-3 py-12">
-              <Icon name="folder-open-outline" size={32} className="text-muted" />
-              <Text size="md" className="font-semibold text-foreground">{t('kanban.noWorkspaces')}</Text>
-              <Text size="sm" className="text-center text-muted">{t('kanban.noWorkspacesHint')}</Text>
-            </View>
-          ) : (
-            <>
-              <View className="gap-1">
-                <Text size="sm" className="text-muted">{t('arrange.hintTouch')}</Text>
-                <Text size="xs" className="text-muted">
-                  {t('arrange.summary', { waiting: entries.waiting.length, scheduled: entries.scheduled.length })}
-                </Text>
-              </View>
+      <Stack.Screen options={{ title: t('sidebar.arrange'), headerTransparent: false, headerShadowVisible: false }} />
+      <View className="flex-1 bg-background">
+        {backend.usable.length >= 2 && backend.profile ? (
+          <View className="px-4 pt-2 pb-1">
+            <BackendScopeRow backend={backend} />
+          </View>
+        ) : null}
+
+        {!backend.open ? (
+          <View className="px-4 pt-2">
+            <BackendGate backend={backend}>{null}</BackendGate>
+          </View>
+        ) : !hasWorkspaces && data.loadedAt > 0 ? (
+          <View className="flex-1 items-center justify-center gap-3 px-6 py-12">
+            <Icon name="folder-open-outline" size={32} className="text-muted" />
+            <Text size="md" className="font-semibold text-foreground">{t('kanban.noWorkspaces')}</Text>
+            <Text size="sm" className="text-center text-muted">{t('kanban.noWorkspacesHint')}</Text>
+          </View>
+        ) : (
+          <View className="flex-1 gap-2">
+            <View className="gap-2 px-4 pt-2">
+              <Tabs value={tab} onValueChange={(value) => setTab(value === 'list' ? 'list' : 'calendar')} variant="segment">
+                <TabsList className="w-full">
+                  <TabsTrigger value="calendar" className="flex-1">{t('arrange.tabCalendar')}</TabsTrigger>
+                  <TabsTrigger value="list" className="flex-1">{t('arrange.tabListCount', { count: entries.scheduled.length })}</TabsTrigger>
+                </TabsList>
+              </Tabs>
+
+              {tab === 'calendar' && interruptedCount > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setTab('list')}
+                  className="flex-row items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 active:opacity-80"
+                >
+                  <Icon name="warning-outline" size={16} className="text-warning" />
+                  <Text size="xs" className="flex-1 font-medium text-foreground">
+                    {t('arrange.interruptedCount', { count: interruptedCount })}
+                  </Text>
+                  <Icon name="chevron-forward" size={14} className="text-muted" />
+                </Pressable>
+              ) : null}
 
               {!supported ? <Notice status="warning" title={t('sess.scheduleNeedsUpgrade')} /> : null}
 
@@ -303,8 +340,10 @@ export default function ArrangeScreen() {
                   </View>
                 </Notice>
               ) : null}
+            </View>
 
-              {supported ? (
+            {tab === 'calendar' ? (
+              supported ? (
                 <ArrangeWeek
                   key={backendId}
                   items={items}
@@ -321,22 +360,36 @@ export default function ArrangeScreen() {
                   onSendNow={(entry) => { void sendNowEntry(entry); }}
                   onCancel={(entry) => { void cancelEntry(entry); }}
                   onOpen={openConversation}
+                  bottomInset={insets.bottom}
                 />
-              ) : null}
-
-              <ArrangeList
-                entries={entries.scheduled}
-                workspaceName={workspaceName}
-                agentName={agentName}
-                busyId={busyId}
-                onSendNow={(entry) => { void sendNowEntry(entry); }}
-                onCancel={(entry) => { void cancelEntry(entry); }}
-                onOpen={openConversation}
-              />
-            </>
-          )}
-        </BackendGate>
-      </ScrollView>
+              ) : null
+            ) : (
+              <ScrollView
+                className="flex-1"
+                contentContainerClassName="gap-3 px-4 pt-1"
+                contentContainerStyle={{ paddingBottom: Math.max(24, insets.bottom + 16) }}
+              >
+                <View className="gap-1">
+                  <Text size="sm" className="text-muted">{t('arrange.hintTouch')}</Text>
+                  <Text size="xs" className="text-muted">
+                    {t('arrange.summary', { waiting: entries.waiting.length, scheduled: entries.scheduled.length })}
+                  </Text>
+                </View>
+                <ArrangeList
+                  entries={entries.scheduled}
+                  workspaceName={workspaceName}
+                  agentName={agentName}
+                  busyId={busyId}
+                  onSendNow={(entry) => { void sendNowEntry(entry); }}
+                  onReschedule={openExactPicker}
+                  onCancel={(entry) => { void cancelEntry(entry); }}
+                  onOpen={openConversation}
+                />
+              </ScrollView>
+            )}
+          </View>
+        )}
+      </View>
 
       {exactDialog ? (
         <ScheduleTimeDialog

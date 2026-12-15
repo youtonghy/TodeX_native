@@ -12,16 +12,17 @@ import { Divider, Text } from '../text';
 const MINUTE = 60_000;
 
 /**
- * Every scheduled send in view, soonest first, with send now / cancel / open
- * (the desktop's `ArrangeList`): interrupted ones can only be cancelled or opened;
+ * Every scheduled send in view, soonest first, with send now / reschedule / cancel / open
+ * (the desktop's `ArrangeList`): interrupted ones can be rearmed, cancelled, or opened;
  * legacy task schedules can only be cancelled.
  */
-export function ArrangeList({ entries, workspaceName, agentName, busyId, onSendNow, onCancel, onOpen }: {
+export function ArrangeList({ entries, workspaceName, agentName, busyId, onSendNow, onReschedule, onCancel, onOpen }: {
   entries: readonly ArrangeEntry[];
   workspaceName: (workspaceId: string) => string;
   agentName: (provider: string | undefined) => string | undefined;
   busyId?: string | null;
   onSendNow: (entry: ArrangeEntry) => void;
+  onReschedule?: (entry: ArrangeEntry) => void;
   onCancel: (entry: ArrangeEntry) => void;
   onOpen: (entry: ArrangeEntry) => void;
 }) {
@@ -78,6 +79,11 @@ export function ArrangeList({ entries, workspaceName, agentName, busyId, onSendN
                   {entry.kind === 'conversation' && !entry.interrupted ? (
                     <Button size="sm" variant="secondary" disabled={busy} onPress={() => onSendNow(entry)}>
                       {t('schedule.sendNow')}
+                    </Button>
+                  ) : null}
+                  {entry.kind === 'conversation' && onReschedule ? (
+                    <Button size="sm" variant={entry.interrupted ? 'secondary' : 'outline'} disabled={busy} onPress={() => onReschedule(entry)}>
+                      {entry.interrupted ? t('schedule.rearm') : t('schedule.reschedule')}
                     </Button>
                   ) : null}
                   <Button size="sm" variant="ghost" disabled={busy} onPress={() => onCancel(entry)}>
