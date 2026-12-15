@@ -161,20 +161,39 @@ async function launch({ auth }) {
   fail(`todex-agentd did not start; see ${join(demoDir, 'agentd.log')}`);
 }
 
-async function call(method, path, body) {
-  const response = await fetch(`${api}${path}`, {
+function request(method, path, body) {
+  return fetch(`${api}${path}`, {
     method,
     headers: body ? { 'content-type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
+}
+
+async function call(method, path, body) {
+  const response = await request(method, path, body);
   const text = await response.text();
   if (!response.ok) fail(`${method} ${path}: ${response.status} ${text}`);
   return text ? JSON.parse(text) : null;
 }
 
-async function waitIdle(id, prompt) {
+/**
+ * Sends a prompt once the conversation takes it: the status reads idle a
+ * moment before a turn starts and before an ended one lets go, when the
+ * backend answers 409.
+ */
+async function prompt(id, text) {
+  for (let i = 0; i < 100; i += 1) {
+    const response = await request('POST', `/conversations/${id}/prompt`, { text });
+    if (response.ok) return;
+    if (response.status !== 409) fail(`Prompting ${id}: ${response.status} ${await response.text()}`);
+    await sleep(100);
+  }
+  fail(`Conversation ${id} stayed busy.`);
+}
+
+async function waitIdle(id, text) {
   // HANG keeps running and PERMISSION waits on its card: both stay as they are.
-  if (prompt === 'HANG' || prompt === 'PERMISSION') return sleep(1500);
+  if (text === 'HANG' || text === 'PERMISSION') return sleep(1500);
   for (let i = 0; i < 100; i += 1) {
     const conversation = await call('GET', `/conversations/${id}`);
     if (conversation.status !== 'running') return;
@@ -214,9 +233,9 @@ async function seed() {
       title: conversation.title,
       ...(conversation.workspace ? { workspace: paths[conversation.workspace] } : { scratchWorkspace: true }),
     });
-    for (const prompt of conversation.prompts) {
-      await call('POST', `/conversations/${created.id}/prompt`, { text: prompt });
-      await waitIdle(created.id, prompt);
+    for (const text of conversation.prompts) {
+      await prompt(created.id, text);
+      await waitIdle(created.id, text);
     }
     console.log(`${conversation.title}: ${conversation.prompts.length} turn(s)`);
   }
