@@ -27,15 +27,12 @@ const permission = {
     await app.newConversation('ml-notes');
     app.step('a prompt that asks for permission');
     await app.send('PERMISSION');
-    const file = { label: /hello\.txt/, where: app.inDetail, first: true };
-    await ui.see(file, { timeout: 30_000 });
+    await ui.see({ label: /hello\.txt/, where: app.inDetail }, { timeout: 30_000 });
     await app.screenshot('permission-card');
     app.step('allow');
     // The fixture agent names the option itself, so it is not translated.
     const allow = { label: 'Allow', type: 'Button', where: app.inDetail };
-    // A card taller than its share scrolls to its buttons by itself, but on Android not every time.
-    const { frame } = await ui.steady(file);
-    if (!(await ui.has(allow))) await ui.swipe({ x: app.detailCenter, y: frame.y + frame.height / 2 }, { x: app.detailCenter, y: frame.y - 200 });
+    // A card taller than its share scrolls to its buttons by itself.
     await ui.tap(allow);
     await ui.gone(allow);
     app.step('the turn ends');

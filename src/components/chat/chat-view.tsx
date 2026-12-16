@@ -266,7 +266,8 @@ export const ChatView = memo(function ChatView({
   const revealRequests = useCallback(() => {
     if (requestKey === shownRequests.current) return;
     shownRequests.current = requestKey;
-    cardsRef.current?.scrollToEnd({ animated: false });
+    // A frame later: Android runs a view's commands before it mounts the layout this event reports, so a scroll now would end at the old, shorter content.
+    requestAnimationFrame(() => cardsRef.current?.scrollToEnd({ animated: false }));
   }, [requestKey]);
   let planHint: string | undefined;
   if (provider === SMART_WORK_MODE_PROVIDER && smartPhase === 'plan') {
