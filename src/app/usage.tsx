@@ -13,7 +13,7 @@ import { ProgressRing } from '../components/progress-ring';
 import { SelectMenu } from '../components/settings/select-menu';
 import { Tag } from '../components/tag';
 import { Text } from '../components/text';
-import { ActivityHeatmap, CompositionBar, HourGrid, shortDate, type CompositionPart } from '../components/usage/usage-charts';
+import { ActivityHeatmap, CompositionBar, HourGrid, ModelUsageChart, shortDate, type CompositionPart } from '../components/usage/usage-charts';
 import { useNow } from '../components/use-now';
 import { useThemeColors } from '../components/use-theme-colors';
 import { getLocale, useT, type MessageKey } from '../i18n';
@@ -22,8 +22,9 @@ import { conversationKey } from '../session/conversations';
 import { useStore } from '../session/store';
 import { UNKNOWN_MODEL } from '../session/usagePeriods';
 import {
-  activeDays, ALL, allUsageRecords, cacheHitRate, dailyUsage, filterUsage, heatmapCells, HOUR_BUCKETS, monthConversations, oldestUsage,
-  periodUsage, USAGE_PERIODS, usageFilterOptions, usageLeader, usageShares, usageTotals, type PeriodUsage, type UsagePeriod,
+  activeDays, ALL, allUsageRecords, cacheHitRate, dailyUsage, filterUsage, heatmapCells, HOUR_BUCKETS, modelUsageByAgent,
+  monthConversations, oldestUsage, periodUsage, USAGE_PERIODS, usageFilterOptions, usageLeader, usageShares, usageTotals,
+  type PeriodUsage, type UsagePeriod,
 } from '../session/usageStats';
 
 const PERIOD_LABELS: Record<UsagePeriod, MessageKey> = { 7: 'usage.last7Days', 30: 'usage.last30Days', 90: 'usage.last90Days' };
@@ -117,6 +118,15 @@ export default function UsageScreen() {
     { id: 'models', label: t('usage.modelLabel'), items: shares.models.map((item) => ({ id: item.id, label: modelName(item.id, unknown), tokens: item.tokens })) },
     { id: 'agents', label: 'Agent', items: shares.agents.map((item) => ({ id: item.id, label: agentName(item.id, unknown), tokens: item.tokens })) },
   ], [shares, t, unknown]);
+  const modelUsage = useMemo(
+    () => modelUsageByAgent(filtered, today, 30).map((item) => ({
+      provider: item.provider,
+      label: agentName(item.provider, unknown),
+      total: item.total,
+      models: item.models.map((entry) => ({ model: entry.model, label: modelName(entry.model, unknown), tokens: entry.tokens })),
+    })),
+    [filtered, today, unknown],
+  );
   const weekdays = useMemo(() => Array.from({ length: 7 }, (_, index) => new Date(2024, 0, 1 + index).toLocaleDateString(getLocale(), { weekday: 'short' })), []);
   const hourColumns = HOUR_BUCKETS.map((hour) => t('usage.hourLabel', { hour }));
   const parts: CompositionPart[] = [
@@ -250,6 +260,12 @@ export default function UsageScreen() {
             <Section title={t('usage.tokenShare')}>
               <TokenShares tabs={shareTabs} colors={palette} />
             </Section>
+
+            {modelUsage.length ? (
+              <Section title={t('usage.last30Days')}>
+                <ModelUsageChart rows={modelUsage} colors={palette} />
+              </Section>
+            ) : null}
           </>
         )}
       </ScrollView>

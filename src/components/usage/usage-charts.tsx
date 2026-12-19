@@ -3,7 +3,8 @@ import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-nati
 import Svg, { Rect } from 'react-native-svg';
 import { getLocale, useT } from '../../i18n';
 import type { Composition, HeatmapCell } from '../../session/usageStats';
-import { formatUsageTokens } from '../format';
+import { formatUsageTokens } from '../components/format';
+import { ProviderIcon } from '../conversations/sidebar-icons';
 import { Text } from '../text';
 import { useThemeColors } from '../use-theme-colors';
 
@@ -145,6 +146,65 @@ export function CompositionBar({ composition, parts, colors }: { composition: Co
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+export type ModelUsageRow = {
+  provider: string;
+  label: string;
+  total: number;
+  models: readonly { model: string; label: string; tokens: number }[];
+};
+
+/**
+ * Tokens of the last 30 days broken down per agent and model: one stacked
+ * bar per agent scaled to the busiest agent, with each model's legend row.
+ */
+export function ModelUsageChart({ rows, colors }: { rows: readonly ModelUsageRow[]; colors: readonly string[] }) {
+  const [iconColor] = useThemeColors(['muted']);
+  const top = Math.max(...rows.map((row) => row.total), 1);
+  return (
+    <View className="gap-4">
+      {rows.map((row) => {
+        const widthPercent = Math.max(4, Math.round((row.total / top) * 100));
+        return (
+          <View key={row.provider} className="gap-2">
+            <View className="flex-row items-center gap-2">
+              <ProviderIcon provider={row.provider} color={iconColor} size={14} />
+              <Text size="sm" numberOfLines={1} className="flex-1 font-medium">{row.label}</Text>
+              <Text size="sm" className="font-medium" style={{ fontVariant: ['tabular-nums'] }}>{formatUsageTokens(row.total)}</Text>
+            </View>
+            <View className="h-3 overflow-hidden rounded-full bg-border/60">
+              <View className="h-full flex-row overflow-hidden rounded-full" style={{ width: `${widthPercent}%` }}>
+                {row.models.map((item, index) => (
+                  <View
+                    key={item.model}
+                    style={{ flex: item.tokens, backgroundColor: colors[index % colors.length] }}
+                  />
+                ))}
+              </View>
+            </View>
+            <View className="gap-1">
+              {row.models.map((item, index) => (
+                <View
+                  key={item.model}
+                  accessible
+                  accessibilityLabel={`${row.label} ${item.label}, ${formatUsageTokens(item.tokens)}`}
+                  className="flex-row items-center gap-2"
+                >
+                  <View className="size-2 rounded-full" style={{ backgroundColor: colors[index % colors.length] }} />
+                  <Text size="xs" numberOfLines={1} className="flex-1 text-muted">{item.label}</Text>
+                  <Text size="xs" className="font-medium" style={{ fontVariant: ['tabular-nums'] }}>{formatUsageTokens(item.tokens)}</Text>
+                  <Text size="xs" className="w-10 text-right text-muted" style={{ fontVariant: ['tabular-nums'] }}>
+                    {row.total > 0 ? `${Math.round((item.tokens / row.total) * 100)}%` : '0%'}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        );
+      })}
     </View>
   );
 }

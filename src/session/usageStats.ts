@@ -229,3 +229,31 @@ export function usageShares(records: readonly UsageRecord[]): { agents: ShareIte
 export function oldestUsage(records: readonly UsageRecord[]): number {
   return records.reduce((oldest, record) => (oldest === 0 || record.updatedAt < oldest ? record.updatedAt : oldest), 0);
 }
+
+export type AgentModelUsage = {
+  provider: string;
+  total: number;
+  models: { model: string; tokens: number }[];
+};
+
+/** Tokens of the last `days` days grouped by agent and model, busiest first (the desktop's `modelUsageCompanies`). */
+export function modelUsageByAgent(records: readonly UsageRecord[], today: Date, days = 30): AgentModelUsage[] {
+  const firstDay = daysBack(today, days)[0];
+  if (!firstDay) return [];
+  const start = firstDay.getTime();
+  const agents = new Map<string, Map<string, number>>();
+  for (const record of records) {
+    const value = usageTotalTokens(record);
+    if (record.updatedAt < start || value <= 0) continue;
+    let byModel = agents.get(record.provider);
+    if (!byModel) agents.set(record.provider, byModel = new Map());
+    byModel.set(record.model, (byModel.get(record.model) ?? 0) + value);
+  }
+  return [...agents]
+    .map(([provider, byModel]) => {
+      const models = [...byModel].map(([model, tokens]) => ({ model, tokens })).sort((a, b) => b.tokens - a.tokens);
+      const total = models.reduce((sum, item) => sum + item.tokens, 0);
+      return { provider, total, models };
+    })
+    .sort((a, b) => b.total - a.total);
+}

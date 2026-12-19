@@ -1,7 +1,7 @@
 import type { UsageRecord } from '@todex/protocol/mobileParity';
 import {
-  activeDays, allUsageRecords, cacheHitRate, dailyUsage, dayKey, filterUsage, heatmapCells, monthConversations, oldestUsage,
-  periodUsage, usageFilterOptions, usageLeader, usageShares, usageTotals,
+  activeDays, allUsageRecords, cacheHitRate, dailyUsage, dayKey, filterUsage, heatmapCells, modelUsageByAgent,
+  monthConversations, oldestUsage, periodUsage, usageFilterOptions, usageLeader, usageShares, usageTotals,
 } from './usageStats';
 
 const at = (month: number, day: number, hour = 12) => new Date(2026, month, day, hour).getTime();
@@ -71,4 +71,26 @@ test('daily usage feeds the heatmap, periods, active days and months', () => {
   expect(november.total).toBe(2);
   expect(november.days[16]?.count).toBe(1);
   expect(monthConversations(daily, today, -1).days[9]?.count).toBe(1);
+});
+
+test('groups last 30 days usage by agent and model, excluding older and empty records', () => {
+  const empty = record('e', { updatedAt: at(10, 18), provider: 'pi', model: 'empty', inputTokens: 0, outputTokens: 0 });
+  const breakdown = modelUsageByAgent([...records, empty], today, 30);
+  // 30 days ending 18 Nov starts 20 Oct; `d` (10 Oct) and `e` (0 tokens) are excluded.
+  expect(breakdown).toEqual([
+    {
+      provider: 'claude-code',
+      total: 280,
+      models: [
+        { model: 'opus', tokens: 170 },
+        { model: 'sonnet', tokens: 110 },
+      ],
+    },
+    {
+      provider: 'codex',
+      total: 110,
+      models: [{ model: 'gpt-5', tokens: 110 }],
+    },
+  ]);
+  expect(modelUsageByAgent(records, today, 0)).toEqual([]);
 });
