@@ -73,7 +73,7 @@ export function SideChatPane({ target, item, scope, visible, onClose, onLeave }:
   // becomes a conversation keeps its own.
   const [generation, setGeneration] = useState(0);
   const inMain = conversationId !== '' && conversationId === target.conversationId;
-  const gone = conversationId !== '' && loaded && (!conversation || !listedConversation(conversation));
+  const gone = conversationId !== '' && loaded && (!conversation || Boolean(conversation.manifest.archivedAt));
 
   const startNew = () => {
     dropSideDraft(backendId, item.id);
@@ -98,7 +98,7 @@ export function SideChatPane({ target, item, scope, visible, onClose, onLeave }:
           onPick={pick}
           onNew={startNew}
         />
-        {!inMain && !gone ? (
+        {!inMain && !gone && !conversation?.manifest.parentConversationId ? (
           <LiveLinkControl backendId={backendId} sideId={conversationId} draftKey={draftKey} main={main} />
         ) : null}
       </View>
@@ -212,6 +212,7 @@ function SideChat({ target, scope, itemId, conversation, main, visible, onLeave 
       title={conversation?.title || t('chat.newConversation')}
       draftKey={draftKey}
       visible={visible}
+      focusSideChatWhenVisible
       onLeave={onLeave}
       dense
     />

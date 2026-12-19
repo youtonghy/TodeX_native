@@ -17,6 +17,7 @@ const StyledTextInput = withUniwind(TextInput);
  */
 export type ChatQuoteActions = {
   addQuote: (text: string, messageId: string) => boolean;
+  addSideQuote?: (text: string, messageId: string) => boolean;
   jumpTo: (messageId: string) => void;
 };
 
@@ -100,7 +101,7 @@ function SelectionSheet({ text: latest, messageId, onClose }: { text: string; me
         style={{ maxHeight: height * 0.5 }}
         className="rounded-2xl bg-surface px-3.5 py-2.5 text-base text-foreground"
       />
-      <View className="flex-row justify-end gap-2 pt-2">
+      <View className="flex-row flex-wrap justify-end gap-2 pt-2">
         <Button
           size="sm"
           variant="secondary"
@@ -109,6 +110,15 @@ function SelectionSheet({ text: latest, messageId, onClose }: { text: string; me
             setIsOpen(false);
           }}
         >{t('common.copy')}</Button>
+        {actions?.addSideQuote ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => {
+              if (actions.addSideQuote?.(chosen, messageId)) setIsOpen(false);
+            }}
+          >{t('chat.quoteAddSide')}</Button>
+        ) : null}
         {actions ? (
           <Button
             size="sm"

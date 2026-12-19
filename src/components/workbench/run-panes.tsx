@@ -1,19 +1,22 @@
 import { isActiveAgentCallStatus, type AgentCallSession, type AgentCallStatus } from '@todex/protocol/agentCalling';
-import type { SubagentRun, SubagentStatus } from '@todex/protocol/v2';
+import { providerDisplayName, type SubagentRun, type SubagentStatus } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useState, type ReactNode } from 'react';
-import { ScrollView, Text as NativeText, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, Text as NativeText, View, type LayoutChangeEvent } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { Markdown } from '../chat/markdown';
+import { ProviderIcon } from '../conversations/sidebar-icons';
 import { Tag, type TagTone } from '../tag';
 import { Collapsible } from '../collapsible';
 import { formatMs, usageStats } from './format';
 import { Text } from '../text';
 import { iconSource } from '../icon';
+import { useThemeColors } from '../use-theme-colors';
 import { Button } from '@todex/beui/beui/components/button';
 import { useNotify } from '../notify';
 import { useOpenDetail } from '../layout/use-open-detail';
 import { conversationActions } from '../../session';
+import { useLinkStatus } from '../../session/useLinks';
 
 // Run cards follow the desktop's SubagentsPanel, AgentCallsPanel and
 // SshExecPane: collapsed by default, status and timing in the header.
@@ -196,47 +199,14 @@ export function SubagentsPane({ runs }: { runs: readonly SubagentRun[] }) {
   );
 }
 
-/**
- * Opens a child conversation in the chat, or cancels its running turn (the
- * desktop's `AgentCallCard` actions). Children are not in the backend's list,
- * so the conversation is read by id first.
- */
-function AgentCallActions({ backendId, parentConversationId, call, onLeave }: {
-  backendId: string;
-  parentConversationId: string;
-  call: AgentCallSession;
-  onLeave?: () => void;
-}) {
-  const t = useT();
-  const notify = useNotify();
-  const openDetail = useOpenDetail();
-  const [pending, setPending] = useState<'open' | 'cancel' | null>(null);
-  const run = (kind: 'open' | 'cancel', work: () => Promise<void>, failure: MessageKey) => {
-    setPending(kind);
-    work().catch((error: unknown) => {
-      notify({ status: 'danger', title: t(failure), description: error instanceof Error ? error.message : undefined });
-    }).finally(() => setPending(null));
-  };
-  const latest = call.turns[call.turns.length - 1];
-  return (
-    <View className="flex-row flex-wrap justify-end gap-2">
-      {isActiveAgentCallStatus(call.status) ? (
-        <Button size="sm" variant="ghost" loading={pending === 'cancel'} disabled={pending !== null} onPress={() => run('cancel', () => (
-          conversationActions.cancelChild(backendId, call.childConversationId, latest && isActiveAgentCallStatus(latest.status) ? latest.childTurnId : undefined)
-        ), 'agentCalls.cancelFailed')}>
-          {t('agentCalls.cancel')}
-        </Button>
-      ) : null}
-      <Button size="sm" variant="secondary" loading={pending === 'open'} disabled={pending !== null} onPress={() => run('open', async () => {
-        await conversationActions.addChild(backendId, call.childConversationId, parentConversationId);
-        onLeave?.();
-        openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: call.childConversationId } });
-      }, 'agentCalls.openFailed')}>
-        {t('agentCalls.open')}
-      </Button>
-    </View>
-  );
-}
+const AGENT_CALL_DOT: Record<AgentCallStatus, string> = {
+  running: 'bg-primary',
+  waiting_permission: 'bg-warning',
+  completed: 'bg-success',
+  failed: 'bg-destructive',
+  cancelled: 'bg-muted',
+  interrupted: 'bg-warning',
+};
 
 /** The model and effort of a call's latest turn (the desktop's `turnDetails`). */
 function turnDetails(call: AgentCallSession): string {
@@ -244,43 +214,137 @@ function turnDetails(call: AgentCallSession): string {
   return [latest?.model, latest?.reasoningEffort].filter(Boolean).join(' · ');
 }
 
-/**
- * `conversationId`: the calling conversation. `onLeave`: the workbench is a
- * sheet over the chat, which closes before a child conversation opens.
- */
-export function AgentCallsPane({ backendId, conversationId, calls, onLeave }: {
+function orderedCalls(calls: readonly AgentCallSession[]): AgentCallSession[] {
+  const started = (call: AgentCallSession) => Date.parse(call.turns[call.turns.length - 1]?.startedAt ?? '') || 0;
+  return [...calls].sort((left, right) => (
+    Number(isActiveAgentCallStatus(right.status)) - Number(isActiveAgentCallStatus(left.status))
+    || started(right) - started(left)
+  ));
+}
+
+function CompactAgentCallRow({
+  backendId,
+  parentConversationId,
+  call,
+  name,
+  onOpenConversation,
+  onLeave,
+}: {
   backendId: string;
-  conversationId: string;
-  calls: readonly AgentCallSession[];
+  parentConversationId: string;
+  call: AgentCallSession;
+  name: string;
+  onOpenConversation?: (childConversationId: string) => void;
   onLeave?: () => void;
 }) {
   const t = useT();
+  const notify = useNotify();
+  const openDetail = useOpenDetail();
+  const [foreground] = useThemeColors(['foreground']);
+  const [opening, setOpening] = useState(false);
+  const [stoppingTurn, setStoppingTurn] = useState('');
+  const latest = call.turns[call.turns.length - 1];
+  const status = AGENT_CALL_STATUS[call.status];
+  const stoppable = isActiveAgentCallStatus(call.status) && latest ? latest.childTurnId : '';
+  const details = [
+    call.status === 'cancelled' && latest?.stoppedBy === 'user' ? t('agentCalls.stoppedByUser') : '',
+    turnDetails(call) || t('agentCalls.defaultModel'),
+  ].filter(Boolean).join(' · ');
+
+  const open = () => {
+    if (opening) return;
+    setOpening(true);
+    void conversationActions.addChild(backendId, call.childConversationId, parentConversationId)
+      .then(() => {
+        if (onOpenConversation) {
+          onOpenConversation(call.childConversationId);
+        } else {
+          onLeave?.();
+          openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: call.childConversationId } });
+        }
+      })
+      .catch((error: unknown) => {
+        notify({ status: 'danger', title: t('agentCalls.openFailed'), description: error instanceof Error ? error.message : undefined });
+      })
+      .finally(() => setOpening(false));
+  };
+
+  const stop = () => {
+    if (!stoppable || stoppingTurn === stoppable) return;
+    setStoppingTurn(stoppable);
+    void conversationActions.cancelChild(backendId, call.childConversationId, stoppable).catch((error: unknown) => {
+      setStoppingTurn('');
+      notify({ status: 'danger', title: t('agentCalls.stopFailed'), description: error instanceof Error ? error.message : undefined });
+    });
+  };
+
   return (
-    <RunList empty={t('agentCalls.empty')} count={calls.length}>
-      {calls.map((call) => {
-        const status = AGENT_CALL_STATUS[call.status];
-        return (
-          <Collapsible key={call.childConversationId} header={(
-              <RunHeader
-                title={call.title || call.agent || t('agentCalls.unknownAgent')}
-                meta={call.turns.length > 1 ? t('agentCalls.turns', { count: call.turns.length }) : ''}
-                chip={{ label: t(status.key), color: status.color }}
-                footer={turnDetails(call) || t('agentCalls.defaultModel')}
-              />
-            )}>
-              <View className="gap-2 pb-2">
-                {call.turns.map((turn) => (
-                  <View key={turn.childTurnId} className="gap-2">
-                    {turn.text ? <Section label={t('agentCalls.task')}><Markdown text={turn.text} /></Section> : null}
-                    {turn.output ? <Section label={t('agentCalls.result')}><Markdown text={turn.output} /></Section> : null}
-                    {turn.error ? <Section label={t('agentCalls.error')}><NativeText selectable className="text-sm text-destructive">{turn.error.message}</NativeText></Section> : null}
-                  </View>
-                ))}
-                <AgentCallActions backendId={backendId} parentConversationId={conversationId} call={call} onLeave={onLeave} />
-              </View>
-            </Collapsible>
-        );
-      })}
+    <View className="flex-row items-center gap-1 rounded-xl border border-border bg-surface/40 px-2.5 py-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${t(status.key)}`}
+        disabled={opening}
+        onPress={open}
+        className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70"
+      >
+        <View className="size-7 items-center justify-center">
+          <ProviderIcon provider={call.agent} color={foreground} size={18} />
+          <View className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background ${AGENT_CALL_DOT[call.status]}`} />
+        </View>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <View className="flex-row items-center gap-1.5">
+            <Text size="sm" numberOfLines={1} className="shrink font-medium text-foreground">{name}</Text>
+            <Tag tone={status.color}>{t(status.key)}</Tag>
+          </View>
+          <Text size="xs" numberOfLines={1} className="text-muted">{details}</Text>
+        </View>
+      </Pressable>
+      {stoppable ? (
+        <Button
+          size="icon"
+          variant="ghost"
+          accessibilityLabel={t('agentCalls.stop')}
+          disabled={stoppingTurn === stoppable}
+          icon={iconSource('stop-circle-outline')}
+          onPress={stop}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Compact sorted list of agents this conversation called (ported from desktop's
+ * `AgentCallsPanel`): active calls first, newest next; tapping opens the child
+ * conversation in a workbench side-chat tab, and active calls offer Stop.
+ */
+export function AgentCallsPane({ backendId, conversationId, calls, onOpenConversation, onLeave }: {
+  backendId: string;
+  conversationId: string;
+  calls: readonly AgentCallSession[];
+  onOpenConversation?: (childConversationId: string) => void;
+  onLeave?: () => void;
+}) {
+  const t = useT();
+  const providers = useLinkStatus(backendId).providers;
+  const sorted = useMemo(() => orderedCalls(calls), [calls]);
+  const agentName = (agent: string) => (agent
+    ? providers.find((item) => item.id === agent)?.displayName || providerDisplayName(agent)
+    : t('agentCalls.unknownAgent'));
+
+  return (
+    <RunList empty={t('agentCalls.empty')} count={sorted.length}>
+      {sorted.map((call) => (
+        <CompactAgentCallRow
+          key={call.childConversationId}
+          backendId={backendId}
+          parentConversationId={conversationId}
+          call={call}
+          name={call.presetName || agentName(call.agent)}
+          onOpenConversation={onOpenConversation}
+          onLeave={onLeave}
+        />
+      ))}
     </RunList>
   );
 }

@@ -288,3 +288,21 @@ test('date ranges: a start is kept only before the due date, and pushes carry it
   expect(store.tasks('b1').find((item) => item.id === id)).not.toHaveProperty('dueDate');
   expect(store.tasks('b1').find((item) => item.id === id)).not.toHaveProperty('startDate');
 });
+
+test('replaceConversation swaps a linked conversation id in place without duplicates', () => {
+  const { store } = setup(() => json({ tasks: [] }));
+  const task = store.add('b1', 'ws', 'Replace link');
+  const taskId = task?.id ?? '';
+  store.attachConversation('b1', taskId, 'c-old');
+  store.attachConversation('b1', taskId, 'c-keep');
+  store.replaceConversation('b1', 'c-old', 'c-new');
+  expect(store.tasks('b1').find((item) => item.id === taskId)).toMatchObject({
+    conversationId: 'c-new',
+    conversationIds: ['c-new', 'c-keep'],
+  });
+  store.replaceConversation('b1', 'c-new', 'c-keep');
+  expect(store.tasks('b1').find((item) => item.id === taskId)).toMatchObject({
+    conversationId: 'c-keep',
+    conversationIds: ['c-keep'],
+  });
+});

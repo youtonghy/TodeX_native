@@ -1,19 +1,39 @@
 import { parseMarkdownInline, type MarkdownBlock, type MarkdownInline } from '@todex/protocol/markdown';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
-import { memo, useMemo, useState } from 'react';
-import { Image, ScrollView, Text as NativeText, View, type ImageLoadEvent } from 'react-native';
+import { createContext, memo, useContext, useMemo, useState } from 'react';
+import { Image, Linking, ScrollView, Text as NativeText, View, type ImageLoadEvent } from 'react-native';
 import { useT } from '../../i18n';
 import { endsInOpenFence, markdownBlocks, sameBlock } from '../../session/markdownBlocks';
+import { workspaceLinkTarget, type WorkspaceLinkTarget } from '../../session/workspaceLink';
 import { CodeSnippet } from '../code/code-view';
 import { fenceLanguage } from '../code/highlight';
 import { Icon, iconSource } from '../icon';
 import { Button } from '@todex/beui/beui/components/button';
 import { Divider, Heading, Text, type TextSize } from '../text';
 
-/** Only web links open (in the in-app browser); anything else stays text. */
-const openLink = (href: string) => {
-  if (/^https?:\/\//i.test(href)) void WebBrowser.openBrowserAsync(href);
+export type MarkdownLinkHandler = {
+  workspacePath?: string;
+  previewSupported?: boolean;
+  onOpenTarget?: (target: NonNullable<WorkspaceLinkTarget>) => void;
+};
+
+/** Optional link handler provided by `ChatView` so workspace/file/loopback links open inside the workbench. */
+export const MarkdownLinkContext = createContext<MarkdownLinkHandler | null>(null);
+
+const openLink = (href: string, handler: MarkdownLinkHandler | null) => {
+  if (handler?.onOpenTarget) {
+    const target = workspaceLinkTarget(href, handler.workspacePath, { previewSupported: handler.previewSupported });
+    if (target) {
+      handler.onOpenTarget(target);
+      return;
+    }
+  }
+  if (/^https?:\/\//i.test(href)) {
+    void WebBrowser.openBrowserAsync(href);
+  } else if (/^mailto:/i.test(href)) {
+    void Linking.openURL(href).catch(() => undefined);
+  }
 };
 
 function Inline({ text }: { text: string }) {
@@ -22,6 +42,7 @@ function Inline({ text }: { text: string }) {
 }
 
 function InlineParts({ parts }: { parts: readonly MarkdownInline[] }) {
+  const linkHandler = useContext(MarkdownLinkContext);
   return (
     <>
       {parts.map((part, index) => {
@@ -31,7 +52,7 @@ function InlineParts({ parts }: { parts: readonly MarkdownInline[] }) {
         if (part.type === 'strike') return <NativeText key={key} className="line-through">{part.text}</NativeText>;
         if (part.type === 'code') return <NativeText key={key} className="rounded bg-surface font-mono text-[13px]">{` ${part.text} `}</NativeText>;
         if (part.type === 'link' && part.href) {
-          return <NativeText key={key} className="text-foreground underline" accessibilityRole="link" onPress={() => openLink(part.href ?? '')}>{part.text}</NativeText>;
+          return <NativeText key={key} className="text-foreground underline" accessibilityRole="link" onPress={() => openLink(part.href ?? '', linkHandler)}>{part.text}</NativeText>;
         }
         // An image inside running text (a heading) shows its alt text; `RichText` draws images as blocks.
         // Plain text needs no text component of its own: it takes the enclosing one's style.

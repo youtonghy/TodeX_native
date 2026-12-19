@@ -11,6 +11,8 @@ import { t, type MessageKey } from '../i18n';
 export type ToolStepState = 'running' | 'completed' | 'failed';
 
 export interface ToolStep {
+  /** Raw tool name from `describeToolCall` (used e.g. to match agent calls). */
+  name: string;
   state: ToolStepState;
   /** The step's sentence; for reads and edits with files, only the verb. */
   title: string;
@@ -82,6 +84,7 @@ export function fileName(path: string): string {
 }
 
 interface ToolCall {
+  name: string;
   state: ToolStepState;
   label: string;
   summary: string;
@@ -106,6 +109,7 @@ function readToolCall(entry: TimelineEntry, active: boolean, background = false)
   // A failed call without its own error text surfaces its output as the error.
   const outputIsError = state === 'failed' && !tool.errorText;
   return {
+    name: tool.name,
     state,
     label: tool.name === EXIT_PLAN_MODE_TOOL ? t('chat.toolSubmitPlan') : tool.name || t(KIND_KEYS[tool.kind]),
     summary: tool.summary,
@@ -132,6 +136,7 @@ export function toolStep(entry: TimelineEntry, active: boolean, background = fal
     title = `${t(verb)} ${call.summary}`;
   }
   return {
+    name: call.name,
     state: call.state,
     title,
     chips: chips.slice(0, MAX_STEP_CHIPS),

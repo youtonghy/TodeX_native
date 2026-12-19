@@ -1,15 +1,22 @@
-import { memo, useState } from 'react';
+import { memo, useMemo, useState, useSyncExternalStore } from 'react';
 import { Platform, Pressable, View } from 'react-native';
-import { useT } from '../../i18n';
+import type { AgentCallSession, AgentCallStatus } from '@todex/protocol/agentCalling';
+import { providerDisplayName, type ConversationManifest } from '@todex/protocol/v2';
+import { useT, type MessageKey } from '../../i18n';
+import { conversationActions, conversationList, liveTranscripts } from '../../session';
+import { openChatSessions } from '../../session/chat';
 import { NONE_WORKSPACE_ID, conversationKey, type ConversationItem } from '../../session/conversations';
+import { SIDEBAR_AGENT_CALL_LIMIT, agentCallChildrenByParent, nestSideChats, sidebarAgentCalls, visibleSideChats, type SidebarAgentCall } from '../../session/sidebarNested';
 import { sidebarTree } from '../../session/sidebar';
 import { foldKey, folderStatuses, nodeWorkspaces, workspacePathMissing, type GroupNode, type TagNode, type TreeNode, type WorkspaceNode } from '../../session/sidebarTree';
 import { useStore } from '../../session/store';
 import { Icon } from '../icon';
+import { useOpenDetail } from '../layout/use-open-detail';
+import { Tag } from '../tag';
 import { useThemeColors } from '../use-theme-colors';
 import { ConversationRow, TreeRow } from './conversation-row';
 import { selectedConversation } from './selection';
-import { STATUS_DOT_CLASS, WorkspaceGlyph, WorkspaceStatusRing } from './sidebar-icons';
+import { ProviderIcon, STATUS_DOT_CLASS, WorkspaceGlyph, WorkspaceStatusRing } from './sidebar-icons';
 import { Button } from '@todex/beui/beui/components/button';
 import { Text } from '../text';
 import type { WorkspaceMenuTarget } from './workspace-actions';
@@ -38,8 +45,279 @@ export type TreeContext = {
   onWorkspaceMenu: (target: WorkspaceMenuTarget) => void;
 };
 
-const holdsSelected = (nodes: WorkspaceNode[], selected: string | null) =>
-  selected !== null && nodes.some((node) => node.conversations.some((item) => conversationKey(item.backendId, item.id) === selected));
+const holdsSelected = (nodes: WorkspaceNode[], selected: string | null) => {
+  if (selected === null) return false;
+  const colon = selected.indexOf(':');
+  const childParent = colon > 0
+    ? conversationList.find(selected.slice(0, colon), selected.slice(colon + 1))?.manifest.parentConversationId
+    : undefined;
+  const targetKey = childParent ? conversationKey(selected.slice(0, colon), childParent) : selected;
+  return nodes.some((node) => node.conversations.some((item) => {
+    const key = conversationKey(item.backendId, item.id);
+    return key === selected || key === targetKey;
+  }));
+};
+
+const CALL_STATUS_LABEL: Record<AgentCallStatus, MessageKey> = {
+  running: 'agentCalls.statusRunning',
+  waiting_permission: 'agentCalls.statusWaitingPermission',
+  completed: 'agentCalls.statusCompleted',
+  failed: 'agentCalls.statusFailed',
+  cancelled: 'agentCalls.statusCancelled',
+  interrupted: 'agentCalls.statusInterrupted',
+};
+
+const CALL_DOT: Partial<Record<AgentCallStatus, string>> = {
+  running: STATUS_DOT_CLASS.working,
+  waiting_permission: STATUS_DOT_CLASS.issue,
+  failed: STATUS_DOT_CLASS.issue,
+  interrupted: STATUS_DOT_CLASS.issue,
+};
+
+const NOOP_SUBSCRIBE = () => () => {};
+const EMPTY_CALLS = (): readonly AgentCallSession[] | undefined => undefined;
+
+function useLiveAgentCalls(backendId: string, conversationId: string): readonly AgentCallSession[] | undefined {
+  const session = useStore(openChatSessions, (sessions) =>
+    sessions.find((entry) => entry.backendId === backendId && entry.state.get().conversationId === conversationId));
+  return useSyncExternalStore(
+    session ? session.state.subscribe : NOOP_SUBSCRIBE,
+    session ? () => session.state.get().runtime?.agentCalls : EMPTY_CALLS,
+    session ? () => session.state.get().runtime?.agentCalls : EMPTY_CALLS,
+  );
+}
+
+const NestedAgentCallRow = memo(function NestedAgentCallRow({
+  backendId,
+  parentId,
+  call,
+  depth,
+}: {
+  backendId: string;
+  parentId: string;
+  call: SidebarAgentCall;
+  depth: number;
+}) {
+  const t = useT();
+  const openDetail = useOpenDetail();
+  const [foreground, muted] = useThemeColors(['foreground', 'muted']);
+  const selected = useStore(selectedConversation, (key) => key === conversationKey(backendId, call.childConversationId));
+  const name = call.presetName || (call.agent ? providerDisplayName(call.agent) : t('sidebar.agentCallUnknown'));
+  const statusText = t(CALL_STATUS_LABEL[call.status]);
+  const dot = CALL_DOT[call.status];
+  return (
+    <TreeRow
+      depth={depth}
+      selected={selected}
+      accessibilityLabel={t('sidebar.agentCallRow', { name, status: statusText })}
+      onPress={() => {
+        void conversationActions.addChild(backendId, call.childConversationId, parentId).catch(() => undefined);
+        openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: call.childConversationId } });
+      }}
+    >
+      <View className="size-5 items-center justify-center">
+        <ProviderIcon provider={call.agent} color={selected ? foreground : muted} size={14} />
+        {dot ? <View className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full border-2 ${selected ? 'border-border-strong' : 'border-background'} ${dot}`} /> : null}
+      </View>
+      <Text size="xs" numberOfLines={1} className={`flex-1 font-medium ${selected ? 'text-foreground' : 'text-muted'}`}>
+        {name}
+      </Text>
+      {call.active ? (
+        <Tag tone={call.status === 'waiting_permission' ? 'warning' : 'default'}>{call.status === 'waiting_permission' ? t('home.waitPermission') : t('sidebar.running')}</Tag>
+      ) : call.status === 'failed' || call.status === 'interrupted' ? (
+        <Tag tone="danger">{statusText}</Tag>
+      ) : null}
+    </TreeRow>
+  );
+});
+
+const EMPTY_MANIFESTS: ConversationManifest[] = [];
+const EMPTY_SIDE_CHATS: ConversationItem[] = [];
+
+const ConversationBranch = memo(function ConversationBranch({
+  item,
+  depth,
+  ctx,
+  sideChats,
+  childManifests,
+}: {
+  item: ConversationItem;
+  depth: number;
+  ctx: TreeContext;
+  sideChats: readonly ConversationItem[];
+  childManifests: readonly ConversationManifest[];
+}) {
+  const t = useT();
+  const [expandedCalls, setExpandedCalls] = useState(false);
+  const [expandedSides, setExpandedSides] = useState(false);
+  const liveCalls = useLiveAgentCalls(item.backendId, item.id);
+  const selectedKey = useStore(selectedConversation, (key) => {
+    if (!key) return null;
+    if (key === conversationKey(item.backendId, item.id)) return key;
+    if (sideChats.some((side) => key === conversationKey(side.backendId, side.id))) return key;
+    const prefix = `${item.backendId}:`;
+    if (key.startsWith(prefix)) {
+      const bareId = key.slice(prefix.length);
+      if (childManifests.some((c) => c.id === bareId) || liveCalls?.some((c) => c.childConversationId === bareId)) {
+        return key;
+      }
+    }
+    return null;
+  });
+
+  const parentSelected = selectedKey !== null;
+  const selectedBareId = selectedKey?.startsWith(`${item.backendId}:`) ? selectedKey.slice(item.backendId.length + 1) : undefined;
+
+  const visibleSides = useMemo(() => visibleSideChats({
+    children: sideChats,
+    parentSelected,
+    selectedId: selectedBareId,
+    isActive: (side) => side.status === 'running' || side.status === 'waiting_permission',
+    limit: expandedSides ? Math.max(sideChats.length, SIDEBAR_AGENT_CALL_LIMIT) : SIDEBAR_AGENT_CALL_LIMIT,
+  }), [expandedSides, parentSelected, selectedBareId, sideChats]);
+
+  const calls = useMemo(() => sidebarAgentCalls({
+    live: liveCalls,
+    children: childManifests,
+    selected: parentSelected,
+    limit: expandedCalls ? Math.max(childManifests.length + (liveCalls?.length ?? 0), SIDEBAR_AGENT_CALL_LIMIT) : SIDEBAR_AGENT_CALL_LIMIT,
+  }), [childManifests, expandedCalls, liveCalls, parentSelected]);
+
+  const itemKey = conversationKey(item.backendId, item.id);
+  return (
+    <View>
+      <ConversationRow
+        item={item}
+        depth={depth}
+        pinned={ctx.pins.has(itemKey)}
+        onOpen={ctx.onOpen}
+        onActions={ctx.onActions}
+      />
+      {visibleSides.items.map((side) => (
+        <ConversationRow
+          key={side.id}
+          item={side}
+          depth={depth + 1}
+          pinned={ctx.pins.has(conversationKey(side.backendId, side.id))}
+          onOpen={ctx.onOpen}
+          onActions={ctx.onActions}
+        />
+      ))}
+      {visibleSides.hidden > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setExpandedSides(true)}
+          className="py-1.5 active:opacity-70"
+          style={{ paddingLeft: 8 + (depth + 1) * 20 }}
+        >
+          <Text size="xs" className="text-muted">{t('sidebar.sideChatsMore', { count: visibleSides.hidden })}</Text>
+        </Pressable>
+      ) : null}
+      {calls.items.map((call) => (
+        <NestedAgentCallRow
+          key={call.childConversationId}
+          backendId={item.backendId}
+          parentId={item.id}
+          call={call}
+          depth={depth + 1}
+        />
+      ))}
+      {calls.hidden > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setExpandedCalls(true)}
+          className="py-1.5 active:opacity-70"
+          style={{ paddingLeft: 8 + (depth + 1) * 20 }}
+        >
+          <Text size="xs" className="text-muted">{t('sidebar.agentCallsMore', { count: calls.hidden })}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+});
+
+const WorkspaceConversations = memo(function WorkspaceConversations({
+  workspace,
+  conversations,
+  snippets,
+  depth,
+  ctx,
+}: {
+  workspace: WorkspaceNode['workspace'];
+  conversations: readonly ConversationItem[];
+  snippets?: WorkspaceNode['snippets'];
+  depth: number;
+  ctx: TreeContext;
+}) {
+  const t = useT();
+  const [shown, setShown] = useState(PAGE);
+  const allTranscriptLinks = useStore(liveTranscripts.links);
+  const allConversations = useStore(conversationList.byBackend, (all) => all[workspace.backendId]?.conversations);
+
+  const backendLinks = useMemo(() => {
+    const prefix = `${workspace.backendId}:`;
+    const map: Record<string, { sourceConversationId: string }> = {};
+    for (const [key, link] of Object.entries(allTranscriptLinks)) {
+      if (key.startsWith(prefix)) map[key.slice(prefix.length)] = link;
+    }
+    return map;
+  }, [allTranscriptLinks, workspace.backendId]);
+
+  const { top, childrenOf } = useMemo(
+    () => (ctx.searching ? { top: conversations, childrenOf: new Map<string, ConversationItem[]>() } : nestSideChats(conversations, backendLinks)),
+    [backendLinks, conversations, ctx.searching],
+  );
+
+  const agentChildrenByParent = useMemo(() => {
+    if (ctx.searching || !allConversations?.length) return new Map<string, ConversationManifest[]>();
+    const childManifests = allConversations.flatMap((entry) => (entry.manifest.parentConversationId ? [entry.manifest] : []));
+    return agentCallChildrenByParent(childManifests);
+  }, [allConversations, ctx.searching]);
+
+  return (
+    <>
+      {top.slice(0, shown).map((item) => {
+        if (ctx.searching) {
+          const itemKey = conversationKey(item.backendId, item.id);
+          return (
+            <ConversationRow
+              key={item.id}
+              item={item}
+              depth={depth + 1}
+              pinned={ctx.pins.has(itemKey)}
+              snippet={snippets?.get(item.id)}
+              onOpen={ctx.onOpen}
+              onActions={ctx.onActions}
+            />
+          );
+        }
+        return (
+          <ConversationBranch
+            key={item.id}
+            item={item}
+            depth={depth + 1}
+            ctx={ctx}
+            sideChats={childrenOf.get(item.id) ?? EMPTY_SIDE_CHATS}
+            childManifests={agentChildrenByParent.get(item.id) ?? EMPTY_MANIFESTS}
+          />
+        );
+      })}
+      {top.length === 0 ? (
+        <Text size="xs" className="py-2 text-muted" style={{ paddingLeft: 8 + (depth + 1) * 20 }}>
+          {t('sidebar.noConversations')}
+        </Text>
+      ) : null}
+      {top.length > PAGE ? (
+        <View className="flex-row justify-between" style={{ paddingLeft: (depth + 1) * 20 }}>
+          {top.length > shown ? (
+            <Button size="sm" variant="ghost" onPress={() => setShown((count) => count + PAGE)}>{t('sidebar.showMore')}</Button>
+          ) : <View />}
+          {shown > PAGE ? <Button size="sm" variant="ghost" onPress={() => setShown(PAGE)}>{t('sidebar.collapse')}</Button> : null}
+        </View>
+      ) : null}
+    </>
+  );
+});
 
 function Count({ value }: { value: number }) {
   return <Text size="xs" className="min-w-4 text-center tabular-nums text-muted">{value}</Text>;
@@ -74,7 +352,6 @@ function AddButton({ label, onPress }: { label: string; onPress: () => void }) {
 const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { node: WorkspaceNode; depth: number; ctx: TreeContext }) {
   const t = useT();
   const [foreground, muted] = useThemeColors(['foreground', 'muted']);
-  const [shown, setShown] = useState(PAGE);
   const { workspace, conversations, status } = node;
   const key = foldKey(workspace.backendId, workspace.id);
   const expanded = useStore(sidebarTree.state, (state) => state.expandedWorkspaces.includes(key));
@@ -115,35 +392,13 @@ const WorkspaceBranch = memo(function WorkspaceBranch({ node, depth, ctx }: { no
         <Chevron open={open} />
       </TreeRow>
       {open ? (
-        <>
-          {conversations.slice(0, shown).map((item) => {
-            const itemKey = conversationKey(item.backendId, item.id);
-            return (
-              <ConversationRow
-                key={item.id}
-                item={item}
-                depth={depth + 1}
-                pinned={ctx.pins.has(itemKey)}
-                snippet={node.snippets?.get(item.id)}
-                onOpen={ctx.onOpen}
-                onActions={ctx.onActions}
-              />
-            );
-          })}
-          {conversations.length === 0 ? (
-            <Text size="xs" className="py-2 text-muted" style={{ paddingLeft: 8 + (depth + 1) * 20 }}>
-              {t('sidebar.noConversations')}
-            </Text>
-          ) : null}
-          {conversations.length > PAGE ? (
-            <View className="flex-row justify-between" style={{ paddingLeft: (depth + 1) * 20 }}>
-              {conversations.length > shown ? (
-                <Button size="sm" variant="ghost" onPress={() => setShown((count) => count + PAGE)}>{t('sidebar.showMore')}</Button>
-              ) : <View />}
-              {shown > PAGE ? <Button size="sm" variant="ghost" onPress={() => setShown(PAGE)}>{t('sidebar.collapse')}</Button> : null}
-            </View>
-          ) : null}
-        </>
+        <WorkspaceConversations
+          workspace={workspace}
+          conversations={conversations}
+          snippets={node.snippets}
+          depth={depth}
+          ctx={ctx}
+        />
       ) : null}
     </View>
   );

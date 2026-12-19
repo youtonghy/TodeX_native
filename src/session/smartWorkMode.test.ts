@@ -6,6 +6,8 @@ import {
   normalizeSmartWorkModeConfig,
   resolveSmartStage,
   smartPromptFields,
+  smartPromptPhase,
+  smartRunFinished,
   smartWorkModeAvailable,
   SmartWorkModeStore,
   type SmartWorkModeConfig,
@@ -111,6 +113,15 @@ test('smartPromptFields resolves plan and execute prompts, preferring active val
     reasoningEffort: 'medium',
     permissionMode: 'auto',
   });
+  expect(smartPromptFields(config, 'execute', models, skills, true)).toEqual({
+    workMode: 'implement',
+    model: 'claude-opus-5-5',
+    reasoningEffort: 'medium',
+    permissionMode: 'auto',
+    replan: { model: 'claude-fable-5-2', reasoningEffort: 'high' },
+  });
+  expect(smartPromptPhase(config, 'execute', [])).toBe('execute');
+  expect(smartPromptPhase(config, 'execute', [{ name: 'write-plan' }])).toBe('plan');
 
   expect(mergeSmartSkill([{ resourceId: 'active', name: 'write-plan' }], { resourceId: 'active', name: 'write-plan' })).toEqual([
     { resourceId: 'active', name: 'write-plan' },
@@ -208,4 +219,22 @@ test('SmartWorkModeStore handles drafts, forks, clears, ephemeral conversations,
   expect(map.get('smartWorkMode.conversations.v1')).toEqual({
     'b1:c2': { phase: 'plan', phaseSequence: 5 },
   });
+
+  // One-shot smart run: plan_reentered returns to plan; deferred handoff does not finish run; normal completion resets to implement.
+  store.startPlan('b1', 'c3', 10);
+  store.applyPlanHandoff('b1', 'c3', 12, true);
+  expect(store.phase('b1', 'c3')).toBe('execute');
+  expect(smartRunFinished({ mode: 'smart', smartPhase: 'execute', smartPhaseSequence: 12 }, 13, true)).toBe(false);
+  expect(store.completeExecution('b1', 'c3', 13, true)).toBe(false);
+  expect(store.phase('b1', 'c3')).toBe('execute');
+
+  store.applyPlanReentered('b1', 'c3', 14, true);
+  expect(store.phase('b1', 'c3')).toBe('plan');
+  expect(store.completeExecution('b1', 'c3', 15, false)).toBe(false);
+
+  store.applyPlanHandoff('b1', 'c3', 16, true);
+  expect(store.phase('b1', 'c3')).toBe('execute');
+  expect(store.completeExecution('b1', 'c3', 16, false)).toBe(false);
+  expect(store.completeExecution('b1', 'c3', 17, false)).toBe(true);
+  expect(store.phase('b1', 'c3')).toBeNull();
 });

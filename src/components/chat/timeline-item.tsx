@@ -1,14 +1,16 @@
+import { agentCallForTool, isActiveAgentCallStatus, type AgentCallSession } from '@todex/protocol/agentCalling';
 import type { BackgroundTask } from '@todex/protocol/conversationRuntime';
 import type { MarkdownBlock } from '@todex/protocol/markdown';
 import { isThinkingProgressEntry, type TimelineEntry } from '@todex/protocol/mobileParity';
 import type { ProviderKind } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
-import { memo, useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, Text as NativeText, View } from 'react-native';
 import { useLocale, useT } from '../../i18n';
 import { formatUsageTokens } from '../format';
 import { modelCatalog } from '../../session';
 import { providerNoticeText, providerTriggerText } from '../../session/chatItems';
+import { customAgentLabel, parseComposerText } from '../../session/composerTokens';
 import { useStore } from '../../session/store';
 import { formatElapsed, groupLabel, isToolEntry, thinkingStepTitle, toolStep, type ToolStepState } from '../../session/toolSteps';
 import { useLinkStatus } from '../../session/useLinks';
@@ -50,10 +52,42 @@ export type ChatItem =
 
 function Bubble({ entry, backendId }: { entry: TimelineEntry; backendId?: string }) {
   const text = entry.subtitle || entry.title;
+  const segments = useMemo(() => parseComposerText(text), [text]);
+  const hasTokens = segments.some((segment) => typeof segment !== 'string');
+  const resolveModelName = useCallback(
+    (agent: string, model: string) => (
+      backendId
+        ? modelCatalog.models(backendId, agent).find((item) => item.id === model)?.displayName || model
+        : model
+    ),
+    [backendId],
+  );
   return (
     <View className="gap-2">
       <SelectableMessage text={text} messageId={entry.id} className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-surface px-4 py-2.5">
-        <Text className="text-foreground">{text}</Text>
+        {hasTokens ? (
+          <Text className="text-foreground">
+            {segments.map((segment, index) => {
+              if (typeof segment === 'string') return segment;
+              const label = segment.type === 'reference' && segment.data.referenceType === 'agent'
+                ? (customAgentLabel(segment.value, resolveModelName) ?? segment.label)
+                : segment.label;
+              const accent = segment.data.tone === 'accent';
+              return (
+                <NativeText
+                  key={`${index}-${segment.value}`}
+                  className={accent
+                    ? 'rounded bg-primary/15 font-medium text-primary'
+                    : 'rounded bg-background/80 font-medium text-foreground'}
+                >
+                  {` ${label} `}
+                </NativeText>
+              );
+            })}
+          </Text>
+        ) : (
+          <Text className="text-foreground">{text}</Text>
+        )}
       </SelectableMessage>
       {backendId && entry.conversationId ? <SentAttachmentList backendId={backendId} conversationId={entry.conversationId} entryId={entry.id} /> : null}
     </View>
@@ -293,30 +327,60 @@ function Elapsed({ entry, running }: { entry: TimelineEntry; running: boolean })
 }
 
 /** A tool call as an action ("Read [page.tsx]", "Run pnpm test") that opens to its arguments, output and error (the desktop's ToolCallCard). */
-const ToolStepRow = memo(function ToolStepRow({ entry, active, background = false }: { entry: TimelineEntry; active: boolean; background?: boolean }) {
+const ToolStepRow = memo(function ToolStepRow({ entry, active, background = false, agentCalls, onStopAgentCall }: {
+  entry: TimelineEntry;
+  active: boolean;
+  background?: boolean;
+  agentCalls?: readonly AgentCallSession[];
+  onStopAgentCall?: (childConversationId: string, childTurnId: string) => Promise<void>;
+}) {
+  const t = useT();
   useLocale();
   const [open, setOpen] = useState(false);
+  const [stoppingTurn, setStoppingTurn] = useState('');
   const step = toolStep(entry, active, background);
   const details = [step.argsText, step.output].filter((text): text is string => Boolean(text));
   const expandable = details.length > 0 || Boolean(step.errorText);
+  const callMatch = useMemo(
+    () => (agentCalls?.length ? agentCallForTool(step.name, step.argsText, agentCalls) : null),
+    [agentCalls, step.argsText, step.name],
+  );
+  const stoppableTurn = callMatch && isActiveAgentCallStatus(callMatch.turn.status) && onStopAgentCall ? callMatch.turn.childTurnId : '';
+  const stoppedByUser = callMatch?.turn.status === 'cancelled' && callMatch.turn.stoppedBy === 'user';
   return (
     <View className="gap-1.5">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={expandable ? { expanded: open } : undefined}
-        disabled={!expandable}
-        onPress={() => setOpen((value) => !value)}
-        className="flex-row items-center gap-2"
-      >
-        <StepMark state={step.state} />
-        <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
-          <Text size="xs" className={`font-medium ${step.chips.length ? '' : 'min-w-0 flex-1'}`} numberOfLines={1}>{step.title}</Text>
-          {step.chips.map((name, index) => <FileChip key={`${index}:${name}`} name={name} />)}
-          {step.moreChips ? <Text size="xs" className="text-muted">{`+${step.moreChips}`}</Text> : null}
-        </View>
-        <Elapsed entry={entry} running={step.state === 'running'} />
-        {expandable ? <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} className="text-muted" /> : null}
-      </Pressable>
+      <View className="flex-row items-center gap-1">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={expandable ? { expanded: open } : undefined}
+          disabled={!expandable}
+          onPress={() => setOpen((value) => !value)}
+          className="min-w-0 flex-1 flex-row items-center gap-2"
+        >
+          <StepMark state={step.state} />
+          <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
+            <Text size="xs" className={`font-medium ${step.chips.length ? '' : 'min-w-0 flex-1'}`} numberOfLines={1}>{step.title}</Text>
+            {step.chips.map((name, index) => <FileChip key={`${index}:${name}`} name={name} />)}
+            {step.moreChips ? <Text size="xs" className="text-muted">{`+${step.moreChips}`}</Text> : null}
+          </View>
+          {stoppedByUser ? <Text size="xs" className="text-muted">{t('agentCalls.stoppedByUser')}</Text> : null}
+          <Elapsed entry={entry} running={step.state === 'running'} />
+          {expandable ? <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} className="text-muted" /> : null}
+        </Pressable>
+        {stoppableTurn && callMatch ? (
+          <Button
+            size="icon"
+            variant="ghost"
+            accessibilityLabel={t('agentCalls.stop')}
+            disabled={stoppingTurn === stoppableTurn}
+            icon={iconSource('stop-circle-outline')}
+            onPress={() => {
+              setStoppingTurn(stoppableTurn);
+              void onStopAgentCall?.(callMatch.call.childConversationId, stoppableTurn).catch(() => setStoppingTurn(''));
+            }}
+          />
+        ) : null}
+      </View>
       {open ? (
         <View className="gap-1.5 pl-6">
           {details.map((text, index) => <StepDetail key={index} text={text} />)}
@@ -408,12 +472,14 @@ function BackgroundTasks({ tasks, launchers, onStop }: {
 export type HydrateRanges = (ranges: readonly (readonly [number, number])[]) => Promise<boolean>;
 
 /** Folded steps of a turn: thinking, tool calls, approvals, titled by what they do. */
-function ExecutionGroup({ entries, active, awaitingApproval, background, onHydrate }: {
+function ExecutionGroup({ entries, active, awaitingApproval, background, onHydrate, agentCalls, onStopAgentCall }: {
   entries: TimelineEntry[];
   active: boolean;
   awaitingApproval: boolean;
   background: readonly string[];
   onHydrate: HydrateRanges;
+  agentCalls?: readonly AgentCallSession[];
+  onStopAgentCall?: (childConversationId: string, childTurnId: string) => Promise<void>;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -466,7 +532,7 @@ function ExecutionGroup({ entries, active, awaitingApproval, background, onHydra
             </Pressable>
           ) : null}
           {entries.map((entry, index) => (isToolEntry(entry)
-            ? <ToolStepRow key={entry.id} entry={entry} active={active} background={background.includes(entry.id)} />
+            ? <ToolStepRow key={entry.id} entry={entry} active={active} background={background.includes(entry.id)} agentCalls={agentCalls} onStopAgentCall={onStopAgentCall} />
             : <OtherStepRow key={entry.id} entry={entry} streaming={active && index === entries.length - 1} />))}
         </View>
       ) : null}
@@ -474,7 +540,7 @@ function ExecutionGroup({ entries, active, awaitingApproval, background, onHydra
   );
 }
 
-export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground, forkScope = 'none', onFork, checkpointed = false, onRollback }: {
+export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, agentCalls, onStopAgentCall, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground, forkScope = 'none', onFork, checkpointed = false, onRollback }: {
   item: ChatItem;
   forkScope?: ForkScope;
   onFork?: ForkHandler;
@@ -483,6 +549,9 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   onRollback?: RollbackHandler;
   /** Stops the background tasks once the turn ended; absent where the agent cannot. */
   onStopBackground?: () => Promise<boolean>;
+  /** Active/finished agent calls of this conversation so tool rows show stop / stopped-by-you. */
+  agentCalls?: readonly AgentCallSession[];
+  onStopAgentCall?: (childConversationId: string, childTurnId: string) => Promise<void>;
   /** Sends the latest message again; absent where the agent cannot. */
   onRetry?: () => void;
   backendId?: string;
@@ -506,7 +575,7 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
     );
   }
   if (item.type === 'executionGroup') {
-    return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} background={item.background} onHydrate={onHydrate} />;
+    return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} background={item.background} onHydrate={onHydrate} agentCalls={agentCalls} onStopAgentCall={onStopAgentCall} />;
   }
   if (item.type === 'backgroundTasks') return <BackgroundTasks tasks={item.tasks} launchers={item.launchers} onStop={item.running ? undefined : onStopBackground} />;
   const { entry } = item;

@@ -7,6 +7,7 @@ import { capabilityScope } from '../../session/referenceSources';
 import {
   SMART_EXECUTE_PERMISSION,
   smartPromptFields,
+  smartPromptPhase,
   smartWorkMode,
   smartWorkModeAvailable,
   type SmartPhase,
@@ -20,7 +21,13 @@ import { useLinkStatus } from '../../session/useLinks';
  * by Smart work mode when active for `targetId`). The Git menu's agent actions
  * send with the same.
  */
-export function usePromptOptions(backendId: string, provider: ProviderKind, targetId?: string, workspacePath = '') {
+export function usePromptOptions(
+  backendId: string,
+  provider: ProviderKind,
+  targetId?: string,
+  workspacePath = '',
+  attachedSkills: readonly { name: string }[] = [],
+) {
   const link = useLinkStatus(backendId);
   useStore(modelCatalog.live);
   const rememberedModel = useStore(modelCatalog.prefs, (prefs) => prefs[`${backendId}:${provider}`]);
@@ -37,7 +44,10 @@ export function usePromptOptions(backendId: string, provider: ProviderKind, targ
     (all) => (targetId ? all[conversationKey(backendId, targetId)] : undefined),
   );
   const smartAvailable = smartWorkModeAvailable(provider, config);
-  const smartPhase: SmartPhase | null = smartAvailable && targetId ? (smartState?.phase ?? null) : null;
+  const rawSmartPhase: SmartPhase | null = smartAvailable && targetId ? (smartState?.phase ?? null) : null;
+  const smartPhase: SmartPhase | null = rawSmartPhase
+    ? smartPromptPhase(smartConfig, rawSmartPhase, attachedSkills)
+    : null;
 
   const skillWorkspace = workspacePath || link.version?.scratchWorkspaceRoot || '';
   const needsSkills = smartPhase === 'plan' && Boolean(smartConfig.plan.skill) && Boolean(skillWorkspace);
@@ -50,7 +60,13 @@ export function usePromptOptions(backendId: string, provider: ProviderKind, targ
     (all) => (skillWorkspace ? all[capabilityScope(backendId, skillWorkspace)]?.[provider] : undefined),
   );
   const smartFields = smartPhase
-    ? smartPromptFields(smartConfig, smartPhase, models, catalog?.status === 'ready' ? catalog.skills?.skills : undefined)
+    ? smartPromptFields(
+      smartConfig,
+      smartPhase,
+      models,
+      catalog?.status === 'ready' ? catalog.skills?.skills : undefined,
+      config?.supportsReplan === true,
+    )
     : null;
 
   const choice: ModelChoice = smartFields
@@ -70,6 +86,7 @@ export function usePromptOptions(backendId: string, provider: ProviderKind, targ
       ...(effectivePermission ? { permissionMode: effectivePermission } : {}),
       workMode: smartFields.workMode,
       ...(smartFields.afterPlan ? { afterPlan: smartFields.afterPlan } : {}),
+      ...(smartFields.replan ? { replan: smartFields.replan } : {}),
     }
     : plainSendOptions;
   /** A permission mode must be picked before sending when the agent has modes (Smart execute forces `auto`). */

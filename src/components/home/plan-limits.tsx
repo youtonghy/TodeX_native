@@ -1,9 +1,11 @@
 import { providerDisplayName, type ProviderQuotaSnapshot, type QuotaWindow } from '@todex/protocol/v2';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { useT, type MessageKey } from '../../i18n';
+import { useT } from '../../i18n';
 import { links } from '../../session/links';
+import { providerQuotaCache, quotaWindowKey, quotaWindowPercent } from '../../session/quota';
+import { useStore } from '../../session/store';
 import type { BackendProfile } from '../../session/backends';
 import { ProviderIcon } from '../conversations/sidebar-icons';
 import { useThemeColors } from '../use-theme-colors';
@@ -11,17 +13,6 @@ import { Text } from '../text';
 
 /** How often the plan limits are read again while the page shows (the desktop's 60 s). */
 const QUOTA_REFRESH_MS = 60_000;
-
-const WINDOW_KEYS: Record<string, MessageKey> = {
-  primary: 'usage.quotaWindow.primary',
-  secondary: 'usage.quotaWindow.secondary',
-  five_hour: 'usage.quotaWindow.five_hour',
-  seven_day: 'usage.quotaWindow.seven_day',
-  'gemini-weekly': 'usage.quotaWindow.gemini_weekly',
-  'gemini-5h': 'usage.quotaWindow.gemini_5h',
-  '3p-weekly': 'usage.quotaWindow.third_party_weekly',
-  '3p-5h': 'usage.quotaWindow.third_party_5h',
-};
 
 type Plan = { backendId: string; backendName: string; snapshot: ProviderQuotaSnapshot };
 
@@ -31,33 +22,48 @@ const resetTime = (seconds: number) => {
   return `${date.getMonth() + 1}-${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-/** The plans' windows of every paired backend (`GET /v2/providers/quota`), read while the page is shown. */
+/** The plans' windows of every paired backend (`GET /v2/providers/quota`), showing under-an-hour cached limits while refreshing. */
 export function usePlanLimits(profiles: readonly BackendProfile[]): Plan[] | null {
-  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const cachedByBackend = useStore(providerQuotaCache.byBackend);
+  const [settled, setSettled] = useState(false);
+
   useFocusEffect(useCallback(() => {
     let alive = true;
     const load = async () => {
-      const all: Plan[] = [];
-      for (const profile of profiles) {
+      await Promise.all(profiles.map(async (profile) => {
         const api = links.link(profile.id)?.api();
-        if (!api) continue;
+        if (!api) return;
         const response = await api.getProviderQuotas().catch(() => null);
-        for (const snapshot of Object.values(response?.providers ?? {})) {
-          if (snapshot.state === 'ok' && snapshot.windows?.length) all.push({ backendId: profile.id, backendName: profile.name, snapshot });
-        }
-      }
-      if (alive) setPlans(all);
+        if (!alive || !response) return;
+        const providers = response.providers ?? {};
+        providerQuotaCache.set(profile.id, providers);
+        quotaCache.set(profile.id, { at: Date.now(), providers });
+      }));
+      if (alive) setSettled(true);
     };
     void load();
     const timer = setInterval(() => { void load(); }, QUOTA_REFRESH_MS);
     return () => { alive = false; clearInterval(timer); };
   }, [profiles]));
-  return plans;
+
+  return useMemo(() => {
+    const all: Plan[] = [];
+    let hasCached = false;
+    for (const profile of profiles) {
+      const providers = cachedByBackend[profile.id] ? providerQuotaCache.get(profile.id) : undefined;
+      if (!providers) continue;
+      hasCached = true;
+      for (const snapshot of Object.values(providers)) {
+        if (snapshot.state === 'ok' && snapshot.windows?.length) all.push({ backendId: profile.id, backendName: profile.name, snapshot });
+      }
+    }
+    return settled || hasCached ? all : null;
+  }, [profiles, cachedByBackend, settled]);
 }
 
 function WindowRow({ window, t, danger, warning }: { window: QuotaWindow; t: ReturnType<typeof useT>; danger: string; warning: string }) {
-  const key = WINDOW_KEYS[window.id];
-  const percent = typeof window.usedPercent === 'number' ? Math.min(100, Math.max(0, window.usedPercent)) : null;
+  const key = quotaWindowKey(window);
+  const percent = quotaWindowPercent(window);
   // The desktop's bar turns amber at 75% and red at 90%.
   const color = percent !== null && percent >= 90 ? danger : percent !== null && percent >= 75 ? warning : undefined;
   return (
@@ -101,7 +107,9 @@ const quotaCache = new Map<string, { at: number; providers: Record<string, Provi
 
 /** One agent's plan on one backend while `active`: undefined while loading, null when the backend has none for it. */
 export function useProviderQuota(backendId: string, provider: string, active: boolean): ProviderQuotaSnapshot | null | undefined {
-  const [quota, setQuota] = useState<ProviderQuotaSnapshot | null | undefined>(undefined);
+  const cachedByBackend = useStore(providerQuotaCache.byBackend);
+  const key = `${backendId}:${provider}`;
+  const [fetched, setFetched] = useState<{ key: string; value: ProviderQuotaSnapshot | null } | null>(null);
   useEffect(() => {
     if (!active) return undefined;
     let alive = true;
@@ -110,12 +118,22 @@ export function useProviderQuota(backendId: string, provider: string, active: bo
       : (links.link(backendId)?.api()?.getProviderQuotas() ?? Promise.reject(new Error('offline'))).then((response) => {
         const providers = response.providers ?? {};
         quotaCache.set(backendId, { at: Date.now(), providers });
+        providerQuotaCache.set(backendId, providers);
         return providers;
       });
-    load.then((providers) => { if (alive) setQuota(providers[provider] ?? null); }, () => { if (alive) setQuota(null); });
+    load.then(
+      (providers) => { if (alive) setFetched({ key, value: providers[provider] ?? null }); },
+      () => {
+        if (!alive) return;
+        const fallback = providerQuotaCache.get(backendId);
+        setFetched({ key, value: fallback ? (fallback[provider] ?? null) : null });
+      },
+    );
     return () => { alive = false; };
-  }, [backendId, provider, active]);
-  return quota;
+  }, [backendId, provider, active, key]);
+  if (fetched?.key === key) return fetched.value;
+  const warm = cachedByBackend[backendId] ? providerQuotaCache.get(backendId) : undefined;
+  return warm ? (warm[provider] ?? null) : undefined;
 }
 
 /** One agent's plan limits, or why there are none (the desktop's `quotaMessage`). */

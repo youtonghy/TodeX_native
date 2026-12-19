@@ -249,3 +249,26 @@ test('a workspace HTML file opens in the browser tab and gives way to a page add
   tabs.setUrl(scope, 'browser-1', 'http://127.0.0.1:5173/');
   expect(tabs.get(scope).items[0]).toEqual({ id: 'browser-1', type: 'browser', url: 'http://127.0.0.1:5173/' });
 });
+
+test('openBrowserUrl opens/reuses the browser tab for loopback URLs and openChat dedupes side chats up to MAX_SIDE_CHATS', () => {
+  const { kv } = memoryKv();
+  const tabs = new WorkbenchTabs(kv, ids());
+  tabs.openWebFile(scope, '/w/index.html');
+  tabs.openBrowserUrl(scope, 'https://example.com/');
+  expect(tabs.get(scope).items[0]).toEqual({ id: 'browser-1', type: 'browser', file: '/w/index.html' });
+
+  tabs.openBrowserUrl(scope, 'http://localhost:3000/app');
+  expect(tabs.get(scope).items[0]).toEqual({ id: 'browser-1', type: 'browser', url: 'http://localhost:3000/app' });
+  expect(tabs.get(scope).activeId).toBe('browser-1');
+
+  const c1 = tabs.openChat(scope, 'child-1');
+  expect(c1?.conversationId).toBe('child-1');
+  expect(tabs.get(scope).activeId).toBe(c1?.id);
+  // Re-opening selects the existing tab rather than opening a duplicate.
+  expect(tabs.openChat(scope, 'child-1')?.id).toBe(c1?.id);
+  expect(tabs.openChat(scope, 'child-2')?.conversationId).toBe('child-2');
+  expect(tabs.openChat(scope, 'child-3')?.conversationId).toBe('child-3');
+  expect(tabs.openChat(scope, 'child-4')?.conversationId).toBe('child-4');
+  // Beyond MAX_SIDE_CHATS (4) refuses to open a fifth tab.
+  expect(tabs.openChat(scope, 'child-5')).toBeNull();
+});

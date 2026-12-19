@@ -566,7 +566,7 @@ export class ConversationList {
     try {
       const [workspaceResponse, { conversations }] = await Promise.all([
         link.fetch({ method: 'GET', path: '/v2/workspaces', headers: { accept: 'application/json' } }),
-        api.listConversations(),
+        api.listConversations({ includeChildren: true }),
       ]);
       const applying = performance.now();
       const records = workspaceResponse.status >= 200 && workspaceResponse.status < 300

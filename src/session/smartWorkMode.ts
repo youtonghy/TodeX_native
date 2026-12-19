@@ -1,6 +1,7 @@
 import type {
   PermissionMode,
   PromptAfterPlan,
+  PromptReplan,
   PromptSkillRef,
   ProviderDescriptor,
   ProviderModelDescriptor,
@@ -125,11 +126,39 @@ export type SmartPromptFields = {
   /** Execute phase only; plan prompts keep the conversation's mode. */
   permissionMode?: PermissionMode;
   afterPlan?: PromptAfterPlan;
+  /** Execute phase only: plan model Claude switches to if it enters Plan mode on its own (`supportsReplan`). */
+  replan?: PromptReplan;
   /** The configured plan skill, when the catalog lists it. */
   skill?: PromptSkillRef;
   /** The configured plan skill name the catalog did not list. */
   missingSkill?: string;
 };
+
+/**
+ * The phase a smart conversation's next prompt runs in: during execution, a
+ * message that attaches the configured plan skill starts a new plan.
+ */
+export function smartPromptPhase(
+  config: SmartWorkModeConfig,
+  phase: SmartPhase,
+  attachedSkills: readonly { name: string }[],
+): SmartPhase {
+  const planSkill = config.plan.skill;
+  return phase === 'execute' && planSkill && attachedSkills.some((skill) => skill.name === planSkill) ? 'plan' : phase;
+}
+
+/**
+ * Whether a `turn.completed` at `sequence` ends a one-shot smart run, sending
+ * the conversation back to implement mode.
+ */
+export function smartRunFinished(
+  entry: { mode?: string; smartPhase?: SmartPhase; smartPhaseSequence?: number },
+  sequence: number,
+  deferredHandoff: boolean,
+): boolean {
+  return entry.mode === 'smart' && entry.smartPhase === 'execute'
+    && sequence > (entry.smartPhaseSequence ?? 0) && !deferredHandoff;
+}
 
 /** How a smart conversation's next prompt runs in `phase`. */
 export function smartPromptFields(
@@ -137,12 +166,18 @@ export function smartPromptFields(
   phase: SmartPhase,
   models: readonly ProviderModelDescriptor[],
   skills: readonly SkillCatalogDescriptor[] | undefined,
+  supportsReplan = false,
 ): SmartPromptFields {
   const execute = resolveSmartStage(config.execute, models);
-  if (phase === 'execute') {
-    return { workMode: 'implement', ...execute, permissionMode: SMART_EXECUTE_PERMISSION };
-  }
   const plan = resolveSmartStage(config.plan, models);
+  if (phase === 'execute') {
+    return {
+      workMode: 'implement',
+      ...execute,
+      permissionMode: SMART_EXECUTE_PERMISSION,
+      ...(supportsReplan ? { replan: { model: plan.model, reasoningEffort: plan.reasoningEffort } } : {}),
+    };
+  }
   const skillName = config.plan.skill;
   const skill = skillName
     ? skills?.find((item) => item.name === skillName && item.valid && item.active)
@@ -284,6 +319,29 @@ export class SmartWorkModeStore {
     if (current.phase === 'execute' && current.phaseSequence >= sequence) return;
     const shouldPersist = !ephemeral && !this.nonPersisted.has(key);
     this.setEntry(key, { phase: 'execute', phaseSequence: Math.max(sequence, current.phaseSequence) }, shouldPersist);
+  }
+
+  /** Moves a smart conversation back to planning when Claude enters Plan mode on its own (`plan_reentered`). */
+  applyPlanReentered(backendId: string, conversationId: string, sequence: number, live: boolean, ephemeral = false): void {
+    const key = conversationKey(backendId, conversationId);
+    const current = this.conversations.get()[key];
+    if (!current) return;
+    if (!live && sequence <= current.phaseSequence) return;
+    if (current.phase === 'plan' && current.phaseSequence >= sequence) return;
+    const shouldPersist = !ephemeral && !this.nonPersisted.has(key);
+    this.setEntry(key, { phase: 'plan', phaseSequence: Math.max(sequence, current.phaseSequence) }, shouldPersist);
+  }
+
+  /** Ends the one-shot smart run on `turn.completed` unless the turn only deferred execution (`next_turn`). */
+  completeExecution(backendId: string, conversationId: string, sequence: number, deferredHandoff: boolean): boolean {
+    const key = conversationKey(backendId, conversationId);
+    const current = this.conversations.get()[key];
+    if (!current) return false;
+    if (!smartRunFinished({ mode: 'smart', smartPhase: current.phase, smartPhaseSequence: current.phaseSequence }, sequence, deferredHandoff)) {
+      return false;
+    }
+    this.clearConversation(backendId, conversationId);
+    return true;
   }
 
   warnMissingSkillOnce(backendId: string, targetId: string, skill: string): boolean {

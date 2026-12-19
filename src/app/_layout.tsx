@@ -21,6 +21,7 @@ import { backends } from '../session/backends';
 import { preferences } from '../session/preferences';
 import { terminalKeybar } from '../session/terminalKeybar';
 import { smartWorkMode } from '../session/smartWorkMode';
+import { providerQuotaCache } from '../session/quota';
 import { arrangeDurations, startSession, usageLog } from '../session';
 import { sidebar, sidebarTree } from '../session/sidebar';
 import { workbenchLayout } from '../session/workbenchLayout';
@@ -108,6 +109,7 @@ export default function RootLayout() {
     void terminalKeybar.hydrate().then(hydrated('terminal keybar'));
     void smartWorkMode.hydrate().then(hydrated('smart work mode'));
     void arrangeDurations.hydrate().then(hydrated('arrange durations'));
+    void providerQuotaCache.hydrate().then(hydrated('provider quotas'));
   }, []);
   usePerfCommits('root');
   // The probe's mark for the first frame with content (everything before it is start-up).

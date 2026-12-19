@@ -726,6 +726,7 @@ export function ArrangeWeek({
   onCancel,
   onOpen,
   bottomInset = 0,
+  onOpenDetail,
 }: {
   items: readonly ArrangeBoardItem[];
   week: ArrangeWeekWindow;
@@ -742,6 +743,7 @@ export function ArrangeWeek({
   onCancel: (entry: ArrangeEntry) => void;
   onOpen: (entry: ArrangeEntry) => void;
   bottomInset?: number;
+  onOpenDetail?: (entry: ArrangeEntry) => void;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -1406,6 +1408,20 @@ export function ArrangeWeek({
               />
             </View>
             <View className="gap-2">
+              {onOpenDetail && !inspectItem.draft ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  startIcon={iconSource('create-outline')}
+                  onPress={() => {
+                    const target = inspectItem.entry;
+                    setInspectItem(null);
+                    onOpenDetail(target);
+                  }}
+                >
+                  {t('arrange.detail.edit')}
+                </Button>
+              ) : null}
               {!inspectItem.locked ? (
                 <Button
                   size="sm"

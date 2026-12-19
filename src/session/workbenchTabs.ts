@@ -218,7 +218,9 @@ export class WorkbenchTabs {
     else this.add(scope, 'git-diff');
   }
 
-  /** Remembers the page a Browser tab shows, so it opens again there; a workspace file it showed gives way. */
+  /**
+   * Remembers the page a Browser tab shows, so it opens again there; a workspace file it showed gives way.
+   */
   setUrl(scope: string, id: string, url: string): void {
     this.update(scope, (state) => {
       const item = state.items.find((entry) => entry.id === id);
@@ -226,6 +228,41 @@ export class WorkbenchTabs {
       const { file: _file, ...rest } = item;
       return { ...state, items: state.items.map((entry) => (entry.id === id ? { ...rest, url } : entry)) };
     });
+  }
+
+  /**
+   * Shows a loopback web URL in the Browser tab (the first one, or a new one),
+   * replacing any workspace HTML file it showed, and selects it.
+   */
+  openBrowserUrl(scope: string, url: string): void {
+    if (!isLoopbackUrl(url)) return;
+    const existing = this.get(scope).items.find((item) => item.type === 'browser');
+    if (!existing) {
+      const item: WorkbenchItem = { id: `browser-${this.newId()}`, type: 'browser', url };
+      this.update(scope, (state) => ({ items: [...state.items, item], activeId: item.id }));
+      return;
+    }
+    const { file: _file, ...rest } = existing;
+    this.update(scope, (state) => ({
+      items: state.items.map((item) => (item.id === existing.id ? { ...rest, url } : item)),
+      activeId: existing.id,
+    }));
+  }
+
+  /**
+   * Opens a conversation in a side chat tab: selects an existing side chat
+   * showing it or opens a new one up to {@link MAX_SIDE_CHATS}.
+   */
+  openChat(scope: string, conversationId: string): WorkbenchItem | null {
+    const existing = this.get(scope).items.find((item) => item.type === 'chat' && item.conversationId === conversationId);
+    if (existing) {
+      this.select(scope, existing.id);
+      return existing;
+    }
+    const created = this.addChat(scope);
+    if (!created) return null;
+    const finalId = this.setChat(scope, created.id, conversationId);
+    return this.get(scope).items.find((item) => item.id === finalId) ?? created;
   }
 
   /**

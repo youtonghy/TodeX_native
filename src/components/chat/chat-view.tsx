@@ -6,6 +6,7 @@ import { FlatList, Platform, ScrollView, View, useWindowDimensions, type NativeS
 import { Button } from '@todex/beui/beui/components/button';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { ChatComposer, type DraftReplaceTarget, type QuoteTarget } from './chat-composer';
+import { MarkdownLinkContext } from './markdown';
 import { PiExtensionPanel, toastExtensionNotice } from './pi-extension-panel';
 import { ChatQuoteContext, type ChatQuoteActions } from './quote-sheet';
 import { PlanBar } from './plan-bar';
@@ -36,12 +37,16 @@ import { awaitedBackgroundTasks, type ExtensionEditorRequest } from '@todex/prot
 import { createChatItemsBuilder, firstFrameRows } from '../../session/chatItems';
 import { perfMark, perfTime } from '../../dev/jsBlockProbe';
 import { conversationKey, type BackendConversations } from '../../session/conversations';
+import { focusSideChat, useFocusedSideChat } from '../../session/focusedSideChat';
 import { links } from '../../session/links';
-import { useLiveViewPlacements } from '../../session/preferences';
+import { preferences, useLiveViewPlacements } from '../../session/preferences';
 import { resolveSmartStage, SMART_WORK_MODE_PROVIDER, smartWorkMode } from '../../session/smartWorkMode';
 import { useStore } from '../../session/store';
 import { useBackend } from '../../session/useBackends';
 import { useLinkStatus } from '../../session/useLinks';
+import { workbenchScopeFor, workbenchTabs } from '../../session/workbenchTabs';
+import { type WorkspaceLinkTarget } from '../../session/workspaceLink';
+import { browserTabAvailable } from '../workbench/browser-pane';
 import { Spinner } from '../spinner';
 import { Text } from '../text';
 
@@ -89,6 +94,22 @@ export function useChatSession(backendId: string, target: ChatTarget, options: C
       const ephemeral = conversationList.find(id, conversationId)?.ephemeral ?? false;
       smartWorkMode.applyPlanHandoff(id, conversationId, sequence, live, ephemeral);
     },
+    onPlanReentered: (id, conversationId, sequence, live) => {
+      const ephemeral = conversationList.find(id, conversationId)?.ephemeral ?? false;
+      smartWorkMode.applyPlanReentered(id, conversationId, sequence, live, ephemeral);
+    },
+    onTurnCompleted: (id, conversationId, sequence, deferredHandoff) => {
+      const finishedSmart = smartWorkMode.completeExecution(id, conversationId, sequence, deferredHandoff);
+      if (finishedSmart) {
+        const item = conversationList.find(id, conversationId);
+        if (item) {
+          const currentModes = modelCatalog.rememberedRunModes(id, item.provider);
+          if (currentModes && currentModes.workMode !== 'implement') {
+            modelCatalog.rememberRunModes(id, item.provider, { ...currentModes, workMode: 'implement' });
+          }
+        }
+      }
+    },
     receipts: { store: sentAttachments, ephemeral: (id, conversationId) => conversationList.find(id, conversationId)?.ephemeral === true },
     ...(options.promptExtras ? { promptExtras: options.promptExtras } : {}),
     ...(options.onPromptAccepted ? { onPromptAccepted: options.onPromptAccepted } : {}),
@@ -128,6 +149,8 @@ export type ChatViewProps = {
   draftKey: string;
   /** On screen: reading it marks it read (a side chat in a hidden tab does not). */
   visible?: boolean;
+  /** When true and `visible`, registers this chat as the focused side chat that main quotes can target. */
+  focusSideChatWhenVisible?: boolean;
   /** Shows a fork made from a reply; without it replies offer no fork. */
   onFork?: (conversationId: string) => void;
   /** Shows a private conversation the composer started; without it there is no private send. */
@@ -154,7 +177,7 @@ const TURN_SCROLL_RETRIES = 6;
  */
 export const ChatView = memo(function ChatView({
   session, backendId, target, provider, onProviderChange, workspacePath, title, draftKey,
-  visible = true, onFork, onPrivateSent, onLeave, onShowWorkbench, dense = false, turnsOpen = false, onTurnsClose,
+  visible = true, focusSideChatWhenVisible = false, onFork, onPrivateSent, onLeave, onShowWorkbench, dense = false, turnsOpen = false, onTurnsClose,
 }: ChatViewProps) {
   const t = useT();
   const profile = useBackend(backendId);
@@ -314,10 +337,22 @@ export const ChatView = memo(function ChatView({
   const items = useMemo(() => (runtime ? perfTime('chat items', () => buildItems(runtime, { hasEarlier: state.hasEarlier })) : []), [buildItems, runtime, state.hasEarlier]);
   // Fixed once the first rows arrive: the list reads it when it mounts.
   useEffect(() => { itemsRef.current = items; }, [items]);
+  const focusedSide = useFocusedSideChat();
+  const selfId = state.conversationId || draftKey;
+  useEffect(() => {
+    if (!focusSideChatWhenVisible || !visible) return undefined;
+    return focusSideChat({
+      conversationId: selfId,
+      addQuote: (quote) => quoteTargetRef.current?.(quote.text, quote.messageId ?? '') ?? false,
+    });
+  }, [focusSideChatWhenVisible, selfId, visible]);
+
+  const sideTarget = !focusSideChatWhenVisible && focusedSide && focusedSide.conversationId !== selfId ? focusedSide : null;
   const quoteActions = useMemo<ChatQuoteActions | null>(() => (state.readOnly ? null : {
     addQuote: (text, messageId) => quoteTargetRef.current?.(text, messageId) ?? false,
+    ...(sideTarget ? { addSideQuote: (text, messageId) => sideTarget.addQuote({ text, messageId }) } : {}),
     jumpTo,
-  }), [state.readOnly, jumpTo]);
+  }), [state.readOnly, sideTarget, jumpTo]);
   const [initialRows, setInitialRows] = useState(0);
   if (!initialRows && items.length) setInitialRows(firstFrameRows(items));
   const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
@@ -347,6 +382,12 @@ export const ChatView = memo(function ChatView({
   const forkScope: ForkScope = !onFork || state.readOnly || privateConversation || !capabilities?.controlActions?.includes('fork') ? 'none'
     : capabilities.controlActions.includes('forkAt') ? 'all' : 'latest';
   const notify = useNotify();
+  const stopAgentCall = useCallback((childConversationId: string, childTurnId: string) => (
+    conversationActions.cancelChild(backendId, childConversationId, childTurnId).catch((error: unknown) => {
+      notify({ status: 'danger', title: t('agentCalls.stopFailed'), description: error instanceof Error ? error.message : undefined });
+      throw error;
+    })
+  ), [backendId, notify, t]);
   const fork = useCallback<ForkHandler>((throughTurnId) => {
     const item = conversationList.find(backendId, session.state.get().conversationId);
     if (!item || !onFork) return;
@@ -457,9 +498,33 @@ export const ChatView = memo(function ChatView({
   // The backend compacts a private conversation only for Pi (the desktop's `/compact` rules).
   const canCompact = capabilities?.controlActions?.includes('compact') === true && !(privateConversation && provider !== 'pi');
 
+  const markdownLinkHandler = useMemo(() => ({
+    workspacePath,
+    previewSupported: browserTabAvailable,
+    onOpenTarget: (linkTarget: NonNullable<WorkspaceLinkTarget>) => {
+      const sharing = preferences.state.get().workbenchSharing;
+      if (!state.conversationId && !(sharing === 'workspace' && target.workspaceId)) return;
+      const scope = workbenchScopeFor({
+        backendId,
+        conversationId: state.conversationId,
+        workspaceId: target.workspaceId,
+      }, sharing);
+      if (linkTarget.kind === 'file') {
+        workbenchTabs.openFile(scope, linkTarget.filePath);
+      } else if (linkTarget.kind === 'browser-file') {
+        if (browserTabAvailable) workbenchTabs.openWebFile(scope, linkTarget.filePath);
+        else workbenchTabs.openFile(scope, linkTarget.filePath);
+      } else {
+        workbenchTabs.openBrowserUrl(scope, linkTarget.url);
+      }
+      onShowWorkbench?.();
+    },
+  }), [backendId, onShowWorkbench, state.conversationId, target.workspaceId, workspacePath]);
+
   return (
     // automaticOffset measures the column in its window: the header's height differs by device (Android's status bar most of all), and a fixed offset left the composer partly under the keyboard. In a workbench page sheet it measures the sheet.
     <ChatQuoteContext.Provider value={quoteActions}>
+    <MarkdownLinkContext.Provider value={markdownLinkHandler}>
     <KeyboardAvoidingView behavior="padding" className="flex-1" automaticOffset>
       {/* The avoiding view pads itself above the keyboard: this child's height is what is left. */}
       <View className="flex-1" onLayout={(event) => setChatHeight(event.nativeEvent.layout.height)}>
@@ -479,7 +544,7 @@ export const ChatView = memo(function ChatView({
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-                <TimelineItem item={item} backendId={backendId} provider={provider} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} checkpointed={item.type === 'entry' && item.lastOfTurn && checkpointed.has(item.entry.turnId ?? '')} onRollback={openRollback} />
+                <TimelineItem item={item} backendId={backendId} provider={provider} agentCalls={runtime?.agentCalls} onStopAgentCall={state.readOnly ? undefined : stopAgentCall} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} checkpointed={item.type === 'entry' && item.lastOfTurn && checkpointed.has(item.entry.turnId ?? '')} onRollback={openRollback} />
               )}
               // A long history mounts a screenful at a time and keeps two screens either side.
               initialNumToRender={initialRows || 10}
@@ -615,6 +680,7 @@ export const ChatView = memo(function ChatView({
         ) : null}
       </View>
     </KeyboardAvoidingView>
+    </MarkdownLinkContext.Provider>
     </ChatQuoteContext.Provider>
   );
 });

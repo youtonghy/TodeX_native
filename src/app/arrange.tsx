@@ -2,11 +2,15 @@ import { Redirect, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { providerDisplayName, type ProviderKind } from '@todex/protocol/v2';
 import { Button } from '@todex/beui/beui/components/button';
 import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
+import { ArrangeDetailSheet } from '../components/arrange/arrange-detail-sheet';
 import { ArrangeList } from '../components/arrange/arrange-list';
 import { ArrangeWeek, type ArrangeBoardItem } from '../components/arrange/arrange-week';
+import { selectedConversation } from '../components/conversations/selection';
 import { Icon } from '../components/icon';
+import { useOpenTaskDraft } from '../components/kanban/task-actions';
 import { useOpenDetail } from '../components/layout/use-open-detail';
 import { Notice } from '../components/notice';
 import { ScheduleTimeDialog } from '../components/schedule/schedule-bar';
@@ -14,7 +18,7 @@ import { BackendGate, BackendScopeRow, usePanelBackend } from '../components/set
 import { Text } from '../components/text';
 import { useNotify } from '../components/notify';
 import { useLocale, useT } from '../i18n';
-import { arrangeDurations, arrangeScheduler, conversationList, kanbanTasks } from '../session';
+import { arrangeDurations, arrangeScheduler, conversationList, kanbanTasks, modelCatalog, taskScheduleDrafts } from '../session';
 import {
   ARRANGE_DEFAULT_DURATION,
   arrangeAuto,
@@ -27,9 +31,12 @@ import {
   useArrangeDurations,
   type ArrangeEntry,
 } from '../session/arrange';
+import { openChatSessions } from '../session/chat';
 import { NONE_WORKSPACE_ID, type ConversationItem } from '../session/conversations';
 import { kanbanTimeZoneLabel } from '../session/kanbanTasks';
+import { effortLabel } from '../session/models';
 import { useFeatureEnabled } from '../session/preferences';
+import { conversationForScheduleConfig, resolveScheduleAgentConfig, schedulePreferenceFromCatalog } from '../session/scheduleConfig';
 import { defaultScheduleTime, formatScheduleTime, supportsScheduledConversations } from '../session/schedules';
 import { useStore } from '../session/store';
 import { useBackendConversations } from '../session/useConversations';
@@ -56,9 +63,16 @@ export default function ArrangeScreen() {
   const openDetail = useOpenDetail();
   const backend = usePanelBackend();
   const backendId = backend.profile?.id ?? '';
+  const openTaskDraft = useOpenTaskDraft(backendId);
   const data = useBackendConversations(backendId);
   const allTasks = useKanbanTasks(backendId);
   const backendZone = useStore(kanbanTasks.sync, (all) => (backendId ? all[backendId]?.timeZone ?? null : null));
+  const selectedKey = useStore(selectedConversation);
+  const openSessions = useStore(openChatSessions);
+  const taskDrafts = useStore(taskScheduleDrafts.byBackend, (all) => (backendId ? all[backendId] : undefined));
+  const modelPrefs = useStore(modelCatalog.prefs);
+  const modelRunModes = useStore(modelCatalog.runModes);
+  const liveModels = useStore(modelCatalog.live);
   const durations = useArrangeDurations();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -95,13 +109,62 @@ export default function ArrangeScreen() {
     item.title === null ? t('conversations.lockedTitle') : item.title || t('chat.untitledConversation')
   ), [t]);
 
+  const activeConversationId = useMemo(() => {
+    if (!backendId) return null;
+    const prefix = `${backendId}:`;
+    if (selectedKey?.startsWith(prefix)) return selectedKey.slice(prefix.length);
+    for (let index = openSessions.length - 1; index >= 0; index -= 1) {
+      const session = openSessions[index];
+      if (session.backendId !== backendId) continue;
+      const id = session.state.get().conversationId;
+      if (id) return id;
+    }
+    return null;
+  }, [backendId, openSessions, selectedKey]);
+
+  const defaultConfig = useMemo(() => {
+    if (!backendId) return null;
+    return resolveScheduleAgentConfig({
+      backendConnectionId: backendId,
+      providers: backend.status.providers,
+      conversations: data.conversations.map(conversationForScheduleConfig),
+      activeConversationId,
+      modelsOf: (provider: ProviderKind) => liveModels[`${backendId}:${provider}`]
+        ?? backend.status.providers.find((item) => item.id === provider)?.models
+        ?? [],
+      preferenceOf: (provider: ProviderKind) => schedulePreferenceFromCatalog(
+        modelPrefs[`${backendId}:${provider}`],
+        modelRunModes[`${backendId}:${provider}`],
+      ),
+    });
+  }, [activeConversationId, backend.status.providers, backendId, data.conversations, liveModels, modelPrefs, modelRunModes]);
+
+  const defaultConfigSummary = useMemo(() => {
+    if (!defaultConfig) return '';
+    const descriptor = backend.status.providers.find((item) => item.id === defaultConfig.provider);
+    const agent = descriptor?.displayName || providerDisplayName(defaultConfig.provider);
+    const models = liveModels[`${backendId}:${defaultConfig.provider}`] ?? descriptor?.models ?? [];
+    const modelLabel = defaultConfig.model
+      ? models.find((item) => item.id === defaultConfig.model)?.displayName || defaultConfig.model
+      : '';
+    const effort = defaultConfig.reasoningEffort ? effortLabel(defaultConfig.reasoningEffort) : '';
+    const mode = defaultConfig.mode === 'smart'
+      ? t('chat.modeSmart')
+      : defaultConfig.mode === 'plan'
+        ? t('chat.modePlan')
+        : '';
+    return [agent, modelLabel, effort, mode].filter(Boolean).join(' · ');
+  }, [backend.status.providers, backendId, defaultConfig, liveModels, t]);
+
   const entries = useMemo(() => arrangeEntries({
     tasks: allTasks,
     conversations: data.conversations,
     workspaceIds,
     zone,
     conversationTitle,
-  }), [allTasks, data.conversations, workspaceIds, zone, conversationTitle]);
+    defaultProvider: defaultConfig?.provider,
+    drafts: taskDrafts,
+  }), [allTasks, data.conversations, defaultConfig?.provider, taskDrafts, workspaceIds, zone, conversationTitle]);
 
   const interruptedCount = useMemo(
     () => entries.scheduled.filter((entry) => entry.interrupted).length,
@@ -129,10 +192,16 @@ export default function ArrangeScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedState, setSelectedState] = useState<{ backendId: string; id: string } | null>(null);
   const [exactTarget, setExactTarget] = useState<{ backendId: string; entry: ArrangeEntry; initial: Date } | null>(null);
+  const [detailTarget, setDetailTarget] = useState<{ backendId: string; id: string; revision: number } | null>(null);
 
   const draft = draftState?.backendId === backendId ? draftState.values : null;
   const selectedId = selectedState?.backendId === backendId ? selectedState.id : null;
   const exactDialog = exactTarget?.backendId === backendId ? exactTarget : null;
+  const detailEntry = detailTarget?.backendId === backendId ? entryById.get(detailTarget.id) ?? null : null;
+  const openEntryDetail = useCallback((entry: ArrangeEntry) => {
+    if (!backendId) return;
+    setDetailTarget((current) => ({ backendId, id: entry.id, revision: (current?.revision ?? 0) + 1 }));
+  }, [backendId]);
   const setDraft = useCallback((values: Record<string, string> | null) => {
     setDraftState(values ? { backendId, values } : null);
   }, [backendId]);
@@ -361,6 +430,7 @@ export default function ArrangeScreen() {
                   onCancel={(entry) => { void cancelEntry(entry); }}
                   onOpen={openConversation}
                   bottomInset={insets.bottom}
+                  onOpenDetail={openEntryDetail}
                 />
               ) : null
             ) : (
@@ -374,6 +444,11 @@ export default function ArrangeScreen() {
                   <Text size="xs" className="text-muted">
                     {t('arrange.summary', { waiting: entries.waiting.length, scheduled: entries.scheduled.length })}
                   </Text>
+                  {defaultConfigSummary ? (
+                    <Text size="xs" className="text-muted">
+                      {t('arrange.defaultConfig', { config: defaultConfigSummary })}
+                    </Text>
+                  ) : null}
                 </View>
                 <ArrangeList
                   entries={entries.scheduled}
@@ -384,6 +459,7 @@ export default function ArrangeScreen() {
                   onReschedule={openExactPicker}
                   onCancel={(entry) => { void cancelEntry(entry); }}
                   onOpen={openConversation}
+                  onSelect={openEntryDetail}
                 />
               </ScrollView>
             )}
@@ -406,6 +482,31 @@ export default function ArrangeScreen() {
           }}
         />
       ) : null}
+
+      <ArrangeDetailSheet
+        isOpen={detailEntry !== null}
+        entry={detailEntry}
+        revision={detailTarget?.revision ?? 0}
+        backendId={backendId}
+        zone={zone}
+        hasZone={backendZone !== null}
+        providers={backend.status.providers}
+        conversations={data.conversations}
+        workspaceName={detailEntry ? workspaceName(detailEntry.workspaceId) : ''}
+        defaultConfig={defaultConfig}
+        duration={detailEntry ? durationOf(detailEntry) : ARRANGE_DEFAULT_DURATION}
+        onChangeDuration={(minutes) => {
+          if (detailEntry) arrangeDurations.set(arrangeDurationKey(detailEntry), minutes);
+        }}
+        onOpenConversation={(conversationId) => {
+          openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId } });
+        }}
+        onOpenTaskChat={(task, config, prompt) => {
+          openTaskDraft(task, { config, prompt });
+        }}
+        onCancelSchedule={cancelEntry}
+        onClose={() => setDetailTarget(null)}
+      />
     </>
   );
 }

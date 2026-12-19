@@ -30,7 +30,7 @@ import { NotificationService } from './notifications';
 import { notificationFeed } from './notificationFeed';
 import { preferences } from './preferences';
 import { pushChannel } from './pushChannel';
-import { exportConversationMarkdown, ReferenceSources } from './referenceSources';
+import { capabilityScope, exportConversationMarkdown, ReferenceSources } from './referenceSources';
 import { LiveTranscripts } from './liveTranscripts';
 import { uploadPromptFile } from './uploads';
 import { textSource } from '../platform/attachments';
@@ -43,6 +43,7 @@ import { SentAttachmentReceipts, receiptScope } from './sentAttachments';
 import { ConversationWarmer } from './conversationWarm';
 import { PrivateStorageReader } from './privateStorage';
 import { arrangeDurations, ArrangeScheduler } from './arrange';
+import { taskScheduleDrafts } from './scheduleConfig';
 import { perfMark, perfTime } from '../dev/jsBlockProbe';
 
 /** The app's history keys, following the app's links. */
@@ -198,8 +199,22 @@ export const arrangeScheduler = new ArrangeScheduler({
   kanban: kanbanTasks,
   models: modelCatalog,
   openSessions: openChatSessions,
+  smartWorkMode,
+  drafts: taskScheduleDrafts,
+  skills: (backendId, workspacePath, provider) =>
+    referenceSources.capabilities.get()[capabilityScope(backendId, workspacePath)]?.[provider]?.skills?.skills,
+  activeConversationId: (backendId) => {
+    const sessions = openChatSessions.get();
+    for (let index = sessions.length - 1; index >= 0; index -= 1) {
+      const session = sessions[index];
+      if (session.backendId !== backendId) continue;
+      const conversationId = session.state.get().conversationId;
+      if (conversationId) return conversationId;
+    }
+    return null;
+  },
 });
-export { arrangeDurations };
+export { arrangeDurations, taskScheduleDrafts };
 
 const pairedBackends = () => backends.state.get().profiles.filter(isPaired);
 
@@ -278,6 +293,11 @@ export function startSession(): void {
   conversationList.byBackend.subscribe(() => liveTranscripts.scheduleRefresh());
   perfTime('attach model catalog', () => modelCatalog.attach());
   perfTime('attach kanban', () => kanbanTasks.attach());
+  kanbanTasks.byBackend.subscribe(() => {
+    for (const [backendId, tasks] of Object.entries(kanbanTasks.byBackend.get())) {
+      taskScheduleDrafts.prune(backendId, tasks);
+    }
+  });
   perfTime('attach terminals', () => terminals.attach());
   perfTime('attach agent browser', () => agentBrowser.attach());
   perfTime('configure notifications', () => configureNotifications());
