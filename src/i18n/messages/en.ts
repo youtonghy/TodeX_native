@@ -409,6 +409,8 @@ export const en = {
   'chat.actionDone.command': '{count, plural, one {Ran # command} other {Ran # commands}}',
   'chat.actionDone.web': '{count, plural, one {Searched the web} other {Searched the web # times}}',
   'chat.actionDone.agent': '{count, plural, one {Ran # agent} other {Ran # agents}}',
+  'chat.subagentStep.named': '{count, plural, one {Subagent · {name} · # tool} other {Subagent · {name} · # tools}}',
+  'chat.subagentStep.unnamed': '{count, plural, one {Subagent · # tool} other {Subagent · # tools}}',
   'chat.actionDone.other': '{count, plural, one {Called # tool} other {Called # tools}}',
   'chat.actionDoneMore': '{count, plural, one {# more step} other {# more steps}}',
   'chat.actionStep.read': 'Read',

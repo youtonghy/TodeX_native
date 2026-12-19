@@ -400,6 +400,8 @@ export const ja: Messages = {
   'chat.actionDone.command': '{count} 個のコマンドを実行',
   'chat.actionDone.web': 'ウェブ検索 {count} 回',
   'chat.actionDone.agent': '{count} 個のエージェントを実行',
+  'chat.subagentStep.named': 'サブエージェント · {name} · ツール {count} 個',
+  'chat.subagentStep.unnamed': 'サブエージェント · ツール {count} 個',
   'chat.actionDone.other': '{count} 個のツールを呼び出し',
   'chat.actionDoneMore': 'ほか {count} ステップ',
   'chat.actionStep.read': '読み込み',

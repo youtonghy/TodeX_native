@@ -1,6 +1,6 @@
 import type { TimelineEntry } from '@todex/protocol/mobileParity';
 import { setLocale } from '../i18n';
-import { formatElapsed, groupLabel, isToolEntry, toolStep } from './toolSteps';
+import { foldSubagentSteps, formatElapsed, groupLabel, isToolEntry, subagentRunName, subagentStepState, toolStep } from './toolSteps';
 
 beforeAll(() => setLocale('en'));
 
@@ -74,4 +74,35 @@ test('elapsed time reads as seconds, then minutes, then hours', () => {
   expect(formatElapsed(12_400)).toBe('12s');
   expect(formatElapsed(185_000)).toBe('3m 05s');
   expect(formatElapsed(3_720_000)).toBe('1h 02m');
+});
+
+test('subagent steps fold at their first appearance and count once per subagent', () => {
+  const main1 = claudeRead('/a/main.ts');
+  const subA1 = tool({ tool: { type: 'tool_use', name: 'Read', input: { file_path: '/a/s1.ts' } } }, { subagentId: 'sub-a' });
+  const subB1 = tool({ tool: { type: 'tool_use', name: 'Bash', input: { command: 'ls' } } }, { subagentId: 'sub-b' });
+  const subA2 = tool({ tool: { type: 'tool_use', name: 'Edit', input: { file_path: '/a/s2.ts' } } }, { subagentId: 'sub-a' });
+  const main2 = claudeBash('pnpm test');
+
+  const folded = foldSubagentSteps([main1, subA1, subB1, subA2, main2]);
+  expect(folded.map((step) => (step.type === 'step' ? step.entry.id : `${step.subagentId}:${step.entries.length}`))).toEqual([
+    main1.id, 'sub-a:2', 'sub-b:1', main2.id,
+  ]);
+
+  expect(groupLabel([main1, subA1, subA2, main2], false, false)).toBe('Ran 1 command · Read 1 file · Ran 1 agent');
+  expect(groupLabel([main1, subA1, subB1], false, false)).toBe('Read 1 file · Ran 2 agents');
+  expect(groupLabel([main1, subA1], true, false)).toBe('Delegating to an agent');
+});
+
+test('subagent state and name prefer the runtime run and fall back to its steps', () => {
+  const runningCall = tool({ tool: { type: 'tool_use', name: 'Bash', input: { command: 'sleep 1' } } }, { subagentId: 'sub-1' });
+  expect(subagentStepState({ status: 'failed' }, [runningCall], true)).toBe('failed');
+  expect(subagentStepState({ status: 'running' }, [runningCall], false)).toBe('running');
+  expect(subagentStepState({ status: 'completed' }, [runningCall], true)).toBe('completed');
+  expect(subagentStepState(undefined, [runningCall], true)).toBe('running');
+  expect(subagentStepState(undefined, [runningCall], false)).toBe('completed');
+
+  expect(subagentRunName({ title: 'Explorer', agentKind: 'research' })).toBe('Explorer');
+  expect(subagentRunName({ title: 'Subagent', agentKind: 'research' })).toBe('research');
+  expect(subagentRunName({ title: 'Subagent', agentKind: '' })).toBe('');
+  expect(subagentRunName(undefined)).toBe('');
 });

@@ -1,6 +1,7 @@
 import type { TimelineEntry } from '@todex/protocol/mobileParity';
 import { isThinkingProgressEntry } from '@todex/protocol/mobileParity';
 import { describeToolCall, summarizeToolActions, type ToolAction, type ToolCallKind } from '@todex/protocol/toolPresentation';
+import type { SubagentRun } from '@todex/protocol/v2';
 import { t, type MessageKey } from '../i18n';
 
 // Ported from the desktop's ChatPanel (`toolCardPresentation`, `toolStepTitle`,
@@ -183,15 +184,84 @@ function runningActionLabel(call: ToolCall): string | undefined {
   return generic ? t(generic) : undefined;
 }
 
-/** A finished run, tallied by what it did; runs still holding summary stubs keep the generic title. */
+/**
+ * A folded trace's steps as listed when it opens (the desktop's
+ * `foldSubagentSteps`): the main agent's steps in order, and each subagent's
+ * steps gathered into one item where its first step appeared.
+ */
+export type ChatProcessStep =
+  | { type: 'step'; entry: TimelineEntry }
+  | { type: 'subagent'; subagentId: string; entries: TimelineEntry[] };
+
+export function foldSubagentSteps(entries: readonly TimelineEntry[]): ChatProcessStep[] {
+  const steps: ChatProcessStep[] = [];
+  const runs = new Map<string, TimelineEntry[]>();
+  for (const entry of entries) {
+    const id = entry.subagentId;
+    if (!id) {
+      steps.push({ type: 'step', entry });
+      continue;
+    }
+    const run = runs.get(id);
+    if (run) {
+      run.push(entry);
+    } else {
+      const started = [entry];
+      runs.set(id, started);
+      steps.push({ type: 'subagent', subagentId: id, entries: started });
+    }
+  }
+  return steps;
+}
+
+/**
+ * The status of a folded subagent row (the desktop's `subagentStepState`):
+ * its run's when the runtime knows it, otherwise whether one of its calls still runs.
+ */
+export function subagentStepState(
+  run: Pick<SubagentRun, 'status'> | undefined,
+  entries: readonly TimelineEntry[],
+  active: boolean,
+): ToolStepState {
+  if (run?.status === 'failed') return 'failed';
+  if (run?.status === 'running') return 'running';
+  if (run && run.status !== 'queued') return 'completed';
+  return entries.some((entry) => isToolEntry(entry) && !entry.detailStub && readToolCall(entry, active).state === 'running')
+    ? 'running'
+    : 'completed';
+}
+
+/** The run's display name (the desktop's `subagentRunName`); runtime falls back to "Subagent" when it has none. */
+export function subagentRunName(run: Pick<SubagentRun, 'title' | 'agentKind'> | undefined): string {
+  const title = run?.title?.trim();
+  if (title && title !== 'Subagent') return title;
+  return run?.agentKind?.trim() || '';
+}
+
+/** A finished run, tallied by what it did; subagents' own steps count once per subagent, not as the main agent's work. */
 function finishedGroupLabel(entries: readonly TimelineEntry[]): string {
   const calls: ToolCall[] = [];
+  const subagents = new Set<string>();
   for (const entry of entries) {
+    if (entry.subagentId) {
+      subagents.add(entry.subagentId);
+      continue;
+    }
     if (!isToolEntry(entry)) continue;
     if (entry.detailStub) return t('chat.workProcess');
     calls.push(readToolCall(entry, false));
   }
   const actions = summarizeToolActions(calls);
+  // The calls that started the subagents usually count them already.
+  const agents = actions.find(({ action }) => action === 'agent');
+  if (subagents.size > (agents?.count ?? 0)) {
+    if (agents) {
+      agents.count = subagents.size;
+    } else {
+      const other = actions.findIndex(({ action }) => action === 'other');
+      actions.splice(other === -1 ? actions.length : other, 0, { action: 'agent', count: subagents.size });
+    }
+  }
   if (!actions.length) return t('chat.workProcess');
   const parts = actions.slice(0, MAX_SUMMARY_ACTIONS).map(({ action, count }) => t(ACTION_DONE_KEYS[action], { count }));
   const rest = actions.slice(MAX_SUMMARY_ACTIONS).reduce((sum, { count }) => sum + count, 0);
@@ -204,6 +274,8 @@ export function groupLabel(entries: readonly TimelineEntry[], active: boolean, a
   if (awaitingApproval) return t('chat.pendingApproval');
   if (!active) return finishedGroupLabel(entries);
   const latest = entries[entries.length - 1];
+  // A subagent's step is not what the main agent is doing.
+  if (latest?.subagentId) return t(ACTION_RUNNING_KEYS.agent);
   if (latest && isThinkingProgressEntry(latest)) return t('chat.thinking');
   if (latest && isToolEntry(latest) && !latest.detailStub) {
     return runningActionLabel(readToolCall(latest, true)) ?? t('chat.executing');

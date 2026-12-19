@@ -400,6 +400,8 @@ export const ko: Messages = {
   'chat.actionDone.command': '명령 {count}개 실행',
   'chat.actionDone.web': '웹 검색 {count}회',
   'chat.actionDone.agent': '에이전트 {count}개 실행',
+  'chat.subagentStep.named': '하위 에이전트 · {name} · 도구 {count}개',
+  'chat.subagentStep.unnamed': '하위 에이전트 · 도구 {count}개',
   'chat.actionDone.other': '도구 {count}개 호출',
   'chat.actionDoneMore': '그 외 {count}단계',
   'chat.actionStep.read': '읽기',

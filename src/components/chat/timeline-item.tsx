@@ -2,7 +2,7 @@ import { agentCallForTool, isActiveAgentCallStatus, type AgentCallSession } from
 import type { BackgroundTask } from '@todex/protocol/conversationRuntime';
 import type { MarkdownBlock } from '@todex/protocol/markdown';
 import { isThinkingProgressEntry, type TimelineEntry } from '@todex/protocol/mobileParity';
-import type { ProviderKind } from '@todex/protocol/v2';
+import type { ProviderKind, SubagentRun } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text as NativeText, View } from 'react-native';
@@ -12,7 +12,7 @@ import { modelCatalog } from '../../session';
 import { providerNoticeText, providerTriggerText } from '../../session/chatItems';
 import { customAgentLabel, parseComposerText } from '../../session/composerTokens';
 import { useStore } from '../../session/store';
-import { formatElapsed, groupLabel, isToolEntry, thinkingStepTitle, toolStep, type ToolStepState } from '../../session/toolSteps';
+import { foldSubagentSteps, formatElapsed, groupLabel, isToolEntry, subagentRunName, subagentStepState, thinkingStepTitle, toolStep, type ToolStepState } from '../../session/toolSteps';
 import { useLinkStatus } from '../../session/useLinks';
 import { Icon, iconSource } from '../icon';
 import { Markdown, MarkdownBlocks } from './markdown';
@@ -313,17 +313,20 @@ function StepDetail({ text, error }: { text: string; error?: boolean }) {
   );
 }
 
+function ElapsedRange({ startedAt, endedAt, running }: { startedAt: number | undefined; endedAt: number | undefined; running: boolean }) {
+  const now = useNow(running, 1_000);
+  if (!startedAt || !Number.isFinite(startedAt)) return null;
+  const end = running ? now : endedAt;
+  if (!end || !Number.isFinite(end)) return null;
+  return <Text size="xs" className="text-muted" style={{ fontVariant: ['tabular-nums'] }}>{formatElapsed(end - startedAt)}</Text>;
+}
+
 /**
  * A tool call's elapsed time from the daemon's event times (`firstAt` / `at`):
  * live while it runs, then up to its last event (the desktop's `ToolElapsed`).
  */
 function Elapsed({ entry, running }: { entry: TimelineEntry; running: boolean }) {
-  const now = useNow(running, 1_000);
-  const started = entry.firstAt;
-  if (!started || !Number.isFinite(started)) return null;
-  const end = running ? now : entry.at;
-  if (!end || !Number.isFinite(end)) return null;
-  return <Text size="xs" className="text-muted" style={{ fontVariant: ['tabular-nums'] }}>{formatElapsed(end - started)}</Text>;
+  return <ElapsedRange startedAt={entry.firstAt} endedAt={entry.at} running={running} />;
 }
 
 /** A tool call as an action ("Read [page.tsx]", "Run pnpm test") that opens to its arguments, output and error (the desktop's ToolCallCard). */
@@ -471,14 +474,74 @@ function BackgroundTasks({ tasks, launchers, onStop }: {
 /** Folded rows' journal ranges [firstSequence, sequence]: history opens at summary detail, so their content loads on expand. */
 export type HydrateRanges = (ranges: readonly (readonly [number, number])[]) => Promise<boolean>;
 
+/** One subagent's steps folded into an expandable row (the desktop's ChatPanel subagent row). */
+const SubagentStepRow = memo(function SubagentStepRow({
+  subagentId,
+  entries,
+  run,
+  active,
+  lastEntry,
+  background,
+  agentCalls,
+  onStopAgentCall,
+}: {
+  subagentId: string;
+  entries: readonly TimelineEntry[];
+  run: SubagentRun | undefined;
+  active: boolean;
+  lastEntry: TimelineEntry | undefined;
+  background: readonly string[];
+  agentCalls?: readonly AgentCallSession[];
+  onStopAgentCall?: (childConversationId: string, childTurnId: string) => Promise<void>;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const name = subagentRunName(run);
+  const count = entries.filter(isToolEntry).length;
+  const state = subagentStepState(run, entries, active);
+  const title = name
+    ? t('chat.subagentStep.named', { name, count })
+    : t('chat.subagentStep.unnamed', { count });
+  const first = entries[0];
+  const latest = entries[entries.length - 1];
+  return (
+    <View key={`subagent-${subagentId}`} className="gap-1.5">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        className="flex-row items-center gap-2"
+      >
+        <StepMark state={state} />
+        <Icon name="hardware-chip-outline" size={14} className="text-muted" />
+        <Text size="xs" className="min-w-0 flex-1 font-medium" numberOfLines={1}>{title}</Text>
+        <ElapsedRange
+          startedAt={first?.firstAt ?? first?.at}
+          endedAt={latest?.at}
+          running={state === 'running'}
+        />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} className="text-muted" />
+      </Pressable>
+      {open ? (
+        <View className="gap-2 border-l border-border pl-4">
+          {entries.map((entry) => (isToolEntry(entry)
+            ? <ToolStepRow key={entry.id} entry={entry} active={active} background={background.includes(entry.id)} agentCalls={agentCalls} onStopAgentCall={onStopAgentCall} />
+            : <OtherStepRow key={entry.id} entry={entry} streaming={active && entry === lastEntry} />))}
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
 /** Folded steps of a turn: thinking, tool calls, approvals, titled by what they do. */
-function ExecutionGroup({ entries, active, awaitingApproval, background, onHydrate, agentCalls, onStopAgentCall }: {
+function ExecutionGroup({ entries, active, awaitingApproval, background, onHydrate, agentCalls, subagentRuns, onStopAgentCall }: {
   entries: TimelineEntry[];
   active: boolean;
   awaitingApproval: boolean;
   background: readonly string[];
   onHydrate: HydrateRanges;
   agentCalls?: readonly AgentCallSession[];
+  subagentRuns?: readonly SubagentRun[];
   onStopAgentCall?: (childConversationId: string, childTurnId: string) => Promise<void>;
 }) {
   const t = useT();
@@ -531,16 +594,35 @@ function ExecutionGroup({ entries, active, awaitingApproval, background, onHydra
               <Text size="xs" className="text-destructive">{t('chat.processLoadFailed')}</Text>
             </Pressable>
           ) : null}
-          {entries.map((entry, index) => (isToolEntry(entry)
-            ? <ToolStepRow key={entry.id} entry={entry} active={active} background={background.includes(entry.id)} agentCalls={agentCalls} onStopAgentCall={onStopAgentCall} />
-            : <OtherStepRow key={entry.id} entry={entry} streaming={active && index === entries.length - 1} />))}
+          {foldSubagentSteps(entries).map((step) => {
+            if (step.type === 'step') {
+              const { entry } = step;
+              return isToolEntry(entry)
+                ? <ToolStepRow key={entry.id} entry={entry} active={active} background={background.includes(entry.id)} agentCalls={agentCalls} onStopAgentCall={onStopAgentCall} />
+                : <OtherStepRow key={entry.id} entry={entry} streaming={active && entry === last} />;
+            }
+            const run = subagentRuns?.find((candidate) => candidate.id === step.subagentId);
+            return (
+              <SubagentStepRow
+                key={`subagent-${step.subagentId}`}
+                subagentId={step.subagentId}
+                entries={step.entries}
+                run={run}
+                active={active}
+                lastEntry={last}
+                background={background}
+                agentCalls={agentCalls}
+                onStopAgentCall={onStopAgentCall}
+              />
+            );
+          })}
         </View>
       ) : null}
     </View>
   );
 }
 
-export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, agentCalls, onStopAgentCall, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground, forkScope = 'none', onFork, checkpointed = false, onRollback }: {
+export const TimelineItem = memo(function TimelineItem({ item, backendId, provider, agentCalls, subagentRuns, onStopAgentCall, onLoadEarlier, loadingEarlier, onHydrate, onRetry, onStopBackground, forkScope = 'none', onFork, checkpointed = false, onRollback }: {
   item: ChatItem;
   forkScope?: ForkScope;
   onFork?: ForkHandler;
@@ -551,6 +633,8 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
   onStopBackground?: () => Promise<boolean>;
   /** Active/finished agent calls of this conversation so tool rows show stop / stopped-by-you. */
   agentCalls?: readonly AgentCallSession[];
+  /** Subagent runs of this conversation so folded subagent rows show their name and state. */
+  subagentRuns?: readonly SubagentRun[];
   onStopAgentCall?: (childConversationId: string, childTurnId: string) => Promise<void>;
   /** Sends the latest message again; absent where the agent cannot. */
   onRetry?: () => void;
@@ -575,7 +659,7 @@ export const TimelineItem = memo(function TimelineItem({ item, backendId, provid
     );
   }
   if (item.type === 'executionGroup') {
-    return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} background={item.background} onHydrate={onHydrate} agentCalls={agentCalls} onStopAgentCall={onStopAgentCall} />;
+    return <ExecutionGroup entries={item.entries} active={item.active} awaitingApproval={item.awaitingApproval} background={item.background} onHydrate={onHydrate} agentCalls={agentCalls} subagentRuns={subagentRuns} onStopAgentCall={onStopAgentCall} />;
   }
   if (item.type === 'backgroundTasks') return <BackgroundTasks tasks={item.tasks} launchers={item.launchers} onStop={item.running ? undefined : onStopBackground} />;
   const { entry } = item;

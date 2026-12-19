@@ -407,6 +407,8 @@ export const zhCN: Messages = {
   'chat.actionDone.command': '运行 {count} 条命令',
   'chat.actionDone.web': '联网查询 {count} 次',
   'chat.actionDone.agent': '运行 {count} 个代理',
+  'chat.subagentStep.named': '子代理 · {name} · {count} 个工具',
+  'chat.subagentStep.unnamed': '子代理 · {count} 个工具',
   'chat.actionDone.other': '调用 {count} 个工具',
   'chat.actionDoneMore': '另 {count} 步',
   'chat.actionStep.read': '读取',

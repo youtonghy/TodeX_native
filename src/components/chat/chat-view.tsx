@@ -544,7 +544,7 @@ export const ChatView = memo(function ChatView({
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-                <TimelineItem item={item} backendId={backendId} provider={provider} agentCalls={runtime?.agentCalls} onStopAgentCall={state.readOnly ? undefined : stopAgentCall} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} checkpointed={item.type === 'entry' && item.lastOfTurn && checkpointed.has(item.entry.turnId ?? '')} onRollback={openRollback} />
+                <TimelineItem item={item} backendId={backendId} provider={provider} agentCalls={runtime?.agentCalls} subagentRuns={item.type === 'executionGroup' && item.entries.some((entry) => entry.subagentId) ? runtime?.subagents : undefined} onStopAgentCall={state.readOnly ? undefined : stopAgentCall} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} checkpointed={item.type === 'entry' && item.lastOfTurn && checkpointed.has(item.entry.turnId ?? '')} onRollback={openRollback} />
               )}
               // A long history mounts a screenful at a time and keeps two screens either side.
               initialNumToRender={initialRows || 10}
