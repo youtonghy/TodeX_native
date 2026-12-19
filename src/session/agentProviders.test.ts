@@ -3,6 +3,8 @@ import { AGENT_PROVIDER_TRANSFER_FORMAT, type AgentProviderBucket, type AgentPro
 import {
   AgentProviderAccounts,
   MASKED_SECRET,
+  refreshAfterAgentProviderChange,
+  type ActiveConversationForRestart,
   adoptSource,
   apiKindOptions,
   buildSettingsConfig,
@@ -273,4 +275,114 @@ test('model previews go out under the editor\'s id, or "preview" before it has o
   const accounts = new AgentProviderAccounts(() => api, () => undefined);
   await expect(accounts.previewModels('pi', '', { apiKey: MASKED_SECRET })).resolves.toEqual([{ id: 'm1', name: 'M1' }]);
   expect(api.previewAgentProviderModels).toHaveBeenCalledWith('pi', 'preview', { apiKey: MASKED_SECRET });
+});
+
+test('AgentProviderAccounts tracks saved changes per agent and consumes them once', async () => {
+  const api: AgentProvidersApi = {
+    ...unused,
+    listAgentProviders: jest.fn(async () => ({ agents: {}, updatedAt: 0 })),
+    activateAgentProvider: jest.fn(async () => bucket({ agent: 'codex' })),
+    upsertAgentProvider: jest.fn(async () => bucket({ agent: 'codex' })),
+    deleteAgentProvider: jest.fn(async () => undefined),
+    previewAgentProviderModels: jest.fn(async () => ({ models: [] })),
+  };
+  const accounts = new AgentProviderAccounts(() => api, () => undefined);
+  expect(accounts.consumeChanged('codex')).toBe(false);
+  await accounts.activate('codex', 'p1');
+  expect(accounts.consumeChanged('codex')).toBe(true);
+  expect(accounts.consumeChanged('codex')).toBe(false);
+});
+
+describe('refreshAfterAgentProviderChange', () => {
+  const activeIdle: ActiveConversationForRestart = {
+    conversationId: 'c1',
+    ephemeral: false,
+    archived: false,
+    busy: false,
+    runtimeStop: true,
+    regionBlocked: false,
+    linkEpoch: 3,
+  };
+
+  it('restarts idle connections, clears warm throttle, re-warms active conversation and notifies', async () => {
+    const notices: AccountsNotice[] = [];
+    const invalidateModels = jest.fn();
+    const clearWarm = jest.fn();
+    const warm = jest.fn();
+    const stopConversationRuntime = jest.fn(async () => undefined);
+    const result = await refreshAfterAgentProviderChange('b1', 'claude-code', {
+      invalidateModels,
+      restartIdle: async () => ({ restarted: true, stoppedCount: 2, skippedBusy: false }),
+      stopConversationRuntime,
+      matchingConversationIds: () => ['c1', 'c2'],
+      activeConversation: () => activeIdle,
+      clearWarm,
+      warm,
+      notify: (notice) => notices.push(notice),
+    });
+    expect(result).toEqual({ restarted: true, stoppedCount: 2, skippedBusy: false });
+    expect(invalidateModels).toHaveBeenCalledWith('b1', 'claude-code');
+    expect(clearWarm).toHaveBeenCalledWith('b1', ['c1', 'c2']);
+    expect(warm).toHaveBeenCalledWith('b1', 'c1', 3);
+    expect(stopConversationRuntime).not.toHaveBeenCalled();
+    expect(notices[0]?.status).toBe('success');
+  });
+
+  it('notifies skippedBusy without warming when the agent is busy', async () => {
+    const notices: AccountsNotice[] = [];
+    const warm = jest.fn();
+    await refreshAfterAgentProviderChange('b1', 'codex', {
+      invalidateModels: jest.fn(),
+      restartIdle: async () => ({ restarted: false, stoppedCount: 0, skippedBusy: true }),
+      stopConversationRuntime: jest.fn(async () => undefined),
+      matchingConversationIds: () => ['c1'],
+      activeConversation: () => ({ ...activeIdle, busy: true }),
+      clearWarm: jest.fn(),
+      warm,
+      notify: (notice) => notices.push(notice),
+    });
+    expect(warm).not.toHaveBeenCalled();
+    expect(notices[0]?.status).toBe('default');
+  });
+
+  it('falls back to conversation.runtime.stop on 404 from an older backend', async () => {
+    const notices: AccountsNotice[] = [];
+    const stopConversationRuntime = jest.fn(async () => undefined);
+    const warm = jest.fn();
+    const result = await refreshAfterAgentProviderChange('b1', 'pi', {
+      invalidateModels: jest.fn(),
+      restartIdle: async () => { throw new ConnectionError(ConnectionErrorType.PROTOCOL_MISMATCH, 'Not found', 'HTTP 404 NOT_FOUND'); },
+      stopConversationRuntime,
+      matchingConversationIds: () => ['c1'],
+      activeConversation: () => activeIdle,
+      clearWarm: jest.fn(),
+      warm,
+      notify: (notice) => notices.push(notice),
+    });
+    expect(stopConversationRuntime).toHaveBeenCalledWith('b1', 'c1');
+    expect(result).toEqual({ restarted: true, stoppedCount: 1, skippedBusy: false });
+    expect(warm).toHaveBeenCalledWith('b1', 'c1', 3);
+    expect(notices[0]?.status).toBe('success');
+  });
+
+  it('logs and returns null on non-404 errors without notifying or warming', async () => {
+    const notices: AccountsNotice[] = [];
+    const warn = jest.fn();
+    const warm = jest.fn();
+    const result = await refreshAfterAgentProviderChange('b1', 'codex', {
+      invalidateModels: jest.fn(),
+      restartIdle: async () => { throw new Error('network down'); },
+      stopConversationRuntime: jest.fn(async () => undefined),
+      matchingConversationIds: () => ['c1'],
+      activeConversation: () => activeIdle,
+      clearWarm: jest.fn(),
+      warm,
+      notify: (notice) => notices.push(notice),
+      warn,
+    });
+    expect(result).toBeNull();
+    expect(warn).toHaveBeenCalled();
+    expect(warm).not.toHaveBeenCalled();
+    expect(notices).toHaveLength(0);
+  });
 });

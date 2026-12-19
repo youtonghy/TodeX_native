@@ -1433,6 +1433,8 @@ export const ja: Messages = {
   'ap.readFailed': 'プロバイダーを読み込めません',
   'ap.save': '保存',
   'ap.saved': 'プロバイダーを保存しました',
+  'ap.restarted': '新しい設定を読み込むため {agent} の接続を再起動しました',
+  'ap.restartSkippedBusy': '保存しました。{agent} でタスクが実行中のため、次回実行時に反映されます',
   'ap.setDefault': 'デフォルトにする',
   'ap.unsupported': 'このバックエンドはプロバイダー管理に対応していません',
   'app.about': 'バージョン情報',

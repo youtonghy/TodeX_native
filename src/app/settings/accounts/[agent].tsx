@@ -19,6 +19,7 @@ import { ProviderEditor } from '../../../components/settings/provider-editor';
 import { Tag } from '../../../components/tag';
 import { useT } from '../../../i18n';
 import { pickTextFile, shareText } from '../../../platform/text-file';
+import { refreshAfterAgentProviderChange } from '../../../session';
 import {
   AgentProviderAccounts,
   adoptSource,
@@ -63,7 +64,13 @@ export default function AgentAccountsScreen() {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const { open } = backend;
   const { epoch } = backend.status;
-  useEffect(() => () => accounts.dispose(), [accounts]);
+  const backendId = backend.profile?.id;
+  useEffect(() => () => {
+    accounts.dispose();
+    if (backendId && agent && accounts.consumeChanged(agent)) {
+      void refreshAfterAgentProviderChange(backendId, agent, notify);
+    }
+  }, [accounts, backendId, agent, notify]);
   useEffect(() => {
     if (open) void accounts.refresh();
   }, [accounts, open, epoch]);

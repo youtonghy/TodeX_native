@@ -51,4 +51,15 @@ describe('ConversationWarmer', () => {
     expect(isConversationWarmRequestId('conversation-prompt-abc')).toBe(false);
     expect(isConversationWarmRequestId(undefined)).toBe(false);
   });
+
+  it('clears warm throttle for restarted conversations so they warm right away', () => {
+    const { warmer, sent } = setup();
+    expect(warmer.warm('b1', 'c1', 1, false)).toBe(true);
+    expect(warmer.warm('b1', 'c2', 1, false)).toBe(true);
+    expect(warmer.warm('b1', 'c1', 1, false)).toBe(false);
+    warmer.clear('b1', ['c1']);
+    expect(warmer.warm('b1', 'c1', 1, false)).toBe(true);
+    expect(warmer.warm('b1', 'c2', 1, false)).toBe(false);
+    expect(sent).toHaveLength(3);
+  });
 });

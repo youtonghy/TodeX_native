@@ -32,6 +32,11 @@ export function shouldWarmConversation(
   return last === undefined || now - last >= CONVERSATION_WARM_INTERVAL_MS;
 }
 
+/** Drops the warm throttle for conversations whose resident agent was restarted so the next warm runs immediately. */
+export function clearWarmThrottle(lastSentAt: Map<string, number>, conversationIds: Iterable<string>): void {
+  for (const id of conversationIds) lastSentAt.delete(id);
+}
+
 export type ConversationWarmerDeps = {
   /** Sends a frame without waiting for its answer (`BackendLink.send`); false when the link is not open. */
   send: (backendId: string, type: string, payload: Record<string, unknown>, idPrefix: string) => boolean;
@@ -62,5 +67,22 @@ export class ConversationWarmer {
     for (const [old, at] of this.sentAt) if (now - at >= CONVERSATION_WARM_INTERVAL_MS) this.sentAt.delete(old);
     this.sentAt.set(key, now);
     return true;
+  }
+
+  /** Drops warm throttle entries for `backendId` (filtered to `conversationIds` when given). */
+  clear(backendId: string, conversationIds?: Iterable<string>): void {
+    const filter = conversationIds ? new Set(conversationIds) : null;
+    const keys: string[] = [];
+    for (const key of this.sentAt.keys()) {
+      try {
+        const parsed = JSON.parse(key) as unknown;
+        if (!Array.isArray(parsed) || parsed[0] !== backendId) continue;
+        if (filter && (typeof parsed[2] !== 'string' || !filter.has(parsed[2]))) continue;
+        keys.push(key);
+      } catch {
+        // Ignore malformed keys.
+      }
+    }
+    clearWarmThrottle(this.sentAt, keys);
   }
 }

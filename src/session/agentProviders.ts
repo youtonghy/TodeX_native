@@ -1,10 +1,11 @@
-import { isConflictError } from '@todex/protocol/connectionError';
+import { ConnectionError, isConflictError } from '@todex/protocol/connectionError';
 import {
   AGENT_PROVIDER_TRANSFER_FORMAT,
   MANAGED_PROVIDER_AGENTS,
   providerDisplayName,
   type AgentProviderBucket,
   type AgentProviderInput,
+  type AgentProviderRestartResult,
   type AgentProvidersResponse,
   type AgentProviderTransfer,
   type ManagedProviderAgent,
@@ -1172,7 +1173,7 @@ export type AgentProvidersApi = Pick<
   | 'previewAgentProviderModels'
 >;
 
-export type AccountsNotice = { status: 'success' | 'danger'; title: string };
+export type AccountsNotice = { status: 'success' | 'danger' | 'default'; title: string };
 
 export type AccountsState = {
   agents: AgentProvidersResponse['agents'];
@@ -1191,6 +1192,7 @@ export type AccountsState = {
 export class AgentProviderAccounts {
   readonly state: Store<AccountsState> = createStore<AccountsState>({ agents: {}, loading: true });
   private generation = 0;
+  private readonly changed = new Set<ManagedProviderAgent>();
 
   constructor(
     private readonly api: () => AgentProvidersApi | null,
@@ -1199,6 +1201,13 @@ export class AgentProviderAccounts {
 
   bucket(agent: ManagedProviderAgent): AgentProviderBucket | undefined {
     return this.state.get().agents[agent];
+  }
+
+  /** Returns true once when `agent` had at least one saved account change since last consumed. */
+  consumeChanged(agent: ManagedProviderAgent): boolean {
+    if (!this.changed.has(agent)) return false;
+    this.changed.delete(agent);
+    return true;
   }
 
   async refresh(quiet = false): Promise<void> {
@@ -1221,14 +1230,14 @@ export class AgentProviderAccounts {
 
   /** Makes a provider the current one (exclusive agents) or the default (DeepSeek Harness). */
   activate(agent: ManagedProviderAgent, id: string): Promise<boolean> {
-    return this.run(`activate:${id}`, (api) => api.activateAgentProvider(agent, id), 'ap.activated');
+    return this.run(`activate:${id}`, (api) => api.activateAgentProvider(agent, id), 'ap.activated', undefined, agent);
   }
 
   remove(agent: ManagedProviderAgent, id: string): Promise<boolean> {
     return this.run(`delete:${id}`, async (api) => {
       await api.deleteAgentProvider(agent, id);
       await this.refresh(true);
-    }, 'ap.deleted');
+    }, 'ap.deleted', undefined, agent);
   }
 
   /**
@@ -1246,12 +1255,12 @@ export class AgentProviderAccounts {
         }
       }
       return api.upsertAgentProvider(agent, id, input);
-    }, 'ap.saved');
+    }, 'ap.saved', undefined, agent);
   }
 
   /** Stores the live config, which differs from the current provider, as a provider. */
   importLive(agent: ManagedProviderAgent): Promise<boolean> {
-    return this.run('import-live', (api) => api.importLiveAgentProvider(agent, 'imported', t('ap.importedName')), 'ap.imported');
+    return this.run('import-live', (api) => api.importLiveAgentProvider(agent, 'imported', t('ap.importedName')), 'ap.imported', undefined, agent);
   }
 
   /** The agent's providers with their secrets in clear; null when the read failed (already reported). */
@@ -1263,7 +1272,7 @@ export class AgentProviderAccounts {
 
   /** Upserts every provider in the file by id; others stay, the current one is kept. */
   importProviders(agent: ManagedProviderAgent, transfer: AgentProviderTransfer): Promise<boolean> {
-    return this.run('import', (api) => api.importAgentProviders(agent, transfer), undefined, t('ap.importedCount', { count: transfer.providers.length }));
+    return this.run('import', (api) => api.importAgentProviders(agent, transfer), undefined, t('ap.importedCount', { count: transfer.providers.length }), agent);
   }
 
   /**
@@ -1287,12 +1296,14 @@ export class AgentProviderAccounts {
     action: (api: AgentProvidersApi) => Promise<AgentProviderBucket | void>,
     success?: 'ap.activated' | 'ap.deleted' | 'ap.saved' | 'ap.imported',
     successText?: string,
+    mutatedAgent?: ManagedProviderAgent,
   ): Promise<boolean> {
     const api = this.api();
     if (!api || this.state.get().busy) return false;
     this.patch({ busy: key });
     try {
       const next = await action(api);
+      if (mutatedAgent) this.changed.add(mutatedAgent);
       if (next) this.state.set((state) => ({ ...state, agents: { ...state.agents, [next.agent]: next } }));
       const title = successText ?? (success ? t(success) : undefined);
       if (title) this.notify({ status: 'success', title });
@@ -1308,4 +1319,75 @@ export class AgentProviderAccounts {
   private patch(patch: Partial<AccountsState>): void {
     this.state.set((state) => ({ ...state, ...patch }));
   }
+}
+
+export type ActiveConversationForRestart = {
+  conversationId: string;
+  ephemeral: boolean;
+  archived: boolean;
+  busy: boolean;
+  runtimeStop: boolean;
+  regionBlocked: boolean;
+  linkEpoch: number;
+};
+
+export type RestartAgentProviderDeps = {
+  invalidateModels: (backendId: string, agent: ManagedProviderAgent) => void;
+  restartIdle: (backendId: string, agent: ManagedProviderAgent) => Promise<AgentProviderRestartResult | null>;
+  stopConversationRuntime: (backendId: string, conversationId: string) => Promise<void>;
+  matchingConversationIds: (backendId: string, agent: ManagedProviderAgent) => string[];
+  activeConversation: (backendId: string, agent: ManagedProviderAgent) => ActiveConversationForRestart | null;
+  clearWarm: (backendId: string, conversationIds: readonly string[]) => void;
+  warm: (backendId: string, conversationId: string, linkEpoch: number) => void;
+  notify: (notice: AccountsNotice) => void;
+  warn?: (message: string, error: unknown) => void;
+};
+
+function isNotFoundError(error: unknown): boolean {
+  const details = error instanceof ConnectionError ? error.technicalDetails : '';
+  const message = error instanceof Error ? error.message : '';
+  return details.includes('HTTP 404') || details.includes('NOT_FOUND') || message.includes('404');
+}
+
+/**
+ * Refreshes discovered models and restarts idle resident connections for
+ * `agent` on `backendId` after leaving its account settings with saved edits
+ * (the desktop's `refreshAfterAgentProviderChange`).
+ */
+export async function refreshAfterAgentProviderChange(
+  backendId: string,
+  agent: ManagedProviderAgent,
+  deps: RestartAgentProviderDeps,
+): Promise<AgentProviderRestartResult | null> {
+  deps.invalidateModels(backendId, agent);
+  let result: AgentProviderRestartResult | null = null;
+  try {
+    result = await deps.restartIdle(backendId, agent);
+  } catch (error) {
+    if (!isNotFoundError(error)) {
+      (deps.warn ?? console.warn)(`${agent} restart-idle failed`, error);
+      return null;
+    }
+    // Older backends without `/restart-idle`: stop the open conversation's
+    // runtime when it is idle and supports `conversation.runtime.stop`.
+    const current = deps.activeConversation(backendId, agent);
+    if (current && !current.ephemeral && !current.busy && current.runtimeStop) {
+      try {
+        await deps.stopConversationRuntime(backendId, current.conversationId);
+        result = { restarted: true, stoppedCount: 1, skippedBusy: false };
+      } catch (stopError) {
+        (deps.warn ?? console.warn)(`${agent} fallback runtime.stop failed`, stopError);
+      }
+    }
+  }
+  const matchingIds = deps.matchingConversationIds(backendId, agent);
+  deps.clearWarm(backendId, matchingIds);
+  const active = deps.activeConversation(backendId, agent);
+  if (active && !active.archived && !active.ephemeral && !active.busy && !active.regionBlocked && (result?.restarted || !result?.skippedBusy)) {
+    deps.warm(backendId, active.conversationId, active.linkEpoch);
+  }
+  const agentName = providerDisplayName(agent);
+  if (result?.restarted) deps.notify({ status: 'success', title: t('ap.restarted', { agent: agentName }) });
+  else if (result?.skippedBusy) deps.notify({ status: 'default', title: t('ap.restartSkippedBusy', { agent: agentName }) });
+  return result;
 }

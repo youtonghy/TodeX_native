@@ -1453,6 +1453,8 @@ export const zhCN: Messages = {
   'ap.readFailed': '无法读取 Agent 供应商',
   'ap.save': '保存',
   'ap.saved': '供应商已保存',
+  'ap.restarted': '已重启 {agent} 连接以加载新配置',
+  'ap.restartSkippedBusy': '配置已保存，{agent} 当前有任务正在运行，将在后续任务生效',
   'ap.setDefault': '设为默认',
   'ap.unsupported': '当前后端不支持供应商管理',
   'app.about': '关于',

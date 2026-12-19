@@ -1433,6 +1433,8 @@ export const ko: Messages = {
   'ap.readFailed': '프로바이더를 읽을 수 없습니다',
   'ap.save': '저장',
   'ap.saved': '프로바이더가 저장되었습니다',
+  'ap.restarted': '새 설정을 불러오기 위해 {agent} 연결을 재시작했습니다',
+  'ap.restartSkippedBusy': '저장되었습니다. {agent}에서 작업이 실행 중이므로 다음 실행에 적용됩니다',
   'ap.setDefault': '기본값으로 설정',
   'ap.unsupported': '이 백엔드는 프로바이더 관리를 지원하지 않습니다',
   'app.about': '정보',

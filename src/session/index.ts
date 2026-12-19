@@ -1,4 +1,7 @@
 import { AgentBrowserWatches } from './agentBrowser';
+import { refreshAfterAgentProviderChange as restartAgentProviderAfterChange, type AccountsNotice } from './agentProviders';
+import { claudeRegionCapability } from './claudeRegion';
+import type { ManagedProviderAgent } from '@todex/protocol/v2';
 import { BackgroundLink } from '../../modules/background-link';
 import { t } from '../i18n';
 import { configureNotifications, devicePresenter } from '../platform/notifications';
@@ -188,6 +191,62 @@ export const sentAttachments = new SentAttachmentReceipts(keyValueStore);
 
 /** Starts the open conversation's agent before its first prompt (`conversation.warm`, the desktop's warm effect). */
 export const conversationWarmer = new ConversationWarmer({ send: (backendId, type, payload, idPrefix) => links.send(backendId, type, payload, idPrefix) });
+
+/** Refreshes models and restarts idle connections for `agent` on `backendId` after saving account changes. */
+export function refreshAfterAgentProviderChange(
+  backendId: string,
+  agent: ManagedProviderAgent,
+  notify: (notice: AccountsNotice) => void,
+) {
+  return restartAgentProviderAfterChange(backendId, agent, {
+    invalidateModels: (id, provider) => modelCatalog.invalidate(id, provider),
+    restartIdle: async (id, provider) => {
+      const api = links.link(id)?.api();
+      return api ? api.restartIdleAgentProvider(provider) : null;
+    },
+    stopConversationRuntime: async (id, conversationId) => {
+      const link = links.link(id);
+      if (!link) return;
+      await link.request('conversation.runtime.stop', { conversationId }, 15_000);
+    },
+    matchingConversationIds: (id, provider) => {
+      const ids = new Set<string>();
+      for (const item of conversationList.byBackend.get()[id]?.conversations ?? []) {
+        if (item.provider === provider) ids.add(item.id);
+      }
+      return [...ids];
+    },
+    activeConversation: (id, provider) => {
+      const link = links.link(id);
+      const status = link?.status.get();
+      if (!status || status.phase !== 'open') return null;
+      const descriptor = status.providers.find((item) => item.id === provider);
+      const regionBlocked = Boolean(claudeRegionCapability(provider, status.providers));
+      const conversations = conversationList.byBackend.get()[id]?.conversations ?? [];
+      for (const session of openChatSessions.get()) {
+        if (session.backendId !== id) continue;
+        const current = session.state.get();
+        if (!current.conversationId) continue;
+        const listed = conversations.find((item) => item.id === current.conversationId);
+        if (listed?.provider !== provider) continue;
+        const busy = current.sending || current.submission !== null || Boolean(current.runtime?.activeTurnId);
+        return {
+          conversationId: current.conversationId,
+          ephemeral: listed.ephemeral === true,
+          archived: Boolean(listed.manifest.archivedAt),
+          busy,
+          runtimeStop: descriptor?.capabilities.runtimeStop === true,
+          regionBlocked,
+          linkEpoch: status.epoch,
+        };
+      }
+      return null;
+    },
+    clearWarm: (id, ids) => conversationWarmer.clear(id, ids),
+    warm: (id, conversationId, epoch) => { conversationWarmer.warm(id, conversationId, epoch, false); },
+    notify,
+  });
+}
 
 /** Whether a backend keeps private conversations' files on disk (`/v2/version`), for the private conversation notice. */
 export const privateStorage = new PrivateStorageReader((backendId) => links.link(backendId));

@@ -222,6 +222,17 @@ export class ModelCatalog {
     void this.kv.setJson(PREFS_KEY, next);
   }
 
+  /** Clears the cached live model list so the next refresh reads updated models after account changes. */
+  invalidate(backendId: string, provider: string): void {
+    const key = prefKey(backendId, provider);
+    if (!(key in this.live.get())) return;
+    this.live.set((live) => {
+      const next = { ...live };
+      delete next[key];
+      return next;
+    });
+  }
+
   /** Reads the live catalog; the provider list's models stay in use when it fails. */
   async refresh(backendId: string, provider: ProviderKind, workspacePath: string): Promise<void> {
     const api = this.links.link(backendId)?.api();

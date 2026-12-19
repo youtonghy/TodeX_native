@@ -1456,6 +1456,8 @@ export const en = {
   'ap.readFailed': 'Unable to read agent providers',
   'ap.save': 'Save',
   'ap.saved': 'Provider saved',
+  'ap.restarted': 'Restarted {agent} connection to load the updated config',
+  'ap.restartSkippedBusy': 'Saved. {agent} has a running task; changes will apply on the next run',
   'ap.setDefault': 'Set as default',
   'ap.unsupported': 'This backend does not support managed providers',
   'app.about': 'About',
