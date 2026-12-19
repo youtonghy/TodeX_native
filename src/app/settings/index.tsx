@@ -64,6 +64,7 @@ const LINKS: Record<string, Href> = {
   agentCalling: '/settings/agent-calling',
   about: '/settings/about',
   features: '/settings/features',
+  voiceInput: '/settings/voice-input',
   todexHistory: '/settings/history-cleanup',
 };
 
@@ -89,11 +90,17 @@ export default function SettingsScreen() {
   const { profiles } = useBackends();
   // Only the backends' versions: the whole status changes far more often, and
   // each change rendered every (animated) row of the screen again.
-  const versionKey = useStore(links.statuses, (all) => Object.entries(all).map(([id, status]) => `${id}\t${status?.version?.version ?? ''}`).join('\n'));
-  const versions = useMemo(() => new Map(versionKey.split('\n').map((line) => {
-    const [id = '', version = ''] = line.split('\t');
-    return [id, version] as const;
-  })), [versionKey]);
+  const versionKey = useStore(links.statuses, (all) => Object.entries(all).map(([id, status]) => `${id}\t${status?.version?.version ?? ''}\t${status?.version?.transcription ?? ''}`).join('\n'));
+  const { versions, hasTranscriptionBackend } = useMemo(() => {
+    const map = new Map<string, string>();
+    let transcription = false;
+    for (const line of versionKey.split('\n')) {
+      const [id = '', version = '', flag = ''] = line.split('\t');
+      if (id) map.set(id, version);
+      if (flag === '1') transcription = true;
+    }
+    return { versions: map, hasTranscriptionBackend: transcription };
+  }, [versionKey]);
   const notify = useNotificationSettings();
   const [picking, setPicking] = useState<'language' | 'fontSize' | 'cursorStyle' | 'listLayout' | 'workbenchSharing' | null>(null);
   const cache = useStore(historyCache?.status ?? NO_CACHE);
@@ -130,6 +137,9 @@ export default function SettingsScreen() {
         // The desktop's "Right panel" group: the phone's workbench.
         { id: 'workbenchSharing', kind: 'value', icon: 'globe', glyph: glyph('browsers-outline'), title: t('settings.asideSharing'), value: t(SHARING_LABELS[workbenchSharing]), keywords: [...words('settings.aside'), ...words('settings.shareWorkspaceHint'), ...words('settings.shareConversationHint')] },
         { id: 'features', kind: 'link', icon: 'globe', glyph: glyph('apps-outline'), title: t('settings.features'), keywords: [...words('settings.featuresNote'), ...words('sidebar.terminal'), ...words('sidebar.kanban'), ...words('sidebar.arrange'), ...words('schedule.feature')] },
+        ...(hasTranscriptionBackend ? [
+          { id: 'voiceInput', kind: 'link' as const, icon: 'globe' as const, glyph: glyph('mic-outline'), title: t('voice.title'), keywords: [...words('voice.description'), ...words('voice.service')] },
+        ] : []),
         { id: 'fontSize', kind: 'value', icon: 'globe', glyph: glyph('text-outline'), title: t('settingsPage.terminalFontSize'), value: String(fontSize) },
         { id: 'cursorStyle', kind: 'value', icon: 'globe', glyph: glyph('code-working-outline'), title: t('settingsPage.terminalCursor'), value: t(CURSOR_LABELS[cursorStyle]) },
         { id: 'shellIntegration', kind: 'switch', icon: 'globe', glyph: glyph('terminal-outline'), title: t('settings.terminalShellIntegration'), on: shellIntegration, keywords: words('settings.terminalShellIntegrationHint') },

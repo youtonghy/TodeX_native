@@ -78,6 +78,12 @@
         }
       ],
       "expo-document-picker",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "TodeX uses the microphone for voice input."
+        }
+      ],
       "@react-native-community/datetimepicker",
       [
         "expo-notifications",

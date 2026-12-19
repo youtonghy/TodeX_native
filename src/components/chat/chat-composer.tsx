@@ -1,7 +1,8 @@
 import { formatCustomAgentMention } from '@todex/protocol/referenceMenu';
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
-import { useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { router } from 'expo-router';
 import { Pressable, View, type ViewInstance } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useT, type MessageKey } from '../../i18n';
@@ -44,7 +45,9 @@ import { Text } from '../text';
 import { AttachmentPreviewSheet, type PreviewAttachment } from './attachment-preview';
 import { CustomAgentSheet } from './custom-agent-sheet';
 import { ChatQuoteContext } from './quote-sheet';
+import { VoiceInputButton } from './voice-input-button';
 import { canApplyPluginDraft } from '../../session/piExtension';
+import { transcriptSeparator, useVoiceInput, useVoiceServiceOn, voiceInputSupported } from '../../session/voiceInput';
 
 /** Where the chat's quote action hands a quote to its composer; `false` when it was refused. */
 export type QuoteTarget = MutableRefObject<((text: string, messageId: string) => boolean) | null>;
@@ -291,6 +294,35 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
   });
 
   const targetId = conversationId || draftTarget;
+  const targetIdRef = useRef(targetId);
+  useEffect(() => { targetIdRef.current = targetId; }, [targetId]);
+  const voiceApi = useCallback(() => links.link(backendId)?.api() ?? null, [backendId]);
+  const voiceBackendReady = link.phase === 'open' && link.version?.transcription === 1;
+  const voiceServiceOn = useVoiceServiceOn(backendId, voiceBackendReady, voiceApi);
+  const showVoice = voiceInputSupported() && voiceServiceOn;
+  const onVoiceTranscript = useCallback((to: string, spoken: string) => {
+    const trimmed = spoken.trim();
+    if (!trimmed) return;
+    if (to === targetIdRef.current) {
+      setText((current) => {
+        const next = `${current}${transcriptSeparator(current)}${trimmed}`;
+        setCaret({ start: next.length, end: next.length });
+        setMoveCaret({ start: next.length, end: next.length });
+        return next;
+      });
+      return;
+    }
+    composerDrafts.append(backendId, to, trimmed);
+  }, [backendId]);
+  const openVoiceSettings = useCallback(() => router.push('/settings/voice-input'), []);
+  const voice = useVoiceInput({
+    target: targetId,
+    backendId,
+    api: voiceApi,
+    onTranscript: onVoiceTranscript,
+    notify,
+    openSettings: openVoiceSettings,
+  });
   // Unsent contents outlive the screen (`composerMemory`); a draft that became
   // a conversation moves them to its id.
   const savedTarget = useRef(targetId);
@@ -729,7 +761,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
         attachments={items}
         canAttach={items.length < MAX_COMPOSER_ATTACHMENTS && sendMode?.kind !== 'private'}
         onOpenAttach={() => openSheet('attach')}
-        keepOpen={pickingModel || sheetOpen || contextOpen || sendMode !== null}
+        keepOpen={pickingModel || sheetOpen || contextOpen || sendMode !== null || voice.phase !== 'idle'}
         onPasteImages={(uris) => { if (sendMode?.kind !== 'private') void reading(async () => addSources(await pastedImageFiles(uris))); }}
         onRetryAttachment={(id) => attachments.retry(id)}
         onRemoveAttachment={(id) => attachments.remove(id)}
@@ -816,6 +848,7 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
                 </Text>
               </Pressable>
             ) : null}
+            {showVoice ? <VoiceInputButton voice={voice} disabled={disabled || unconfirmed} /> : null}
             {conversationId ? (
               <ContextMeter
                 session={session}
