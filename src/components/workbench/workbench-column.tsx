@@ -144,14 +144,16 @@ export function WorkbenchSheet({ target, runtime, visible, onClose }: {
       presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
       onRequestClose={onClose}
     >
-      {/* A Modal is its own native window: gestures and the app's bottom sheets (a side chat's context ring, its picker) need their roots in it, or they open behind it. */}
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <BottomSheetModalProvider>
-          <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
-            <WorkbenchPanel target={target} runtime={runtime} onClose={onClose} onLeave={onClose} closeIcon="close" shown={visible} />
-          </SafeAreaView>
-        </BottomSheetModalProvider>
-      </GestureHandlerRootView>
+      {/* A Modal is its own native window: mount its panel only while open so closed phone sheets keep no side chats, WebViews or listeners alive; fast reopen uses `runtimeCache` and `workbenchCache`. */}
+      {visible ? (
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <BottomSheetModalProvider>
+            <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
+              <WorkbenchPanel target={target} runtime={runtime} onClose={onClose} onLeave={onClose} closeIcon="close" shown={visible} />
+            </SafeAreaView>
+          </BottomSheetModalProvider>
+        </GestureHandlerRootView>
+      ) : null}
     </Modal>
   );
 }

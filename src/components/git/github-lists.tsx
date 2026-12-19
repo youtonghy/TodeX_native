@@ -1,5 +1,5 @@
-import { memo, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { memo, useCallback, useMemo, type ComponentProps, type ReactNode } from 'react';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { Button } from '@todex/beui/beui/components/button';
 import { Tabs, TabsList, TabsTrigger } from '@todex/beui/beui/components/tabs';
 import { useT, type MessageKey } from '../../i18n';
@@ -160,52 +160,117 @@ function Empty({ icon, title, description, children }: { icon: IconName; title: 
   );
 }
 
-/** Filter bar, states and paging around one list. */
-function ListShell<K extends GitHubListKind>({ kind, list, view, filter, emptyTitle, children }: {
-  kind: K; list: GitHubList<K>; view: GitHubListView<K>; filter: ReactNode; emptyTitle?: string; children: ReactNode;
+/** Filter bar, states and virtualised paging list around one GitHub list. */
+function ListShell<K extends GitHubListKind, Item>({
+  kind,
+  list,
+  view,
+  filter,
+  emptyTitle,
+  items,
+  keyExtractor,
+  renderItem,
+}: {
+  kind: K;
+  list: GitHubList<K>;
+  view: GitHubListView<K>;
+  filter: ReactNode;
+  emptyTitle?: string;
+  items: readonly Item[];
+  keyExtractor: (item: Item) => string;
+  renderItem: ({ item }: { item: Item }) => React.JSX.Element;
 }) {
   const t = useT();
   const repository = view.repository.replace(/^github\.com\//, '');
-  let body: ReactNode;
+  const header = (
+    <View className="flex-row items-center gap-2 px-4 pb-2">
+      {filter}
+      <Text size="xs" numberOfLines={1} className="min-w-0 flex-1 text-right text-muted">{repository}</Text>
+      <Button size="icon" variant="ghost" accessibilityLabel={t('git.refreshList')} disabled={view.loading || view.unsupported} onPress={() => list.refresh()} icon={iconSource('refresh')} />
+    </View>
+  );
   if (view.unsupported) {
-    body = <Empty icon="alert-circle-outline" title={t('git.listUnsupportedTitle')} description={t('git.listUnsupportedHint')} />;
-  } else if (view.initialized === false) {
-    body = <Empty icon={EMPTY_ICONS[kind]} title={t('git.notRepoTitle')} description={t('git.notRepoHint')} />;
-  } else if (view.error && !view.items.length) {
-    body = (
-      <Empty icon="alert-circle-outline" title={t('git.listErrorTitle')} description={view.error}>
-        <Button size="sm" variant="secondary" startIcon={iconSource('refresh')} onPress={() => list.refresh()}>{t('git.retry')}</Button>
-      </Empty>
+    return (
+      <View className="flex-1">
+        {header}
+        <ScrollView className="flex-1" contentContainerClassName="px-2 pb-8">
+          <Empty icon="alert-circle-outline" title={t('git.listUnsupportedTitle')} description={t('git.listUnsupportedHint')} />
+        </ScrollView>
+      </View>
     );
-  } else if ((view.loading || view.initialized === null) && !view.items.length) {
+  }
+  if (view.initialized === false) {
+    return (
+      <View className="flex-1">
+        {header}
+        <ScrollView className="flex-1" contentContainerClassName="px-2 pb-8">
+          <Empty icon={EMPTY_ICONS[kind]} title={t('git.notRepoTitle')} description={t('git.notRepoHint')} />
+        </ScrollView>
+      </View>
+    );
+  }
+  if (view.error && !view.items.length) {
+    return (
+      <View className="flex-1">
+        {header}
+        <ScrollView className="flex-1" contentContainerClassName="px-2 pb-8">
+          <Empty icon="alert-circle-outline" title={t('git.listErrorTitle')} description={view.error}>
+            <Button size="sm" variant="secondary" startIcon={iconSource('refresh')} onPress={() => list.refresh()}>{t('git.retry')}</Button>
+          </Empty>
+        </ScrollView>
+      </View>
+    );
+  }
+  if ((view.loading || view.initialized === null) && !view.items.length) {
     // Also before the first read starts (the overview is still reading the repository).
-    body = <View className="min-h-40 items-center justify-center py-8"><Spinner /></View>;
-  } else if (!view.items.length) {
-    body = <Empty icon={EMPTY_ICONS[kind]} title={emptyTitle ?? t(EMPTY_KEYS[kind])} />;
-  } else {
-    body = (
-      <View className="gap-0.5" accessibilityState={{ busy: view.loading }}>
-        {children}
-        {view.error ? <Text size="xs" className="px-2 pt-2 text-warning" selectable>{t('git.sectionReadFailed', { error: view.error })}</Text> : null}
-        {view.cursor ? (
-          <View className="items-center pt-2">
-            <Button size="sm" variant="secondary" loading={view.loadingMore} disabled={view.loadingMore} onPress={() => { void list.loadMore(); }}>{t('git.loadMore')}</Button>
-          </View>
-        ) : null}
+    return (
+      <View className="flex-1">
+        {header}
+        <View className="min-h-40 flex-1 items-center justify-center py-8"><Spinner /></View>
+      </View>
+    );
+  }
+  if (!items.length) {
+    return (
+      <View className="flex-1">
+        {header}
+        <ScrollView className="flex-1" contentContainerClassName="px-2 pb-8">
+          <Empty icon={EMPTY_ICONS[kind]} title={emptyTitle ?? t(EMPTY_KEYS[kind])} />
+        </ScrollView>
       </View>
     );
   }
   return (
     <View className="flex-1">
-      <View className="flex-row items-center gap-2 px-4 pb-2">
-        {filter}
-        <Text size="xs" numberOfLines={1} className="min-w-0 flex-1 text-right text-muted">{repository}</Text>
-        <Button size="icon" variant="ghost" accessibilityLabel={t('git.refreshList')} disabled={view.loading || view.unsupported} onPress={() => list.refresh()} icon={iconSource('refresh')} />
-      </View>
-      <ScrollView className="flex-1" contentContainerClassName="px-2 pb-8">{body}</ScrollView>
+      {header}
+      <FlatList
+        className="flex-1"
+        contentContainerClassName="gap-0.5 px-2 pb-8"
+        accessibilityState={{ busy: view.loading }}
+        data={items}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        initialNumToRender={20}
+        maxToRenderPerBatch={15}
+        windowSize={7}
+        ListFooterComponent={(
+          <>
+            {view.error ? <Text size="xs" className="px-2 pt-2 text-warning" selectable>{t('git.sectionReadFailed', { error: view.error })}</Text> : null}
+            {view.cursor ? (
+              <View className="items-center pt-2">
+                <Button size="sm" variant="secondary" loading={view.loadingMore} disabled={view.loadingMore} onPress={() => { void list.loadMore(); }}>{t('git.loadMore')}</Button>
+              </View>
+            ) : null}
+          </>
+        )}
+      />
     </View>
   );
 }
+
+const prKeyExtractor = (pr: GitHubPullRequestItem) => String(pr.number);
+const issueKeyExtractor = (issue: GitHubIssueItem) => String(issue.number);
+const runKeyExtractor = (run: GitHubRunItem) => String(run.id);
 
 const STATES: readonly GitHubListState[] = ['open', 'closed', 'all'];
 const STATE_KEYS: Record<GitHubListState, MessageKey> = { open: 'git.filterOpen', closed: 'git.filterClosed', all: 'git.filterAll' };
@@ -227,10 +292,21 @@ export function GitPullRequestsPanel({ list, state, onStateChange, currentNumber
   currentNumber?: number;
 }) {
   const view = useStore(list.state);
+  const items = useMemo(() => pinCurrentPullRequest(view.items, currentNumber), [view.items, currentNumber]);
+  const renderItem = useCallback(
+    ({ item }: { item: GitHubPullRequestItem }) => <PullRequestRow pr={item} current={item.number === currentNumber} />,
+    [currentNumber],
+  );
   return (
-    <ListShell kind="pull-requests" list={list} view={view} filter={<StateFilter value={state} onChange={onStateChange} />}>
-      {pinCurrentPullRequest(view.items, currentNumber).map((pr) => <PullRequestRow key={pr.number} pr={pr} current={pr.number === currentNumber} />)}
-    </ListShell>
+    <ListShell
+      kind="pull-requests"
+      list={list}
+      view={view}
+      filter={<StateFilter value={state} onChange={onStateChange} />}
+      items={items}
+      keyExtractor={prKeyExtractor}
+      renderItem={renderItem}
+    />
   );
 }
 
@@ -239,10 +315,22 @@ export function GitIssuesPanel({ list, state, onStateChange, onAgent, agentDisab
   onAgent: (issue: GitHubIssueItem) => void; agentDisabled: boolean; sendingKey: string | null;
 }) {
   const view = useStore(list.state);
+  const renderItem = useCallback(
+    ({ item }: { item: GitHubIssueItem }) => (
+      <IssueRow issue={item} onAgent={onAgent} agentDisabled={agentDisabled} sending={sendingKey === issueSendKey(item)} />
+    ),
+    [onAgent, agentDisabled, sendingKey],
+  );
   return (
-    <ListShell kind="issues" list={list} view={view} filter={<StateFilter value={state} onChange={onStateChange} />}>
-      {view.items.map((issue) => <IssueRow key={issue.number} issue={issue} onAgent={onAgent} agentDisabled={agentDisabled} sending={sendingKey === issueSendKey(issue)} />)}
-    </ListShell>
+    <ListShell
+      kind="issues"
+      list={list}
+      view={view}
+      filter={<StateFilter value={state} onChange={onStateChange} />}
+      items={view.items}
+      keyExtractor={issueKeyExtractor}
+      renderItem={renderItem}
+    />
   );
 }
 
@@ -262,10 +350,23 @@ export function GitRunsPanel({ list, scope, onScopeChange, branch, onAgent, agen
       </TabsList>
     </Tabs>
   );
+  const renderItem = useCallback(
+    ({ item }: { item: GitHubRunItem }) => (
+      <RunRow run={item} onAgent={onAgent} agentDisabled={agentDisabled} sending={sendingKey === runSendKey(item)} />
+    ),
+    [onAgent, agentDisabled, sendingKey],
+  );
   return (
-    <ListShell kind="runs" list={list} view={view} filter={filter} emptyTitle={branch && scope === 'branch' ? t('git.emptyRunsBranch', { branch }) : undefined}>
-      {view.items.map((run) => <RunRow key={run.id} run={run} onAgent={onAgent} agentDisabled={agentDisabled} sending={sendingKey === runSendKey(run)} />)}
-    </ListShell>
+    <ListShell
+      kind="runs"
+      list={list}
+      view={view}
+      filter={filter}
+      emptyTitle={branch && scope === 'branch' ? t('git.emptyRunsBranch', { branch }) : undefined}
+      items={view.items}
+      keyExtractor={runKeyExtractor}
+      renderItem={renderItem}
+    />
   );
 }
 

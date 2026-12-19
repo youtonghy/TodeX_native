@@ -133,19 +133,26 @@ export class BackendStore {
   private async load(): Promise<void> {
     const raw = await this.storage.kv.getJson(PROFILES_KEY);
     const rawItems = Array.isArray(raw) ? raw : [];
-    const profiles: BackendProfile[] = [];
-    for (const profile of normalizeBackendConnectionProfiles(rawItems, this.now())) {
-      const item = rawItems.find((entry) => (entry as { id?: unknown } | null)?.id === profile.id) as { labelColor?: unknown; mesh?: unknown } | undefined;
-      const deviceSecret = (await this.storage.secrets.get(deviceSecretKey(profile.id))) ?? '';
+    const normalized = normalizeBackendConnectionProfiles(rawItems, this.now());
+    const rawById = new Map<string, { labelColor?: unknown; mesh?: unknown }>();
+    for (const entry of rawItems) {
+      if (entry && typeof entry === 'object' && typeof (entry as { id?: unknown }).id === 'string') {
+        rawById.set((entry as { id: string }).id, entry as { labelColor?: unknown; mesh?: unknown });
+      }
+    }
+    const secrets = await Promise.all(normalized.map((profile) => this.storage.secrets.get(deviceSecretKey(profile.id))));
+    const profiles: BackendProfile[] = normalized.map((profile, index) => {
+      const item = rawById.get(profile.id);
+      const deviceSecret = secrets[index] ?? '';
       this.savedSecrets.set(profile.id, deviceSecret);
       const labelColor = normalizeBackendLabelColor(item?.labelColor);
       const mesh = normalizeBackendMeshNode(item?.mesh);
       const extra = { ...(labelColor ? { labelColor } : {}), ...(mesh ? { mesh } : {}) };
       // A pin without its device key cannot connect; keep the profile, unpaired.
-      profiles.push(deviceSecret
+      return deviceSecret
         ? { ...profile, deviceSecret, ...extra }
-        : { ...profile, ...UNPAIRED_TRANSPORT, ...extra });
-    }
+        : { ...profile, ...UNPAIRED_TRANSPORT, ...extra };
+    });
     this.state.set({ hydrated: true, profiles });
   }
 

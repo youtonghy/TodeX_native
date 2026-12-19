@@ -8,6 +8,7 @@ import { sidebar } from '../../session/sidebar';
 import { useStore } from '../../session/store';
 import { useHasBackendsOrGroups } from '../../session/useMeshGroups';
 import { ConversationList } from '../conversations/conversation-list';
+import { ListOnScreen } from '../conversations/sidebar-icons';
 import { iconSource } from '../icon';
 import { SafeAreaView } from '../safe-area-view';
 import { AppNavButtons } from './app-nav';
@@ -76,7 +77,9 @@ export function SplitLayout({ children }: { children: ReactNode }) {
           accessibilityElementsHidden={!open}
           importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
         >
-          <Sidebar width={sidebarWidth} />
+          <ListOnScreen value={open}>
+            <Sidebar width={sidebarWidth} />
+          </ListOnScreen>
         </Animated.View>
       ) : null}
       {/* Screens keep clear of side insets: the iPhone Duo's cover screen has its camera and a column of status

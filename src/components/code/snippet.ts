@@ -113,8 +113,58 @@ export function highlightCodeRuns(code: string, language: HighlightLanguage): Co
   return runs;
 }
 
+/** Per-line merged runs for virtualised file previews (`CodeView`), avoiding a Uniwind Text per token. */
+export function codeLineRuns(lines: readonly (readonly CodeToken[])[]): CodeRun[][] {
+  return lines.map((tokens) => {
+    const runs: CodeRun[] = [];
+    for (const token of tokens) {
+      const className = scopeClass(token.scope);
+      const last = runs[runs.length - 1];
+      if (last && last.className === className) last.text += token.text;
+      else runs.push(className ? { text: token.text, className } : { text: token.text });
+    }
+    return runs;
+  });
+}
+
+const LINE_CACHE_ENTRIES = 24;
+const LINE_CACHE_CHARS = 1_000_000;
+const lineCache = new Map<string, CodeRun[][]>();
+let cachedLineChars = 0;
+
+/** Cached per-line merged runs for a whole file, if still kept. */
+export function cachedCodeLineRuns(code: string, language: HighlightLanguage): CodeRun[][] | undefined {
+  const key = cacheKey(code, language);
+  const runs = lineCache.get(key);
+  if (runs) {
+    lineCache.delete(key);
+    lineCache.set(key, runs);
+  }
+  return runs;
+}
+
+/** Highlights a whole file into per-line merged runs and keeps them in an LRU cache. */
+export function highlightCodeLineRuns(code: string, language: HighlightLanguage): CodeRun[][] {
+  if (language === 'plaintext') return code.split('\n').map((line) => (line ? [{ text: line }] : []));
+  const runs = cachedCodeLineRuns(code, language)
+    ?? perfTime(`code file highlight ${code.length} chars`, () => codeLineRuns(highlightLines(code, language)));
+  const key = cacheKey(code, language);
+  if (!lineCache.has(key) && code.length <= LINE_CACHE_CHARS) {
+    lineCache.set(key, runs);
+    cachedLineChars += key.length;
+    for (const [oldest] of lineCache) {
+      if (lineCache.size <= LINE_CACHE_ENTRIES && cachedLineChars <= LINE_CACHE_CHARS) break;
+      cachedLineChars -= oldest.length;
+      lineCache.delete(oldest);
+    }
+  }
+  return runs;
+}
+
 /** Test hook: forgets every kept highlight. */
 export function clearCodeRunCache(): void {
   cache.clear();
   cachedChars = 0;
+  lineCache.clear();
+  cachedLineChars = 0;
 }

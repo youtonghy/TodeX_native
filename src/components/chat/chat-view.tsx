@@ -29,7 +29,7 @@ import { RollbackDialog } from './rollback-dialog';
 import { TurnNavigatorSheet, chatTurns, turnRowIndex, type ChatTurn } from './turn-navigator';
 import { useNotify } from '../notify';
 import { useT } from '../../i18n';
-import { conversationActions, conversationList, conversationWarmer, historyCache, historyKeys, kanbanTasks, modelCatalog, privateStorage, sentAttachments, sshLogins, usageLog } from '../../session';
+import { conversationActions, conversationList, conversationWarmer, historyCache, historyKeys, kanbanTasks, modelCatalog, privateStorage, runtimeCache, sentAttachments, sshLogins, usageLog } from '../../session';
 import { claudeRegionCapability, type ClaudeRegionBlock } from '../../session/claudeRegion';
 import type { PrivateConversationStorage } from '../../session/privateStorage';
 import { ChatSession, type ChatTarget, type QueueEdit } from '../../session/chat';
@@ -76,6 +76,7 @@ export function useChatSession(backendId: string, target: ChatTarget, options: C
     links,
     decryptor: (id) => historyKeys.decryptor(id),
     ...(historyCache ? { cache: historyCache } : {}),
+    runtimeCache,
     encrypted: (id) => historyKeys.view(id).state?.mode === 'e2e',
     onUnlocked: (listener) => historyKeys.onUnlocked(listener),
     onCreated: (id, manifest, title) => {
@@ -168,6 +169,8 @@ export type ChatViewProps = {
 
 /** How far a jump to a turn's row retries while the list has not measured that far yet. */
 const TURN_SCROLL_RETRIES = 6;
+const MAINTAIN_VISIBLE_POSITION = { minIndexForVisible: 0 } as const;
+const keyExtractor = (item: ChatItem) => item.id;
 
 /**
  * A conversation's messages, the cards above the composer and the composer,
@@ -275,11 +278,17 @@ export const ChatView = memo(function ChatView({
   const itemsRef = useRef<readonly ChatItem[]>([]);
   // Attempts to reach a row not laid out yet (`retryScroll`), per jump.
   const scrollRetries = useRef(0);
+  const scrollViewPosition = useRef(1);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (scrollTimer.current) clearTimeout(scrollTimer.current);
+  }, []);
   const jumpTo = useCallback((messageId: string) => {
     const index = itemsRef.current.findIndex((item) => item.type === 'entry' && item.entry.id === messageId);
     if (index < 0) return;
     // Rows not laid out yet are reached through `retryScroll`, as the turn navigator's are.
     scrollRetries.current = 0;
+    scrollViewPosition.current = 0.5;
     listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
   }, []);
   // The cards scroll once they outgrow their share: a new request or login, at the bottom, scrolls into view.
@@ -353,7 +362,7 @@ export const ChatView = memo(function ChatView({
     ...(sideTarget ? { addSideQuote: (text, messageId) => sideTarget.addQuote({ text, messageId }) } : {}),
     jumpTo,
   }), [state.readOnly, sideTarget, jumpTo]);
-  const [initialRows, setInitialRows] = useState(0);
+  const [initialRows, setInitialRows] = useState(() => (items.length ? firstFrameRows(items) : 0));
   if (!initialRows && items.length) setInitialRows(firstFrameRows(items));
   const loadEarlier = useCallback(() => { void session.loadEarlier(); }, [session]);
   const hydrate = useCallback<HydrateRanges>((ranges) => session.hydrate(ranges), [session]);
@@ -450,6 +459,7 @@ export const ChatView = memo(function ChatView({
   const revealing = useRef<number | null>(null);
   const scrollToRow = useCallback((index: number) => {
     scrollRetries.current = 0;
+    scrollViewPosition.current = 1;
     // Inverted: the far end of the viewport is the top of the screen, where the prompt lands.
     listRef.current?.scrollToIndex({ index, viewPosition: 1, animated: true });
   }, []);
@@ -458,7 +468,12 @@ export const ChatView = memo(function ChatView({
     scrollRetries.current += 1;
     // Rows that far up are not measured yet: get near them, then aim again once they rendered.
     listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-    setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, viewPosition: 1, animated: false }), 60);
+    if (scrollTimer.current) clearTimeout(scrollTimer.current);
+    const viewPosition = scrollViewPosition.current;
+    scrollTimer.current = setTimeout(() => {
+      scrollTimer.current = null;
+      listRef.current?.scrollToIndex({ index: info.index, viewPosition, animated: false });
+    }, 60);
   }, []);
   const selectTurn = useCallback((turn: ChatTurn) => {
     onTurnsClose?.();
@@ -521,6 +536,42 @@ export const ChatView = memo(function ChatView({
     },
   }), [backendId, onShowWorkbench, state.conversationId, target.workspaceId, workspacePath]);
 
+  const agentCalls = runtime?.agentCalls;
+  const subagents = runtime?.subagents;
+  const renderItem = useCallback(({ item }: { item: ChatItem }) => (
+    // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
+    <TimelineItem
+      item={item}
+      backendId={backendId}
+      provider={provider}
+      agentCalls={agentCalls}
+      subagentRuns={item.type === 'executionGroup' && item.entries.some((entry) => entry.subagentId) ? subagents : undefined}
+      onStopAgentCall={state.readOnly ? undefined : stopAgentCall}
+      loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier}
+      onLoadEarlier={loadEarlier}
+      onHydrate={hydrate}
+      onRetry={canRetry ? retry : undefined}
+      onStopBackground={canStopBackground ? stopBackground : undefined}
+      forkScope={forkScope}
+      onFork={fork}
+      checkpointed={item.type === 'entry' && item.lastOfTurn && checkpointed.has(item.entry.turnId ?? '')}
+      onRollback={openRollback}
+    />
+  ), [agentCalls, backendId, canRetry, canStopBackground, checkpointed, fork, forkScope, hydrate, loadEarlier, openRollback, provider, retry, state.loadingEarlier, state.readOnly, stopAgentCall, stopBackground, subagents]);
+  const emptyList = useMemo(() => (
+    <View className="flex-1 items-center justify-center py-10">
+      <Text className="text-muted">{t('chat.emptyHint')}</Text>
+    </View>
+  ), [t]);
+  const handleEndReached = useMemo(
+    () => (state.hasEarlier && !state.loadingEarlier ? loadEarlier : undefined),
+    [loadEarlier, state.hasEarlier, state.loadingEarlier],
+  );
+  const hasLocked = useMemo(
+    () => runtime?.timeline.some((entry) => entry.detailLocked) === true,
+    [runtime?.timeline],
+  );
+
   return (
     // automaticOffset measures the column in its window: the header's height differs by device (Android's status bar most of all), and a fixed offset left the composer partly under the keyboard. In a workbench page sheet it measures the sheet.
     <ChatQuoteContext.Provider value={quoteActions}>
@@ -541,25 +592,19 @@ export const ChatView = memo(function ChatView({
               className="flex-1"
               contentContainerClassName={dense ? 'gap-3 px-3 py-3' : 'gap-4 px-4 py-4'}
               data={items}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => (
-                // Only the "load earlier" row reads the loading flag, so toggling it leaves the other (memoized) items alone.
-                <TimelineItem item={item} backendId={backendId} provider={provider} agentCalls={runtime?.agentCalls} subagentRuns={item.type === 'executionGroup' && item.entries.some((entry) => entry.subagentId) ? runtime?.subagents : undefined} onStopAgentCall={state.readOnly ? undefined : stopAgentCall} loadingEarlier={item.type === 'loadEarlier' && state.loadingEarlier} onLoadEarlier={loadEarlier} onHydrate={hydrate} onRetry={canRetry ? retry : undefined} onStopBackground={canStopBackground ? stopBackground : undefined} forkScope={forkScope} onFork={fork} checkpointed={item.type === 'entry' && item.lastOfTurn && checkpointed.has(item.entry.turnId ?? '')} onRollback={openRollback} />
-              )}
+              keyExtractor={keyExtractor}
+              renderItem={renderItem}
               // A long history mounts a screenful at a time and keeps two screens either side.
               initialNumToRender={initialRows || 10}
               maxToRenderPerBatch={4}
               windowSize={5}
+              maintainVisibleContentPosition={MAINTAIN_VISIBLE_POSITION}
               // No transform of its own: the list turns its empty component back upright (both axes on Android), and a style here would replace that.
-              ListEmptyComponent={(
-                <View className="flex-1 items-center justify-center py-10">
-                  <Text className="text-muted">{t('chat.emptyHint')}</Text>
-                </View>
-              )}
+              ListEmptyComponent={emptyList}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
               // Inverted: the list's end is the top, so scrolling up to it loads the previous task (the button stays for taps).
-              onEndReached={state.hasEarlier && !state.loadingEarlier ? () => { void session.loadEarlier(); } : undefined}
+              onEndReached={handleEndReached}
               onEndReachedThreshold={0.2}
               onScroll={trackScroll}
               scrollEventThrottle={100}
@@ -573,7 +618,7 @@ export const ChatView = memo(function ChatView({
           </View>
         )}
         <ScrollView ref={cardsRef} style={{ flexGrow: 0, maxHeight: cardsMaxHeight }} onContentSizeChange={revealRequests} contentContainerClassName="gap-2 px-3" keyboardShouldPersistTaps="handled">
-          {runtime?.timeline.some((entry) => entry.detailLocked) ? <LockedHistoryNotice backendId={backendId} onLeave={onLeave} /> : null}
+          {hasLocked ? <LockedHistoryNotice backendId={backendId} onLeave={onLeave} /> : null}
           {state.error ? <Notice status="danger" description={state.error} onClose={() => session.clearError()} closeLabel={t('common.close')} /> : null}
           {state.notice ? <Notice status="accent" title={state.notice.title} description={state.notice.description} onClose={() => session.clearNotice()} closeLabel={t('common.close')} /> : null}
           {state.readOnly ? <Notice status="warning" description={t('history.readOnlyPlaceholder')} /> : null}

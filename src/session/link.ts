@@ -1,5 +1,6 @@
 import { inspectServerUrl, nextReconnectDelayMs, probeBackendConnection, type ServerVersionInfo } from '@todex/protocol/connectionProbe';
-import type { ConnectionFailureCode } from '@todex/protocol/connectionError';
+import { ConnectionError, type ConnectionFailureCode } from '@todex/protocol/connectionError';
+import { Gunzip } from 'fflate';
 import { TransportCryptoError } from '@todex/protocol/secureChannel';
 import {
   createSecureTransport,
@@ -78,6 +79,31 @@ export type LinkDeps = {
 
 /** A device identity this slow was derived just now (the first in a process), not read from the cache. */
 const SLOW_IDENTITY_MS = 20;
+
+/** Inflates gzip bytes while enforcing a hard decompressed byte ceiling. */
+function cappedGunzip(bytes: Uint8Array, maxBytes: number): Uint8Array {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let overflow = false;
+  const inflator = new Gunzip((chunk) => {
+    total += chunk.length;
+    if (total > maxBytes) {
+      overflow = true;
+      return;
+    }
+    chunks.push(chunk);
+  });
+  inflator.push(bytes, true);
+  if (overflow) throw ConnectionError.responseTooLarge(maxBytes);
+  if (chunks.length === 1) return chunks[0];
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
+}
 
 export const defaultLinkDeps: Omit<LinkDeps, 'fetchImpl'> = {
   verifyPolicy: verifyTransportPolicy,
@@ -312,6 +338,7 @@ export class BackendLink implements LinkHandle {
       fetchImpl: this.deps.fetchImpl,
       WebSocketImpl: this.deps.WebSocketImpl,
       signer: deviceRequestSigner(device),
+      gunzip: cappedGunzip,
     })), this.perfName()), this.deps.pace);
     this.transport = transport;
     stageAt = performance.now();

@@ -91,10 +91,13 @@ export class ConversationActions {
         }
       }
     }
-    for (const id of gone) {
-      this.list.remove(backendId, id);
-      this.hooks?.onRemove?.(backendId, id);
+    const ids = [...gone];
+    if ('removeMany' in this.list && typeof this.list.removeMany === 'function') {
+      this.list.removeMany(backendId, ids);
+    } else {
+      for (const id of ids) this.list.remove(backendId, id);
     }
+    for (const id of ids) this.hooks?.onRemove?.(backendId, id);
     void this.list.refresh(backendId);
   }
 

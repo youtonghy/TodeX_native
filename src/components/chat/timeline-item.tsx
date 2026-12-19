@@ -546,10 +546,13 @@ function ExecutionGroup({ entries, active, awaitingApproval, background, onHydra
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const title = groupLabel(entries, active, awaitingApproval);
+  const title = useMemo(() => groupLabel(entries, active, awaitingApproval), [entries, active, awaitingApproval]);
   // A folded group hides its steps; its header carries the running tool's elapsed time instead.
   const last = entries[entries.length - 1];
-  const foldedRunning = !open && active && last !== undefined && isToolEntry(last) && toolStep(last, true).state === 'running' ? last : undefined;
+  const foldedRunning = useMemo(
+    () => (!open && active && last !== undefined && isToolEntry(last) && toolStep(last, true).state === 'running' ? last : undefined),
+    [open, active, last],
+  );
   // The desktop's `requestDetails`: an open group with summary stubs fetches
   // everything they were built from, once at a time; a failure offers a retry.
   const [load, setLoad] = useState<'idle' | 'loading' | 'error'>('idle');

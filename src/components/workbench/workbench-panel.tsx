@@ -1,6 +1,6 @@
 import type { ConversationRuntime } from '@todex/protocol/conversationRuntime';
 import { useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps, type JSX } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps, type JSX } from 'react';
 import { View } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { conversationList, terminals } from '../../session';
@@ -174,7 +174,7 @@ function CloseTerminalDialog({ open, onCancel, onConfirm }: { open: boolean; onC
  * calls, agent SSH, the agent's browser, Computer Use and camera) the conversation has runs for. Ported from the desktop's
  * `WorkbenchPanel`; panes stay mounted while hidden so terminals keep their view.
  */
-export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 'chevron-forward', shown = true }: {
+export const WorkbenchPanel = memo(function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 'chevron-forward', shown = true }: {
   target: WorkbenchTarget;
   runtime: ConversationRuntime | null;
   /** Collapses the workbench (wide) or dismisses it (phone). */
@@ -214,6 +214,15 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
     ? wanted
     : items[0]?.id ?? system[0] ?? '';
   const activeItem = items.find((item) => item.id === active);
+  // Lazy-mount user tabs on their first activation while the workbench is actually shown,
+  // so opening a conversation with a collapsed column or multiple saved tabs does not
+  // spin up every WebView, directory scan, Git diff, or side chat simultaneously.
+  const [mountedIds, setMountedIds] = useState<ReadonlySet<string>>(() => (shown && activeItem ? new Set([activeItem.id]) : new Set()));
+  if (shown && activeItem && !mountedIds.has(activeItem.id)) {
+    const next = new Set(mountedIds);
+    next.add(activeItem.id);
+    setMountedIds(next);
+  }
 
   // A terminal tab takes its program's title (OSC 0 / 2), as on the desktop.
   const terminalTitles = useStore(terminals.states, (all) => items
@@ -354,8 +363,8 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
         </View>
       ) : null}
 
-      {items.map((item) => (
-        // Hidden panes stay mounted: a terminal keeps its page and scrollback.
+      {items.filter((item) => mountedIds.has(item.id)).map((item) => (
+        // Hidden panes stay mounted once opened: a terminal keeps its page and scrollback.
         <View key={item.id} className={item.id === active ? 'flex-1' : 'hidden'}>
           {item.type === 'terminal' ? (
             <TerminalPane backendId={backendId} terminalId={terminalIdFor(terminalOwner, item.id)} launch={launch} onOpenPath={openPath} visible={shown && item.id === active} />
@@ -378,7 +387,7 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
               itemId={item.id}
               url={item.url}
               file={item.file}
-              visible={item.id === active}
+              visible={shown && item.id === active}
               workspacePath={workspacePath}
             />
           ) : (
@@ -386,15 +395,15 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
           )}
         </View>
       ))}
-      {active === 'subagents' ? <SubagentsPane runs={runtime?.subagents ?? []} /> : null}
-      {active === 'agent-calls' ? (
+      {shown && active === 'subagents' ? <SubagentsPane runs={runtime?.subagents ?? []} /> : null}
+      {shown && active === 'agent-calls' ? (
         <AgentCallsPane backendId={backendId} conversationId={conversationId} calls={runtime?.agentCalls ?? []} onOpenConversation={openAgentCallConversation} />
       ) : null}
-      {active === 'ssh-exec' ? <SshExecPane conversationId={conversationId} runs={runtime?.sshExecs ?? []} /> : null}
-      {/* Mounted only while shown: the live view streams frames only then. */}
-      {active === 'agent-browser' ? <AgentBrowserLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopBrowser} /> : null}
-      {active === 'agent-computer' ? <ComputerLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopComputer} /> : null}
-      {active === 'agent-camera' ? <CameraLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopCamera} /> : null}
+      {shown && active === 'ssh-exec' ? <SshExecPane conversationId={conversationId} runs={runtime?.sshExecs ?? []} /> : null}
+      {/* Mounted only while shown: the live view streams frames and keeps hardware active only then. */}
+      {shown && active === 'agent-browser' ? <AgentBrowserLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopBrowser} /> : null}
+      {shown && active === 'agent-computer' ? <ComputerLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopComputer} /> : null}
+      {shown && active === 'agent-camera' ? <CameraLiveView variant="pane" backendId={backendId} conversationId={conversationId} state={runtime?.desktopCamera} /> : null}
 
       <CloseTerminalDialog
         open={confirmClose !== null}
@@ -406,4 +415,4 @@ export function WorkbenchPanel({ target, runtime, onClose, onLeave, closeIcon = 
       />
     </View>
   );
-}
+});

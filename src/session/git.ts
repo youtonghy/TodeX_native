@@ -484,7 +484,13 @@ export async function runGitOperation(fetcher: GitFetcher, workspacePath: string
  */
 export const BUSY_RETRY_DELAYS_MS = [500, 1_500, 3_000];
 
-export async function retryWhenBusy<T>(readOnce: () => Promise<T>, signal: AbortSignal, wait: (ms: number) => Promise<void>): Promise<T> {
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+export async function retryWhenBusy<T>(
+  readOnce: () => Promise<T>,
+  signal: AbortSignal,
+  wait: (ms: number) => Promise<void> = defaultSleep,
+): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await readOnce();

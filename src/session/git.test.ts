@@ -5,6 +5,11 @@ import {
 } from './git';
 import { buildGitAgentPrompt, buildGitFailurePrompt, GIT_ACTIONS, worktreeTarget } from './gitActions';
 import { GitPanel } from './gitPanel';
+import { workbenchCache } from './workbenchCache';
+
+beforeEach(() => {
+  workbenchCache.clear();
+});
 
 const json = (status: number, body: unknown): SecureResponse => ({ status, headers: {}, body: new TextEncoder().encode(JSON.stringify(body)) });
 

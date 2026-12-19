@@ -1,16 +1,15 @@
 import { isActiveAgentCallStatus, type AgentCallSession, type AgentCallStatus } from '@todex/protocol/agentCalling';
 import { providerDisplayName, type SubagentRun, type SubagentStatus } from '@todex/protocol/v2';
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text as NativeText, View, type LayoutChangeEvent } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { FlatList, Pressable, Text as NativeText, View, type LayoutChangeEvent } from 'react-native';
 import { useT, type MessageKey } from '../../i18n';
 import { Markdown } from '../chat/markdown';
 import { ProviderIcon } from '../conversations/sidebar-icons';
 import { Tag, type TagTone } from '../tag';
-import { Collapsible } from '../collapsible';
 import { formatMs, usageStats } from './format';
 import { Text } from '../text';
-import { iconSource } from '../icon';
+import { Icon, iconSource } from '../icon';
 import { useThemeColors } from '../use-theme-colors';
 import { Button } from '@todex/beui/beui/components/button';
 import { useNotify } from '../notify';
@@ -144,58 +143,82 @@ function RunHeader({ title, meta, chip, footer }: { title: string; meta: string;
   );
 }
 
-function RunList({ empty, children, count }: { empty: string; children: ReactNode; count: number }) {
+/** Lazy-mounting subagent card: parses Markdown only once expanded so large run lists stay fast. */
+const SubagentCard = memo(function SubagentCard({ run }: { run: SubagentRun }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const status = SUBAGENT_STATUS[run.status];
+  // A failed run's result is its error, as on the chat's tool cards.
+  const errorText = run.error || (run.status === 'failed' ? run.result ?? '' : '');
+  const resultText = run.status === 'failed' ? '' : run.result ?? '';
+  const activity = run.status === 'running' && typeof run.metadata?.activity === 'string' ? run.metadata.activity.trim() : '';
+  const stats = useMemo(() => (open ? usageStats(run.usage, t) : []), [open, run.usage, t]);
   return (
-    <ScrollView className="flex-1" contentContainerClassName="p-3">
-      {count ? (
-        <View className="gap-2">{children}</View>
-      ) : (
-        <Text size="sm" className="text-muted">{empty}</Text>
-      )}
-    </ScrollView>
+    <View className="overflow-hidden rounded-xl border border-border bg-background">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        className="flex-row items-center gap-2 px-3 py-2.5 active:bg-surface"
+      >
+        <RunHeader
+          title={run.title || run.agentKind || run.id}
+          meta={duration(run.startedAt, run.finishedAt)}
+          chip={{ label: t(status.key), color: status.color }}
+          footer={activity}
+        />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} className="text-muted" />
+      </Pressable>
+      {open ? (
+        <View className="gap-2 px-3 pb-3">
+          {run.task ? <SubagentText label={t('aside.subagentTask')} text={run.task} /> : null}
+          {resultText ? <SubagentText label={t('aside.subagentResult')} text={resultText} /> : null}
+          {errorText ? <Section label={t('aside.subagentError')}><NativeText selectable className="text-sm text-destructive">{errorText}</NativeText></Section> : null}
+          <Section label={t('aside.subagentDetails')}>
+            <DetailRow label={t('aside.subagentId')} value={run.agentId || run.id} />
+            <DetailRow label={t('aside.subagentKind')} value={run.agentKind ?? ''} />
+            <DetailRow label={t('aside.subagentStarted')} value={timeLabel(run.startedAt)} />
+            <DetailRow label={t('aside.subagentFinished')} value={timeLabel(run.finishedAt)} />
+            <DetailRow label={t('aside.subagentOutput')} value={run.outputFile ?? ''}>
+              {run.outputFile ? <CopyValue value={run.outputFile} label={t('aside.subagentCopyPath')} /> : null}
+            </DetailRow>
+          </Section>
+          {stats.length ? (
+            <Section label={t('aside.subagentUsage')}>
+              <View className="flex-row flex-wrap gap-1.5">
+                {stats.map((stat) => <Tag key={stat.key}>{`${stat.text} ${stat.label}`}</Tag>)}
+              </View>
+            </Section>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
   );
-}
+});
+
+const subagentKeyExtractor = (run: SubagentRun) => run.id;
+const renderSubagent = ({ item }: { item: SubagentRun }) => <SubagentCard run={item} />;
 
 export function SubagentsPane({ runs }: { runs: readonly SubagentRun[] }) {
   const t = useT();
+  if (!runs.length) {
+    return (
+      <View className="flex-1 p-3">
+        <Text size="sm" className="text-muted">{t('aside.subagentEmpty')}</Text>
+      </View>
+    );
+  }
   return (
-    <RunList empty={t('aside.subagentEmpty')} count={runs.length}>
-      {runs.map((run) => {
-        const status = SUBAGENT_STATUS[run.status];
-        // A failed run's result is its error, as on the chat's tool cards.
-        const errorText = run.error || (run.status === 'failed' ? run.result ?? '' : '');
-        const resultText = run.status === 'failed' ? '' : run.result ?? '';
-        const activity = run.status === 'running' && typeof run.metadata?.activity === 'string' ? run.metadata.activity.trim() : '';
-        const stats = usageStats(run.usage, t);
-        return (
-          <Collapsible key={run.id} header={(
-              <RunHeader title={run.title || run.agentKind || run.id} meta={duration(run.startedAt, run.finishedAt)} chip={{ label: t(status.key), color: status.color }} footer={activity} />
-            )}>
-              <View className="gap-2 pb-2">
-                {run.task ? <SubagentText label={t('aside.subagentTask')} text={run.task} /> : null}
-                {resultText ? <SubagentText label={t('aside.subagentResult')} text={resultText} /> : null}
-                {errorText ? <Section label={t('aside.subagentError')}><NativeText selectable className="text-sm text-destructive">{errorText}</NativeText></Section> : null}
-                <Section label={t('aside.subagentDetails')}>
-                  <DetailRow label={t('aside.subagentId')} value={run.agentId || run.id} />
-                  <DetailRow label={t('aside.subagentKind')} value={run.agentKind ?? ''} />
-                  <DetailRow label={t('aside.subagentStarted')} value={timeLabel(run.startedAt)} />
-                  <DetailRow label={t('aside.subagentFinished')} value={timeLabel(run.finishedAt)} />
-                  <DetailRow label={t('aside.subagentOutput')} value={run.outputFile ?? ''}>
-                    {run.outputFile ? <CopyValue value={run.outputFile} label={t('aside.subagentCopyPath')} /> : null}
-                  </DetailRow>
-                </Section>
-                {stats.length ? (
-                  <Section label={t('aside.subagentUsage')}>
-                    <View className="flex-row flex-wrap gap-1.5">
-                      {stats.map((stat) => <Tag key={stat.key}>{`${stat.text} ${stat.label}`}</Tag>)}
-                    </View>
-                  </Section>
-                ) : null}
-              </View>
-            </Collapsible>
-        );
-      })}
-    </RunList>
+    <FlatList
+      className="flex-1"
+      contentContainerClassName="gap-2 p-3"
+      data={runs}
+      keyExtractor={subagentKeyExtractor}
+      renderItem={renderSubagent}
+      initialNumToRender={15}
+      maxToRenderPerBatch={10}
+      windowSize={7}
+    />
   );
 }
 
@@ -222,7 +245,7 @@ function orderedCalls(calls: readonly AgentCallSession[]): AgentCallSession[] {
   ));
 }
 
-function CompactAgentCallRow({
+const CompactAgentCallRow = memo(function CompactAgentCallRow({
   backendId,
   parentConversationId,
   call,
@@ -311,7 +334,9 @@ function CompactAgentCallRow({
       ) : null}
     </View>
   );
-}
+});
+
+const agentCallKeyExtractor = (call: AgentCallSession) => call.childConversationId;
 
 /**
  * Compact sorted list of agents this conversation called (ported from desktop's
@@ -328,23 +353,37 @@ export function AgentCallsPane({ backendId, conversationId, calls, onOpenConvers
   const t = useT();
   const providers = useLinkStatus(backendId).providers;
   const sorted = useMemo(() => orderedCalls(calls), [calls]);
-  const agentName = (agent: string) => (agent
+  const agentName = useCallback((agent: string) => (agent
     ? providers.find((item) => item.id === agent)?.displayName || providerDisplayName(agent)
-    : t('agentCalls.unknownAgent'));
+    : t('agentCalls.unknownAgent')), [providers, t]);
+  const renderCall = useCallback(({ item }: { item: AgentCallSession }) => (
+    <CompactAgentCallRow
+      backendId={backendId}
+      parentConversationId={conversationId}
+      call={item}
+      name={item.presetName || agentName(item.agent)}
+      onOpenConversation={onOpenConversation}
+      onLeave={onLeave}
+    />
+  ), [agentName, backendId, conversationId, onLeave, onOpenConversation]);
 
+  if (!sorted.length) {
+    return (
+      <View className="flex-1 p-3">
+        <Text size="sm" className="text-muted">{t('agentCalls.empty')}</Text>
+      </View>
+    );
+  }
   return (
-    <RunList empty={t('agentCalls.empty')} count={sorted.length}>
-      {sorted.map((call) => (
-        <CompactAgentCallRow
-          key={call.childConversationId}
-          backendId={backendId}
-          parentConversationId={conversationId}
-          call={call}
-          name={call.presetName || agentName(call.agent)}
-          onOpenConversation={onOpenConversation}
-          onLeave={onLeave}
-        />
-      ))}
-    </RunList>
+    <FlatList
+      className="flex-1"
+      contentContainerClassName="gap-2 p-3"
+      data={sorted}
+      keyExtractor={agentCallKeyExtractor}
+      renderItem={renderCall}
+      initialNumToRender={15}
+      maxToRenderPerBatch={10}
+      windowSize={7}
+    />
   );
 }

@@ -36,6 +36,8 @@ export type TerminalViewProps = {
   /** An OSC 7, 9, 52, 133 or 777 sequence as the program sent it; `replay` when it came from kept output written again. */
   onOsc?: (ident: number, data: string, replay: boolean) => void;
   onBell?: () => void;
+  /** While hidden, WebView bridge writes pause and resync once visible again. */
+  visible?: boolean;
 };
 
 export type TerminalPaste = { text: string; nonce: number };
@@ -94,12 +96,16 @@ function parsePageMessage(text: string): PageMessage | null {
  * message to the page (a WebView, or an iframe on web).
  */
 export function useTerminalBridge(
-  { stream, onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, find, fontSize, cursorStyle, paste, blurNonce, onOutput, onOsc, onBell }: TerminalViewProps,
+  { stream, onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, find, fontSize, cursorStyle, paste, blurNonce, onOutput, onOsc, onBell, visible = true }: TerminalViewProps,
   post: (message: string) => void,
 ) {
   const [background, foreground, cursor, selection] = useThemeColors(['background', 'foreground', 'primary', 'border-strong']);
   const ready = useRef(false);
   const unsubscribe = useRef<(() => void) | null>(null);
+  const visibleRef = useRef(visible);
+  const pendingWrites = useRef('');
+  const pendingReset = useRef(false);
+  const flushFrame = useRef<number | null>(null);
   const handlers = useRef({ onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, onOutput, onOsc, onBell, post });
   useLayoutEffect(() => {
     handlers.current = { onInput, onResize, onClear, onTitle, onOpenPath, onFindResult, onConfirmPaste, onOutput, onOsc, onBell, post };
@@ -108,7 +114,58 @@ export function useTerminalBridge(
   useLayoutEffect(() => {
     settings.current = { find, fontSize, cursorStyle };
   });
-  const theme = JSON.stringify({ type: 'theme', theme: { background, foreground, cursor, selectionBackground: selection } });
+  const themeObject = { background, foreground, cursor, selectionBackground: selection };
+  const theme = JSON.stringify({ type: 'theme', theme: themeObject });
+  const themeRef = useRef(themeObject);
+  useLayoutEffect(() => {
+    themeRef.current = themeObject;
+  });
+
+  const cancelFlush = () => {
+    if (flushFrame.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(flushFrame.current);
+    }
+    flushFrame.current = null;
+  };
+
+  const flushPending = useCallback(() => {
+    cancelFlush();
+    if (!ready.current || !visibleRef.current) return;
+    if (pendingReset.current) {
+      pendingReset.current = false;
+      pendingWrites.current = '';
+      handlers.current.post(JSON.stringify({ type: 'reset', data: stream.snapshot() }));
+      return;
+    }
+    if (pendingWrites.current) {
+      const data = pendingWrites.current;
+      pendingWrites.current = '';
+      handlers.current.post(JSON.stringify({ type: 'write', data }));
+    }
+  }, [stream]);
+
+  const scheduleFlush = useCallback(() => {
+    if (!visibleRef.current) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      flushPending();
+      return;
+    }
+    if (flushFrame.current !== null) return;
+    flushFrame.current = requestAnimationFrame(() => {
+      flushFrame.current = null;
+      flushPending();
+    });
+  }, [flushPending]);
+
+  useLayoutEffect(() => {
+    const wasVisible = visibleRef.current;
+    visibleRef.current = visible;
+    if (!wasVisible && visible && ready.current) {
+      flushPending();
+    } else if (!visible) {
+      cancelFlush();
+    }
+  }, [visible, flushPending]);
 
   useEffect(() => {
     if (ready.current) handlers.current.post(theme);
@@ -129,24 +186,51 @@ export function useTerminalBridge(
     if (ready.current && find) handlers.current.post(JSON.stringify({ type: 'find', query: find.query, direction: find.direction, incremental: find.incremental === true }));
   }, [find]);
 
+  const subscribeStream = useCallback((sendInitialReset: boolean) => {
+    unsubscribe.current?.();
+    cancelFlush();
+    pendingWrites.current = '';
+    pendingReset.current = false;
+    if (sendInitialReset) {
+      if (visibleRef.current) handlers.current.post(JSON.stringify({ type: 'reset', data: stream.snapshot() }));
+      else pendingReset.current = true;
+    }
+    unsubscribe.current = stream.subscribe((update) => {
+      if (update.kind === 'reset') {
+        pendingWrites.current = '';
+        if (visibleRef.current) {
+          cancelFlush();
+          pendingReset.current = false;
+          handlers.current.post(JSON.stringify({ type: 'reset', data: update.data }));
+        } else {
+          pendingReset.current = true;
+        }
+        return;
+      }
+      if (!update.data) return;
+      handlers.current.onOutput?.();
+      if (!pendingReset.current) {
+        // Bound buffered hidden writes: if a hidden terminal emits a flood, fall back to snapshot reset on reveal.
+        if (!visibleRef.current && pendingWrites.current.length + update.data.length > 64 * 1024) {
+          pendingWrites.current = '';
+          pendingReset.current = true;
+          return;
+        }
+        pendingWrites.current += update.data;
+      }
+      scheduleFlush();
+    });
+  }, [scheduleFlush, stream]);
+
   // A new stream (the tab now shows another terminal) is replayed from its kept output.
   useEffect(() => {
-    if (ready.current) connect();
+    if (ready.current) subscribeStream(true);
     return () => {
+      cancelFlush();
       unsubscribe.current?.();
       unsubscribe.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- connect reads the current stream
-  }, [stream]);
-
-  function connect() {
-    unsubscribe.current?.();
-    handlers.current.post(JSON.stringify({ type: 'reset', data: stream.snapshot() }));
-    unsubscribe.current = stream.subscribe((update) => {
-      handlers.current.post(JSON.stringify({ type: update.kind === 'reset' ? 'reset' : 'write', data: update.data }));
-      if (update.kind !== 'reset' && update.data) handlers.current.onOutput?.();
-    });
-  }
+  }, [stream, subscribeStream]);
 
   return useCallback((text: string) => {
     const message = parsePageMessage(text);
@@ -199,12 +283,15 @@ export function useTerminalBridge(
     }
     if (message.type === 'ready') {
       ready.current = true;
-      handlers.current.post(theme);
-      if (settings.current.fontSize) handlers.current.post(JSON.stringify({ type: 'fontSize', size: settings.current.fontSize }));
-      if (settings.current.cursorStyle) handlers.current.post(JSON.stringify({ type: 'cursorStyle', style: settings.current.cursorStyle }));
-      connect();
+      handlers.current.post(JSON.stringify({
+        type: 'init',
+        theme: themeRef.current,
+        ...(settings.current.fontSize ? { fontSize: settings.current.fontSize } : {}),
+        ...(settings.current.cursorStyle ? { cursorStyle: settings.current.cursorStyle } : {}),
+        data: stream.snapshot(),
+      }));
+      subscribeStream(false);
     }
     handlers.current.onResize(message.rows, message.cols);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- connect reads refs and the current stream
-  }, [theme, stream]);
+  }, [stream, subscribeStream]);
 }

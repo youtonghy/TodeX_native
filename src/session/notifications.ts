@@ -347,15 +347,21 @@ export class NotificationService {
 
   // Other conversations: manifest status changes.
 
+  private readonly listRefs = new Map<string, readonly ConversationItem[]>();
+
   private onList(): void {
-    const chatKeys = new Set(this.deps.chats.get().map((chat) => conversationKey(chat.backendId, chat.state.get().conversationId)));
-    for (const [backendId, data] of Object.entries(this.deps.conversations.byBackend.get())) {
+    const byBackend = this.deps.conversations.byBackend.get();
+    let chatKeys: Set<string> | null = null;
+    for (const [backendId, data] of Object.entries(byBackend)) {
       // The first load is the baseline.
       if (!data.loadedAt) continue;
+      if (this.listRefs.get(backendId) === data.conversations) continue;
+      this.listRefs.set(backendId, data.conversations);
       const before = this.listStatuses.get(backendId);
       if (before && before.size === data.conversations.length && data.conversations.every((item) => before.get(item.id) === item.status)) continue;
       this.listStatuses.set(backendId, new Map(data.conversations.map((item) => [item.id, item.status])));
       if (!before) continue;
+      chatKeys ??= new Set(this.deps.chats.get().map((chat) => conversationKey(chat.backendId, chat.state.get().conversationId)));
       for (const item of data.conversations) {
         const previous = before.get(item.id);
         if (previous === undefined || previous === item.status || !listedConversation(item)) continue;

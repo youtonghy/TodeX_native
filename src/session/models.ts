@@ -171,10 +171,15 @@ export function groupModels(models: readonly ProviderModelDescriptor[]): { ungro
  * catalog comes from the backend's provider list; the live one
  * (`/v2/providers/models`) replaces it once read.
  */
+/** Live model catalog memory TTL (aligns with backend 60 s catalog cache). */
+const MODEL_CATALOG_TTL_MS = 60_000;
+
 export class ModelCatalog {
   readonly prefs: Store<Record<string, ModelChoice>> = createStore<Record<string, ModelChoice>>({});
   readonly live: Store<Record<string, ProviderModelDescriptor[]>> = createStore<Record<string, ProviderModelDescriptor[]>>({});
   readonly runModes: Store<Record<string, RunModes>> = createStore<Record<string, RunModes>>({});
+  private readonly fetchedAt = new Map<string, number>();
+  private readonly inflight = new Map<string, Promise<void>>();
 
   constructor(private readonly links: HistoryLinks, private readonly kv: KeyValueStore = keyValueStore) {}
 
@@ -225,6 +230,9 @@ export class ModelCatalog {
   /** Clears the cached live model list so the next refresh reads updated models after account changes. */
   invalidate(backendId: string, provider: string): void {
     const key = prefKey(backendId, provider);
+    for (const scopeKey of [...this.fetchedAt.keys()]) {
+      if (scopeKey.startsWith(`${key}\u0000`)) this.fetchedAt.delete(scopeKey);
+    }
     if (!(key in this.live.get())) return;
     this.live.set((live) => {
       const next = { ...live };
@@ -233,15 +241,32 @@ export class ModelCatalog {
     });
   }
 
-  /** Reads the live catalog; the provider list's models stay in use when it fails. */
-  async refresh(backendId: string, provider: ProviderKind, workspacePath: string): Promise<void> {
+  /** Reads the live catalog (deduped & cached per scope for 60 s); the provider list's models stay in use when it fails. */
+  refresh(backendId: string, provider: ProviderKind, workspacePath: string, options: { force?: boolean } = {}): Promise<void> {
     const api = this.links.link(backendId)?.api();
-    if (!api) return;
-    try {
-      const response = await api.listProviderModels(provider, workspacePath);
-      if (response.models.length) this.live.set((live) => ({ ...live, [prefKey(backendId, provider)]: response.models }));
-    } catch {
-      // Keep the last good catalog (API.md: a failed fetch keeps it).
+    if (!api) return Promise.resolve();
+    const key = prefKey(backendId, provider);
+    const scopeKey = `${key}\u0000${workspacePath}`;
+    const running = this.inflight.get(scopeKey);
+    if (running) return running;
+    const last = this.fetchedAt.get(scopeKey) ?? 0;
+    if (!options.force && last > 0 && Date.now() - last < MODEL_CATALOG_TTL_MS && (this.live.get()[key]?.length ?? 0) > 0) {
+      return Promise.resolve();
     }
+    const run = (async () => {
+      try {
+        const response = await api.listProviderModels(provider, workspacePath);
+        if (response.models.length) {
+          this.live.set((live) => ({ ...live, [key]: response.models }));
+          this.fetchedAt.set(scopeKey, Date.now());
+        }
+      } catch {
+        // Keep the last good catalog (API.md: a failed fetch keeps it).
+      }
+    })().finally(() => {
+      if (this.inflight.get(scopeKey) === run) this.inflight.delete(scopeKey);
+    });
+    this.inflight.set(scopeKey, run);
+    return run;
   }
 }

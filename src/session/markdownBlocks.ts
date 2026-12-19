@@ -1,20 +1,44 @@
-import { parseMarkdownBlocks, type MarkdownBlock } from '@todex/protocol/markdown';
+import {
+  parseMarkdownBlocks,
+  parseMarkdownBlocksIncremental,
+  type IncrementalMarkdownState,
+  type MarkdownBlock,
+} from '@todex/protocol/markdown';
 import { perfTime } from '../dev/jsBlockProbe';
 
 // Long replies keep their blocks across mounts: one scrolled out of the chat's
 // window and back, or opened again, is not parsed again. Short ones parse in
 // no time and are not kept. Text still growing (a streaming reply) is not
-// kept either: every delta is a new text, and each would push out a finished
-// reply. Bounded by count and by characters, like code highlights
-// (`components/code/snippet.ts`).
+// kept in the finished LRU, but keeps one tiny incremental parse state so
+// appending deltas parses only the trailing blocks instead of O(N^2) full text.
 export const KEEP_BLOCKS_FROM = 4_000;
 const KEPT_ENTRIES = 32;
 const KEPT_CHARS = 1_000_000;
 const kept = new Map<string, MarkdownBlock[]>();
 let keptChars = 0;
+const STREAMING_STATES = 4;
+const streamingStates: IncrementalMarkdownState[] = [];
+
+function parseStreaming(text: string): MarkdownBlock[] {
+  let matchIndex = -1;
+  for (let i = streamingStates.length - 1; i >= 0; i -= 1) {
+    const candidate = streamingStates[i];
+    if (text.length > candidate.raw.length && candidate.prefix.length > 0 && text.startsWith(candidate.prefix)) {
+      matchIndex = i;
+      break;
+    }
+  }
+  const previous = matchIndex >= 0 ? streamingStates[matchIndex] : undefined;
+  const next = parseMarkdownBlocksIncremental(text, previous);
+  if (matchIndex >= 0) streamingStates.splice(matchIndex, 1);
+  streamingStates.push(next);
+  if (streamingStates.length > STREAMING_STATES) streamingStates.shift();
+  return next.blocks;
+}
 
 /** The protocol's blocks for `text`; `keep: false` for text that is still growing. */
 export function markdownBlocks(text: string, keep = true): MarkdownBlock[] {
+  if (!keep && text.length >= 1_000) return parseStreaming(text);
   if (text.length < KEEP_BLOCKS_FROM) return parseMarkdownBlocks(text);
   const hit = kept.get(text);
   if (hit) {

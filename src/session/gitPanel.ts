@@ -8,6 +8,7 @@ import {
 } from './git';
 import type { GitActionId, GitFailure } from './gitActions';
 import { createStore, type Store } from './store';
+import { workbenchCache, type WorkbenchCache } from './workbenchCache';
 
 export type GitSection<T> = { data: T | null; error: string; loading: boolean };
 /** `unsupported`: the backend predates `GET /v2/git/log` (404). */
@@ -84,6 +85,8 @@ export type GitPanelDeps = {
   fetcher: () => GitFetcher | null;
   choices?: Pick<GitRepoChoices, 'get' | 'set'>;
   wait?: (ms: number) => Promise<void>;
+  /** Shared SWR cache across GitSheet, GitDiffPane and HeaderDetailsSheet; pass `null` in tests for isolated reads. */
+  cache?: WorkbenchCache | null;
 };
 
 /**
@@ -101,13 +104,20 @@ export class GitPanel {
   private repositories: GitRepositoryItem[] | null = null;
   private readonly choices: Pick<GitRepoChoices, 'get' | 'set'>;
   private readonly wait: (ms: number) => Promise<void>;
+  private readonly cache: WorkbenchCache | null;
+  private readonly backendId: string;
 
   constructor(private readonly key: string, private readonly workspacePath: string, private readonly workspaceName: string, private readonly deps: GitPanelDeps) {
     this.choices = deps.choices ?? gitRepoChoices;
     this.wait = deps.wait ?? sleep;
+    this.cache = deps.cache === undefined ? workbenchCache : deps.cache;
+    const colon = key.indexOf(':');
+    this.backendId = colon > 0 ? key.slice(0, colon) : '';
+    const cachedStatus = this.backendId ? this.cache?.getGitStatus(this.backendId, workspacePath)?.value ?? null : null;
     this.state = createStore<GitPanelState>({
       repoPath: workspacePath, repoOptions: [], files: [], filesTruncated: false,
-      status: idle, commits: idleCommits, workspace: idle, pullRequest: idle,
+      status: cachedStatus ? { data: cachedStatus, error: '', loading: false } : idle,
+      commits: idleCommits, workspace: idle, pullRequest: idle,
       pending: null, output: '', failure: null, outcomeUnknown: false,
     });
   }
@@ -132,23 +142,35 @@ export class GitPanel {
   /** Reads everything again: the repositories in the workspace, then the selected one's overview. */
   async load(): Promise<void> {
     const { signal, generation } = this.begin();
-    this.patch({ status: { ...this.state.get().status, loading: true } });
-    let containing: GitStatusSummary | null = null;
-    try {
-      containing = await this.read(signal, (fetcher) => readGitStatus(fetcher, this.workspacePath, signal));
-    } catch (cause) {
-      if (signal.aborted) return;
-      this.patch({ status: { data: null, error: message(cause), loading: false } });
+    // Kick off the local AsyncStorage repo-choice read in parallel with the backend status read.
+    const storedPromise = this.choices.get(this.key);
+    const cachedStatus = this.backendId ? this.cache?.getGitStatus(this.backendId, this.workspacePath) : null;
+    this.patch({ status: cachedStatus ? { data: cachedStatus.value, error: '', loading: !cachedStatus.fresh } : { ...this.state.get().status, loading: true } });
+    let containing: GitStatusSummary | null = cachedStatus?.fresh ? cachedStatus.value : null;
+    if (!containing) {
+      try {
+        containing = await this.read(signal, (fetcher) => readGitStatus(fetcher, this.workspacePath, signal));
+        if (this.backendId) this.cache?.setGitStatus(this.backendId, this.workspacePath, containing);
+      } catch (cause) {
+        if (signal.aborted) return;
+        this.patch({ status: { data: cachedStatus?.value ?? null, error: message(cause), loading: false } });
+      }
     }
     if (signal.aborted) return;
-    try {
-      this.repositories = await this.read(signal, (fetcher) => readGitScan(fetcher, this.workspacePath, signal));
-    } catch {
-      // Without the scan the menu still works on the containing repository; files stay unknown.
-      this.repositories = null;
+    const cachedScan = this.backendId ? this.cache?.getGitScan(this.backendId, this.workspacePath) : null;
+    if (cachedScan?.fresh) {
+      this.repositories = cachedScan.value;
+    } else {
+      try {
+        this.repositories = await this.read(signal, (fetcher) => readGitScan(fetcher, this.workspacePath, signal));
+        if (this.backendId) this.cache?.setGitScan(this.backendId, this.workspacePath, this.repositories);
+      } catch {
+        // Without the scan the menu still works on the containing repository; files stay unknown.
+        this.repositories = cachedScan?.value ?? null;
+      }
     }
     if (signal.aborted) return;
-    const stored = await this.choices.get(this.key);
+    const stored = await storedPromise;
     if (signal.aborted || generation !== this.generation) return;
     const { options, selected } = gitRepoOptions(this.workspacePath, this.workspaceName, containing, this.repositories, stored);
     this.patch({ repoOptions: options });
@@ -166,35 +188,44 @@ export class GitPanel {
 
   private async loadRepository(repoPath: string, known: GitStatusSummary | null, signal: AbortSignal): Promise<void> {
     const scanned = this.repositories?.find((repo) => repo.path === repoPath);
+    const cachedStatus = this.backendId ? this.cache?.getGitStatus(this.backendId, repoPath) : null;
+    const cachedLog = this.backendId ? this.cache?.getGitLog(this.backendId, repoPath) : null;
+    const cachedWorkspace = this.backendId ? this.cache?.getGitWorkspace(this.backendId, repoPath) : null;
+    let status = known?.repositoryPath === repoPath ? known : cachedStatus?.fresh ? cachedStatus.value : null;
     this.patch({
       repoPath,
       files: scanned && !scanned.error ? scanned.files : [],
       filesTruncated: Boolean(scanned?.filesTruncated),
-      status: known?.repositoryPath === repoPath ? { data: known, error: '', loading: false } : { data: null, error: '', loading: true },
-      commits: idleCommits, workspace: idle, pullRequest: idle,
+      status: status ? { data: status, error: '', loading: false } : { data: cachedStatus?.value ?? null, error: '', loading: true },
+      commits: cachedLog ? { items: cachedLog.value.commits, hasMore: cachedLog.value.hasMore, error: '', loading: !cachedLog.fresh, unsupported: false } : idleCommits,
+      workspace: cachedWorkspace ? { data: cachedWorkspace.value, error: '', loading: !cachedWorkspace.fresh } : idle,
+      pullRequest: idle,
     });
-    let status = known?.repositoryPath === repoPath ? known : null;
     if (!status) {
       try {
         status = await this.read(signal, (fetcher) => readGitStatus(fetcher, repoPath, signal));
+        if (this.backendId) this.cache?.setGitStatus(this.backendId, repoPath, status);
         if (signal.aborted) return;
         this.patch({ status: { data: status, error: '', loading: false } });
       } catch (cause) {
-        if (!signal.aborted) this.patch({ status: { data: null, error: message(cause), loading: false } });
+        if (!signal.aborted) this.patch({ status: { data: cachedStatus?.value ?? null, error: message(cause), loading: false } });
         return;
       }
     }
     if (!status.initialized) return;
-    this.patch({ commits: { ...idleCommits, loading: true } });
-    try {
-      const page = await this.read(signal, (fetcher) => readGitLog(fetcher, repoPath, 0, GIT_LOG_FIRST_READ, signal));
-      if (signal.aborted) return;
-      this.patch({ commits: { items: page.commits, hasMore: page.hasMore, error: '', loading: false, unsupported: false } });
-    } catch (cause) {
-      if (signal.aborted) return;
-      this.patch({ commits: cause instanceof GitRequestError && cause.status === 404 ? { ...idleCommits, unsupported: true } : { ...idleCommits, error: message(cause) } });
+    if (!cachedLog?.fresh) {
+      this.patch({ commits: { ...this.state.get().commits, loading: true } });
+      try {
+        const page = await this.read(signal, (fetcher) => readGitLog(fetcher, repoPath, 0, GIT_LOG_FIRST_READ, signal));
+        if (this.backendId) this.cache?.setGitLog(this.backendId, repoPath, page);
+        if (signal.aborted) return;
+        this.patch({ commits: { items: page.commits, hasMore: page.hasMore, error: '', loading: false, unsupported: false } });
+      } catch (cause) {
+        if (signal.aborted) return;
+        this.patch({ commits: cause instanceof GitRequestError && cause.status === 404 ? { ...idleCommits, unsupported: true } : { ...idleCommits, error: message(cause) } });
+      }
     }
-    await this.readWorkspace(signal);
+    if (!cachedWorkspace?.fresh) await this.readWorkspace(signal);
     await this.readPullRequest(signal);
   }
 
@@ -204,6 +235,7 @@ export class GitPanel {
     this.patch({ workspace: { ...this.state.get().workspace, loading: true } });
     try {
       const data = await this.read(signal, (fetcher) => readGitWorkspace(fetcher, repoPath, signal));
+      if (this.backendId) this.cache?.setGitWorkspace(this.backendId, repoPath, data);
       if (signal.aborted) return false;
       this.patch({ workspace: { data, error: '', loading: false } });
       return true;
@@ -285,6 +317,7 @@ export class GitPanel {
       return false;
     }
     this.patch({ pending: null });
+    if (this.backendId) this.cache?.invalidateGit(this.backendId, state.repoPath);
     if (then === 'workspace') await this.readWorkspace(signal);
     else await this.readPullRequest(signal);
     return true;

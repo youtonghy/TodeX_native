@@ -37,16 +37,37 @@ export type VoiceState = {
 /** Whether each backend currently has a speech service selected (`provider !== null`). */
 export const voiceServiceStore: Store<Record<string, boolean>> = createStore<Record<string, boolean>>({});
 
+const VOICE_SERVICE_TTL_MS = 60_000;
+const voiceServiceFetchedAt = new Map<string, number>();
+const voiceServiceInflight = new Map<string, Promise<void>>();
+
 /** Records the settings a backend just returned so open composers react immediately. */
 export function noteVoiceService(backendId: string, { provider }: Pick<TranscriptionSettings, 'provider'>): void {
+  voiceServiceFetchedAt.set(backendId, Date.now());
   const on = provider !== null;
   if (voiceServiceStore.get()[backendId] === on) return;
   voiceServiceStore.set((all) => ({ ...all, [backendId]: on }));
 }
 
+function readVoiceService(backendId: string, api: () => VoiceApi | null, force = false): void {
+  const client = api();
+  if (!client) return;
+  if (voiceServiceInflight.has(backendId)) return;
+  const last = voiceServiceFetchedAt.get(backendId) ?? 0;
+  if (!force && last > 0 && Date.now() - last < VOICE_SERVICE_TTL_MS && backendId in voiceServiceStore.get()) return;
+  const run = client.getTranscriptionSettings().then(
+    (settings) => noteVoiceService(backendId, settings),
+    (error: unknown) => console.warn('Could not read the voice input settings', error),
+  ).finally(() => {
+    if (voiceServiceInflight.get(backendId) === run) voiceServiceInflight.delete(backendId);
+  });
+  voiceServiceInflight.set(backendId, run);
+}
+
 /**
  * Whether `backendId` has a speech service picked; false until known.
- * Reads once when `available` turns true and again when the app returns to the foreground.
+ * Reads with a shared 60 s per-backend TTL and in-flight deduplication so
+ * switching chats or mounting side chats does not re-seal `/v2/transcription/settings`.
  */
 export function useVoiceServiceOn(
   backendId: string,
@@ -57,17 +78,9 @@ export function useVoiceServiceOn(
   useEffect(() => { apiRef.current = api; }, [api]);
   useEffect(() => {
     if (!available || !backendId) return;
-    const read = () => {
-      const client = apiRef.current();
-      if (!client) return;
-      void client.getTranscriptionSettings().then(
-        (settings) => noteVoiceService(backendId, settings),
-        (error: unknown) => console.warn('Could not read the voice input settings', error),
-      );
-    };
-    read();
+    readVoiceService(backendId, () => apiRef.current());
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') read();
+      if (next === 'active') readVoiceService(backendId, () => apiRef.current());
     });
     return () => sub.remove();
   }, [available, backendId]);

@@ -4,6 +4,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useT } from '../../i18n';
 import { pollFrames } from '../../session/framePoller';
 import { links } from '../../session/links';
+import { useLinkStatus } from '../../session/useLinks';
 import { Icon, iconSource } from '../icon';
 import { useNotify } from '../notify';
 import { Tag } from '../tag';
@@ -65,6 +66,7 @@ export function ComputerLiveView({ backendId, conversationId, state, variant }: 
   const t = useT();
   const notify = useNotify();
   const foreground = useForeground();
+  const linkOpen = useLinkStatus(backendId).phase === 'open';
   const [collapsed, setCollapsed] = useState(false);
   const [frame, setFrame] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -78,7 +80,7 @@ export function ComputerLiveView({ backendId, conversationId, state, variant }: 
   const shot = useAgentShot(backendId, conversationId, latestShotId(actions), expanded && !frame && (active || variant === 'pane'));
 
   useEffect(() => {
-    if (!active || !expanded || !foreground) return;
+    if (!active || !expanded || !foreground || !linkOpen) return;
     const api = links.link(backendId)?.api();
     if (!api) return;
     const stop = pollFrames({
@@ -92,7 +94,7 @@ export function ComputerLiveView({ backendId, conversationId, state, variant }: 
       // The next session starts from its own first frame.
       setFrame(null);
     };
-  }, [active, backendId, expanded, conversationId, foreground]);
+  }, [active, backendId, expanded, conversationId, foreground, linkOpen]);
 
   const stop = async () => {
     const api = links.link(backendId)?.api();

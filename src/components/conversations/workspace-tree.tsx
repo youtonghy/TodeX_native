@@ -236,6 +236,67 @@ const ConversationBranch = memo(function ConversationBranch({
   );
 });
 
+const EMPTY_CHILD_MAP: ReadonlyMap<string, ConversationManifest[]> = new Map();
+const prevChildCache = new Map<string, { children: ConversationManifest[]; map: Map<string, ConversationManifest[]> }>();
+
+/**
+ * Memoizes `agentCallChildrenByParent` per backend by child-manifest identity:
+ * streaming updates on ordinary conversations never allocate a new map or
+ * re-render expanded `WorkspaceConversations`.
+ */
+function agentChildrenForBackend(backendId: string, conversations: readonly ConversationItem[] | undefined): ReadonlyMap<string, ConversationManifest[]> {
+  if (!conversations?.length) return EMPTY_CHILD_MAP;
+  let children: ConversationManifest[] | null = null;
+  for (const entry of conversations) {
+    if (entry.manifest.parentConversationId) {
+      if (!children) children = [];
+      children.push(entry.manifest);
+    }
+  }
+  if (!children) {
+    prevChildCache.delete(backendId);
+    return EMPTY_CHILD_MAP;
+  }
+  const previous = prevChildCache.get(backendId);
+  if (previous && previous.children.length === children.length
+    && previous.children.every((manifest, index) => manifest === children![index])) {
+    return previous.map;
+  }
+  const map = agentCallChildrenByParent(children);
+  prevChildCache.set(backendId, { children, map });
+  return map;
+}
+
+const EMPTY_BACKEND_LINKS: Record<string, { sourceConversationId: string }> = {};
+const prevBackendLinks = new Map<string, { source: Record<string, { sourceConversationId: string }>; slice: Record<string, { sourceConversationId: string }> }>();
+
+function backendLinksFor(backendId: string, allLinks: Record<string, { sourceConversationId: string }>): Record<string, { sourceConversationId: string }> {
+  const previous = prevBackendLinks.get(backendId);
+  if (previous && previous.source === allLinks) return previous.slice;
+  const prefix = `${backendId}:`;
+  const slice: Record<string, { sourceConversationId: string }> = {};
+  let count = 0;
+  for (const [key, link] of Object.entries(allLinks)) {
+    if (key.startsWith(prefix)) {
+      slice[key.slice(prefix.length)] = link;
+      count += 1;
+    }
+  }
+  if (count === 0) {
+    prevBackendLinks.set(backendId, { source: allLinks, slice: EMPTY_BACKEND_LINKS });
+    return EMPTY_BACKEND_LINKS;
+  }
+  if (previous) {
+    const prevKeys = Object.keys(previous.slice);
+    if (prevKeys.length === count && prevKeys.every((k) => previous.slice[k]?.sourceConversationId === slice[k]?.sourceConversationId)) {
+      prevBackendLinks.set(backendId, { source: allLinks, slice: previous.slice });
+      return previous.slice;
+    }
+  }
+  prevBackendLinks.set(backendId, { source: allLinks, slice });
+  return slice;
+}
+
 const WorkspaceConversations = memo(function WorkspaceConversations({
   workspace,
   conversations,
@@ -251,28 +312,16 @@ const WorkspaceConversations = memo(function WorkspaceConversations({
 }) {
   const t = useT();
   const [shown, setShown] = useState(PAGE);
-  const allTranscriptLinks = useStore(liveTranscripts.links);
-  const allConversations = useStore(conversationList.byBackend, (all) => all[workspace.backendId]?.conversations);
-
-  const backendLinks = useMemo(() => {
-    const prefix = `${workspace.backendId}:`;
-    const map: Record<string, { sourceConversationId: string }> = {};
-    for (const [key, link] of Object.entries(allTranscriptLinks)) {
-      if (key.startsWith(prefix)) map[key.slice(prefix.length)] = link;
-    }
-    return map;
-  }, [allTranscriptLinks, workspace.backendId]);
+  const backendLinks = useStore(liveTranscripts.links, (all) => backendLinksFor(workspace.backendId, all));
+  const agentChildrenByParent = useStore(
+    conversationList.byBackend,
+    (all) => (ctx.searching ? EMPTY_CHILD_MAP : agentChildrenForBackend(workspace.backendId, all[workspace.backendId]?.conversations)),
+  );
 
   const { top, childrenOf } = useMemo(
     () => (ctx.searching ? { top: conversations, childrenOf: new Map<string, ConversationItem[]>() } : nestSideChats(conversations, backendLinks)),
     [backendLinks, conversations, ctx.searching],
   );
-
-  const agentChildrenByParent = useMemo(() => {
-    if (ctx.searching || !allConversations?.length) return new Map<string, ConversationManifest[]>();
-    const childManifests = allConversations.flatMap((entry) => (entry.manifest.parentConversationId ? [entry.manifest] : []));
-    return agentCallChildrenByParent(childManifests);
-  }, [allConversations, ctx.searching]);
 
   return (
     <>

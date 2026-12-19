@@ -102,10 +102,32 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
   const stream = terminals.stream(backendId, terminalId);
   const { cwd, workspaceId, ssh } = launch;
   const sshHost = ssh?.host;
+  const openedRef = useRef(false);
+  const measuredSizeRef = useRef<{ rows: number; cols: number } | null>(null);
 
   useEffect(() => {
-    if (autoOpen) terminals.open(backendId, terminalId, { cwd, workspaceId, rows: 24, cols: 80, ...(sshHost ? { ssh: { host: sshHost } } : {}) });
-  }, [backendId, terminalId, cwd, workspaceId, sshHost, autoOpen]);
+    const release = terminals.acquire(backendId, terminalId);
+    return release;
+  }, [backendId, terminalId]);
+
+  const openWithSize = useCallback((rows: number, cols: number) => {
+    if (openedRef.current) return;
+    openedRef.current = true;
+    terminals.open(backendId, terminalId, { cwd, workspaceId, rows, cols, ...(sshHost ? { ssh: { host: sshHost } } : {}) });
+  }, [backendId, terminalId, cwd, workspaceId, sshHost]);
+
+  useEffect(() => {
+    openedRef.current = false;
+    if (!autoOpen) return undefined;
+    if (measuredSizeRef.current) {
+      openWithSize(measuredSizeRef.current.rows, measuredSizeRef.current.cols);
+      return undefined;
+    }
+    // Wait briefly for xterm's measured viewport size before starting the PTY so
+    // the shell starts at the real geometry without an immediate SIGWINCH resize.
+    const fallback = setTimeout(() => openWithSize(24, 80), 150);
+    return () => clearTimeout(fallback);
+  }, [autoOpen, openWithSize]);
 
   const send = useCallback((data: string) => terminals.input(backendId, terminalId, data), [backendId, terminalId]);
   const onInput = useCallback((data: string) => {
@@ -137,7 +159,14 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
     autoHide: keybarConfig.autoHideWhenKeyboardClosed,
     onBlurTerminal,
   });
-  const onResize = useCallback((rows: number, cols: number) => terminals.resize(backendId, terminalId, rows, cols), [backendId, terminalId]);
+  const onResize = useCallback((rows: number, cols: number) => {
+    measuredSizeRef.current = { rows, cols };
+    if (autoOpen && !openedRef.current) {
+      openWithSize(rows, cols);
+      return;
+    }
+    terminals.resize(backendId, terminalId, rows, cols);
+  }, [autoOpen, backendId, openWithSize, terminalId]);
   const onClear = useCallback(() => terminals.clear(backendId, terminalId), [backendId, terminalId]);
   const onTitle = useCallback((title: string) => terminals.setTitle(backendId, terminalId, title), [backendId, terminalId]);
   const shellCwd = cwdReported || state.cwd || cwd;
@@ -314,6 +343,7 @@ export function TerminalPane({ backendId, terminalId, launch, onOpenPath, fontSi
           onOutput={onOutput}
           onOsc={onOsc}
           onBell={onBell}
+          visible={visible}
         />
       </Animated.View>
       <Animated.View style={keybarContainerStyle} onLayout={onKeybarLayout} pointerEvents={keybarPointerEvents}>

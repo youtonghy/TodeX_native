@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { withUniwind } from 'uniwind';
 import { links } from '../../session/links';
+import { useLinkStatus } from '../../session/useLinks';
 
 const StyledImage = withUniwind(Image);
 
@@ -21,9 +22,10 @@ export function latestShotId(actions: readonly { shotId?: string }[]): string | 
  * `enabled`; keeps the last one shown until a newer one loaded.
  */
 export function useAgentShot(backendId: string, conversationId: string, shotId: string | undefined, enabled: boolean): string | null {
+  const linkOpen = useLinkStatus(backendId).phase === 'open';
   const [shot, setShot] = useState<{ shotId: string; uri: string } | null>(null);
   useEffect(() => {
-    if (!enabled || !shotId || shot?.shotId === shotId) return;
+    if (!enabled || !linkOpen || !shotId || shot?.shotId === shotId) return;
     const api = links.link(backendId)?.api();
     if (!api) return;
     let alive = true;
@@ -32,7 +34,7 @@ export function useAgentShot(backendId: string, conversationId: string, shotId: 
       () => { /* an expired shot leaves the previous one */ },
     );
     return () => { alive = false; };
-  }, [backendId, conversationId, enabled, shot?.shotId, shotId]);
+  }, [backendId, conversationId, enabled, linkOpen, shot?.shotId, shotId]);
   return shot?.uri ?? null;
 }
 

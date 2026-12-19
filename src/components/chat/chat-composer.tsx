@@ -1,7 +1,7 @@
 import { formatCustomAgentMention } from '@todex/protocol/referenceMenu';
 import { pastedTextDisposition } from '@todex/protocol/promptUploads';
 import type { PermissionMode, ProviderKind, WorkMode } from '@todex/protocol/v2';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { router } from 'expo-router';
 import { Pressable, View, type ViewInstance } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -90,7 +90,7 @@ function workModeIcon(mode: WorkMode | 'smart', forSheet = false): {
  * open the desktop's suggestion menus (`useComposerSuggestions`); skills
  * picked there go with the next prompt as chips.
  */
-export function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, onFork, onShowWorkbench, running, stopping = false, canStopBackground = false, onStopBackground, stoppingBackground = false, disabled, quoteTargetRef, draftReplaceRef }: {
+export const ChatComposer = memo(function ChatComposer({ session, backendId, provider, workspacePath, workspaceId, draftKey, onProviderChange, onPrivateSent, onFork, onShowWorkbench, running, stopping = false, canStopBackground = false, onStopBackground, stoppingBackground = false, disabled, quoteTargetRef, draftReplaceRef }: {
   session: ChatSession;
   backendId: string;
   provider: ProviderKind;
@@ -941,4 +941,4 @@ export function ChatComposer({ session, backendId, provider, workspacePath, work
       />
     </>
   );
-}
+});

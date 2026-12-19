@@ -15,6 +15,7 @@ import {
   HistoryDecryptor,
   historyCommands,
   historyUpdateReaction,
+  historyWrapsBatchFetcher,
   historyWrapsFetcher,
   parseHistoryEncryptionState,
   parseHistoryEncryptionUpdate,
@@ -23,6 +24,7 @@ import {
   type HistoryEncryptionState,
   type HistoryGrant,
   type HistoryRewrapProgress,
+  type HistoryWrapsBatchFetcher,
 } from '@todex/protocol/historyEncryption';
 import { parseRecoveryKey, recoveryQrPayload, recoveryWordsFromSeed } from '@todex/protocol/recoveryKey';
 import { inflateSync } from 'fflate';
@@ -172,7 +174,7 @@ export class HistoryKeys {
   private groupSeed: (backendId: string) => Promise<Uint8Array | null> = async () => null;
   private localRids: Promise<Record<string, string>> | null = null;
   /** The local ciphertext cache: wraps are read from it, and it is wiped whenever this device may no longer read a backend's history. */
-  private cache: Pick<HistoryTailCache, 'wrapsFetcher' | 'forgetBackend'> | null = null;
+  private cache: (Pick<HistoryTailCache, 'wrapsFetcher' | 'forgetBackend'> & Partial<Pick<HistoryTailCache, 'wrapsBatchFetcher'>>) | null = null;
   private readonly droppedListeners = new Set<(backendId: string) => void>();
 
   constructor(
@@ -389,7 +391,7 @@ export class HistoryKeys {
    * Uses `cache` for wrapped keys and wipes it with the history it holds
    * (docs/history-encryption.md: revoked, re-keyed, removed backend).
    */
-  setCache(cache: Pick<HistoryTailCache, 'wrapsFetcher' | 'forgetBackend'>): void {
+  setCache(cache: Pick<HistoryTailCache, 'wrapsFetcher' | 'forgetBackend'> & Partial<Pick<HistoryTailCache, 'wrapsBatchFetcher'>>): void {
     this.cache = cache;
   }
 
@@ -654,11 +656,24 @@ export class HistoryKeys {
   private decryptorFor(backendId: string): HistoryDecryptor {
     let decryptor = this.decryptors.get(backendId);
     if (!decryptor) {
+      const rawSingle = historyWrapsFetcher((frame) => this.send(backendId, frame));
+      const rawBatch = historyWrapsBatchFetcher((frame) => this.send(backendId, frame));
+      const fetchWraps = this.cache ? this.cache.wrapsFetcher(backendId, rawSingle) : rawSingle;
+      const fallbackBatch: HistoryWrapsBatchFetcher = async ({ items, rid }) => {
+        const out: Record<string, Record<string, import('@todex/protocol/historyCrypto').HistoryWrappedKeyJson>> = {};
+        for (const item of items) {
+          out[item.conversationId] = await rawSingle({ conversationId: item.conversationId, kids: item.kids, rid });
+        }
+        return out;
+      };
+      const dynamicBatch: HistoryWrapsBatchFetcher = (request) => {
+        const supported = this.links.link(backendId)?.status.get().version?.historyWrapsBatch === 1;
+        return supported ? rawBatch(request) : fallbackBatch(request);
+      };
       decryptor = new HistoryDecryptor({
         // Wraps already cached answer without a round trip (and offline).
-        fetchWraps: this.cache
-          ? this.cache.wrapsFetcher(backendId, historyWrapsFetcher((frame) => this.send(backendId, frame)))
-          : historyWrapsFetcher((frame) => this.send(backendId, frame)),
+        fetchWraps,
+        fetchWrapsBatch: this.cache?.wrapsBatchFetcher ? this.cache.wrapsBatchFetcher(backendId, dynamicBatch) : dynamicBatch,
         // Hermes has no DecompressionStream; sealed frames are raw DEFLATE.
         inflateFrame: (bytes) => inflateSync(bytes),
       });

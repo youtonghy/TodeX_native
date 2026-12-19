@@ -71,6 +71,12 @@ export class Terminals {
   private readonly attaching = new Set<string>();
   /** An SSH password waiting for its terminal's next start; dropped once sent. */
   private readonly passwords = new Map<string, string>();
+  /** Mounted pane refcounts: reconnects reattach mounted terminals instead of every historical tab. */
+  private readonly mounted = new Map<string, number>();
+  /** Terminals that have been mounted by a pane at least once (so headless unit tests keep direct open/reattach behavior). */
+  private readonly trackedByPane = new Set<string>();
+  /** Most recent touch timestamp per terminal for pruning idle unmounted streams. */
+  private readonly touchedAt = new Map<string, number>();
 
   constructor(private readonly deps: TerminalDeps) {}
 
@@ -99,10 +105,28 @@ export class Terminals {
     return stream;
   }
 
+  /** Marks a terminal pane mounted so reconnects prioritize live views and unmounted exited streams can be pruned. */
+  acquire(backendId: string, terminalId: string): () => void {
+    const id = terminalKey(backendId, terminalId);
+    this.trackedByPane.add(id);
+    this.mounted.set(id, (this.mounted.get(id) ?? 0) + 1);
+    this.touchedAt.set(id, Date.now());
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const next = (this.mounted.get(id) ?? 1) - 1;
+      if (next > 0) this.mounted.set(id, next);
+      else this.mounted.delete(id);
+      this.pruneIdleStreams();
+    };
+  }
+
   /** Shows a terminal: attaches to the running one, or starts it in `launch.cwd`. */
   open(backendId: string, terminalId: string, launch: TerminalLaunch): void {
     const id = terminalKey(backendId, terminalId);
     this.launches.set(id, { ...launch, ...clampSize(launch.rows, launch.cols) });
+    this.touchedAt.set(id, Date.now());
     if (this.state(backendId, terminalId).phase === 'idle') this.patch(id, { phase: 'starting' });
     this.sendAttach(backendId, terminalId);
   }
@@ -171,6 +195,9 @@ export class Terminals {
     this.passwords.delete(id);
     this.attaching.delete(id);
     this.streams.delete(id);
+    this.mounted.delete(id);
+    this.trackedByPane.delete(id);
+    this.touchedAt.delete(id);
     this.states.set(({ [id]: _removed, ...rest }) => rest);
   }
 
@@ -213,10 +240,34 @@ export class Terminals {
     });
   }
 
+  private pruneIdleStreams(): void {
+    const MAX_UNMOUNTED_STREAMS = 8;
+    const unmounted = [...this.streams.keys()]
+      .filter((id) => this.trackedByPane.has(id) && !this.mounted.has(id))
+      .sort((a, b) => (this.touchedAt.get(a) ?? 0) - (this.touchedAt.get(b) ?? 0));
+    while (unmounted.length > MAX_UNMOUNTED_STREAMS) {
+      const oldest = unmounted.shift();
+      if (!oldest) break;
+      const phase = this.states.get()[oldest]?.phase ?? 'idle';
+      if (phase === 'exited' || phase === 'error' || phase === 'idle') {
+        this.streams.delete(oldest);
+        this.launches.delete(oldest);
+        this.trackedByPane.delete(oldest);
+        this.touchedAt.delete(oldest);
+      } else {
+        // Running unmounted terminal: keep launch metadata so remount reattaches, drop its buffered stream.
+        this.streams.delete(oldest);
+      }
+    }
+  }
+
   private reattachAll(backendId: string): void {
     for (const id of this.launches.keys()) {
       const [owner, terminalId] = id.split('\n');
-      if (owner === backendId && terminalId) this.sendAttach(backendId, terminalId);
+      if (owner !== backendId || !terminalId) continue;
+      // Skip terminals whose pane is unmounted: remounting calls `open()` which reattaches cleanly.
+      if (this.trackedByPane.has(id) && !this.mounted.has(id)) continue;
+      this.sendAttach(backendId, terminalId);
     }
   }
 

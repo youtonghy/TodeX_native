@@ -80,8 +80,23 @@ const REDACTION_LABEL_KEYS: Record<AgentOutputFilterCategory, MessageKey> = {
   publicIp: 'sshExec.redaction.publicIp',
 };
 
-/** "Clear view" per conversation, for this app session only (the desktop keeps it the same way). */
+/** "Clear view" per conversation, bounded in memory for this app session only (the desktop keeps it the same way). */
+const MAX_CLEAR_ENTRIES = 64;
 const clears = createStore<Record<string, SshExecClear>>({});
+
+function recordClear(conversationId: string, value: SshExecClear): void {
+  clears.set((all) => {
+    const next = { ...all };
+    delete next[conversationId];
+    next[conversationId] = value;
+    const keys = Object.keys(next);
+    while (keys.length > MAX_CLEAR_ENTRIES) {
+      const oldest = keys.shift();
+      if (oldest) delete next[oldest];
+    }
+    return next;
+  });
+}
 
 function runStatus(run: SshExecRun, t: Translate): { label: string; tone: TagTone; hint: string } {
   if (run.status === 'running') return { label: t('sshExec.running'), tone: 'accent', hint: '' };
@@ -190,6 +205,16 @@ function TransferBlock({ run, transfer }: { run: SshExecRun; transfer: SshExecTr
   );
 }
 
+/** Memoizes ANSI stripping per immutable output chunk so appending chunks stays O(delta). */
+const strippedChunkCache = new WeakMap<SshExecRun['output'][number], string>();
+function strippedChunkData(chunk: SshExecRun['output'][number]): string {
+  const cached = strippedChunkCache.get(chunk);
+  if (cached !== undefined) return cached;
+  const cleaned = stripAnsi(chunk.data);
+  strippedChunkCache.set(chunk, cleaned);
+  return cleaned;
+}
+
 /** One call; memoized on the run object, which the runtime replaces only when that call changes. */
 const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
   const t = useT();
@@ -202,7 +227,7 @@ const SshExecCard = memo(function SshExecCard({ run }: { run: SshExecRun }) {
   const running = run.status === 'running';
   const failed = isSshExecFailed(run);
   const output = useMemo(() => {
-    const chunks = run.output.map((chunk) => ({ stream: chunk.stream, data: stripAnsi(chunk.data) }));
+    const chunks = run.output.map((chunk) => ({ stream: chunk.stream, data: strippedChunkData(chunk) }));
     const text = chunks.map((chunk) => chunk.data).join('');
     return { chunks, segments: maskSshExecOutput(chunks, run.redactedValues), text, lines: countLines(text) };
   }, [run.output, run.redactedValues]);
@@ -381,7 +406,7 @@ export function SshExecPane({ conversationId, runs }: { conversationId: string; 
               () => notify({ status: 'danger', title: t('sshExec.copyFailed') }),
             );
           }} icon={iconSource('copy-outline')} />
-        <Button size="icon" variant="ghost" accessibilityLabel={t('sshExec.clearView')} disabled={!shown.length} onPress={() => clears.set((all) => ({ ...all, [conversationId]: sshExecClearOf(runs) }))} icon={iconSource('trash-outline')} />
+        <Button size="icon" variant="ghost" accessibilityLabel={t('sshExec.clearView')} disabled={!shown.length} onPress={() => recordClear(conversationId, sshExecClearOf(runs))} icon={iconSource('trash-outline')} />
       </View>
       {shown.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="max-h-11 grow-0" contentContainerClassName="items-center gap-1.5 px-3 py-2">

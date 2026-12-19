@@ -17,7 +17,7 @@ import { useT } from '../../../i18n';
 import { conversationActions, conversationList } from '../../../session';
 import { DeletionWatcher, listPresence } from '../../../session/conversationPresence';
 import { useNotify } from '../../../components/notify';
-import type { ChatTarget } from '../../../session/chat';
+import type { ChatSession, ChatTarget } from '../../../session/chat';
 import { newDraftTarget } from '../../../session/composerDrafts';
 import { NONE_WORKSPACE_ID, type BackendConversations } from '../../../session/conversations';
 import { links } from '../../../session/links';
@@ -37,6 +37,65 @@ const NEW = 'new';
  */
 const OPAQUE_HEADER = { headerTransparent: false, headerShadowVisible: false } as const;
 
+/**
+ * Subscribes only to the workbench-relevant slices of `session.state.runtime`
+ * (subagents, agent calls, SSH execs, desktop live views) so streaming text
+ * deltas never re-render the conversation screen or workbench.
+ */
+function useWorkbenchRuntime(session: ChatSession, active: boolean) {
+  const hasRuntime = useStore(session.state, (s) => (active ? s.runtime !== null : false));
+  const subagents = useStore(session.state, (s) => (active ? s.runtime?.subagents : undefined));
+  const agentCalls = useStore(session.state, (s) => (active ? s.runtime?.agentCalls : undefined));
+  const sshExecs = useStore(session.state, (s) => (active ? s.runtime?.sshExecs : undefined));
+  const desktopBrowser = useStore(session.state, (s) => (active ? s.runtime?.desktopBrowser : undefined));
+  const desktopComputer = useStore(session.state, (s) => (active ? s.runtime?.desktopComputer : undefined));
+  const desktopCamera = useStore(session.state, (s) => (active ? s.runtime?.desktopCamera : undefined));
+  return useMemo(() => {
+    if (!active || !hasRuntime) return null;
+    const current = session.state.get().runtime;
+    if (!current) return null;
+    return {
+      ...current,
+      subagents: subagents ?? current.subagents,
+      agentCalls: agentCalls ?? current.agentCalls,
+      sshExecs: sshExecs ?? current.sshExecs,
+      desktopBrowser: desktopBrowser ?? current.desktopBrowser,
+      desktopComputer: desktopComputer ?? current.desktopComputer,
+      desktopCamera: desktopCamera ?? current.desktopCamera,
+    };
+  }, [active, agentCalls, desktopBrowser, desktopCamera, desktopComputer, hasRuntime, session, sshExecs, subagents]);
+}
+
+const SessionRevealBridge = memo(function SessionRevealBridge({ session, target, onReveal }: {
+  session: ChatSession;
+  target: WorkbenchTarget | null;
+  onReveal: () => void;
+}) {
+  const runtime = useWorkbenchRuntime(session, target !== null);
+  useRevealNewRuns(target, runtime, onReveal);
+  return null;
+});
+
+const SessionWorkbenchColumn = memo(function SessionWorkbenchColumn({ session, target, available, open }: {
+  session: ChatSession;
+  target: WorkbenchTarget;
+  available: number;
+  open: boolean;
+}) {
+  const runtime = useWorkbenchRuntime(session, open);
+  return <WorkbenchColumn target={target} runtime={runtime} available={available} />;
+});
+
+const SessionWorkbenchSheet = memo(function SessionWorkbenchSheet({ session, target, visible, onClose }: {
+  session: ChatSession;
+  target: WorkbenchTarget;
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const runtime = useWorkbenchRuntime(session, visible);
+  return <WorkbenchSheet target={target} runtime={runtime} visible={visible} onClose={onClose} />;
+});
+
 /** Memoized: the screen above renders whenever its list entry moves (every frame of a running turn), the chat only when its props change. */
 const Chat = memo(function Chat({ backendId, target, title, provider: initialProvider, workspacePath, workspaceName }: {
   backendId: string;
@@ -52,19 +111,20 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     draftKey,
     onCreated: (conversationId) => router.setParams({ conversationId }),
   });
-  const state = useStore(session.state);
+  const conversationId = useStore(session.state, (s) => s.conversationId);
   const [provider, setProvider] = useState(initialProvider);
   const [menuOpen, setMenuOpen] = useState(false);
+  const hasOutgoing = useStore(session.state, (s) => (menuOpen ? s.runtime?.timeline.some((entry) => entry.kind === 'outgoing') === true : false));
   // Only what the header and the actions sheet show, so other conversations' changes leave the chat alone.
-  const listItem = (all: Record<string, BackendConversations>) => all[backendId]?.conversations.find((entry) => entry.id === state.conversationId);
+  const listItem = (all: Record<string, BackendConversations>) => all[backendId]?.conversations.find((entry) => entry.id === conversationId);
   const listed = useStore(conversationList.byBackend, (all) => listItem(all) !== undefined);
   const listTitle = useStore(conversationList.byBackend, (all) => listItem(all)?.title);
-  useWantTitles(backendId, state.conversationId ? [state.conversationId] : []);
+  useWantTitles(backendId, conversationId ? [conversationId] : []);
   // Deleted elsewhere (another device, a history cleanup): once a loaded list no longer holds it, say so and leave.
   const notify = useNotify();
-  const presence = useStore(conversationList.byBackend, (all) => listPresence(all[backendId], state.conversationId));
+  const presence = useStore(conversationList.byBackend, (all) => listPresence(all[backendId], conversationId));
   const [deletion] = useState(() => new DeletionWatcher());
-  const deletedId = state.conversationId;
+  const deletedId = conversationId;
   useEffect(() => {
     if (!deletion.update(presence) || !deletedId) return;
     // This device's own delete leaves through the menu's `onDeleted`.
@@ -85,18 +145,16 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
   // Beside the chat only when both fit (an iPad in portrait with the sidebar open does not): else over it.
   const besideChat = wide && fitWorkbenchWidth(WORKBENCH_MIN_WIDTH, rowWidth) > 0;
 
-  const runtime = state.runtime;
   // The workbench belongs to a conversation: a draft gets one once its first message creates it.
-  const workbench = useMemo<WorkbenchTarget | null>(() => (state.conversationId ? {
+  const workbench = useMemo<WorkbenchTarget | null>(() => (conversationId ? {
     backendId,
-    conversationId: state.conversationId,
+    conversationId,
     workspaceId: target.workspaceId === NONE_WORKSPACE_ID ? '' : target.workspaceId,
     workspacePath,
-  } : null), [backendId, state.conversationId, target.workspaceId, workspacePath]);
+  } : null), [backendId, conversationId, target.workspaceId, workspacePath]);
   const revealWorkbench = useCallback(() => {
     if (besideChat) workbenchLayout.setCollapsed(false);
   }, [besideChat]);
-  useRevealNewRuns(workbench, runtime ?? null, revealWorkbench);
   // The composer's `/diff` selected the Git diff tab: beside the chat it unfolds, else the sheet opens.
   const showWorkbench = useCallback(() => {
     if (besideChat) workbenchLayout.setCollapsed(false);
@@ -105,12 +163,12 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
 
   const { canRetry, retry, running } = useChatControls(session, backendId, provider);
   const openDetail = useOpenDetail();
-  const openConversation = useCallback((conversationId: string) => {
-    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId } });
+  const openConversation = useCallback((nextId: string) => {
+    openDetail({ pathname: '/c/[backendId]/[conversationId]', params: { backendId, conversationId: nextId } });
   }, [backendId, openDetail]);
   // A private send opens the private conversation in this one's place.
-  const openPrivate = useCallback((conversationId: string) => {
-    const href = { pathname: '/c/[backendId]/[conversationId]' as const, params: { backendId, conversationId } };
+  const openPrivate = useCallback((nextId: string) => {
+    const href = { pathname: '/c/[backendId]/[conversationId]' as const, params: { backendId, conversationId: nextId } };
     if (wide) openDetail(href);
     else router.replace(href);
   }, [backendId, openDetail, wide]);
@@ -145,14 +203,15 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
     ) : undefined,
   }), [listTitle, title, listed, hasWorkbench, besideChat, workbenchOpen, workspacePath, t]);
   // A draft's agent can change until its conversation is created.
-  const switchProvider = useMemo(() => (target.kind === 'draft' && !state.conversationId
+  const switchProvider = useMemo(() => (target.kind === 'draft' && !conversationId
     ? (next: ProviderKind) => { if (session.switchDraftProvider(next)) setProvider(next); }
-    : undefined), [session, state.conversationId, target.kind]);
+    : undefined), [session, conversationId, target.kind]);
 
   return (
     <View className="flex-1 flex-row bg-background" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
       <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
         <Stack.Screen options={screenOptions} />
+        <SessionRevealBridge session={session} target={workbench} onReveal={revealWorkbench} />
         <ChatView
           session={session}
           backendId={backendId}
@@ -168,9 +227,9 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
           onTurnsClose={closeTurns}
           onShowWorkbench={showWorkbench}
         />
-        <ConversationActionsSheet item={menuItem} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} onRetry={canRetry && !running && runtime?.timeline.some((entry) => entry.kind === 'outgoing') ? retry : undefined} />
+        <ConversationActionsSheet item={menuItem} onClose={() => setMenuOpen(false)} onDeleted={() => router.dismissTo('/')} onRetry={canRetry && !running && hasOutgoing ? retry : undefined} />
       </SafeAreaView>
-      {workbench && besideChat ? <WorkbenchColumn target={workbench} runtime={runtime ?? null} available={rowWidth} /> : null}
+      {workbench && besideChat ? <SessionWorkbenchColumn session={session} target={workbench} available={rowWidth} open={workbenchOpen} /> : null}
       {workspacePath ? (
         <GitSheet
           visible={gitOpen}
@@ -196,7 +255,7 @@ const Chat = memo(function Chat({ backendId, target, title, provider: initialPro
           onOpenGit={workspacePath ? () => setGitOpen(true) : undefined}
         />
       ) : null}
-      {workbench && !besideChat ? <WorkbenchSheet target={workbench} runtime={runtime ?? null} visible={sheetOpen} onClose={() => setSheetOpen(false)} /> : null}
+      {workbench && !besideChat ? <SessionWorkbenchSheet session={session} target={workbench} visible={sheetOpen} onClose={() => setSheetOpen(false)} /> : null}
     </View>
   );
 });

@@ -1,5 +1,10 @@
 import type { HistoryWrappedKeyJson } from '@todex/protocol/historyCrypto';
-import { isHistoryEncryptedPayload, type HistoryWireEvent, type HistoryWrapsFetcher } from '@todex/protocol/historyEncryption';
+import {
+  isHistoryEncryptedPayload,
+  type HistoryWireEvent,
+  type HistoryWrapsBatchFetcher,
+  type HistoryWrapsFetcher,
+} from '@todex/protocol/historyEncryption';
 import type { KeyValueStore } from '../platform/storage';
 import { createStore, type Store } from './store';
 
@@ -29,6 +34,8 @@ export const HISTORY_CACHE_MAX_BYTES = 100 * 1024 * 1024;
 export const HISTORY_CACHE_FLUSH_DELAY_MS = 5_000;
 /** A cached tail this far behind the journal is not worth replaying forward (the desktop's `REOPEN_GAP_EVENTS`). */
 export const HISTORY_CACHE_REOPEN_GAP = 2_000;
+/** Maximum clean in-memory tail buffers retained in JS RAM at once (older flushed tails stay on disk). */
+const MAX_RAM_BUFFERS = 8;
 const FORMAT = 1;
 const SETTINGS_KEY = 'historyCache.v1';
 const INDEX_PATH = 'index.json';
@@ -75,7 +82,7 @@ export const listPath = (backendId: string) => `${backendDir(backendId)}/list.js
 const bufferKey = (backendId: string, conversationId: string) => `${backendId}\u0000${conversationId}`;
 
 function record(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
 const sequenceOf = (event: HistoryWireEvent) => (typeof event.sequence === 'number' && Number.isInteger(event.sequence) && event.sequence > 0 ? event.sequence : 0);
@@ -133,6 +140,8 @@ export class HistoryTailCache {
   private readonly buffers = new Map<string, Buffer>();
   /** Conversations that delivered plaintext (legacy history) or are private (RAM-only): never cached. */
   private readonly plaintext = new Set<string>();
+  /** Conversations with wraps files on disk (`backendId -> Set<conversationId>`), including title-only wraps with no tail. */
+  private readonly wrapRefs = new Map<string, Set<string>>();
   private index: HistoryTailMeta[] | null = null;
   private loading: Promise<void> | null = null;
   /** Writes run one at a time: the index is rewritten by each. */
@@ -152,6 +161,17 @@ export class HistoryTailCache {
       const stored = record(await this.settings.getJson(SETTINGS_KEY).catch(() => null));
       const index = record(parseJson(await this.files.read(INDEX_PATH).catch(() => null)));
       this.index = index?.v === FORMAT && Array.isArray(index.tails) ? index.tails.flatMap((item) => parseMeta(item) ?? []) : [];
+      if (index?.v === FORMAT) {
+        const wrapsByBackend = record(index.wraps);
+        if (wrapsByBackend) {
+          for (const [backendId, ids] of Object.entries(wrapsByBackend)) {
+            if (!Array.isArray(ids)) continue;
+            const set = new Set<string>();
+            for (const id of ids) if (typeof id === 'string' && id) set.add(id);
+            if (set.size) this.wrapRefs.set(backendId, set);
+          }
+        }
+      }
       this.publish(stored?.enabled !== false);
     })();
     return this.loading;
@@ -215,7 +235,19 @@ export class HistoryTailCache {
     this.schedule(key, buffer);
   }
 
+  private trimCleanBuffers(keepKey?: string): void {
+    if (this.buffers.size <= MAX_RAM_BUFFERS) return;
+    const clean = [...this.buffers.entries()]
+      .filter(([key, buf]) => key !== keepKey && !buf.dirty && !buf.timer)
+      .sort((a, b) => a[1].touchedAt - b[1].touchedAt);
+    while (this.buffers.size > MAX_RAM_BUFFERS && clean.length) {
+      const oldest = clean.shift();
+      if (oldest) this.dropBuffer(oldest[0]);
+    }
+  }
+
   private createBuffer(key: string, backendId: string, conversationId: string): Buffer {
+    this.trimCleanBuffers(key);
     if (this.buffers.size >= this.maxConversations) {
       const oldest = [...this.buffers.entries()].sort((a, b) => a[1].touchedAt - b[1].touchedAt)[0];
       if (oldest) {
@@ -291,6 +323,7 @@ export class HistoryTailCache {
         await this.enforceQuota();
         await this.saveIndex();
       });
+      this.trimCleanBuffers();
     } catch {
       // Tried again with the next change; the cache only ever saves work.
       buffer.dirty = true;
@@ -303,7 +336,11 @@ export class HistoryTailCache {
   }
 
   private async saveIndex(): Promise<void> {
-    await this.files.write(INDEX_PATH, JSON.stringify({ v: FORMAT, tails: this.index ?? [] }));
+    const wraps: Record<string, string[]> = {};
+    for (const [backendId, ids] of this.wrapRefs) {
+      if (ids.size) wraps[backendId] = [...ids];
+    }
+    await this.files.write(INDEX_PATH, JSON.stringify({ v: FORMAT, tails: this.index ?? [], ...(Object.keys(wraps).length ? { wraps } : {}) }));
     this.publish();
   }
 
@@ -390,6 +427,7 @@ export class HistoryTailCache {
           await this.files.remove(wrapsPath(backendId, item, conversationId));
         }
         this.index = (this.index ?? []).filter((meta) => !(meta.backendId === backendId && meta.conversationId === conversationId));
+        this.wrapRefs.get(backendId)?.delete(conversationId);
         await this.saveIndex();
       });
     } catch {
@@ -400,13 +438,20 @@ export class HistoryTailCache {
   /** Keeps only conversations the backend still lists. */
   async retainConversations(backendId: string, conversationIds: ReadonlySet<string>): Promise<void> {
     await this.loaded;
-    const gone = [...new Set((this.index ?? []).filter((meta) => meta.backendId === backendId && !conversationIds.has(meta.conversationId)).map((meta) => meta.conversationId))];
+    const gone = new Set<string>();
+    for (const meta of this.index ?? []) {
+      if (meta.backendId === backendId && !conversationIds.has(meta.conversationId)) gone.add(meta.conversationId);
+    }
+    for (const conversationId of this.wrapRefs.get(backendId) ?? []) {
+      if (!conversationIds.has(conversationId)) gone.add(conversationId);
+    }
     for (const conversationId of gone) await this.forgetConversation(backendId, conversationId);
   }
 
   /** This device was revoked on the backend, re-keyed, or the backend was removed: everything cached for it goes. */
   async forgetBackend(backendId: string): Promise<void> {
     for (const [key, buffer] of [...this.buffers]) if (buffer.backendId === backendId) this.dropBuffer(key);
+    this.wrapRefs.delete(backendId);
     await this.loaded;
     try {
       await this.serial(async () => {
@@ -426,6 +471,7 @@ export class HistoryTailCache {
       const backends = new Set((this.index ?? []).map((meta) => meta.backendId));
       for (const backendId of backends) await this.files.remove(backendDir(backendId));
       for (const backendId of this.knownBackends) await this.files.remove(backendDir(backendId));
+      this.wrapRefs.clear();
       this.index = [];
       await this.saveIndex();
     });
@@ -470,10 +516,65 @@ export class HistoryTailCache {
       const fetched = await fetch({ ...request, kids: missing });
       Object.assign(result, fetched);
       if (this.enabled && Object.keys(fetched).length && !this.plaintext.has(bufferKey(backendId, request.conversationId))) {
+        let refs = this.wrapRefs.get(backendId);
+        if (!refs) this.wrapRefs.set(backendId, refs = new Set());
+        refs.add(request.conversationId);
         void this.serial(async () => {
           // Read again inside the queue: another fetch may have added some.
           const current = parseWrapsFile(parseJson(await this.files.read(path).catch(() => null)));
           await this.files.write(path, JSON.stringify({ ...current, ...fetched }));
+        }).catch(() => undefined);
+      }
+      return result;
+    };
+  }
+
+  /**
+   * Batch counterpart to `wrapsFetcher` for `history.keys.wrapsBatch`: reads
+   * cached wrap files in parallel, fetches only missing `(conversationId, kid)`
+   * pairs in one call, and persists newly fetched wraps.
+   */
+  wrapsBatchFetcher(backendId: string, fetchBatch: HistoryWrapsBatchFetcher): HistoryWrapsBatchFetcher {
+    return async ({ items, rid }) => {
+      await this.loaded;
+      if (!this.enabled) return fetchBatch({ items, rid });
+      const result: Record<string, Record<string, HistoryWrappedKeyJson>> = {};
+      const missing: { conversationId: string; kids: string[] }[] = [];
+      const cachedFiles = await Promise.all(
+        items.map((item) => this.files.read(wrapsPath(backendId, rid, item.conversationId)).catch(() => null)),
+      );
+      items.forEach((item, index) => {
+        const stored = parseWrapsFile(parseJson(cachedFiles[index]));
+        const found: Record<string, HistoryWrappedKeyJson> = {};
+        const need: string[] = [];
+        for (const kid of item.kids) {
+          if (stored[kid]) found[kid] = stored[kid];
+          else need.push(kid);
+        }
+        if (Object.keys(found).length) result[item.conversationId] = found;
+        if (need.length) missing.push({ conversationId: item.conversationId, kids: need });
+      });
+      if (!missing.length) return result;
+      const fetched = await fetchBatch({ items: missing, rid });
+      const toWrite: { conversationId: string; wraps: Record<string, HistoryWrappedKeyJson> }[] = [];
+      for (const [conversationId, wraps] of Object.entries(fetched)) {
+        if (!Object.keys(wraps).length) continue;
+        result[conversationId] = { ...(result[conversationId] ?? {}), ...wraps };
+        if (this.enabled && !this.plaintext.has(bufferKey(backendId, conversationId))) {
+          let refs = this.wrapRefs.get(backendId);
+          if (!refs) this.wrapRefs.set(backendId, refs = new Set());
+          refs.add(conversationId);
+          toWrite.push({ conversationId, wraps });
+        }
+      }
+      if (toWrite.length) {
+        void this.serial(async () => {
+          for (const entry of toWrite) {
+            const path = wrapsPath(backendId, rid, entry.conversationId);
+            const current = parseWrapsFile(parseJson(await this.files.read(path).catch(() => null)));
+            await this.files.write(path, JSON.stringify({ ...current, ...entry.wraps }));
+          }
+          await this.saveIndex();
         }).catch(() => undefined);
       }
       return result;

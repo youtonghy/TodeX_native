@@ -185,9 +185,13 @@ export type CommandLinks = {
  * loaded like the desktop's command discovery). Pi's catalog belongs to its
  * session, since extensions add commands, so it is kept per conversation.
  */
+const COMMAND_CATALOG_TTL_MS = 60_000;
+
 export class CommandCatalog {
   readonly live: Store<Record<string, ProviderCommandDescriptor[]>> = createStore<Record<string, ProviderCommandDescriptor[]>>({});
   private readonly failed = new Set<string>();
+  private readonly fetchedAt = new Map<string, number>();
+  private readonly inflight = new Map<string, Promise<void>>();
 
   constructor(private readonly links: CommandLinks) {}
 
@@ -209,17 +213,31 @@ export class CommandCatalog {
     return key in this.live.get() ? 'ready' : this.failed.has(key) ? 'error' : 'loading';
   }
 
-  async refresh(backendId: string, provider: ProviderKind, workspacePath: string, conversationId?: string): Promise<void> {
+  refresh(backendId: string, provider: ProviderKind, workspacePath: string, conversationId?: string, options: { force?: boolean } = {}): Promise<void> {
     const api = this.links.link(backendId)?.api();
-    if (!api) return;
-    try {
-      const response = await api.listProviderCommands(provider, workspacePath, provider === 'pi' ? conversationId : undefined);
-      const key = this.key(backendId, provider, conversationId);
-      this.failed.delete(key);
-      this.live.set((live) => ({ ...live, [key]: response.commands }));
-    } catch {
-      // Keep the last good catalog while the backend recovers, as the desktop does.
-      this.failed.add(this.key(backendId, provider, conversationId));
+    if (!api) return Promise.resolve();
+    const key = this.key(backendId, provider, conversationId);
+    const scopeKey = `${key}\u0000${workspacePath}`;
+    const running = this.inflight.get(scopeKey);
+    if (running) return running;
+    const last = this.fetchedAt.get(scopeKey) ?? 0;
+    if (!options.force && last > 0 && Date.now() - last < COMMAND_CATALOG_TTL_MS && key in this.live.get()) {
+      return Promise.resolve();
     }
+    const run = (async () => {
+      try {
+        const response = await api.listProviderCommands(provider, workspacePath, provider === 'pi' ? conversationId : undefined);
+        this.failed.delete(key);
+        this.fetchedAt.set(scopeKey, Date.now());
+        this.live.set((live) => ({ ...live, [key]: response.commands }));
+      } catch {
+        // Keep the last good catalog while the backend recovers, as the desktop does.
+        this.failed.add(key);
+      }
+    })().finally(() => {
+      if (this.inflight.get(scopeKey) === run) this.inflight.delete(scopeKey);
+    });
+    this.inflight.set(scopeKey, run);
+    return run;
   }
 }

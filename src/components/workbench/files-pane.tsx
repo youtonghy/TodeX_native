@@ -1,9 +1,10 @@
 import { ConnectionError } from '@todex/protocol/connectionError';
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, ScrollView, TextInput, View } from 'react-native';
 import { withUniwind } from 'uniwind';
 import { useT } from '../../i18n';
+import { workbenchCache } from '../../session';
 import { buildConflictMergeDocument, conflictMarkersRemain, excerptMarkdown, excerptName, isWebFile, lineRangeForOffsets } from '../../session/filePreview';
 import { links } from '../../session/links';
 import { useLinkStatus } from '../../session/useLinks';
@@ -86,7 +87,12 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat, onAdd
   const workspaceRoot = workspacePath.replace(/\/+$/, '') || workspacePath;
   const [root, setRoot] = useState(workspaceRoot);
   const [directory, setDirectory] = useState(workspaceRoot);
-  const [listing, setListing] = useState<Listing>({ path: '', status: 'loading', entries: [], error: '' });
+  const [listing, setListing] = useState<Listing>(() => {
+    const cached = workspaceRoot ? workbenchCache.getDir(backendId, workspaceRoot) : null;
+    return cached
+      ? { path: workspaceRoot, status: 'ready', entries: cached.value, error: '' }
+      : { path: '', status: 'loading', entries: [], error: '' };
+  });
   const [reload, setReload] = useState(0);
   const [file, setFile] = useState<OpenFile | null>(null);
   // Markdown opens rendered, as on the desktop; the source is one tap away.
@@ -99,35 +105,67 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat, onAdd
   const [confirmDiscard, setConfirmDiscard] = useState<(() => void) | null>(null);
   const [pathDraft, setPathDraft] = useState<string | null>(null);
   const [shownTarget, setShownTarget] = useState<string | undefined>(undefined);
+  const previewGeneration = useRef(0);
   const dirty = edit !== null && edit.text !== edit.base;
 
+  // Keep unsaved drafts in memory so dismissing the phone WorkbenchSheet does not lose edits.
   useEffect(() => {
+    if (!file) return;
+    workbenchCache.setDraft(backendId, file.path, edit ? { base: edit.base, text: edit.text, merged: edit.merged } : null);
+  }, [backendId, file, edit]);
+
+  const cachedDir = directory && reload === 0 ? workbenchCache.getDir(backendId, directory) : null;
+  useEffect(() => {
+    const cached = directory && reload === 0 ? workbenchCache.getDir(backendId, directory) : null;
+    if (cached?.fresh) return;
     const api = open && root ? links.link(backendId)?.api() : null;
     if (!api) return;
     // A directory left before its listing arrived must not overwrite the next one.
     let current = true;
     listDirectory(api, directory).then(
-      (entries) => { if (current) setListing({ path: directory, status: 'ready', entries, error: '' }); },
+      (entries) => {
+        workbenchCache.setDir(backendId, directory, entries);
+        if (current) setListing({ path: directory, status: 'ready', entries, error: '' });
+      },
       (error: unknown) => {
-        if (current) setListing({ path: directory, status: 'error', entries: [], error: error instanceof Error ? error.message : t('workbench.dirReadFailed') });
+        if (current && !cached) setListing({ path: directory, status: 'error', entries: [], error: error instanceof Error ? error.message : t('workbench.dirReadFailed') });
       },
     );
     return () => { current = false; };
   }, [open, root, directory, backendId, reload, t]);
-  const shown = listing.path === directory ? listing : { path: directory, status: 'loading' as const, entries: [], error: '' };
+  const shown = listing.path === directory
+    ? listing
+    : cachedDir
+      ? { path: directory, status: 'ready' as const, entries: cachedDir.value, error: '' }
+      : { path: directory, status: 'loading' as const, entries: [], error: '' };
 
-  const preview = async (path: string) => {
-    const api = links.link(backendId)?.api();
-    if (!api) return;
-    setFile({ path, status: 'loading', view: null, error: '' });
-    setEdit(null);
+  const preview = async (path: string, forceRefresh = false) => {
+    const generation = ++previewGeneration.current;
+    const cached = !forceRefresh ? workbenchCache.getFile(backendId, path) : null;
+    const savedDraft = !forceRefresh ? workbenchCache.getDraft(backendId, path) : null;
     setMerge(null);
     setSelecting(null);
     setMarkdownMode('preview');
+    if (cached) {
+      setFile({ path, status: 'ready', view: cached.value, error: '' });
+      setEdit(savedDraft ? { base: savedDraft.base, text: savedDraft.text, saving: false, merged: savedDraft.merged } : null);
+      if (cached.fresh) return;
+    } else {
+      setFile({ path, status: 'loading', view: null, error: '' });
+      setEdit(null);
+    }
+    const api = links.link(backendId)?.api();
+    if (!api) return;
     try {
       const view = await api.readWorkspaceFile(path);
+      workbenchCache.setFile(backendId, path, view);
+      if (previewGeneration.current !== generation) return;
       setFile((current) => (current?.path === path ? { path, status: 'ready', view, error: '' } : current));
+      if (!cached && savedDraft) {
+        setEdit({ base: savedDraft.base, text: savedDraft.text, saving: false, merged: savedDraft.merged });
+      }
     } catch (error) {
+      if (previewGeneration.current !== generation || cached) return;
       const message = error instanceof Error ? error.message : t('workbench.fileReadFailed');
       setFile((current) => (current?.path === path ? { path, status: 'error', view: null, error: message } : current));
     }
@@ -159,7 +197,11 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat, onAdd
     setEdit({ ...edit, saving: true });
     try {
       await api.saveWorkspaceFile(path, text, expected);
-      setFile((current) => (current?.path === path && current.view ? { ...current, view: { ...current.view, text } } : current));
+      const updated = { ...file.view, text };
+      workbenchCache.setFile(backendId, path, updated);
+      workbenchCache.setDraft(backendId, path, null);
+      workbenchCache.invalidateGit(backendId);
+      setFile((current) => (current?.path === path && current.view ? { ...current, view: updated } : current));
       setEdit(null);
       notify({ status: 'success', title: t('filePreview.saved') });
     } catch (error) {
@@ -231,7 +273,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat, onAdd
           <>
             <Button variant="ghost" size="sm" onPress={() => setConflict(false)}>{t('filePreview.keepEditing')}</Button>
             <Button size="sm" disabled={merging} loading={merging} onPress={() => { void compareMerge(); }}>{t('filePreview.compareMerge')}</Button>
-            <Button variant="secondary" size="sm" onPress={() => { setConflict(false); if (file) void preview(file.path); }}>{t('filePreview.loadLatest')}</Button>
+            <Button variant="secondary" size="sm" onPress={() => { setConflict(false); if (file) void preview(file.path, true); }}>{t('filePreview.loadLatest')}</Button>
             <Button variant="destructive" size="sm" onPress={() => { void overwrite(); }}>{t('filePreview.overwrite')}</Button>
           </>
         )}
@@ -247,6 +289,7 @@ export function FilesPane({ backendId, workspacePath, target, onAddToChat, onAdd
             <Button variant="destructive" size="sm" onPress={() => {
               const action = confirmDiscard;
               setConfirmDiscard(null);
+              if (file) workbenchCache.setDraft(backendId, file.path, null);
               setEdit(null);
               action?.();
             }}>{t('filePreview.discard')}</Button>

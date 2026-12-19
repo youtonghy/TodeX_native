@@ -195,10 +195,15 @@ function SideChat({ target, scope, itemId, conversation, main, visible, onLeave 
     ? (next: ProviderKind) => { if (session.switchDraftProvider(next)) setProvider(next); }
     : undefined), [draft, session]);
 
-  // On screen it is read and its alerts stay quiet, like the main chat.
+  // On screen it is read, its alerts stay quiet, and its live transcript stays current.
   useEffect(() => {
     if (!visible || !sideId) return undefined;
-    return notifications.view({ backendId, conversationId: sideId });
+    const stopNotify = notifications.view({ backendId, conversationId: sideId });
+    const stopVisible = liveTranscripts.watchVisible(backendId, sideId);
+    return () => {
+      stopVisible();
+      stopNotify();
+    };
   }, [backendId, sideId, visible]);
 
   return (

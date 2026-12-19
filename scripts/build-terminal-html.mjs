@@ -181,6 +181,20 @@ const handle = (raw) => {
   try { message = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (error) { return; }
   if (!message || typeof message !== 'object') return;
   if (message.type === 'write') term.write(message.data);
+  else if (message.type === 'init') {
+    if (message.theme) {
+      term.options.theme = message.theme;
+      document.body.style.background = message.theme.background;
+    }
+    if (typeof message.fontSize === 'number') term.options.fontSize = message.fontSize;
+    if (message.cursorStyle === 'block' || message.cursorStyle === 'bar' || message.cursorStyle === 'underline') {
+      term.options.cursorStyle = message.cursorStyle;
+    }
+    refit(true);
+    replaying += 1;
+    term.reset();
+    term.write(typeof message.data === 'string' ? message.data : '', () => { replaying -= 1; });
+  }
   else if (message.type === 'reset') {
     replaying += 1;
     term.reset();

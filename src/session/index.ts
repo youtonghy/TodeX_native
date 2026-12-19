@@ -17,6 +17,8 @@ import { ConversationActions } from './conversationActions';
 import { ConversationList } from './conversations';
 import { ConversationTextIndex } from './conversationSearch';
 import { HistoryTailCache } from './historyCache';
+import { runtimeCache } from './runtimeCache';
+import { workbenchCache } from './workbenchCache';
 import { HistoryKeys } from './historyKeys';
 import { historyCacheFiles } from '../platform/historyCacheStore';
 import { keyValueStore } from '../platform/storage';
@@ -92,7 +94,7 @@ function openChat(backendId: string, conversationId: string) {
  * (the desktop's `liveTranscripts`): exported and decrypted here, uploaded
  * once and replaced in place as the source moves on.
  */
-export const liveTranscripts = new LiveTranscripts({
+export const liveTranscripts: LiveTranscripts = new LiveTranscripts({
   find: (backendId, conversationId) => conversationList.find(backendId, conversationId),
   // The list follows only subscribed conversations live: an open chat's
   // runtime is current, anything else is read again first.
@@ -113,7 +115,7 @@ export const liveTranscripts = new LiveTranscripts({
   upload: (backendId, name, markdown) => uploadPromptFile(connectedApi(backendId), textSource(name, markdown)),
   replace: (backendId, upload, markdown) => connectedApi(backendId).replacePromptUpload(upload.uploadId, upload.name, new TextEncoder().encode(markdown)),
   canReplace: (backendId) => links.statuses.get()[backendId]?.version?.uploadReplace === 1,
-  refreshable: (backendId, sideId) => openChat(backendId, sideId) !== undefined,
+  refreshable: (backendId, sideId) => openChat(backendId, sideId) !== undefined && liveTranscripts.isVisible(backendId, sideId),
 });
 
 /** Rename, delete, fork and pin. */
@@ -125,6 +127,7 @@ export const conversationActions = new ConversationActions(links, conversationLi
     conversationTextIndex.forget(backendId, conversationId);
     sentAttachments.forget(new Set([receiptScope(backendId, conversationId)]));
     notificationFeed.forgetConversation(backendId, conversationId);
+    runtimeCache.forgetConversation(backendId, conversationId);
   },
   onFork: (backendId, sourceId, forkedId, lastSequence) => smartWorkMode.forkConversation(backendId, sourceId, forkedId, lastSequence),
 });
@@ -273,7 +276,7 @@ export const arrangeScheduler = new ArrangeScheduler({
     return null;
   },
 });
-export { arrangeDurations, taskScheduleDrafts };
+export { arrangeDurations, runtimeCache, taskScheduleDrafts, workbenchCache };
 
 const pairedBackends = () => backends.state.get().profiles.filter(isPaired);
 
@@ -338,7 +341,11 @@ export function startSession(): void {
   perfTime('attach conversation list', () => conversationList.attach());
   conversationTextIndex.attach();
   // Revoked, re-keyed or removed: text decrypted from the backend's history goes with its cache.
-  historyKeys.onLocalHistoryDropped((backendId) => conversationTextIndex.forgetBackend(backendId));
+  historyKeys.onLocalHistoryDropped((backendId) => {
+    conversationTextIndex.forgetBackend(backendId);
+    runtimeCache.forgetBackend(backendId);
+    workbenchCache.forgetBackend(backendId);
+  });
   const restoreAt = performance.now();
   void conversationList.restore(backends.state.get().profiles.filter(isPaired).map((profile) => profile.id))
     .then(() => perfMark('list restored', restoreAt));
@@ -362,10 +369,14 @@ export function startSession(): void {
   perfTime('configure notifications', () => configureNotifications());
   perfTime('attach notifications', () => notifications.attach());
   // The history forgets conversations a backend no longer lists (the desktop's `forgetConversationNotifications`).
+  const checkedFeedListRef = new Map<string, readonly unknown[]>();
   conversationList.byBackend.subscribe(() => {
     const feedBackends = new Set(notificationFeed.items.get().flatMap((item) => (item.conversationId && item.backendId ? [item.backendId] : [])));
+    if (!feedBackends.size) return;
     for (const [backendId, data] of Object.entries(conversationList.byBackend.get())) {
       if (!feedBackends.has(backendId) || !data.loadedAt || data.fromCache) continue;
+      if (checkedFeedListRef.get(backendId) === data.conversations) continue;
+      checkedFeedListRef.set(backendId, data.conversations);
       notificationFeed.forgetMissing(backendId, new Set(data.conversations.map((item) => item.id)));
     }
   });

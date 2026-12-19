@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@todex/beui/beui/components/button';
 import { useT } from '../../i18n';
-import { readGitStatus, type GitStatusSummary } from '../../session/git';
+import { workbenchCache } from '../../session';
+import { readGitStatus, retryWhenBusy, type GitStatusSummary } from '../../session/git';
 import { links } from '../../session/links';
 import { BottomSheet, BottomSheetTitle } from '../bottom-sheet';
 import { ProviderIcon } from '../conversations/sidebar-icons';
@@ -61,19 +62,27 @@ export function HeaderDetailsSheet({ isOpen, onClose, backendId, title, provider
   );
 }
 
-/** The workspace's Git status, read once per mount (the sheet mounts it while open; a retry mounts it again). */
+/** The workspace's Git status, read once per mount (reusing recent SWR cache when fresh). */
 function GitStatusLine({ backendId, workspacePath, onRetry }: { backendId: string; workspacePath: string; onRetry: () => void }) {
   const t = useT();
-  const [git, setGit] = useState<GitRead>({ status: 'loading' });
+  const [git, setGit] = useState<GitRead>(() => {
+    const cached = workbenchCache.getGitStatus(backendId, workspacePath);
+    return cached ? { status: 'ready', data: cached.value } : { status: 'loading' };
+  });
   useEffect(() => {
+    const cached = workbenchCache.getGitStatus(backendId, workspacePath);
+    if (cached?.fresh) return;
     const handle = links.link(backendId);
     const controller = new AbortController();
     const read = handle
-      ? readGitStatus((request) => handle.fetch(request), workspacePath, controller.signal)
+      ? retryWhenBusy(() => readGitStatus((request) => handle.fetch(request), workspacePath, controller.signal), controller.signal)
       : Promise.reject(new Error('not connected'));
     read.then(
-      (data) => setGit({ status: 'ready', data }),
-      () => { if (!controller.signal.aborted) setGit({ status: 'error' }); },
+      (data) => {
+        workbenchCache.setGitStatus(backendId, workspacePath, data);
+        setGit({ status: 'ready', data });
+      },
+      () => { if (!controller.signal.aborted && !cached) setGit({ status: 'error' }); },
     );
     return () => controller.abort();
   }, [backendId, workspacePath]);

@@ -198,6 +198,7 @@ export class PreviewServers {
   private readonly owners = new Map<string, { backendId: string; ports: PreviewPort[] }>();
   private readonly pending = new Map<string, AbortController>();
   private readonly slots = new Map<string, { inFlight: number; waiting: (() => void)[] }>();
+  private storeOwner: string | null | undefined = undefined;
   private readonly kv: KeyValueStore;
   private readonly randomToken: () => string;
   private readonly platform: string;
@@ -341,11 +342,18 @@ export class PreviewServers {
    * nothing between loads.
    */
   async webStorage(backendId: string): Promise<PreviewWebStorage> {
-    const owner = await this.kv.getJson(STORE_BACKEND_KEY).catch(() => null);
+    if (this.storeOwner === undefined) {
+      const stored = await this.kv.getJson(STORE_BACKEND_KEY).catch(() => null);
+      this.storeOwner = typeof stored === 'string' ? stored : null;
+    }
+    const owner = this.storeOwner;
     if (owner === backendId) return 'shared';
-    const claim = () => this.kv.setJson(STORE_BACKEND_KEY, backendId).catch(() => {
-      // Unrecorded, the next tab starts fresh again: safe, only slower.
-    });
+    const claim = () => {
+      this.storeOwner = backendId;
+      return this.kv.setJson(STORE_BACKEND_KEY, backendId).catch(() => {
+        // Unrecorded, the next tab starts fresh again: safe, only slower.
+      });
+    };
     if (typeof owner !== 'string') {
       await claim();
       return 'shared';

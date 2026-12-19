@@ -1,6 +1,11 @@
 import { AppState } from 'react-native';
 import { scheduleAnimationFrame, type FrameScheduler } from '@todex/protocol/frameBatch';
-import { normalizeConversationEvent, type ConversationManifest } from '@todex/protocol/v2';
+import {
+  CONVERSATION_LIST_UPDATED,
+  normalizeConversationEvent,
+  parseConversationListUpdate,
+  type ConversationManifest,
+} from '@todex/protocol/v2';
 import { CONVERSATION_READ_EVENT, ReadReporter, conversationReadFrame, parseConversationReadPosition, readSequenceOf } from '@todex/protocol/readPositions';
 import { parseWorkspaceSyncResponse, type WorkspaceRecord } from '@todex/protocol/todex';
 import { keyValueStore, type KeyValueStore } from '../platform/storage';
@@ -74,6 +79,10 @@ const EMPTY: BackendConversations = { workspaces: [], conversations: [], loading
  * thread.
  */
 const REFRESH_INTERVAL_MS = 60_000;
+/** Relaxed fallback poll when the backend pushes `conversation.list.updated` (`listEvents: 1`). */
+const REFRESH_WITH_EVENTS_INTERVAL_MS = 300_000;
+/** Debounce window folding bursts of `conversation.list.updated` into one conditional refresh. */
+const LIST_EVENT_REFRESH_MS = 300;
 /** Changes that move no status (a newer sequence or time, a read position) wait this long, so a streamed reply updates the list a few times a second rather than every frame. */
 const SLOW_UPDATE_MS = 400;
 /** Lets touches and frames in between titles: each one is a key unwrap in plain JavaScript. */
@@ -86,8 +95,8 @@ const LIST_FORMAT = 1;
 
 /** A cached manifest as written by `ConversationList.saveList` (the backend's own JSON). */
 function isManifest(value: unknown): value is ConversationManifest {
-  if (!value || typeof value !== 'object') return false;
-  const item: Record<string, unknown> = Object.fromEntries(Object.entries(value));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const item = value as Record<string, unknown>;
   return typeof item.id === 'string' && typeof item.provider === 'string' && typeof item.status === 'string'
     && typeof item.lastSequence === 'number' && typeof item.createdAt === 'string' && typeof item.updatedAt === 'string';
 }
@@ -179,32 +188,66 @@ export function workspaceConversations(data: BackendConversations, workspaceId: 
   return sortConversations(data.conversations.filter((item) => item.workspaceId === workspaceId && listedConversation(item)), pins);
 }
 
-const jsonCache = new WeakMap<object, string>();
+function sameStringList(a?: readonly string[], b?: readonly string[]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
 
-/** Two parsed server objects with the same content (each serialized once). */
-function sameJson(left: object | null, right: object | null): boolean {
-  if (left === right) return true;
-  if (!left || !right) return false;
-  const text = (value: object) => {
-    let json = jsonCache.get(value);
-    if (json === undefined) {
-      json = JSON.stringify(value);
-      jsonCache.set(value, json);
-    }
-    return json;
-  };
-  return text(left) === text(right);
+function sameManifest(a: ConversationManifest, b: ConversationManifest): boolean {
+  if (a === b) return true;
+  return a.id === b.id
+    && a.provider === b.provider
+    && a.status === b.status
+    && a.lastSequence === b.lastSequence
+    && a.createdAt === b.createdAt
+    && a.updatedAt === b.updatedAt
+    && a.title === b.title
+    && a.workspace === b.workspace
+    && a.workspaceId === b.workspaceId
+    && a.scratchWorkspace === b.scratchWorkspace
+    && a.archivedAt === b.archivedAt
+    && a.parentConversationId === b.parentConversationId
+    && a.legacyPlaintext === b.legacyPlaintext
+    && a.ephemeral === b.ephemeral
+    && a.readSequence === b.readSequence
+    && a.titleEnc?.kid === b.titleEnc?.kid
+    && a.titleEnc?.ct === b.titleEnc?.ct
+    && a.schedule?.at === b.schedule?.at
+    && a.schedule?.interrupted === b.schedule?.interrupted
+    && a.agentPreset?.id === b.agentPreset?.id
+    && a.agentPreset?.name === b.agentPreset?.name;
+}
+
+function sameWorkspaceRecord(a: WorkspaceRecord | null, b: WorkspaceRecord | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.id === b.id
+    && a.name === b.name
+    && a.path === b.path
+    && a.sortOrder === b.sortOrder
+    && a.createdAt === b.createdAt
+    && a.updatedAt === b.updatedAt
+    && a.icon === b.icon
+    && a.iconColor === b.iconColor
+    && a.ringStyle === b.ringStyle
+    && a.groupId === b.groupId
+    && a.groupName === b.groupName
+    && a.pathMissing === b.pathMissing
+    && sameStringList(a.tags, b.tags)
+    && sameStringList(a.groupTags, b.groupTags);
 }
 
 function sameConversation(a: ConversationItem, b: ConversationItem): boolean {
   return a.workspaceId === b.workspaceId && a.title === b.title && a.provider === b.provider && a.status === b.status
     && a.lastSequence === b.lastSequence && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt
     && a.legacyPlaintext === b.legacyPlaintext && a.ephemeral === b.ephemeral && a.readSequence === b.readSequence
-    && sameJson(a.manifest, b.manifest);
+    && sameManifest(a.manifest, b.manifest);
 }
 
 function sameWorkspace(a: WorkspaceItem, b: WorkspaceItem): boolean {
-  return a.name === b.name && a.path === b.path && a.sortOrder === b.sortOrder && a.createdAt === b.createdAt && sameJson(a.record, b.record);
+  return a.name === b.name && a.path === b.path && a.sortOrder === b.sortOrder && a.createdAt === b.createdAt && sameWorkspaceRecord(a.record, b.record);
 }
 
 /**
@@ -224,7 +267,25 @@ function shareEntries<T extends { id: string }>(previous: T[], next: T[], same: 
   return changed ? shared : previous;
 }
 
-type ItemChange = (item: ConversationItem) => ConversationItem;
+type PendingPatch = {
+  status?: ConversationStatus;
+  lastSequence?: number;
+  updatedAt?: number;
+  readSequence?: number;
+  title?: string | null;
+  hasTitle?: boolean;
+};
+
+const conversationIndexCache = new WeakMap<ConversationItem[], Map<string, ConversationItem>>();
+function conversationMapOf(items: ConversationItem[]): Map<string, ConversationItem> {
+  let map = conversationIndexCache.get(items);
+  if (!map) {
+    map = new Map();
+    for (const item of items) map.set(item.id, item);
+    conversationIndexCache.set(items, map);
+  }
+  return map;
+}
 
 /**
  * Workspaces and conversation manifests per backend, refreshed when a link
@@ -259,11 +320,15 @@ export class ConversationList {
   private readonly decrypting = new Set<string>();
   /** With lazy titles: the conversations whose titles something shows, per backend (`all` for every one). */
   private readonly wanted = new Map<string, Set<string> | 'all'>();
+  /** Temporary search/picker full-title decrypt demand (`backendId -> refcount`); cancels when back to 0 instead of latching `'all'`. */
+  private readonly searchDemand = new Map<string, number>();
   private readonly wantedSoon = new Set<string>();
   private readonly timers = new Map<string, ReturnType<typeof setInterval>>();
+  private readonly listEventTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly etags = new Map<string, { workspaces?: string; conversations?: string }>();
   private readonly inflight = new Map<string, Promise<void>>();
-  /** Changes waiting for the next frame, per backend and conversation, composed in arrival order. */
-  private pending = new Map<string, Map<string, ItemChange>>();
+  /** Flat pending patches per backend and conversation, avoiding nested closure stacks on bursts. */
+  private pending = new Map<string, Map<string, PendingPatch>>();
   /** Read positions waiting for the next frame. */
   private pendingSeen: Record<string, number> | null = null;
   private cancelFrame: (() => void) | null = null;
@@ -275,7 +340,7 @@ export class ConversationList {
   constructor(
     private readonly links: HistoryLinks,
     private readonly history: {
-      decryptor: (backendId: string) => Promise<Pick<HistoryDecryptor, 'decryptTitle'>>;
+      decryptor: (backendId: string) => Promise<Pick<HistoryDecryptor, 'decryptTitle'> & Partial<Pick<HistoryDecryptor, 'prefetchConversationKeys'>>>;
       onUnlocked: (listener: UnlockListener) => () => void;
     },
     private readonly kv: KeyValueStore = keyValueStore,
@@ -304,35 +369,55 @@ export class ConversationList {
     });
     const stopLinks = this.links.listen({
       onOpen: (link) => {
+        this.etags.delete(link.id);
         void this.refresh(link.id);
         this.startTimer(link);
       },
       onClose: (link) => {
         this.stopTimer(link.id);
+        this.clearListEventTimer(link.id);
+        this.etags.delete(link.id);
         this.readers.get(link.id)?.dispose();
         this.readers.delete(link.id);
       },
       onMessage: (link, message) => {
         if (message.type === 'conversation.event') this.applyEvent(link.id, message.payload);
         else if (message.type === CONVERSATION_READ_EVENT) this.applyRead(link.id, message.payload);
+        else if (message.type === CONVERSATION_LIST_UPDATED) this.applyListUpdated(link.id, message.payload);
       },
     });
-    const stopUnlock = this.history.onUnlocked((backendId) => {
-      // Titles that were locked may open now.
-      for (const [key, entry] of [...this.titles]) if (key.startsWith(`${backendId}:`) && entry.title === null) this.titles.delete(key);
-      void this.refresh(backendId);
+    const stopUnlock = this.history.onUnlocked((backendId, conversationIds) => {
+      // Only re-decrypt locked titles of the affected conversations instead of issuing a full HTTP refresh.
+      const allowed = conversationIds ? new Set(conversationIds) : null;
+      let cleared = false;
+      for (const [key, entry] of [...this.titles]) {
+        if (!key.startsWith(`${backendId}:`) || entry.title !== null) continue;
+        const id = key.slice(backendId.length + 1);
+        if (allowed && !allowed.has(id)) continue;
+        this.titles.delete(key);
+        cleared = true;
+      }
+      if (cleared || this.data(backendId).conversations.some((item) => item.manifest.titleEnc && item.title === null)) {
+        void this.decryptTitles(backendId, this.data(backendId).conversations);
+      }
     });
     // The app may be killed once it leaves the foreground: keep the latest read positions.
     const appStateSubscription = appState.addEventListener('change', (state) => {
       if (state !== 'active') this.persist();
-      // Back in the foreground: catch up at once rather than at the next minute.
-      else for (const backendId of this.timers.keys()) void this.refresh(backendId);
+      // Defer one turn so `LinkManager.onActive()` can drop links silent > 90 s
+      // before we seal list requests onto a dead socket; reconnected links refresh in `onOpen`.
+      else setTimeout(() => {
+        for (const backendId of this.timers.keys()) {
+          if (this.links.link(backendId)?.status.get().phase === 'open') void this.refresh(backendId);
+        }
+      }, 0);
     });
     return () => {
       stopLinks();
       stopUnlock();
       appStateSubscription.remove();
       for (const id of [...this.timers.keys()]) this.stopTimer(id);
+      for (const id of [...this.listEventTimers.keys()]) this.clearListEventTimer(id);
       for (const reader of this.readers.values()) reader.dispose();
       this.readers.clear();
       this.persist();
@@ -355,9 +440,28 @@ export class ConversationList {
           if (!data) continue;
           let changed = false;
           const conversations = data.conversations.map((entry) => {
-            const updated = changes.get(entry.id)?.(entry) ?? entry;
-            if (updated !== entry) changed = true;
-            return updated;
+            const patch = changes.get(entry.id);
+            if (!patch) return entry;
+            const status = patch.status ?? entry.status;
+            const lastSequence = patch.lastSequence !== undefined ? Math.max(entry.lastSequence, patch.lastSequence) : entry.lastSequence;
+            const updatedAt = patch.updatedAt !== undefined ? Math.max(entry.updatedAt, patch.updatedAt) : entry.updatedAt;
+            const readSequence = patch.readSequence !== undefined
+              ? Math.max(entry.readSequence ?? -1, patch.readSequence)
+              : entry.readSequence;
+            const title = patch.hasTitle ? patch.title ?? null : entry.title;
+            if (status === entry.status && lastSequence === entry.lastSequence && updatedAt === entry.updatedAt
+              && readSequence === entry.readSequence && title === entry.title) {
+              return entry;
+            }
+            changed = true;
+            return {
+              ...entry,
+              status,
+              lastSequence,
+              updatedAt,
+              ...(readSequence !== undefined ? { readSequence } : {}),
+              title,
+            };
           });
           if (changed) next = { ...next, [backendId]: { ...data, conversations } };
         }
@@ -381,7 +485,7 @@ export class ConversationList {
   }
 
   find(backendId: string, conversationId: string): ConversationItem | undefined {
-    return this.data(backendId).conversations.find((item) => item.id === conversationId);
+    return conversationMapOf(this.data(backendId).conversations).get(conversationId);
   }
 
   /**
@@ -391,6 +495,7 @@ export class ConversationList {
   async restore(backendIds: readonly string[]): Promise<void> {
     const cache = this.options.cache;
     if (!cache) return;
+    const restored: { backendId: string; workspaces: WorkspaceItem[]; conversations: ConversationItem[] }[] = [];
     await Promise.all(backendIds.map(async (backendId) => {
       const stored = await cache.readList(backendId).catch(() => null);
       const applying = performance.now();
@@ -405,9 +510,23 @@ export class ConversationList {
       ];
       const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
       const conversations = manifests.map((manifest) => this.toItem(backendId, manifest, workspaceIds));
-      this.patch(backendId, (data) => (data.loadedAt ? data : { ...data, workspaces, conversations, fromCache: true }));
+      restored.push({ backendId, workspaces, conversations });
       perfMark(`list restore ${conversations.length}`, applying);
     }));
+    if (!restored.length) return;
+    this.flush();
+    this.byBackend.set((state) => {
+      let next = state;
+      for (const entry of restored) {
+        const current = next[entry.backendId] ?? EMPTY;
+        if (current.loadedAt) continue;
+        next = { ...next, [entry.backendId]: { ...current, workspaces: entry.workspaces, conversations: entry.conversations, fromCache: true } };
+      }
+      return next;
+    });
+    for (const entry of restored) {
+      if (this.hasWanted(entry.backendId)) void this.decryptTitles(entry.backendId, entry.conversations);
+    }
   }
 
   /** Keeps the backend's answer for the next start: no private conversations, no plaintext titles. */
@@ -442,15 +561,38 @@ export class ConversationList {
   }
 
   remove(backendId: string, conversationId: string): void {
-    this.patch(backendId, (data) => ({ ...data, conversations: data.conversations.filter((entry) => entry.id !== conversationId) }));
-    const key = conversationKey(backendId, conversationId);
-    this.titles.delete(key);
-    void this.options.cache?.forgetConversation(backendId, conversationId);
-    if (this.pins.get().includes(key)) this.togglePin(backendId, conversationId);
-    if (key in this.labelColors.get()) this.setLabelColor(backendId, conversationId, undefined);
-    const { [key]: _removed, ...seen } = this.seen.get();
-    this.seen.set(seen);
-    this.saveSeen();
+    this.removeMany(backendId, [conversationId]);
+  }
+
+  /** Removes a batch of conversations and persists `seen`/pins/colors once. */
+  removeMany(backendId: string, conversationIds: readonly string[]): void {
+    if (!conversationIds.length) return;
+    const dropIds = new Set(conversationIds);
+    this.etags.delete(backendId);
+    this.patch(backendId, (data) => ({ ...data, conversations: data.conversations.filter((entry) => !dropIds.has(entry.id)) }));
+    const dropKeys = new Set(conversationIds.map((id) => conversationKey(backendId, id)));
+    for (const id of dropIds) {
+      this.titles.delete(conversationKey(backendId, id));
+      void this.options.cache?.forgetConversation(backendId, id);
+    }
+    const pins = this.pins.get();
+    const nextPins = pins.filter((entry) => !dropKeys.has(entry));
+    if (nextPins.length !== pins.length) {
+      this.pins.set(nextPins);
+      void this.kv.setJson(PINS_KEY, nextPins);
+    }
+    const colors = this.labelColors.get();
+    if ([...dropKeys].some((key) => key in colors)) {
+      const nextColors = Object.fromEntries(Object.entries(colors).filter(([key]) => !dropKeys.has(key)));
+      this.labelColors.set(nextColors);
+      void this.kv.setJson(LABEL_COLORS_KEY, nextColors);
+    }
+    const seen = this.seen.get();
+    if ([...dropKeys].some((key) => key in seen)) {
+      const nextSeen = Object.fromEntries(Object.entries(seen).filter(([key]) => !dropKeys.has(key)));
+      this.seen.set(nextSeen);
+      this.saveSeen();
+    }
   }
 
   /** Remembers a title the user just set (the backend stores it encrypted). */
@@ -522,9 +664,61 @@ export class ConversationList {
     const position = parseConversationReadPosition(payload);
     if (!position) return;
     this.readers.get(backendId)?.learn(position.conversationId, position.readSequence);
-    this.queue(backendId, position.conversationId, (entry) => (
-      (entry.readSequence ?? -1) >= position.readSequence ? entry : { ...entry, readSequence: position.readSequence }
-    ));
+    this.queuePatch(backendId, position.conversationId, { readSequence: position.readSequence });
+  }
+
+  /** Global server push announcing a conversation list mutation (created, updated, deleted, status, scheduled). */
+  private applyListUpdated(backendId: string, payload: unknown): void {
+    const update = parseConversationListUpdate(payload);
+    if (!update) return;
+    if (update.conversationId && update.status) {
+      const status = statusOf(update.status);
+      const updatedAt = time(update.updatedAt);
+      const existing = this.find(backendId, update.conversationId);
+      if (existing) {
+        this.queuePatch(backendId, update.conversationId, {
+          status,
+          ...(updatedAt ? { updatedAt } : {}),
+        });
+      }
+    }
+    const currentEtags = this.etags.get(backendId);
+    if (currentEtags) delete currentEtags.conversations;
+    this.scheduleListEventRefresh(backendId);
+  }
+
+  private scheduleListEventRefresh(backendId: string): void {
+    if (this.listEventTimers.has(backendId)) return;
+    const timer = setTimeout(() => {
+      this.listEventTimers.delete(backendId);
+      if (this.links.link(backendId)?.status.get().phase === 'open') void this.refresh(backendId);
+    }, LIST_EVENT_REFRESH_MS);
+    this.listEventTimers.set(backendId, timer);
+  }
+
+  private clearListEventTimer(backendId: string): void {
+    const timer = this.listEventTimers.get(backendId);
+    if (timer) clearTimeout(timer);
+    this.listEventTimers.delete(backendId);
+  }
+
+  /**
+   * Acquires temporary full-title decryption demand (e.g., while a search box
+   * is active). Releasing it cancels remaining unstarted decrypts instead of
+   * permanently latching `'all'`.
+   */
+  retainSearchTitles(backendId: string): () => void {
+    if (!this.options.lazyTitles) return () => {};
+    this.searchDemand.set(backendId, (this.searchDemand.get(backendId) ?? 0) + 1);
+    this.scheduleWantedDecrypt(backendId);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const next = (this.searchDemand.get(backendId) ?? 1) - 1;
+      if (next <= 0) this.searchDemand.delete(backendId);
+      else this.searchDemand.set(backendId, next);
+    };
   }
 
   /**
@@ -539,10 +733,21 @@ export class ConversationList {
       if (!ids) this.wanted.set(backendId, 'all');
       else {
         const set = wanted ?? new Set<string>();
-        for (const id of ids) set.add(id);
+        let added = false;
+        for (const id of ids) {
+          if (!set.has(id)) {
+            set.add(id);
+            added = true;
+          }
+        }
         this.wanted.set(backendId, set);
+        if (!added) return;
       }
     }
+    this.scheduleWantedDecrypt(backendId);
+  }
+
+  private scheduleWantedDecrypt(backendId: string): void {
     if (this.wantedSoon.has(backendId)) return;
     this.wantedSoon.add(backendId);
     void Promise.resolve().then(() => {
@@ -551,55 +756,107 @@ export class ConversationList {
     });
   }
 
-  private isWanted(backendId: string, conversationId: string): boolean {
+  private hasWanted(backendId: string): boolean {
+    if (!this.options.lazyTitles) return true;
+    return (this.searchDemand.get(backendId) ?? 0) > 0 || this.wanted.has(backendId);
+  }
+
+  private isWanted(backendId: string, item: ConversationItem): boolean {
     if (!this.options.lazyTitles) return true;
     const wanted = this.wanted.get(backendId);
-    return wanted === 'all' || (wanted?.has(conversationId) ?? false);
+    if (wanted === 'all') return listedConversation(item);
+    if (wanted?.has(item.id)) return true;
+    if ((this.searchDemand.get(backendId) ?? 0) > 0) return listedConversation(item);
+    return false;
   }
 
   private async load(backendId: string): Promise<void> {
     const link = this.links.link(backendId);
     const api = link?.api();
     if (!link || !api || link.status.get().phase !== 'open') return;
+    const previous = this.data(backendId);
     // Only the first load shows progress; later ones change nothing until their answer differs.
-    if (!this.data(backendId).loadedAt) this.patch(backendId, (data) => (data.loading ? data : { ...data, loading: true }));
+    if (!previous.loadedAt) this.patch(backendId, (data) => (data.loading ? data : { ...data, loading: true }));
+    const savedEtags = previous.loadedAt > 0 ? this.etags.get(backendId) : undefined;
     try {
-      const [workspaceResponse, { conversations }] = await Promise.all([
-        link.fetch({ method: 'GET', path: '/v2/workspaces', headers: { accept: 'application/json' } }),
-        api.listConversations({ includeChildren: true }),
+      const wsHeaders: Record<string, string> = { accept: 'application/json' };
+      if (savedEtags?.workspaces) wsHeaders['if-none-match'] = savedEtags.workspaces;
+      const conversationsReq = typeof api.listConversationsConditional === 'function'
+        ? api.listConversationsConditional({ includeChildren: true, ifNoneMatch: savedEtags?.conversations })
+        : api.listConversations({ includeChildren: true }).then((data) => ({ notModified: false as const, data, etag: undefined as string | undefined }));
+      const [workspaceResponse, convResult] = await Promise.all([
+        link.fetch({ method: 'GET', path: '/v2/workspaces', headers: wsHeaders }),
+        conversationsReq,
       ]);
       const applying = performance.now();
-      const records = workspaceResponse.status >= 200 && workspaceResponse.status < 300
-        ? parseWorkspaceSyncResponse(JSON.parse(new TextDecoder().decode(workspaceResponse.body)) as unknown)
-        : [];
+      const wsNotModified = workspaceResponse.status === 304 && previous.loadedAt > 0;
+      const convNotModified = convResult.notModified && previous.loadedAt > 0;
+      const nextEtags = {
+        workspaces: workspaceResponse.headers.etag || savedEtags?.workspaces,
+        conversations: convResult.etag || savedEtags?.conversations,
+      };
+      if (nextEtags.workspaces || nextEtags.conversations) this.etags.set(backendId, nextEtags);
+      if (wsNotModified && convNotModified) {
+        if (previous.loading || previous.error) {
+          this.patch(backendId, (data) => ({ ...data, loading: false, error: '', loadedAt: Date.now() }));
+        }
+        this.resetTimer(link);
+        return;
+      }
+      const records: WorkspaceRecord[] | null = wsNotModified
+        ? null
+        : workspaceResponse.status >= 200 && workspaceResponse.status < 300
+          ? parseWorkspaceSyncResponse(JSON.parse(new TextDecoder().decode(workspaceResponse.body)) as unknown)
+          : [];
       // Live events that arrived first apply first, so the answer replaces them as before.
       this.flush();
-      const previous = this.data(backendId);
-      const workspaces = shareEntries(previous.workspaces, [
-        { backendId, id: NONE_WORKSPACE_ID, name: '', path: '', sortOrder: -1, createdAt: 0, record: null },
-        ...records.map((record) => this.toWorkspace(backendId, record)),
-      ], sameWorkspace);
+      const latest = this.data(backendId);
+      const workspaces = records === null
+        ? latest.workspaces
+        : shareEntries(latest.workspaces, [
+          { backendId, id: NONE_WORKSPACE_ID, name: '', path: '', sortOrder: -1, createdAt: 0, record: null },
+          ...records.map((record) => this.toWorkspace(backendId, record)),
+        ], sameWorkspace);
       const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
-      // Child conversations (Agent Calling) are not listed; the ones opened here stay.
-      const listed = new Set(conversations.map((manifest) => manifest.id));
-      const children = previous.conversations.filter((item) => item.manifest.parentConversationId && !listed.has(item.id));
-      // A read position only moves forward: an answer older than a `conversation.read` event keeps the event's.
-      const readBefore = new Map(previous.conversations.map((item) => [item.id, item.readSequence]));
-      const fresh = conversations.map((manifest) => {
-        const item = this.toItem(backendId, manifest, workspaceIds);
-        const before = readBefore.get(item.id);
-        return before !== undefined && (item.readSequence ?? -1) < before ? { ...item, readSequence: before } : item;
-      });
-      const items = shareEntries(previous.conversations, [...fresh, ...children], sameConversation);
+      let items: ConversationItem[];
+      let rawManifests: ConversationManifest[] | null = null;
+      if (convNotModified) {
+        items = latest.conversations;
+      } else {
+        const conversations = convResult.notModified ? [] : convResult.data.conversations;
+        rawManifests = conversations;
+        // Child conversations (Agent Calling) are not listed; the ones opened here stay.
+        const listed = new Set(conversations.map((manifest) => manifest.id));
+        const children = latest.conversations.filter((item) => item.manifest.parentConversationId && !listed.has(item.id));
+        // A read position only moves forward: an answer older than a `conversation.read` event keeps the event's.
+        const readBefore = new Map(latest.conversations.map((item) => [item.id, item.readSequence]));
+        const fresh = conversations.map((manifest) => {
+          const item = this.toItem(backendId, manifest, workspaceIds);
+          const before = readBefore.get(item.id);
+          return before !== undefined && (item.readSequence ?? -1) < before ? { ...item, readSequence: before } : item;
+        });
+        items = shareEntries(latest.conversations, [...fresh, ...children], sameConversation);
+        // Prune cached titles of conversations that disappeared from this backend.
+        const activeIds = new Set(items.map((item) => item.id));
+        for (const key of [...this.titles.keys()]) {
+          if (key.startsWith(`${backendId}:`) && !activeIds.has(key.slice(backendId.length + 1))) this.titles.delete(key);
+        }
+      }
       const reader = this.readers.get(backendId);
       if (reader) for (const item of items) reader.learn(item.id, item.readSequence);
-      const unchanged = previous.loadedAt > 0 && !previous.loading && !previous.error
-        && workspaces === previous.workspaces && items === previous.conversations;
+      const sameContent = workspaces === latest.workspaces && items === latest.conversations;
+      const unchanged = latest.loadedAt > 0 && !latest.loading && !latest.error && sameContent;
       if (!unchanged) {
+        const wasCachedSame = latest.fromCache === true && sameContent;
         this.patch(backendId, () => ({ workspaces, conversations: items, loading: false, error: '', loadedAt: Date.now() }));
-        this.saveList(backendId, records, conversations);
+        if (!wasCachedSame) {
+          const toSaveRecords = records ?? workspaces.flatMap((ws) => (ws.record ? [ws.record] : []));
+          const toSaveManifests = rawManifests ?? items.map((item) => item.manifest);
+          this.saveList(backendId, toSaveRecords, toSaveManifests);
+        }
       }
-      perfMark(`list apply ${conversations.length}`, applying);
+      this.resetTimer(link);
+      perfMark(`list apply ${items.length}`, applying);
       await this.decryptTitles(backendId, items);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -637,10 +894,12 @@ export class ConversationList {
   private async decryptTitles(backendId: string, items: readonly ConversationItem[]): Promise<void> {
     const pending = items.filter((item) => {
       const key = conversationKey(backendId, item.id);
-      return item.manifest.titleEnc && !this.decrypting.has(key) && this.isWanted(backendId, item.id)
+      return item.manifest.titleEnc && !this.decrypting.has(key) && this.isWanted(backendId, item)
         && this.titles.get(key)?.ct !== item.manifest.titleEnc.ct;
     });
     if (!pending.length) return;
+    // Prioritize newest conversations first so visible rows resolve fastest.
+    pending.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
     for (const item of pending) this.decrypting.add(conversationKey(backendId, item.id));
     const yieldTurn_ = this.options.yieldTurn ?? yieldTurn;
     try {
@@ -649,11 +908,23 @@ export class ConversationList {
       // should not join the list's restore and first render.
       await yieldTurn_();
       const decryptor = await this.history.decryptor(backendId);
-      // One at a time, a turn before each: a title's first decrypt unwraps
-      // its conversation's key (ML-KEM-768 + X25519 in plain JavaScript,
-      // about 25 ms on the iOS simulator), and four started together had
-      // their unwraps run back to back once their wraps arrived.
+      // Prefetch all needed title wraps in one batch WS call when supported,
+      // yielding between X-Wing unwraps so the JS thread stays responsive.
+      if (decryptor.prefetchConversationKeys && pending.length > 1) {
+        const batchEntries = pending.flatMap((item) => (
+          item.manifest.titleEnc ? [{ conversationId: item.id, kids: [item.manifest.titleEnc.kid] }] : []
+        ));
+        try {
+          await decryptor.prefetchConversationKeys(batchEntries, { yieldTurn: yieldTurn_ });
+        } catch {
+          // Individual decryptTitle calls below still handle offline/retry.
+        }
+      }
       for (const item of pending) {
+        if (!this.isWanted(backendId, item)) {
+          this.decrypting.delete(conversationKey(backendId, item.id));
+          continue;
+        }
         await yieldTurn_();
         const key = conversationKey(backendId, item.id);
         const ct = item.manifest.titleEnc?.ct ?? '';
@@ -669,7 +940,7 @@ export class ConversationList {
           // Keys unreachable now: the next refresh tries again.
         }
         this.decrypting.delete(key);
-        this.queue(backendId, item.id, (entry) => (entry.title === title ? entry : { ...entry, title }));
+        this.queuePatch(backendId, item.id, { title, hasTitle: true }, true);
       }
     } finally {
       for (const item of pending) this.decrypting.delete(conversationKey(backendId, item.id));
@@ -684,28 +955,40 @@ export class ConversationList {
     if (!event?.conversationId) return;
     const { type, sequence } = event;
     const at = time(event.time);
-    // A delta moves only the sequence and time: it waits for the slower update.
+    // Track status across already-queued patches in the same batch window.
     const current = this.find(backendId, event.conversationId);
-    const slow = current !== undefined && statusAfterEvent(type, current.status) === current.status;
-    this.queue(backendId, event.conversationId, (entry) => {
-      const status = statusAfterEvent(type, entry.status);
-      const lastSequence = Math.max(entry.lastSequence, sequence);
-      const updatedAt = Math.max(entry.updatedAt, at);
-      return status === entry.status && lastSequence === entry.lastSequence && updatedAt === entry.updatedAt
-        ? entry
-        : { ...entry, status, lastSequence, updatedAt };
+    const pendingStatus = this.pending.get(backendId)?.get(event.conversationId)?.status;
+    const baseStatus = pendingStatus ?? current?.status;
+    const nextStatus = baseStatus !== undefined ? statusAfterEvent(type, baseStatus) : undefined;
+    const statusMoved = nextStatus !== undefined && nextStatus !== baseStatus;
+    const slow = current !== undefined && !statusMoved;
+    this.queuePatch(backendId, event.conversationId, {
+      ...(statusMoved ? { status: nextStatus } : {}),
+      lastSequence: sequence,
+      updatedAt: at,
     }, slow);
   }
 
-  /** Changes one conversation with the next frame (or the slower update), after the changes already waiting. */
-  private queue(backendId: string, conversationId: string, change: ItemChange, slow = false): void {
+  /** Merges one conversation's pending patch without nesting closures. */
+  private queuePatch(backendId: string, conversationId: string, patch: PendingPatch, slow = false): void {
     let changes = this.pending.get(backendId);
     if (!changes) {
       changes = new Map();
       this.pending.set(backendId, changes);
     }
     const earlier = changes.get(conversationId);
-    changes.set(conversationId, earlier ? (entry) => change(earlier(entry)) : change);
+    if (!earlier) {
+      changes.set(conversationId, patch);
+    } else {
+      if (patch.status !== undefined) earlier.status = patch.status;
+      if (patch.lastSequence !== undefined) earlier.lastSequence = Math.max(earlier.lastSequence ?? -1, patch.lastSequence);
+      if (patch.updatedAt !== undefined) earlier.updatedAt = Math.max(earlier.updatedAt ?? -1, patch.updatedAt);
+      if (patch.readSequence !== undefined) earlier.readSequence = Math.max(earlier.readSequence ?? -1, patch.readSequence);
+      if (patch.hasTitle) {
+        earlier.hasTitle = true;
+        earlier.title = patch.title;
+      }
+    }
     if (slow) this.scheduleSlow();
     else this.scheduleFrame();
   }
@@ -745,7 +1028,13 @@ export class ConversationList {
 
   private startTimer(link: LinkHandle): void {
     this.stopTimer(link.id);
-    this.timers.set(link.id, setInterval(() => { void this.refresh(link.id); }, REFRESH_INTERVAL_MS));
+    const interval = link.status.get().version?.listEvents === 1 ? REFRESH_WITH_EVENTS_INTERVAL_MS : REFRESH_INTERVAL_MS;
+    this.timers.set(link.id, setInterval(() => { void this.refresh(link.id); }, interval));
+  }
+
+  private resetTimer(link: LinkHandle): void {
+    if (!this.timers.has(link.id)) return;
+    this.startTimer(link);
   }
 
   private stopTimer(backendId: string): void {

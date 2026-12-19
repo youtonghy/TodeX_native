@@ -89,6 +89,7 @@ type SyncLink = {
   poll: unknown;
   /** When the last pull started. */
   pulledAt: number;
+  etag?: string;
 };
 
 export type NewKanbanTask = { description?: string; startDate?: string; dueDate?: string; priority?: KanbanTaskPriority; parentId?: string };
@@ -308,6 +309,7 @@ export class KanbanTasks {
 
   private onOpen(backendId: string): void {
     // A reconnect may reach an upgraded backend: ask again.
+    this.entry(backendId).etag = undefined;
     this.patchSync(backendId, { supported: true });
     void this.hydrate().then(() => this.refresh(backendId));
     this.stopPolling(backendId);
@@ -344,13 +346,21 @@ export class KanbanTasks {
   private async pull(backendId: string): Promise<void> {
     const link = this.openLink(backendId);
     if (!link || !this.syncState(backendId).supported) return;
+    const entry = this.entry(backendId);
     try {
-      const response = await link.fetch({ method: 'GET', path: '/v2/kanban/tasks', headers: { accept: 'application/json' } });
+      const headers: Record<string, string> = { accept: 'application/json' };
+      if (entry.etag) headers['if-none-match'] = entry.etag;
+      const response = await link.fetch({ method: 'GET', path: '/v2/kanban/tasks', headers });
+      if (response.status === 304) {
+        if (response.headers.etag) entry.etag = response.headers.etag;
+        return;
+      }
       if (response.status === 404) {
         this.patchSync(backendId, { supported: false });
         return;
       }
       if (response.status < 200 || response.status >= 300) throw new Error(errorMessage(response));
+      if (response.headers.etag) entry.etag = response.headers.etag;
       const body = readJson(response);
       this.applyRemote(backendId, body);
       // Upload local additions and tombstones the backend does not know yet;

@@ -56,6 +56,7 @@ export class LiveTranscripts {
   readonly drafts: Store<Record<string, DraftLink>> = createStore<Record<string, DraftLink>>({});
   private readonly inflight = new Map<string, Promise<LiveTranscriptLink | undefined>>();
   private readonly changed = new Set<string>();
+  private readonly visibleSides = new Map<string, number>();
   private saves: Promise<void> = Promise.resolve();
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly kv: KeyValueStore;
@@ -162,6 +163,24 @@ export class LiveTranscripts {
     const link = this.get(backendId, sideId);
     if (!link || link.announcedPath === path) return;
     this.setLink(conversationKey(backendId, sideId), { ...link, announcedPath: path });
+  }
+
+  /** Marks a side chat visible on screen so background refreshes only run while the user can see it (returns a release fn). */
+  watchVisible(backendId: string, sideId: string): () => void {
+    const key = conversationKey(backendId, sideId);
+    this.visibleSides.set(key, (this.visibleSides.get(key) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const next = (this.visibleSides.get(key) ?? 1) - 1;
+      if (next > 0) this.visibleSides.set(key, next);
+      else this.visibleSides.delete(key);
+    };
+  }
+
+  isVisible(backendId: string, sideId: string): boolean {
+    return (this.visibleSides.get(conversationKey(backendId, sideId)) ?? 0) > 0;
   }
 
   /** Refreshes, after {@link LIVE_TRANSCRIPT_REFRESH_DELAY_MS} of quiet, the

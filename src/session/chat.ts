@@ -53,6 +53,7 @@ import { backendRateLimitState } from './followUps';
 import { activeSchedule, formatScheduleTime, setConversationSchedule } from './schedules';
 import { claudeRegionError, type ClaudeRegionBlock } from './claudeRegion';
 import { createStore, type Store } from './store';
+import type { ConversationRuntimeCache } from './runtimeCache';
 import { receiptScope, type SentAttachmentReceipts } from './sentAttachments';
 import { perfMark } from '../dev/jsBlockProbe';
 import { editorRequestCurrent, PiExtensionEffects } from './piExtension';
@@ -233,6 +234,8 @@ export type ChatDeps = {
   schedule?: FrameScheduler;
   /** The local ciphertext cache: a conversation opens from it before the journal answers. */
   cache?: Pick<HistoryTailCache, 'read' | 'capture' | 'discard'>;
+  /** Pure-memory LRU of decrypted runtimes so switching back to a recent conversation renders immediately. */
+  runtimeCache?: Pick<ConversationRuntimeCache, 'get' | 'set' | 'forgetConversation'>;
   /** Gives the JS thread back between slices of a page's decryption (tests run it sooner). */
   yieldTurn?: () => Promise<void>;
   /** The backend keeps history end-to-end encrypted, so a retry must carry the original request. */
@@ -282,7 +285,7 @@ export function conversationTitleFrom(text: string): string {
 }
 
 /** A live `conversation.event` as received, before it is decrypted. */
-type LiveEvent = { payload: Record<string, unknown>; frames: unknown };
+type LiveEvent = { payload: Record<string, unknown>; frames: unknown; live: boolean };
 
 /** What the next prompt carries besides its text (the desktop's `v2PromptFields`). */
 export type SendOptions = {
@@ -396,6 +399,10 @@ export class ChatSession {
   private readonly extensionEffects = new PiExtensionEffects();
   /** The cached tail shown before the journal answered: its newest event, checked against the journal. */
   private fromCache: { sequence: number; eventId: string; wholeTurn: boolean } | null = null;
+  /** Bumped when a cached tail is discarded so an in-flight older-tail prepend does not touch the fresh journal window. */
+  private cachePrependToken = 0;
+  /** True when the session restored an in-memory runtime from `runtimeCache` before catching up online. */
+  private fromMemory = false;
   /**
    * Live events wait for the next frame and are applied together, as the
    * desktop's `frameBatch` does: a streamed reply sends an event per delta,
@@ -478,8 +485,9 @@ export class ChatSession {
         if (message.type !== 'conversation.event') return;
         const event = normalizeConversationEvent(payload);
         if (!event || event.conversationId !== this.conversationId) return;
-        if (raw.delivery === 'live') this.extensionEffects.markLive(event);
-        this.live.push(event.conversationId, '', { payload, frames: raw.frames });
+        const isLive = raw.delivery === 'live';
+        if (isLive) this.extensionEffects.markLive(event);
+        this.live.push(event.conversationId, '', { payload, frames: raw.frames, live: isLive });
       },
     });
     const stopUnlock = this.deps.onUnlocked?.((backendId, conversationIds) => {
@@ -507,18 +515,32 @@ export class ChatSession {
   private async reload(): Promise<void> {
     const runtime = this.state.get().runtime;
     if (!runtime || this.target.kind !== 'conversation') return;
+    this.deps.runtimeCache?.forgetConversation(this.backendId, this.target.conversationId);
+    this.fromMemory = false;
     this.buffered = [];
     this.stalledAt = -1;
     await this.openTail({ ...this.target, lastSequence: Math.max(runtime.appliedSequence, runtime.highWaterSequence) });
   }
 
   close(): void {
+    const id = this.conversationId;
+    const { runtime, hasEarlier } = this.state.get();
+    if (id && runtime && runtime.timeline.length > 0 && this.deps.isPrivate?.(this.backendId, id) !== true) {
+      this.deps.runtimeCache?.set(this.backendId, id, {
+        runtime,
+        floor: this.floor,
+        hasEarlier,
+        savedAt: Date.now(),
+      });
+    }
     this.closed = true;
     this.epoch += 1;
+    this.cachePrependToken += 1;
     // A cache read or open still pending is dropped with this epoch, so the
     // next open starts over: it reads the cache again (offline it is all
     // there is) and, once a link is up, opens from the journal.
     this.cacheChecked = false;
+    this.fromMemory = false;
     this.opened = false;
     this.turnLookup = null;
     this.live.discard();
@@ -527,7 +549,6 @@ export class ChatSession {
     this.stopListening();
     const submission = this.state.get().submission;
     if (submission?.phase === 'unknown') unconfirmedSubmissions.set(submissionKey(this.backendId, submission.conversationId), submission);
-    const id = this.conversationId;
     // Subscriptions are per socket, not per session: while another session
     // here (the next main chat, a side chat) shows this conversation, it
     // keeps the subscription.
@@ -568,7 +589,10 @@ export class ChatSession {
   }
 
   /** Runs one paging-in below the floor and prepends what it brought in one update, so a whole turn appears at once. */
-  private pageEarlier(page: () => Promise<{ events: ConversationEvent[]; floor: number }>): Promise<void> {
+  private pageEarlier(
+    page: () => Promise<{ events: ConversationEvent[]; floor: number }>,
+    options: { adoptOpenTurn?: boolean } = {},
+  ): Promise<void> {
     const epoch = this.epoch;
     const work = (async () => {
       this.patch({ loadingEarlier: true });
@@ -577,7 +601,19 @@ export class ChatSession {
         if (this.stale(epoch)) return;
         const current = this.state.get().runtime;
         this.floor = floor;
-        this.patch({ ...(current && events.length ? { runtime: prependConversationRuntimeEvents(current, events) } : {}), hasEarlier: floor > 0 });
+        let next = current && events.length ? prependConversationRuntimeEvents(current, events) : current;
+        if (options.adoptOpenTurn && next && !next.activeTurnId) {
+          for (let index = events.length - 1; index >= 0; index -= 1) {
+            const candidate = events[index];
+            const type = canonicalConversationEventType(candidate);
+            if (type === 'turn.completed' || type === 'turn.failed' || type === 'turn.cancelled' || type === 'turn.interrupted') break;
+            if (type === 'turn.started') {
+              next = adoptConversationRuntimeTurn(next, candidate);
+              break;
+            }
+          }
+        }
+        this.patch({ ...(next && next !== current ? { runtime: next } : {}), hasEarlier: floor > 0 });
       } catch (error) {
         this.patch({ error: commandMessage(error) });
       } finally {
@@ -1388,17 +1424,27 @@ export class ChatSession {
     const epoch = this.epoch;
     if (!this.cacheChecked) {
       this.cacheChecked = true;
-      await this.openFromCache(target, epoch);
+      if (!this.openFromMemory(target)) {
+        await this.openFromCache(target, epoch);
+      }
     }
     const api = this.link?.api();
     // Not connected yet (the link's onOpen opens it), or closed meanwhile.
     if (!api || this.stale(epoch)) return;
-    this.opened = true;
     const openAt = performance.now();
     // Read before the catch-up clears it, for the probe's label.
+    const afterMemory = this.fromMemory;
     const afterCache = this.fromCache !== null;
+    // Start checkpoint fetch alongside history instead of waiting for subscribe.
+    void this.loadCheckpoints();
     try {
-      if (this.fromCache && await this.catchUpFromCache(api, epoch)) {
+      if (afterMemory) {
+        this.fromMemory = false;
+        const current = this.state.get().runtime;
+        if (current && target.lastSequence - current.appliedSequence > FORWARD_PAGE) {
+          await this.catchUpSummaryRange(api, current.appliedSequence, epoch);
+        }
+      } else if (this.fromCache && await this.catchUpFromCache(api, epoch)) {
         // The cached tail is the journal's: what came after it is in.
       } else if (target.lastSequence > 0) {
         const page = await this.decryptedPage(api.replayEventsBefore(target.conversationId, target.lastSequence, OPEN_PAGE, 'summary'), 'summary', { start: true });
@@ -1409,20 +1455,38 @@ export class ChatSession {
           this.seed(0);
           this.ingest(page.events);
         } else {
-          // The window opens on whole turns: it reaches back to the newest
-          // user message and starts at that turn.
+          // The window opens on whole turns: show the newest page immediately when
+          // a long turn starts earlier, then page back to its prompt in parallel
+          // with subscribe so live events and first rows do not wait on extra round trips.
           const first = page.events[0]?.sequence ?? 1;
-          const window = await this.pageBack(page.hasMore && first > 1 ? first - 1 : 0, page.events);
-          if (this.stale(epoch)) return;
-          this.seed(window.floor);
-          this.ingest(window.events);
+          const moreBefore = page.hasMore && first > 1;
+          if (!hasUserMessage(page.events) && moreBefore) {
+            const floor = turnStartFloor(page.events, first - 1);
+            const skipped = page.events.filter((event) => event.sequence <= floor);
+            const shown = page.events.filter((event) => event.sequence > floor);
+            const hasTerminalInShown = shown.some((event) => {
+              const type = canonicalConversationEventType(event);
+              return type === 'turn.completed' || type === 'turn.failed' || type === 'turn.cancelled' || type === 'turn.interrupted';
+            });
+            this.seed(floor);
+            this.ingest(shown);
+            this.patch({ opening: false });
+            void this.pageEarlier(() => this.pageBack(floor, skipped), { adoptOpenTurn: !hasTerminalInShown });
+          } else {
+            const start = turnStartFloor(page.events, moreBefore ? first - 1 : 0);
+            this.seed(start);
+            this.ingest(page.events.filter((event) => event.sequence > start));
+          }
         }
       } else {
         this.seed(0);
       }
       if (this.stale(epoch)) return;
-      perfMark(`chat history ${afterCache ? 'after cache' : 'from journal'}`, openAt);
-      await this.subscribe();
+      // Only mark opened after history is seeded: a failed initial fetch lets
+      // the next link `onOpen` retry instead of leaving a blank screen.
+      this.opened = true;
+      perfMark(`chat history ${afterMemory ? 'from memory' : afterCache ? 'after cache' : 'from journal'}`, openAt);
+      await this.subscribe(false);
       perfMark('chat subscribed', openAt);
       void this.reconcile();
       if (target.running) void this.resolveTurn();
@@ -1430,6 +1494,47 @@ export class ChatSession {
       if (!this.stale(epoch)) this.patch({ error: commandMessage(error) });
     } finally {
       if (!this.stale(epoch)) this.patch({ opening: false });
+    }
+  }
+
+  /**
+   * Restores a recently closed conversation's decrypted runtime from pure memory
+   * so switching between conversations shows rows immediately with zero disk read
+   * or decryption. Skipped for private conversations or when the journal moved
+   * past the reopen gap or rolled back below the cached sequence.
+   */
+  private openFromMemory(target: Extract<ChatTarget, { kind: 'conversation' }>): boolean {
+    if (this.state.get().runtime || this.deps.isPrivate?.(this.backendId, target.conversationId) === true) return false;
+    const hit = this.deps.runtimeCache?.get(this.backendId, target.conversationId);
+    if (!hit || hit.runtime.appliedSequence <= 0) return false;
+    if (target.lastSequence > 0 && (hit.runtime.appliedSequence > target.lastSequence || target.lastSequence - hit.runtime.appliedSequence > HISTORY_CACHE_REOPEN_GAP)) {
+      return false;
+    }
+    this.floor = hit.floor;
+    this.fromMemory = true;
+    this.patch({ runtime: hit.runtime, hasEarlier: hit.hasEarlier, opening: false });
+    if (this.buffered.length) {
+      const buffered = this.buffered.filter(({ event }) => event.sequence > this.floor);
+      this.buffered = [];
+      const replayed = buffered.filter((entry) => !entry.live).map((entry) => entry.event);
+      const live = buffered.filter((entry) => entry.live).map((entry) => entry.event);
+      if (replayed.length) this.ingest(replayed, false);
+      if (live.length) this.ingest(live, true);
+    }
+    return true;
+  }
+
+  /** Catches up a multi-page forward gap at `summary` detail so reopen does not pull full frames for intermediate history. */
+  private async catchUpSummaryRange(api: NonNullable<ReturnType<LinkHandle['api']>>, afterSequence: number, epoch: number): Promise<void> {
+    let cursor = afterSequence;
+    while (!this.stale(epoch)) {
+      const page = await this.decryptedPage(api.replayEvents(this.conversationId, cursor, FORWARD_PAGE, 'summary'), 'summary', { start: false });
+      if (this.stale(epoch)) return;
+      const fresh = page.events.filter((event) => event.sequence > cursor);
+      if (!fresh.length) break;
+      this.ingest(fresh);
+      cursor = fresh[fresh.length - 1].sequence;
+      if (!page.hasMore) break;
     }
   }
 
@@ -1442,7 +1547,8 @@ export class ChatSession {
    * held the JS thread for about 340 ms on the iOS simulator. So the newest
    * `OPEN_PAGE` events (what a journal open fetches first) are decrypted in
    * slices and shown, and the rest of the tail then joins below them the way
-   * "load earlier" does, ending on the same window as a single pass.
+   * "load earlier" does, ending on the same window as a single pass — without
+   * holding up online catch-up or subscribe.
    */
   private async openFromCache(target: Extract<ChatTarget, { kind: 'conversation' }>, epoch: number): Promise<void> {
     const cache = this.deps.cache;
@@ -1468,9 +1574,15 @@ export class ChatSession {
       perfMark('chat cache projected', projectAt);
       // A turn longer than the cached tail starts below it: once online, the
       // window pages back to its prompt as a journal open does.
-      this.fromCache = { sequence, eventId: newest.eventId, wholeTurn: hasUserMessage(recent) };
+      const wholeTurn = hasUserMessage(recent);
+      this.fromCache = { sequence, eventId: newest.eventId, wholeTurn };
       this.patch({ opening: false });
-      if (split > 0) await this.prependCachedOlder(tail.events.slice(0, split), recent.filter((event) => event.sequence <= floor), frames, epoch);
+      if (split > 0) {
+        const token = ++this.cachePrependToken;
+        const work = this.prependCachedOlder(tail.events.slice(0, split), recent.filter((event) => event.sequence <= floor), frames, epoch, token)
+          .finally(() => { if (this.earlierLoad === work) this.earlierLoad = null; });
+        this.earlierLoad = work;
+      }
     } catch {
       // Keys unreachable offline, or a damaged entry: the journal opens it.
     }
@@ -1483,15 +1595,21 @@ export class ChatSession {
    * a single pass over the whole tail would have started the window. Holds
    * "load earlier" meanwhile, which would page the same range in again.
    */
-  private async prependCachedOlder(older: readonly HistoryWireEvent[], skipped: readonly ConversationEvent[], frames: HistoryFrames, epoch: number): Promise<void> {
+  private async prependCachedOlder(
+    older: readonly HistoryWireEvent[],
+    skipped: readonly ConversationEvent[],
+    frames: HistoryFrames,
+    epoch: number,
+    token: number,
+  ): Promise<void> {
     this.patch({ loadingEarlier: true });
     try {
       await (this.deps.yieldTurn ?? yieldTurn)();
-      if (this.stale(epoch)) return;
+      if (this.stale(epoch) || token !== this.cachePrependToken) return;
       const decryptAt = performance.now();
       const opened = await this.openSliced(older, frames, 'summary', epoch);
       perfMark(`chat cache ${older.length} older decrypted`, decryptAt);
-      if (!opened || this.stale(epoch)) return;
+      if (!opened || this.stale(epoch) || token !== this.cachePrependToken) return;
       const below = [...opened, ...skipped];
       const current = this.state.get().runtime;
       if (!current || !hasUserMessage(below)) return;
@@ -1500,7 +1618,7 @@ export class ChatSession {
       if (this.fromCache) this.fromCache = { ...this.fromCache, wholeTurn: true };
       this.patch({ runtime: prependConversationRuntimeEvents(current, below.filter((event) => event.sequence > start)), hasEarlier: start > 0 });
     } finally {
-      if (!this.stale(epoch)) this.patch({ loadingEarlier: false });
+      if (!this.stale(epoch) && token === this.cachePrependToken) this.patch({ loadingEarlier: false });
     }
   }
 
@@ -1512,19 +1630,37 @@ export class ChatSession {
    */
   private async catchUpFromCache(api: NonNullable<ReturnType<LinkHandle['api']>>, epoch: number): Promise<boolean> {
     const cached = this.fromCache;
-    this.fromCache = null;
     if (!cached) return false;
     const page = await this.decryptedPage(api.replayEvents(this.conversationId, cached.sequence - 1, FORWARD_PAGE, 'summary'), 'summary', { start: false });
     // Closed meanwhile: the page was dropped unread, which says nothing about the cache.
     if (this.stale(epoch)) return true;
     const first = page.events[0];
     if (!first || first.sequence !== cached.sequence || first.eventId !== cached.eventId) {
+      this.fromCache = null;
+      this.cachePrependToken += 1;
       await this.deps.cache?.discard(this.backendId, this.conversationId);
       return false;
     }
     if (this.stale(epoch)) return true;
-    this.ingest(page.events.slice(1));
-    if (!cached.wholeTurn) this.enqueue(() => this.loadEarlier());
+    const rest = page.events.slice(1);
+    if (rest.length) this.ingest(rest);
+    if (page.hasMore) {
+      const lastSeq = rest[rest.length - 1]?.sequence ?? cached.sequence;
+      await this.catchUpSummaryRange(api, lastSeq, epoch);
+      if (this.stale(epoch)) return true;
+    }
+    const pendingPrepend = this.earlierLoad;
+    const stillIncomplete = () => !(this.fromCache?.wholeTurn ?? cached.wholeTurn);
+    if (stillIncomplete()) {
+      this.enqueue(async () => {
+        if (pendingPrepend) await pendingPrepend;
+        if (this.stale(epoch) || !stillIncomplete()) return;
+        this.fromCache = null;
+        await this.loadEarlier();
+      });
+    } else {
+      this.fromCache = null;
+    }
     return true;
   }
 
@@ -1540,7 +1676,7 @@ export class ChatSession {
     if (live.length) this.ingest(live, true);
   }
 
-  private async subscribe(): Promise<void> {
+  private async subscribe(fetchCheckpoints = true): Promise<void> {
     const runtime = this.state.get().runtime;
     const link = this.link;
     if (!runtime || !link || this.closed) return;
@@ -1557,7 +1693,7 @@ export class ChatSession {
       if (result.hasMore === true) this.enqueue(() => this.fillForward());
       this.enqueue(() => this.refreshQueue());
       // Off the queue, like the desktop's load when a conversation becomes active.
-      void this.loadCheckpoints();
+      if (fetchCheckpoints) void this.loadCheckpoints();
       const control = parseSubscribeControlState(result);
       // Off the queue: live events must not wait for the reads.
       if (control) {
@@ -1595,13 +1731,12 @@ export class ChatSession {
     const goal = control.goalSequence;
     if (goal !== undefined && goal <= this.floor && !this.sawGoalUpdate && runtime.goal === null) reads.push({ sequence: goal, detail: 'full' });
     if (!reads.length) return;
-    const events: ConversationEvent[] = [];
-    for (const read of reads) {
+    const results = await Promise.all(reads.map(async (read) => {
       const page = await this.decryptedPage(api.replayEvents(this.conversationId, read.sequence - 1, 1, read.detail), read.detail);
-      if (this.stale(epoch)) return;
-      const event = page.events.find((item) => item.sequence === read.sequence);
-      if (event) events.push(event);
-    }
+      return page.events.find((item) => item.sequence === read.sequence) ?? null;
+    }));
+    if (this.stale(epoch)) return;
+    const events = results.filter((event): event is ConversationEvent => event !== null);
     // Answered, or the window's goal changed, while they were read.
     const current = this.state.get().runtime;
     const fresh = events.filter((event) => (canonicalConversationEventType(event) === 'goal.updated'
@@ -1635,20 +1770,71 @@ export class ChatSession {
     if (runtime) this.patch({ runtime: { ...runtime, followUps: parseFollowUpQueue(snapshot) } });
   }
 
-  /** Decrypts a frame's live events and applies them in one update. */
+  /** Decrypts a frame's live/backfill events and applies them in order, yielding on large batches. */
   private async applyLive(items: readonly LiveEvent[]): Promise<void> {
+    const epoch = this.epoch;
+    if (!items.length || this.stale(epoch)) return;
     try {
-      // Live events extend the cached tail (as received: ciphertext).
-      this.deps.cache?.capture(this.backendId, this.conversationId, items.flatMap((item) => (referencesFrames(item.payload) ? [] : [item.payload])), undefined);
-      const decryptor = await this.deps.decryptor(this.backendId);
-      const events: ConversationEvent[] = [];
+      // Only capture a contiguous non-framed prefix so a framed event never leaves a sequence hole in the tail cache.
+      const cacheable: Record<string, unknown>[] = [];
       for (const item of items) {
-        const [decrypted] = await decryptor.decryptEvents([item.payload], { frames: parseFrames(item.frames), detail: 'full', conversationId: this.conversationId });
-        const normalized = normalizeConversationEvent(decrypted);
-        if (normalized) events.push(normalized);
+        if (referencesFrames(item.payload)) break;
+        cacheable.push(item.payload);
       }
-      if (events.length) this.ingest(events, true);
+      if (cacheable.length) this.deps.cache?.capture(this.backendId, this.conversationId, cacheable, undefined);
+      const decryptor = await this.deps.decryptor(this.backendId);
+      if (this.stale(epoch)) return;
+      const yieldTurnNow = this.deps.yieldTurn ?? yieldTurn;
+      // Prefetch all unframed keys in one round trip when a backfill batch arrives.
+      const unframedPayloads = items.filter((item) => !item.frames).map((item) => item.payload);
+      if (unframedPayloads.length > 1 && historyEventsNeedDecryption(unframedPayloads)) {
+        await decryptor.prefetchKeys(unframedPayloads, { detail: 'full', conversationId: this.conversationId });
+        if (this.stale(epoch)) return;
+      }
+      const decrypted: { event: ConversationEvent; live: boolean }[] = [];
+      let sliceAt = performance.now();
+      let index = 0;
+      while (index < items.length) {
+        if (index > 0 && performance.now() - sliceAt >= DECRYPT_SLICE_MS) {
+          await yieldTurnNow();
+          if (this.stale(epoch)) return;
+          sliceAt = performance.now();
+        }
+        const current = items[index];
+        if (!current.frames) {
+          const end = Math.min(items.length, index + DECRYPT_SLICE);
+          let runEnd = index;
+          while (runEnd < end && !items[runEnd].frames) runEnd += 1;
+          const run = items.slice(index, runEnd);
+          const opened = await decryptor.decryptEvents(run.map((entry) => entry.payload), { detail: 'full', conversationId: this.conversationId });
+          if (this.stale(epoch)) return;
+          for (let offset = 0; offset < opened.length; offset += 1) {
+            const normalized = normalizeConversationEvent(opened[offset]);
+            if (normalized) decrypted.push({ event: normalized, live: run[offset].live });
+          }
+          index = runEnd;
+        } else {
+          const [opened] = await decryptor.decryptEvents([current.payload], { frames: parseFrames(current.frames), detail: 'full', conversationId: this.conversationId });
+          if (this.stale(epoch)) return;
+          const normalized = normalizeConversationEvent(opened);
+          if (normalized) decrypted.push({ event: normalized, live: current.live });
+          index += 1;
+        }
+      }
+      if (!decrypted.length || this.stale(epoch)) return;
+      let batch: ConversationEvent[] = [];
+      let batchLive = decrypted[0].live;
+      for (const entry of decrypted) {
+        if (batch.length && entry.live !== batchLive) {
+          this.ingest(batch, batchLive);
+          batch = [];
+        }
+        batchLive = entry.live;
+        batch.push(entry.event);
+      }
+      if (batch.length) this.ingest(batch, batchLive);
     } catch {
+      if (this.stale(epoch)) return;
       // An event could not be opened now (keys unreachable): fetch the batch
       // again from the journal instead of losing it.
       await this.fillForward();
